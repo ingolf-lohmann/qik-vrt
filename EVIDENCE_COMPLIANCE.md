@@ -1,6 +1,6 @@
 # QIK-VRT Evidence Compliance Record
 
-**Record status: LAST VERIFIED PASS — Mathlib extension evidence controls passed on exact PR #746 commit `bdaf3d71f8a9b9082721fcf8973e5281e53d5ea7` in workflow [#46149071437](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46149071437). This PASS is limited to the Mathlib extension. The documentation commit created by this record update is a new PR head and is not claimed as checked; its exact-head workflow must be verified separately. Separate repository CI and branch-protection status are recorded below.**
+**Record status: LAST VERIFIED PASS — Mathlib extension evidence controls passed on exact PR #746 commit `e628eb3be22517867e8fa93bbbb993bfc38f4eb7` in workflow [#46149598132](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46149598132). This PASS is limited to the Mathlib extension. The documentation commit created by this record update is a new PR head and is not claimed as checked; its exact-head workflow must be verified separately. Separate repository CI and branch-protection status are recorded below.**
 
 This record is the repository's prominent, auditable statement of what has and has not been demonstrated for the Mathlib spacetime extension. It is not a self-certification of universal scientific or ontological truth.
 
