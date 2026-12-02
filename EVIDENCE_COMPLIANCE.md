@@ -1,6 +1,6 @@
 # QIK-VRT Evidence Compliance Record
 
-**Record status: LAST VERIFIED PASS — Mathlib extension evidence controls passed on exact PR #746 commit `a0bd66beb011df26a078c3be647c099cd231cdda` in workflow [#46262065851](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46262065851). This PASS is limited to the Mathlib extension. The documentation commit created by this record update is a new PR head and is not claimed as checked; its exact-head workflow must be verified separately. Separate repository CI and branch-protection status are recorded below.**
+**Record status: LAST VERIFIED PASS — Mathlib extension evidence controls passed on exact PR #746 commit `4f2162ff5f58c70c54d494e65caaa05964a372e0` in workflow [#46648864015](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46648864015). This PASS is limited to the Mathlib extension. The subsequent evidence-documentation commit `d48cadbd74dccb2b2810d1494fde9b80bdda0402` is a new PR head and is not claimed as checked; its exact-head workflow must be verified separately. Separate repository CI and branch-protection status are recorded below.**
 
 This record is the repository's prominent, auditable statement of what has and has not been demonstrated for the Mathlib spacetime extension. It is not a self-certification of universal scientific or ontological truth.
 
@@ -747,7 +747,6 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 - The policy check, pinned build, and axiom audit all passed in the same job/run on the same exact commit, `4f2162ff5f58c70c54d494e65caaa05964a372e0`.
 
 ### Separate general repository CI on this commit (not part of the three Mathlib checks)
-
 - [QIKVRT CI run #46648867530](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46648867530) completed with overall conclusion **failure**.
 - The general test job and browser jobs passed. The separate `Linux S1 native terminal production and smoke` job (ID `142654738214`) failed at `Verify and reuse original PR494 Docker carrier`: `HTTP Error 404: Not Found`, with `effect_ack_done: false` and state `HOLD`; dependent native build/smoke steps were skipped. This is a separate PR494 carrier/evidence dependency, not one of the three Mathlib checks. No change was made because the logs do not establish a safe fix within PR #746's scope.
 - PR #740 and its files were not changed.
