@@ -597,7 +597,6 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 
 **Follow-up:** this record update creates a new PR head. Its exact-head Mathlib workflow must be checked separately; this section does not claim that the documentation commit itself has already passed.
 
-
 ## Latest exact-head verification — 2026-11-27 (PR #746; exact current head)
 
 - Repository: `ingolf-lohmann/qik-vrt`
@@ -731,3 +730,28 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 **Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
 
 **Follow-up:** this record update creates a new PR head. Its exact-head Mathlib workflow and deterministic repository-manifest regeneration must be checked separately; this section does not claim that the documentation commit itself has already passed.
+
+## Latest exact-head verification — 2026-12-02 (PR #746; exact current head)
+
+- Repository: `ingolf-lohmann/qik-vrt`
+- Pull request: [#746](https://github.com/ingolf-lohmann/qik-vrt/pull/746) (open, draft, not merged at verification)
+- Branch: `policy/enforce-evidence-boundary-2026-11-11`
+- Exact PR head and verified commit: `4f2162ff5f58c70c54d494e65caaa05964a372e0`
+- Successful workflow: [Spacetime Mathlib extension run #46648864015](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46648864015)
+- Trigger: `workflow_dispatch`; GitHub run metadata associates this run with PR #746 and records this exact branch and SHA. It is not a `pull_request` event.
+- Job: `mathlib-build-and-axiom-audit` (job ID `142647304629`) — completed successfully. The job log's branch fetch and `git log -1 --format=%H` both identify `4f2162ff5f58c70c54d494e65caaa05964a372e0`.
+- **Evidence policy check — PASS.** Log: `Evidence policy check passed: ledger, Lean metadata, axiom audit, normative README boundary, and no placeholders/project axioms.`
+- **Pinned Lean toolchain and dependencies — PASS.** Lean `v4.19.0`; Mathlib revision `c44e0c8ee63ca166450922a373c7409c5d26b00b`; Lean action pinned to `bd5cb0b830eda614ce3fc186d8429b9409b16c47`.
+- **Lean/Mathlib build — PASS.** Log: `Build completed successfully.`
+- **Axiom audit — PASS.** Log: `axiom-audit: audited 33 declaration(s) under 'QIKVRTSpacetimeBridgeMathlib'; all within the allowlist [propext, Classical.choice, Quot.sound].` It ends with `axiom-audit completed successfully`.
+- The policy check, pinned build, and axiom audit all passed in the same job/run on the same exact commit, `4f2162ff5f58c70c54d494e65caaa05964a372e0`.
+
+### Separate general repository CI on this commit (not part of the three Mathlib checks)
+
+- [QIKVRT CI run #46648867530](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/46648867530) completed with overall conclusion **failure**.
+- The general test job and browser jobs passed. The separate `Linux S1 native terminal production and smoke` job (ID `142654738214`) failed at `Verify and reuse original PR494 Docker carrier`: `HTTP Error 404: Not Found`, with `effect_ack_done: false` and state `HOLD`; dependent native build/smoke steps were skipped. This is a separate PR494 carrier/evidence dependency, not one of the three Mathlib checks. No change was made because the logs do not establish a safe fix within PR #746's scope.
+- PR #740 and its files were not changed.
+
+**Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
+
+**Follow-up:** this evidence-record update creates a new PR head. That new head requires its own exact-head workflow verification; this section does not claim that the documentation commit itself has already passed.
