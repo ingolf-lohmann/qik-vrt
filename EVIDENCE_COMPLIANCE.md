@@ -947,3 +947,28 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 **Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
 
 **Follow-up:** this evidence-record update creates a new PR head. Its exact-head Mathlib workflow and deterministic repository-manifest validation must be checked separately; this entry does not claim that the documentation commit itself has already passed.
+
+
+## Exact-head verification — 2026-12-12 (PR #746; manifest-repaired exact head)
+
+- Repository: `ingolf-lohmann/qik-vrt`
+- Pull request: [#746](https://github.com/ingolf-lohmann/qik-vrt/pull/746); branch: `policy/enforce-evidence-boundary-2026-11-11`.
+- Exact verified commit: `a8cb55bb1e4fd804199b5cf388eca933b98e8028`.
+- Successful Mathlib workflow: [Spacetime Mathlib extension run #48787223476](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/48787223476).
+- Trigger: `workflow_dispatch`; the run is associated with this exact branch commit. The separate integrity-repair workflow #48787178810 checked out predecessor `636444b861e46847ff7753b6bd2ad4f80b39d7ce` and committed the deterministic integrity trio as `a8cb55bb1e4fd804199b5cf388eca933b98e8028` using an exact-head lease and non-forced push.
+- Job: `mathlib-build-and-axiom-audit` (job ID `149990619814`) — completed successfully; all steps and decoded log inspected.
+- **Evidence policy check — PASS.** Step `Enforce repository evidence policy` succeeded; log confirms: `Evidence policy check passed: ledger, Lean metadata, axiom audit, normative README boundary, and no placeholders/project axioms.`
+- **Pinned Lean/Mathlib setup — PASS.** Lean `v4.19.0`; Mathlib revision `c44e0c8ee63ca166450922a373c7409c5d26b00b`; Lean action pinned to `bd5cb0b830eda614ce3fc186d8429b9409b16c47`.
+- **Lean/Mathlib build — PASS.** The log reports `Build completed successfully.` The action's build step concluded successfully.
+- **Axiom audit — PASS.** 33 declarations under `QIKVRTSpacetimeBridgeMathlib`; all within `[propext, Classical.choice, Quot.sound]`; log ends `axiom-audit completed successfully`.
+- The policy check, pinned build, and axiom audit all passed in the same workflow job on this exact commit.
+
+### Separate general repository CI on this commit (not part of the three Mathlib checks)
+
+- [QIKVRT CI run #48787227259](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/48787227259) completed with overall **failure**.
+- General test job `test` (ID `149990630423`) succeeded, including full compile/launcher/protocol/handler/security/TCP-IP tests and the terminal tested-fixpoint disposition. Chromium, WebKit and Mozilla admission jobs succeeded.
+- Separate job `Linux S1 native terminal production and smoke` (ID `149997214227`) failed at `Verify and reuse original PR494 Docker carrier`. The dependent native OCI builds and runtime smoke steps were skipped. This is a separate PR494 carrier dependency, not one of the three Mathlib checks; no safe PR #746 code correction is established by this failure.
+
+**Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
+
+**Follow-up:** this evidence-documentation update creates a new PR head. Its exact-head Mathlib workflow and deterministic repository-integrity validation must be checked separately; this entry does not claim that the documentation commit itself has already passed.
