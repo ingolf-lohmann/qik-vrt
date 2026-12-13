@@ -3,14 +3,14 @@
   "artifacts": {
     "ANSWER.md": "bd78acf4281998de62b94f94e434e6916365e48a072e341d3bc3cd33c596822f",
     "CONTEXT.md": "7047fb209537dd56efbadec173dbaf1975ee047c17803d81cb9a1a777a605752",
-    "REQUEST.json": "c3995fd38e2cab6335910a643a7363d3a89afac701417207ca7c6c9d552777b2",
-    "REQUEST.sha256": "560503bc5279453737e53d58e2d9a5ae4c74e259486abee75a857b94d0552ec2",
-    "STATUS.json": "67b3f3810cf6c96394585010760a6dee8f44ecfb25efa9a3e4838e810dffc4ed"
+    "REQUEST.json": "b34d2407d5a9492c85481801feadf0c34db9994578972e2bcebbd75e3ba69fc3",
+    "REQUEST.sha256": "669587b01b931786ad099a40983e2bdd01e4d32a10fe3c723340fd9e2af09c00",
+    "STATUS.json": "b488086c70681d2a2f2ba854497af2ce99cb0d4311c2d1eecbeea3005ed01514"
   },
   "automatic_issue_close": false,
   "automatic_merge": false,
   "execute": true,
-  "fingerprint": "d1047ded8695c0851c934a0f58a5b9c3a70c7011c5f96fcc14460f1c9f6acb82",
+  "fingerprint": "24720c934ae309efd15ea371bab725444926bc91d01f24b8a11961f6c1e97866",
   "inputs": {
     "context_sha256": "7047fb209537dd56efbadec173dbaf1975ee047c17803d81cb9a1a777a605752",
     "processor_blobs": {
@@ -26,10 +26,10 @@
       "tools/qikvrt_integrity.py": "701c7e70808687ecaa9fe84452a7f5e8b4378acb9de8c7e3341215195619c2b0",
       "tools/qikvrt_subprocess.py": "8344349b8e5c1827764e595b3ae56b8bdd720acb7feaaaee4abb1ca5656d5807"
     },
-    "request_sha256": "240e35385a88dd1891ba62194263cc817534ffd4e14ad2226711462bfb8e96c8"
+    "request_sha256": "77db46ebfa74ef5d64df03b5d045d69939a3e6c67cc8db1ea29dac5b2cff48a3"
   },
   "issue_number": 765,
-  "previous_branch_head": "125ae8399dcf322f41aa1bb529a41ba13d1df6de",
+  "previous_branch_head": "cffd21eea381eae0f1eca6270ab74bf5ccfa5e79",
   "processing_status": "BLOCK",
   "reason": "NEW_CAUSAL_INPUT",
   "recorded": true,
