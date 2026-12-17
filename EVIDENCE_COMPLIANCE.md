@@ -1053,3 +1053,30 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 **Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
 
 **Follow-up:** this evidence-documentation update creates a new PR head. Its exact-head Mathlib workflow and deterministic repository-manifest validation must be checked separately; this entry does not claim that the resulting documentation commit itself has passed.
+
+
+
+## Exact-head verification — 2026-12-17 (PR #746; manifest-repaired current head)
+
+- Repository: `ingolf-lohmann/qik-vrt`
+- Pull request: [#746](https://github.com/ingolf-lohmann/qik-vrt/pull/746) (open, draft, not merged at verification time)
+- Branch: `policy/enforce-evidence-boundary-2026-11-11`
+- Exact verified commit: `081a86dcf355cbe78e5b755a2c8e3f01240dbf1a`
+- Successful Mathlib workflow: [Spacetime Mathlib extension run #49794560234](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/49794560234)
+- Trigger: `workflow_dispatch`; GitHub run metadata identifies this exact `head_sha`, branch and PR #746. The job checkout's `git log -1 --format=%H` also returned exactly `081a86dcf355cbe78e5b755a2c8e3f01240dbf1a`. No `push` or `pull_request` event run was returned for this SHA; this manual run proves that this exact commit was tested, not that the workflow is a required merge gate.
+- Job: `mathlib-build-and-axiom-audit` (job ID `153410518148`) — completed successfully; individual step conclusions and decoded job log inspected.
+- **Evidence policy check — PASS.** Step `Enforce repository evidence policy` succeeded. Log: `Evidence policy check passed: ledger, Lean metadata, axiom audit, normative README boundary, and no placeholders/project axioms.`
+- **Pinned Lean/Mathlib setup — PASS.** Lean `v4.19.0`; Mathlib dependency resolved from the package manifest; Lean action pinned to `bd5cb0b830eda614ce3fc186d8429b9409b16c47`.
+- **Lean/Mathlib build — PASS.** The log reports `Build completed successfully.`; the Lake build step concluded successfully.
+- **Axiom audit — PASS.** Audit tool checked out at `46024e005996495c65ef609368e11ab39c4222e3`; 33 declarations under `QIKVRTSpacetimeBridgeMathlib` were audited and all were within `[propext, Classical.choice, Quot.sound]`; log ends `axiom-audit completed successfully`.
+- The policy check, pinned Lean/Mathlib build, and axiom audit all passed in this same workflow job on this exact commit.
+
+### Separate general repository CI on this commit (not part of the three Mathlib checks)
+
+- [QIKVRT CI run #49794564340](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/49794564340) completed with overall **failure**.
+- Job `test`, Chromium, WebKit and Mozilla signing-admission jobs succeeded. The general test job also successfully completed full compile/launcher/protocol/handler/security/TCP-IP tests, terminal tested-fixpoint disposition, exact accepted-subject binding, and native Debian module/package builds.
+- Job `Linux S1 native terminal production and smoke` (job ID `153417244712`) failed at `Verify and reuse original PR494 Docker carrier`. The decoded log reports `HTTP Error 404: Not Found`, `effect_ack_done: false`, state `HOLD`; dependent native terminal OCI builds and runtime smoke were skipped. This is a separate PR494 carrier dependency, not one of the three Mathlib checks. No safe PR #746 code correction is established by this external carrier 404; PR #740-related content was not modified.
+
+**Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not repository-wide compliance. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties.
+
+**Follow-up:** this evidence-documentation update creates a new PR head. Its exact-head Mathlib workflow and deterministic repository-manifest validation must be checked separately; this entry does not claim that the resulting documentation commit itself has passed.
