@@ -432,6 +432,24 @@ class PrincipalReviewGateTests(unittest.TestCase):
         for reviews in ([], [self.review(body="Freigabe erteilt")]):
             self.assertEqual(self.evaluate(reviews)["first_blocker"], "OWNER_PRINCIPAL_REVIEW_MISSING")
 
+    def test_client_recorded_owner_instruction_stays_attributed_and_fail_closed(self):
+        recorded = {"recorded_by": "CLAUDE_CODE", "owner_instruction": "Ja, ich gebe diesen Commit frei."}
+        def with_footer(changes=None, footer=MODULE.CONNECTED_CLIENT_ATTRIBUTION, **kwargs):
+            review = self.review(payload_changes=changes, **kwargs)
+            review["body"] += footer
+            return review
+        value = self.evaluate([with_footer(recorded)])
+        self.assertEqual(value["gate_state"], "success")
+        self.assertEqual(value["principal_review_recording"], "CONNECTED_CLIENT_ON_OWNER_INSTRUCTION")
+        self.assertEqual(self.evaluate([self.review()])["principal_review_recording"], "OWNER_DIRECT")
+        for bad in (with_footer(), with_footer({**recorded, "recorded_by": "OTHER"}),
+                    with_footer({**recorded, "owner_instruction": " "}),
+                    with_footer({**recorded, "head_sha": "c" * 40}),
+                    with_footer(recorded, footer="\n\nother text"),
+                    self.review(payload_changes={"recorded_by": "CLAUDE_CODE"})):
+            self.assertEqual(self.evaluate([bad])["first_blocker"], "OWNER_PRINCIPAL_REVIEW_INVALID")
+        self.assertEqual(self.evaluate([with_footer(recorded, decision="REVOKE")])["gate_state"], "failure")
+
     def test_wrong_account_bot_and_unbound_account_id_cannot_supply_principal_review(self):
         for actor in ({"login": "someone-else", "id": 294949349, "type": "User"},
                       {"login": "ingolf-lohmann", "id": 294949349, "type": "Bot"},
