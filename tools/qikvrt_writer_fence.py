@@ -194,37 +194,59 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
             raise
         ambiguous = True
 
-    # Read both refs once, distinguishing absence from a failed read.
+    # Read every created/advanced ref once, distinguishing absence from a
+    # failed read. CLAIMED requires all five exact; no compensating write.
     read_failures = (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired, AttributeError, TypeError)
     errors = {}
-    current = attempt = None
+    current = None
     try:
         current = _read_control(api)
     except read_failures as exc:
         errors["control"] = type(exc).__name__
-    try:
-        attempt = api.ref(attempt_ref)
-    except read_failures as exc:
-        errors["attempt"] = type(exc).__name__
+    created = {
+        "epoch": (changes[1]["name"], control_sha),
+        "run": (run_ref, base),
+        "turn": (turn_ref, source),
+        "attempt": (attempt_ref, source),
+    }
+    observed = {}
+    for key, (name, _) in created.items():
+        try:
+            observed[key] = api.ref(name)
+        except read_failures as exc:
+            observed[key] = None
+            errors[key] = type(exc).__name__
+
+    def exact(key):
+        name, sha = created[key]
+        value = observed[key]
+        return (isinstance(value, dict) and value.get("ref") == name
+                and isinstance(value.get("object"), dict) and value["object"].get("sha") == sha)
 
     control_ok = current == (control_sha, record)
-    attempt_ok = (isinstance(attempt, dict) and attempt.get("ref") == attempt_ref
-                  and isinstance(attempt.get("object"), dict) and attempt["object"].get("sha") == source)
+    refs_ok = {key: exact(key) for key in created}
+    attempt = observed["attempt"]
     if errors:
         state = "CLAIM_STATE_INCONSISTENT"
-    elif control_ok and attempt_ok:
+    elif control_ok and all(refs_ok.values()):
         state = "CLAIMED" if _now() < expires else "WRITER_LEASE_EXPIRED"
     elif ambiguous:
-        # The attempt is create-only (beforeOid ZERO).
-        state = ("CLAIM_REJECTED" if current == previous and attempt is None
+        # epoch/run/turn/attempt are create-only (beforeOid ZERO).
+        state = ("CLAIM_REJECTED" if current == previous
+                 and all(value is None for value in observed.values())
                  else "CLAIM_STATE_INCONSISTENT")
+    elif not control_ok:
+        state = "CLAIM_READBACK_MISMATCH"
+    elif not refs_ok["attempt"]:
+        state = "ATTEMPT_READBACK_MISMATCH"
     else:
-        state = "CLAIM_READBACK_MISMATCH" if not control_ok else "ATTEMPT_READBACK_MISMATCH"
+        state = "CLAIM_STATE_INCONSISTENT"
     if ambiguous:
         api.record_once(journal / "readback.json", {
             "operation_id": operation, "state": state, "errors": errors,
             "control_sha": current[0] if current else None, "control_matches": control_ok,
             "attempt_ref": attempt_ref, "attempt": attempt, "automatic_retry": False,
+            "refs_match": refs_ok, "refs": {key: created[key][0] for key in created},
         })
     if state != "CLAIMED":
         raise FenceBlocked(state)

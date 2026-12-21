@@ -261,7 +261,7 @@ class AcquireReadbackTests(unittest.TestCase):
         self.plan = controller.observe_pr_plan(self.api)
         os.environ["GITHUB_RUN_ID"] = "2"
 
-    def exercise(self, effect, expected, *, unreadable=None, expire=False):
+    def exercise(self, effect, expected, *, unreadable=None, expire=False, confirmed=False):
         api = self.api
         original = api.call
         original_ref = api.ref
@@ -278,7 +278,8 @@ class AcquireReadbackTests(unittest.TestCase):
             return original_ref(name)
 
         directory = self.root / "acquire-2-2-2"
-        stdout = '{"errors":[{"message":"ambiguous"}]}'
+        stdout = ('{"data":{"updateRefs":{"clientMutationId":"acquire-2-2-2"}}}' if confirmed
+                  else '{"errors":[{"message":"ambiguous"}]}')
 
         def gh(command, **kwargs):
             self.assertEqual(command, ["gh", "api", "graphql", "--input", "-"])
@@ -287,13 +288,16 @@ class AcquireReadbackTests(unittest.TestCase):
             updates = request["variables"]["input"]["refUpdates"]
             self.assertEqual(len(updates), 7)
             for change in updates:
-                if effect(change["name"]):
-                    api.refs[change["name"]] = {"ref": change["name"], "object": {"sha": change["afterOid"]}}
+                outcome = effect(change["name"])
+                if outcome:
+                    sha = outcome if isinstance(outcome, str) else change["afterOid"]
+                    api.refs[change["name"]] = {"ref": change["name"], "object": {"sha": sha}}
             reads.reset_mock()
             reads.side_effect = observe
             if expire:
                 helper._now = lambda: datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
-            return subprocess.CompletedProcess(command, 1, stdout, "gh: failed")
+            return subprocess.CompletedProcess(command, 0 if confirmed else 1, stdout,
+                                               "" if confirmed else "gh: failed")
 
         with mock.patch.object(controller, "_writer_fence", return_value=helper), \
              mock.patch.object(api, "call", side_effect=rest), \
@@ -308,12 +312,19 @@ class AcquireReadbackTests(unittest.TestCase):
                 with self.assertRaisesRegex(controller.SelfHealBlock, expected):
                     controller.claim_pr_plan(api, self.plan, 2)
         transport.assert_called_once()
+        prefix = controller.CONTINUATION_REFS
+        names = [call.args[0] for call in reads.call_args_list]
+        self.assertEqual(names[0], prefix + "control")
+        self.assertEqual([name.split("/")[-2] for name in names[1:]], ["epochs", "runs", "turns", "attempts"])
+        if confirmed:
+            self.assertFalse((directory / "readback.json").exists())
+            return
         readback = json.loads((directory / "readback.json").read_text())
         self.assertEqual(readback["state"], expected)
         self.assertFalse(readback["automatic_retry"])
         self.assertEqual(bool(readback["errors"]), bool(unreadable))
-        self.assertEqual(reads.call_args_list, [mock.call(controller.CONTINUATION_REFS + "control"),
-                                                mock.call(readback["attempt_ref"])])
+        self.assertEqual(names[-1], readback["attempt_ref"])
+        self.assertEqual(set(readback["refs_match"]), {"epoch", "run", "turn", "attempt"})
         self.assertEqual(json.loads((directory / "response.json").read_text()),
                          {"returncode": 1, "stdout": stdout, "stderr": "gh: failed", "transport_error": None})
 
@@ -341,6 +352,38 @@ class AcquireReadbackTests(unittest.TestCase):
 
     def test_exact_but_expired_claim_cannot_continue(self):
         self.exercise(lambda name: True, "WRITER_LEASE_EXPIRED", expire=True)
+
+    # H1: CLAIMED only when control, epoch, run, turn and attempt are all exact.
+    WRONG = "f" * 40
+
+    def test_each_missing_created_ref_holds(self):
+        for part in ("/control", "/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(missing=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: part not in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_deviating_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(deviating=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: self.WRONG if part in name else True,
+                              "CLAIM_STATE_INCONSISTENT")
+
+    def test_missing_run_and_turn_hold(self):
+        self.exercise(lambda name: "/runs/" not in name and "/turns/" not in name,
+                      "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_unreadable_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/"):
+            with self.subTest(unreadable=part):
+                self.setUp()
+                self.exercise(lambda name: True, "CLAIM_STATE_INCONSISTENT", unreadable=part)
+
+    def test_confirmed_mutation_with_missing_epoch_is_not_claimed(self):
+        self.exercise(lambda name: "/epochs/" not in name, "CLAIM_STATE_INCONSISTENT", confirmed=True)
+
+    def test_confirmed_exact_mutation_is_claimed(self):
+        self.exercise(lambda name: True, "CLAIMED", confirmed=True)
 
     def test_acquire_journal_upload_precedes_successor(self):
         source = CONTINUATION.read_text()
