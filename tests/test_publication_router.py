@@ -107,6 +107,18 @@ class RequestedAuthorityPublicationTests(unittest.TestCase):
         self.publisher.publish.assert_not_called()
         self.editor.edit_published_metadata.assert_not_called()
 
+    def test_failure_reason_is_a_closed_code_and_never_echoes_input(self):
+        reason = self.router._requested_failure_reason
+        secret = "s3cr3tValue" * 6
+        base = "ZENODO_ACCESS_TOKEN is missing or structurally invalid: "
+        self.assertEqual(reason(ValueError(base + "contains whitespace")), "ZENODO_TOKEN_CONTAINS_WHITESPACE")
+        self.assertEqual(reason(ValueError(base + "empty")), "ZENODO_TOKEN_EMPTY")
+        self.assertEqual(reason(ValueError("GitHub Git-Data API rejected POST (HTTP 403)")), "GITHUB_API_HTTP_403")
+        for text in (secret, "Zenodo rejected " + secret + " (HTTP 401)", base + secret, "upload " + secret):
+            code = reason(ValueError(text))
+            self.assertNotIn(secret, code)
+            self.assertRegex(code, r"^[A-Z0-9_]+$")
+
     def test_preflight_is_read_only_even_with_a_valid_candidate(self):
         result = self.request()
         self.assertEqual(result["manifest_blob_sha1"], self.git("rev-parse", "HEAD:publish.json"))
