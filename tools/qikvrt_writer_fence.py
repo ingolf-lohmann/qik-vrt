@@ -166,6 +166,13 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         "target_ref": "refs/heads/" + branch,
         "lease_expires_at": expires.isoformat(),
     }
+    operation = f"acquire-{run_id}-{turn}-{epoch}"
+    root = pathlib.Path(os.environ.get("RUNNER_TEMP", ""))
+    if not root.is_absolute():
+        raise FenceBlocked("ACQUIRE_JOURNAL_ROOT_REQUIRED")
+    journal = root / "qikvrt-writer-acquire" / operation
+    if (journal / "request.json").exists():
+        raise FenceBlocked("ACQUIRE_JOURNAL_ALREADY_EXISTS")
     control_sha = _control_commit(api, prior_sha=previous[0] if previous else None,
                                   base=base, value=record)
     changes = [
@@ -179,12 +186,70 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         {"name": "refs/heads/main", "beforeOid": base, "afterOid": base},
         {"name": "refs/heads/" + branch, "beforeOid": source, "afterOid": source},
     ]
-    api.atomic_refs(changes, operation_id=f"acquire-{run_id}-{turn}-{epoch}")
-    current = _read_control(api)
-    if current is None or current[0] != control_sha or current[1] != record:
-        raise FenceBlocked("CLAIM_READBACK_MISMATCH")
-    if api.ref(attempt_ref).get("object", {}).get("sha") != source:
-        raise FenceBlocked("ATTEMPT_READBACK_MISMATCH")
+    ambiguous = False
+    try:
+        api.atomic_refs(changes, operation_id=operation, journal=journal)
+    except RuntimeError as exc:
+        if str(exc).partition(";")[0] != "ATOMIC_REF_CAS_REJECTED_OR_AMBIGUOUS":
+            raise
+        ambiguous = True
+
+    # Read every created/advanced ref once, distinguishing absence from a
+    # failed read. CLAIMED requires all five exact; no compensating write.
+    read_failures = (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired, AttributeError, TypeError)
+    errors = {}
+    current = None
+    try:
+        current = _read_control(api)
+    except read_failures as exc:
+        errors["control"] = type(exc).__name__
+    created = {
+        "epoch": (changes[1]["name"], control_sha),
+        "run": (run_ref, base),
+        "turn": (turn_ref, source),
+        "attempt": (attempt_ref, source),
+    }
+    observed = {}
+    for key, (name, _) in created.items():
+        try:
+            observed[key] = api.ref(name)
+        except read_failures as exc:
+            observed[key] = None
+            errors[key] = type(exc).__name__
+
+    def exact(key):
+        name, sha = created[key]
+        value = observed[key]
+        return (isinstance(value, dict) and value.get("ref") == name
+                and isinstance(value.get("object"), dict) and value["object"].get("sha") == sha)
+
+    control_ok = current == (control_sha, record)
+    refs_ok = {key: exact(key) for key in created}
+    attempt = observed["attempt"]
+    if errors:
+        state = "CLAIM_STATE_INCONSISTENT"
+    elif control_ok and all(refs_ok.values()):
+        state = "CLAIMED" if _now() < expires else "WRITER_LEASE_EXPIRED"
+    elif ambiguous:
+        # epoch/run/turn/attempt are create-only (beforeOid ZERO).
+        state = ("CLAIM_REJECTED" if current == previous
+                 and all(value is None for value in observed.values())
+                 else "CLAIM_STATE_INCONSISTENT")
+    elif not control_ok:
+        state = "CLAIM_READBACK_MISMATCH"
+    elif not refs_ok["attempt"]:
+        state = "ATTEMPT_READBACK_MISMATCH"
+    else:
+        state = "CLAIM_STATE_INCONSISTENT"
+    if ambiguous:
+        api.record_once(journal / "readback.json", {
+            "operation_id": operation, "state": state, "errors": errors,
+            "control_sha": current[0] if current else None, "control_matches": control_ok,
+            "attempt_ref": attempt_ref, "attempt": attempt, "automatic_retry": False,
+            "refs_match": refs_ok, "refs": {key: created[key][0] for key in created},
+        })
+    if state != "CLAIMED":
+        raise FenceBlocked(state)
     return {"writer_claim": record, "control_sha": control_sha,
             "fencing_epoch": epoch, "attempt_ref": attempt_ref,
             "lease_expires_at": record["lease_expires_at"]}

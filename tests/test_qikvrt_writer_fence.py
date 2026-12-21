@@ -51,7 +51,7 @@ class FakeAPI:
             return {"sha": oid}
         raise AssertionError((method, path))
 
-    def atomic_refs(self, changes, *, operation_id):
+    def atomic_refs(self, changes, *, operation_id, journal=None):
         self.atomic_calls.append((changes, operation_id))
         if self.fail_atomic:
             raise fence.FenceBlocked("GRAPHQL_REJECTED")
@@ -88,7 +88,10 @@ class FenceTEMDD(unittest.TestCase):
             "base_sha": MAIN, "turn_number": 500,
             "selected": {"head_ref": "repair", "head_sha": SOURCE, "pull_request": 756},
         }
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
         self.env = patch.dict(os.environ, {
+            "RUNNER_TEMP": temporary.name,
             "GITHUB_REPOSITORY": self.api.repository,
             "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_ACTOR": "github-actions[bot]",
         })
