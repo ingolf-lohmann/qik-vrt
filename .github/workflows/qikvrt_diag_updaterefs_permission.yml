@@ -1,0 +1,42 @@
+name: QIKVRT diag updateRefs permission
+# One-shot diagnostic for FORBIDDEN "Resource not accessible by integration" on
+# writer_fence acquire (runs 50861010040, 50861623769). Only touches
+# refs/qikvrt/diag/<run_id>/* and deletes them again. Not for merge.
+on:
+  pull_request:
+    paths: [".github/workflows/qikvrt_diag_updaterefs_permission.yml"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Probe updateRefs variants with GITHUB_TOKEN
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -u
+          main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          br=research/qik-r1-chsh-20261019
+          brsha=$(gh api "repos/$REPO/git/ref/heads/$br" --jq .object.sha)
+          rid=$(gh api "repos/$REPO" --jq .node_id)
+          zero=0000000000000000000000000000000000000000
+          P="refs/qikvrt/diag/$RUN"
+          echo "main=$main branch=$brsha repo=$rid"
+          probe() {
+            name=$1; shift
+            upd=$(python3 -c 'import json,sys; a=sys.argv[1:]; print(json.dumps([{"name":a[i],"beforeOid":a[i+1],"afterOid":a[i+2]} for i in range(0,len(a),3)]))' "$@")
+            body=$(python3 -c 'import json,sys; print(json.dumps({"query":"mutation($input:UpdateRefsInput!){updateRefs(input:$input){clientMutationId}}","variables":{"input":{"repositoryId":sys.argv[1],"refUpdates":json.loads(sys.argv[2])}}}))' "$rid" "$upd")
+            out=$(printf '%s' "$body" | gh api graphql --input - 2>&1); rc=$?
+            echo "PROBE $name rc=$rc $(printf '%s' "$out" | tr -d '\n' | cut -c1-300)"
+          }
+          probe A_diag_only            "$P/a" $zero "$main"
+          probe B_diag_plus_main_noop  "$P/b" $zero "$main"   refs/heads/main "$main" "$main"
+          probe C_diag_plus_branch_noop "$P/c" $zero "$main"  "refs/heads/$br" "$brsha" "$brsha"
+          probe D_diag_to_552_head     "$P/d" $zero "$brsha"
+          probe E_full_shape           "$P/e1" $zero "$main" "$P/e2" $zero "$brsha" refs/heads/main "$main" "$main" "refs/heads/$br" "$brsha" "$brsha"
+          for r in $(gh api "repos/$REPO/git/matching-refs/qikvrt/diag/$RUN" --jq '.[].ref'); do
+            echo "EXISTS $r"; gh api -X DELETE "repos/$REPO/git/${r#refs/}" >/dev/null 2>&1 && echo "DELETED $r" || echo "DELETE_FAILED $r"
+          done
