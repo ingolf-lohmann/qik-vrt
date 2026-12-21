@@ -119,6 +119,40 @@ class AddedBootstrapContract(BootstrapFixture):
                 self.assertEqual(self.run_cli(*args).returncode, 2)
         self.assertFalse(self.log.exists())
 
+    def test_recovery_precheck_block_reports_exactly_one_json(self):
+        target = self.root / 'real-cache'
+        target.mkdir()
+        (self.root / 'cache').symlink_to(target, target_is_directory=True)
+        result = self.run_cli('--recovery-readback', '--profile', 'self-host-systemd', '--adapter', 'none', '--json')
+        data = json.loads(result.stdout)
+        self.assertEqual((result.returncode, data['exit_code'], data['state']), (1, 1, 'BLOCK'))
+        self.assertEqual(data['package'], 'BLOCK_PREREQUISITES')
+        self.assertEqual(data['ssh']['state'], 'NOT_ATTEMPTED')
+        self.assertEqual(data['systemd']['state'], 'NOT_ATTEMPTED')
+        self.assertFalse(data['automatic_retry'])
+        self.assertFalse(data['writer_admitted'])
+        self.assertFalse(data['execution_verified'])
+        self.assertFalse(data['effect_ack_done'])
+        self.assertIn('cache path contains a symlink', result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_recovery_helper_result_has_no_second_exit_record(self):
+        import shlex
+        import sys
+        # Use the actual helper; only the 3.12 version probe is stubbed.
+        python = self.root / 'bin/python3.12'
+        python.write_text('#!/bin/sh\ncase "$1" in -c) exit 0;; esac\nexec '
+                          + shlex.quote(sys.executable) + ' "$@"\n')
+        for name in ('QIKVRT_S1_MANIFEST_SHA256', 'QIKVRT_S1_SOURCE_HEAD', 'QIKVRT_S1_SOURCE_TREE'):
+            self.env.pop(name, None)
+        result = self.run_cli('--recovery-readback', '--profile', 'self-host-systemd', '--adapter', 'none', '--json')
+        data = json.loads(result.stdout)
+        self.assertEqual((result.returncode, data['exit_code'], data['state']), (20, 20, 'HOLD'))
+        self.assertEqual(data['package'], 'HOLD_INDEPENDENT_RELEASE_BINDING_REQUIRED')
+        self.assertFalse(data['execution_verified'])
+        self.assertFalse(data['effect_ack_done'])
+        self.assertFalse(self.log.exists())
+
     def test_systemd_prerequisite_check_does_not_accept_container_pid1(self):
         pid1 = Path('/proc/1/comm')
         if not pid1.exists() or pid1.read_text().strip() == 'systemd':

@@ -147,6 +147,19 @@ if [ "$JSON_OUTPUT" = 1 ] || [ "$RECOVERY" = 1 ]; then
         }
         trap 'finish_json $?' EXIT
         trap 'exit 1' HUP INT TERM
+    else
+        # Only the precheck owns this fallback. The established helper (or
+        # missing-Python branch) owns the result after the precheck completes.
+        recovery_precheck_pending=1
+        finish_recovery_precheck() {
+            rc=$1
+            cleanup
+            if [ "$recovery_precheck_pending" = 1 ]; then
+                printf '{"schema":"qikvrt_s1_recovery_readback_v1","profile":"self-host-systemd","package":"BLOCK_PREREQUISITES","ssh":{"state":"NOT_ATTEMPTED"},"systemd":{"state":"NOT_ATTEMPTED"},"independent_client":"NOT_ATTEMPTED","automatic_retry":false,"writer_admitted":false,"execution_verified":false,"restart_verified":false,"effect_ack_done":false,"exit_code":%s,"state":"BLOCK"}\n' "$rc" >&3
+            fi
+        }
+        trap 'finish_recovery_precheck $?' EXIT
+        trap 'exit 1' HUP INT TERM
     fi
 fi
 
@@ -547,6 +560,7 @@ case "$PROFILE" in
 esac
 
 if [ "$RECOVERY" = 1 ]; then
+    recovery_precheck_pending=0
     if [ -z "$node_python" ]; then
         printf '%s\n' '{"schema":"qikvrt_s1_recovery_readback_v1","profile":"self-host-systemd","package":"HOLD_PYTHON_REQUIRED","ssh":{"state":"NOT_ATTEMPTED"},"systemd":{"state":"NOT_ATTEMPTED"},"independent_client":"NOT_ATTEMPTED","automatic_retry":false,"writer_admitted":false,"execution_verified":false,"restart_verified":false,"effect_ack_done":false,"exit_code":20,"state":"HOLD"}' >&3
         exit 20
