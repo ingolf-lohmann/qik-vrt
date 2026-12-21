@@ -166,6 +166,13 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         "target_ref": "refs/heads/" + branch,
         "lease_expires_at": expires.isoformat(),
     }
+    operation = f"acquire-{run_id}-{turn}-{epoch}"
+    root = pathlib.Path(os.environ.get("RUNNER_TEMP", ""))
+    if not root.is_absolute():
+        raise FenceBlocked("ACQUIRE_JOURNAL_ROOT_REQUIRED")
+    journal = root / "qikvrt-writer-acquire" / operation
+    if (journal / "request.json").exists():
+        raise FenceBlocked("ACQUIRE_JOURNAL_ALREADY_EXISTS")
     control_sha = _control_commit(api, prior_sha=previous[0] if previous else None,
                                   base=base, value=record)
     changes = [
@@ -179,12 +186,48 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         {"name": "refs/heads/main", "beforeOid": base, "afterOid": base},
         {"name": "refs/heads/" + branch, "beforeOid": source, "afterOid": source},
     ]
-    api.atomic_refs(changes, operation_id=f"acquire-{run_id}-{turn}-{epoch}")
-    current = _read_control(api)
-    if current is None or current[0] != control_sha or current[1] != record:
-        raise FenceBlocked("CLAIM_READBACK_MISMATCH")
-    if api.ref(attempt_ref).get("object", {}).get("sha") != source:
-        raise FenceBlocked("ATTEMPT_READBACK_MISMATCH")
+    ambiguous = False
+    try:
+        api.atomic_refs(changes, operation_id=operation, journal=journal)
+    except RuntimeError as exc:
+        if str(exc).partition(";")[0] != "ATOMIC_REF_CAS_REJECTED_OR_AMBIGUOUS":
+            raise
+        ambiguous = True
+
+    # Read both refs once, distinguishing absence from a failed read.
+    read_failures = (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired, AttributeError, TypeError)
+    errors = {}
+    current = attempt = None
+    try:
+        current = _read_control(api)
+    except read_failures as exc:
+        errors["control"] = type(exc).__name__
+    try:
+        attempt = api.ref(attempt_ref)
+    except read_failures as exc:
+        errors["attempt"] = type(exc).__name__
+
+    control_ok = current == (control_sha, record)
+    attempt_ok = (isinstance(attempt, dict) and attempt.get("ref") == attempt_ref
+                  and isinstance(attempt.get("object"), dict) and attempt["object"].get("sha") == source)
+    if errors:
+        state = "CLAIM_STATE_INCONSISTENT"
+    elif control_ok and attempt_ok:
+        state = "CLAIMED" if _now() < expires else "WRITER_LEASE_EXPIRED"
+    elif ambiguous:
+        # The attempt is create-only (beforeOid ZERO).
+        state = ("CLAIM_REJECTED" if current == previous and attempt is None
+                 else "CLAIM_STATE_INCONSISTENT")
+    else:
+        state = "CLAIM_READBACK_MISMATCH" if not control_ok else "ATTEMPT_READBACK_MISMATCH"
+    if ambiguous:
+        api.record_once(journal / "readback.json", {
+            "operation_id": operation, "state": state, "errors": errors,
+            "control_sha": current[0] if current else None, "control_matches": control_ok,
+            "attempt_ref": attempt_ref, "attempt": attempt, "automatic_retry": False,
+        })
+    if state != "CLAIMED":
+        raise FenceBlocked(state)
     return {"writer_claim": record, "control_sha": control_sha,
             "fencing_epoch": epoch, "attempt_ref": attempt_ref,
             "lease_expires_at": record["lease_expires_at"]}
