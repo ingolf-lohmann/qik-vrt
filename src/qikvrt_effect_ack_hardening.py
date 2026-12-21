@@ -48,6 +48,19 @@ class VerifierRegistry:
     def register(self, verifier_id: str, pub_hex: str):
         self._pub[verifier_id] = pub_hex
 
+    def register_quorum(self, verifier_id: str, pub_hex: str, *, authority: str, quorum_voters, quorum_fn):
+        """Quorum-authorized registration (production path): the writer/authority alone
+        CANNOT register an 'independent' verifier. Mirrors completion_core.register_verifier
+        so both registries enforce the same anti-puppet guarantee."""
+        quorum_fn(quorum_voters)                                  # raises if not a valid quorum
+        voters = set(quorum_voters or [])
+        if authority in voters and len(voters - {authority}) < 1:
+            raise ValueError("WRITER_CANNOT_SELF_REGISTER_VERIFIER")
+        if verifier_id == authority:
+            raise ValueError("VERIFIER_MUST_DIFFER_FROM_AUTHORITY")
+        self._pub[verifier_id] = pub_hex
+        return self
+
     def revoke(self, verifier_id: str, *, effective_from):
         self._revoked[verifier_id] = effective_from
 
