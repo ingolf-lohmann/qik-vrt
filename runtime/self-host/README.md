@@ -1407,6 +1407,9 @@ private configuration and credentials are provisioned separately before
 The successor in PR #523 reuses the complete runtime delivery from PR #494.
 Its original artifact is 11521962723, SHA-256
 `5a912ccde96253bdba5f5e82cd0a36a4ff89de58dabbe57977bc1acf298d9695`.
+That artifact expired on 2026-11-07. Its Owner-admitted successor (2026-12-21) is
+release asset `qikvrt-pr494-successor-64822d5f.zip`, built by attempt 2 of the same
+run from the same source, with its own pins in `CONTAINER_CARRIER.json`.
 The seven-layer image is an immutable **dependency carrier**, without QIKVRT
 implementation code. Reuse that image and reseal the current source package;
 an old source package does not establish execution of the current candidate.
