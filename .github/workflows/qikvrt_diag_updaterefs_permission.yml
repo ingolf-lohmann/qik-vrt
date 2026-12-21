@@ -17,7 +17,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
         run: |
-          set -u
+          set -u; set +e
           main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
           br=research/qik-r1-chsh-20261019
           brsha=$(gh api "repos/$REPO/git/ref/heads/$br" --jq .object.sha)
@@ -32,6 +32,7 @@ jobs:
             out=$(printf '%s' "$body" | gh api graphql --input - 2>&1); rc=$?
             echo "PROBE $name rc=$rc $(printf '%s' "$out" | tr -d '\n' | cut -c1-300)"
           }
+          probe D0_diag_to_552_head    "$P/d0" $zero "$brsha"
           probe A_diag_only            "$P/a" $zero "$main"
           probe B_diag_plus_main_noop  "$P/b" $zero "$main"   refs/heads/main "$main" "$main"
           probe C_diag_plus_branch_noop "$P/c" $zero "$main"  "refs/heads/$br" "$brsha" "$brsha"
