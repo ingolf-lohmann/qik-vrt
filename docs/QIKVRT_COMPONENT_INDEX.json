@@ -70,7 +70,8 @@
       "image_publish": {
         "workflow": ".github/workflows/qikvrt_universal_terminal_image_publish.yml",
         "registry_image": "ghcr.io/ingolf-lohmann/qik-vrt/universal-terminal",
-        "triggers": ["workflow_dispatch (manual)", "push tag v*"],
+        "triggers": ["workflow_dispatch (manual)", "push to main (path-filtered to image inputs)", "push tag v*"],
+        "monotonic": "each build publishes an immutable commit-SHA tag (plus moving latest); overwrites nothing",
         "auth": "built-in GITHUB_TOKEN; no third-party account",
         "note": "Publishes the image to GHCR (free, global pull). Enabling = owner merge; publishing = owner-triggered. Does not deploy or run a public service."
       },

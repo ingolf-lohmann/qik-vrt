@@ -7,9 +7,13 @@
 # publishes it to the GitHub Container Registry (GHCR). Free for this repository,
 # no third-party account: authenticates with the built-in GITHUB_TOKEN.
 #
-# Triggers: manual (workflow_dispatch) and on a version tag (v*). It only
-# publishes an image; it does not deploy or run a public service. Running the
-# image is a separate host step (see deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md).
+# Triggers: manual (workflow_dispatch); push to main that changes the image's
+# own inputs (path-filtered, so doc-only commits do not rebuild); and version
+# tags (v*). Each build publishes an immutable commit-SHA tag (plus moving
+# `latest`), so the published set grows monotonically and overwrites nothing.
+# It only publishes an image; it does not deploy or run a public service.
+# Running the image is a separate host step
+# (see deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md).
 # Uses no setup-node/setup-python/cache actions and no `uses:` steps, so the
 # repository action-pin counts are unaffected.
 
@@ -18,6 +22,16 @@ name: QIKVRT Universal Terminal Image Publish
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+    paths:
+      - "deploy/universal-terminal/**"
+      - "src/**"
+      - "include/**"
+      - "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
+      - "browser/firefox/**"
+      - "tools/qikvrt_self_host.py"
+      - ".github/workflows/qikvrt_universal_terminal_image_publish.yml"
     tags:
       - "v*"
 
