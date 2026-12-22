@@ -73,9 +73,11 @@ except Exception as e: import traceback; traceback.print_exc(); check("certifica
 
 # 4) time-scoped revocation: sig before effective_from stays historically valid; at/after is not currently applicable
 try:
-    sk,pub=mkkey(); reg=reg_quorum(pub); reg.revoke("V1", effective_from=150)
-    ev_hist=sign_predicates(sk, H.PREDICATES, at=100)   # signed BEFORE revocation
+    sk,pub=mkkey(); reg=reg_quorum(pub)
+    ev_hist=sign_predicates(sk, H.PREDICATES, at=100)   # signed and ACCEPTED before revocation
     cert_hist=base_cert(ev_hist)
+    reg.record_acceptance(cert_hist, now=100, producer_id="PROD")   # dated by the registry, not by 'at'
+    reg.revoke("V1", effective_from=150)
     hist_valid=H.is_historically_valid(cert_hist, registry=reg)                      # True
     cur_rej=False
     try: H.verify_effect_done_hardened(cert_hist, registry=reg, now=200, producer_id="PROD")  # current check after revoke
