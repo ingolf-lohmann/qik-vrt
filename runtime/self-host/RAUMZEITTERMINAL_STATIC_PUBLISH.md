@@ -75,7 +75,12 @@ Gebaut (dieses Gerüst):
   wo der vom Operator hinterlegte Schlüssel bereits auflösbar ist. Damit lässt sich
   entscheiden, ob der Blocker ein Code-/Kontextproblem (fehlender Mount, nicht auflösbare
   Referenz, fehlender nativer Executor) oder ein echter Credential-/Host-Sachverhalt ist —
-  ohne Schlüsseltransport und ohne Ersatzidentität. Test: `tests/test_static_host_diagnose.py`.
+  ohne Schlüsseltransport und ohne Ersatzidentität. Gehärtet nach unabhängigem Review
+  (D01–D06): verdikt-gebundener Exitcode (HOLD→2), `ssh`-Präsenz nur als Vorbedingung,
+  Lease über den Readback gehalten, `STATIC_SSH_OUTCOME_UNVERIFIED` als eigener
+  `HOLD_HOST_CONTACT_UNVERIFIED` (nicht als Auth-Ablehnung), erzwingbarer S1-Prüfumfang
+  (`--require-s1-admission`), und `error_token` aus einer **Allowlist** statt Freitext
+  (keine Pfad-/Secret-Veröffentlichung). Tests: `tests/test_static_host_diagnose.py` (16).
 - `runtime/self-host/raumzeitterminal-static-publish.workflow.yml.template` — ein
   **inertes** Workflow-Template (außerhalb von `.github/workflows/`, wird von
   GitHub nicht ausgeführt und vom Action-Pin-Test nicht erfasst). Es enthält nur
