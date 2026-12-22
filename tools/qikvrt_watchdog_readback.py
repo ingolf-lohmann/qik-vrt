@@ -10,14 +10,19 @@ Two bounded, side-effect-free observations that need no writer admission:
     (``issues/<n>/comments?since=``), never through the single-comment
     endpoint, whose GET was observed to fail from fetch services while the
     list returned the same comment (2026-12-22, comment 7945976966).
-    Overlapping windows, ID deduplication, a stable first-page check and a
-    content digest per comment make the readback idempotent and detect later
-    edits. The checkpoint is replaced atomically only after a complete
-    readback, so an interrupted run resumes from the previous checkpoint.
+    Overlapping windows, ID deduplication, a complete second pass over every
+    page and a content digest per comment make the readback idempotent and
+    detect changes on any page and later edits. The checkpoint is replaced
+    atomically only after a complete readback, so an interrupted run resumes
+    from the previous checkpoint. New and edited comments stay ``pending``
+    across restarts until ``ack`` removes them, bound to their body digest:
+    reception is never mistaken for processing.
 
 ``control-plane``
     Observes an existing private Authority control plane read-only
-    (SQLite ``mode=ro``, ``PRAGMA query_only``). It reuses the sink's own
+    through one O_NOFOLLOW descriptor (SQLite ``mode=ro&immutable=1``,
+    ``PRAGMA query_only``), so a path swap, a concurrent write or new side
+    files between the checks are a HOLD. It reuses the sink's own
     path and state validation from ``qikvrt_authority_transition``. It never
     creates, initialises, repairs or writes a sink, never inserts an
     observation record (unlike ``AuthorityControlPlane.observe``) and never
@@ -97,7 +102,7 @@ def _default_fetch(endpoint: str, destination: Path) -> Any:
 
 def _empty_checkpoint(repository: str, issue: int) -> dict[str, Any]:
     return {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
-            "high_water": None, "comments": {}}
+            "high_water": None, "comments": {}, "pending": {}}
 
 
 def load_checkpoint(path: Path, repository: str, issue: int) -> dict[str, Any]:
@@ -117,6 +122,11 @@ def load_checkpoint(path: Path, repository: str, issue: int) -> dict[str, Any]:
         if (not key.isdigit() or not isinstance(entry, dict)
                 or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("body_sha256", "")))):
             raise ReadbackHold("CHECKPOINT_ENTRY_INVALID")
+    pending = value.setdefault("pending", {})
+    if not isinstance(pending, dict) or any(
+            not key.isdigit() or key not in value["comments"]
+            or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in pending.items()):
+        raise ReadbackHold("CHECKPOINT_PENDING_INVALID")
     return value
 
 
@@ -170,7 +180,7 @@ def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, dir
         query["since"] = _iso(since)
     prefix = f"repos/{repository}/issues/{issue}/comments?{urlencode(query)}"
     seen: dict[int, dict[str, Any]] = {}
-    first_page = None
+    pages: list[list[Any]] = []
     complete = False
     requests = 0
     for page in range(1, MAX_PAGES + 1):
@@ -178,22 +188,28 @@ def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, dir
         requests += 1
         if not isinstance(entries, list) or len(entries) > PAGE_SIZE:
             raise ReadbackHold("COMMENT_PAGE_INVALID")
-        if first_page is None:
-            first_page = entries
+        pages.append(entries)
         for entry in entries:
             comment = _validate_comment(entry, repository, issue)
             if comment["id"] in seen:
                 raise ReadbackHold("COMMENT_DUPLICATED_ACROSS_PAGES")
             seen[comment["id"]] = comment
         if len(entries) < PAGE_SIZE:
-            recheck = fetch(f"{prefix}&page=1", directory / "first-page-readback.json")
-            requests += 1
-            if recheck != first_page:
-                raise ReadbackHold("COMMENTS_CHANGED_DURING_COLLECTION")
             complete = True
             break
     if not complete:
         raise ReadbackHold("COMMENT_READBACK_BUDGET_EXCEEDED")
+    # Second full pass: an insertion, deletion or edit on ANY page during the
+    # collection changes some page, so every page is re-read and compared.
+    for page, entries in enumerate(pages, start=1):
+        recheck = fetch(f"{prefix}&page={page}", directory / f"recheck-{page}.json")
+        requests += 1
+        if recheck != entries:
+            raise ReadbackHold("COMMENTS_CHANGED_DURING_COLLECTION")
+    extra = fetch(f"{prefix}&page={len(pages) + 1}", directory / f"recheck-{len(pages) + 1}.json")
+    requests += 1
+    if extra != []:
+        raise ReadbackHold("COMMENTS_CHANGED_DURING_COLLECTION")
 
     known = checkpoint["comments"]
     received, reverified, unchanged = [], [], []
@@ -207,6 +223,9 @@ def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, dir
             reverified.append({**record, "previous_body_sha256": previous["body_sha256"]})
         else:
             unchanged.append(identifier)
+    pending = dict(checkpoint["pending"])
+    for record in received + reverified:
+        pending[str(record["id"])] = record["body_sha256"]
     comments = dict(known)
     for identifier, comment in seen.items():
         comments[str(identifier)] = {"body_sha256": comment["body_sha256"], "updated_at": comment["updated_at"],
@@ -222,24 +241,38 @@ def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, dir
             markers.setdefault(marker, []).append({"id": int(identifier),
                                                    "body_sha256": comments[identifier]["body_sha256"]})
     save_checkpoint(checkpoint_path, {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
-                                      "high_water": high_water, "comments": comments})
+                                      "high_water": high_water, "comments": comments, "pending": pending})
     return {"schema": COMMENT_SCHEMA, "state": "READBACK_COMPLETE", "repository": repository, "issue": issue,
             "observed_at": _iso(now), "path": "ISSUE_COMMENT_LIST", "since": query.get("since"),
             "page_requests": requests, "received": received, "reverified": reverified,
             "unchanged_count": len(unchanged), "high_water": high_water, "markers": markers,
+            "pending": [{"id": int(key), "body_sha256": digest, "markers": comments[key]["markers"]}
+                        for key, digest in sorted(pending.items(), key=lambda item: int(item[0]))],
             "effect_ack_done": False}
 
 
-QUALIFIED_JOURNAL_MODES = {"delete"}
+def acknowledge(*, repository: str, issue: int, checkpoint_path: Path, identifier: int,
+                body_sha256: str) -> dict[str, Any]:
+    """Remove one pending obligation only after its processing, bound to its digest.
+
+    The readback checkpoint records reception; an obligation stays pending
+    across restarts until this explicit, digest-bound acknowledgement.
+    """
+    checkpoint = load_checkpoint(checkpoint_path, repository, issue)
+    key = str(identifier)
+    if key not in checkpoint["pending"]:
+        raise ReadbackHold("ACK_NOT_PENDING")
+    if checkpoint["pending"][key] != body_sha256:
+        raise ReadbackHold("ACK_DIGEST_MISMATCH")
+    del checkpoint["pending"][key]
+    save_checkpoint(checkpoint_path, checkpoint)
+    return {"schema": COMMENT_SCHEMA, "state": "ACKNOWLEDGED", "id": identifier,
+            "body_sha256": body_sha256, "pending_count": len(checkpoint["pending"]),
+            "effect_ack_done": False}
+
+
 SIDE_FILE_SUFFIXES = ("-wal", "-shm", "-journal")
 
-
-def _file_identity(path: Path) -> tuple[str, int, int, tuple[str, ...]]:
-    """Main-file digest plus the set of SQLite side files next to it."""
-    data = path.read_bytes()
-    status = path.stat()
-    side = tuple(suffix for suffix in SIDE_FILE_SUFFIXES if Path(f"{path}{suffix}").exists())
-    return _sha256(data), status.st_size, status.st_mtime_ns, side
 
 
 def observe_control_plane(path: Path | None, *, now: datetime) -> dict[str, Any]:
@@ -256,36 +289,58 @@ def observe_control_plane(path: Path | None, *, now: datetime) -> dict[str, Any]
         transition.private_path(path, existing=True)
     except (transition.TransitionError, OSError):
         return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_PATH_UNTRUSTED"}
-    before = _file_identity(path)
-    if before[3]:
-        # A WAL, shared-memory or hot rollback journal means the main file alone
-        # is not the logical state; only the qualified rollback mode is observed.
-        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_SIDE_FILES_PRESENT"}
-    # Decide the journal mode from the header bytes BEFORE opening: even a
-    # mode=ro connection to a WAL database creates -wal/-shm files (measured).
-    header = path.read_bytes()[:100]
-    if len(header) < 100 or header[:16] != b"SQLite format 3\x00":
-        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_NOT_SQLITE"}
-    if header[18] != 1 or header[19] != 1:
-        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_JOURNAL_MODE_UNQUALIFIED",
-                "journal_mode": "wal" if header[18] == 2 else "unknown"}
+    # One descriptor binds every check to the same inode (no path swap between
+    # checks); immutable=1 makes SQLite take no locks and create no side files.
     try:
-        db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_UNREACHABLE"}
+    try:
+        def identity() -> tuple[str, int, int, int, int, tuple[str, ...]]:
+            status = os.fstat(fd)
+            data = os.pread(fd, status.st_size, 0)
+            side = tuple(suffix for suffix in SIDE_FILE_SUFFIXES if Path(f"{path}{suffix}").exists())
+            return _sha256(data), status.st_size, status.st_mtime_ns, status.st_dev, status.st_ino, side
+
+        def same_inode() -> bool:
+            linked, opened = os.lstat(path), os.fstat(fd)
+            return (linked.st_dev, linked.st_ino) == (opened.st_dev, opened.st_ino)
+
+        before = identity()
+        if not same_inode():
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_PATH_SWAPPED"}
+        if before[5]:
+            # A WAL, shared-memory or hot rollback journal means the main file
+            # alone is not the logical state.
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_SIDE_FILES_PRESENT"}
+        header = os.pread(fd, 100, 0)
+        if len(header) < 100 or header[:16] != b"SQLite format 3\x00":
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_NOT_SQLITE"}
+        if header[18] != 1 or header[19] != 1:
+            # Even mode=ro on a WAL database creates -wal/-shm files (measured).
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_JOURNAL_MODE_UNQUALIFIED",
+                    "journal_mode": "wal" if header[18] == 2 else "unknown"}
         try:
-            db.execute("PRAGMA query_only=ON")
-            if db.execute("PRAGMA user_version").fetchone()[0] != 1:
-                return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_SCHEMA_UNSUPPORTED"}
-            journal = str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower()
-            if journal not in QUALIFIED_JOURNAL_MODES:
-                return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_JOURNAL_MODE_UNQUALIFIED",
-                        "journal_mode": journal}
-            state = transition.AuthorityControlPlane.state(db)
-        finally:
-            db.close()
-    except (sqlite3.Error, transition.TransitionError):
-        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_STATE_INVALID_OR_UNREADABLE"}
-    if _file_identity(path) != before:
-        return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_CHANGED_DURING_OBSERVATION"}
+            db = sqlite3.connect(f"file:/proc/self/fd/{fd}?mode=ro&immutable=1", uri=True, timeout=2)
+            try:
+                db.execute("PRAGMA query_only=ON")
+                if db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                    return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_SCHEMA_UNSUPPORTED"}
+                state = transition.AuthorityControlPlane.state(db)
+            finally:
+                db.close()
+        except (sqlite3.Error, transition.TransitionError):
+            if not same_inode():
+                return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_PATH_SWAPPED"}
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_STATE_INVALID_OR_UNREADABLE"}
+        # immutable=1 reads without locks, so a concurrent writer is detected
+        # here: any change of bytes, size, mtime, inode or side files is a HOLD.
+        if not same_inode():
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_PATH_SWAPPED"}
+        if identity() != before:
+            return {**base, "state": "HOLD", "reason": "CONTROL_PLANE_CHANGED_DURING_OBSERVATION"}
+    finally:
+        os.close(fd)
     binding = state["binding"]
     return {**base, "state": "OBSERVED", "phase": state["phase"],
             "authority_epoch": state["authority_epoch"], "revision": state["revision"],
@@ -293,7 +348,7 @@ def observe_control_plane(path: Path | None, *, now: datetime) -> dict[str, Any]
             "fence_sha256": _sha256(state["fence"].encode("ascii")),
             "state_sha256": _sha256(transition.canonical_json_bytes(state)),
             "binding": {key: binding[key] for key in ("node_id", "repository", "head", "tree")},
-            "sink_file_sha256": before[0]}
+            "sink_file_sha256": before[0], "read_mode": "FD_BOUND_IMMUTABLE"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -305,6 +360,12 @@ def main(argv: list[str] | None = None) -> int:
     comments.add_argument("--checkpoint", type=Path, required=True)
     comments.add_argument("--directory", type=Path, required=True)
     comments.add_argument("--overlap-seconds", type=int, default=DEFAULT_OVERLAP_SECONDS)
+    ack = commands.add_parser("ack")
+    ack.add_argument("--repository", required=True)
+    ack.add_argument("--issue", type=int, required=True)
+    ack.add_argument("--checkpoint", type=Path, required=True)
+    ack.add_argument("--id", type=int, required=True)
+    ack.add_argument("--body-sha256", required=True)
     plane = commands.add_parser("control-plane")
     plane.add_argument("--control-plane", type=Path)
     args = parser.parse_args(argv)
@@ -317,12 +378,18 @@ def main(argv: list[str] | None = None) -> int:
         except ReadbackHold as exc:
             result = {"schema": COMMENT_SCHEMA, "state": "HOLD", "reason": str(exc),
                       "checkpoint_unchanged": True, "effect_ack_done": False}
+    elif args.command == "ack":
+        try:
+            result = acknowledge(repository=args.repository, issue=args.issue, checkpoint_path=args.checkpoint,
+                                 identifier=args.id, body_sha256=args.body_sha256)
+        except ReadbackHold as exc:
+            result = {"schema": COMMENT_SCHEMA, "state": "HOLD", "reason": str(exc), "effect_ack_done": False}
     else:
         configured = args.control_plane or (Path(os.environ["QIKVRT_CONTROL_PLANE"])
                                             if os.environ.get("QIKVRT_CONTROL_PLANE") else None)
         result = observe_control_plane(configured, now=now)
     sys.stdout.write(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
-    return 0 if result["state"] in {"READBACK_COMPLETE", "OBSERVED"} else HOLD_EXIT
+    return 0 if result["state"] in {"READBACK_COMPLETE", "OBSERVED", "ACKNOWLEDGED"} else HOLD_EXIT
 
 
 if __name__ == "__main__":

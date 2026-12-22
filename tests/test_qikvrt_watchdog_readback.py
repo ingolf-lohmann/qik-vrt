@@ -77,7 +77,7 @@ class CommentReadbackTests(unittest.TestCase):
         items = [comment(1000 + i, f"c{i}", f"2026-12-22T09:{i // 60:02d}:{i % 60:02d}Z") for i in range(250)]
         result = self.run_readback(ListServer(items))
         self.assertEqual(len(result["received"]), 250)
-        self.assertEqual(result["page_requests"], 4)  # 3 pages + first-page recheck
+        self.assertEqual(result["page_requests"], 7)  # 3 pages + 3 rechecks + empty page 4
 
     def test_r02_page_shift_during_collection_holds(self):
         items = [comment(1000 + i, f"c{i}") for i in range(150)]
@@ -92,6 +92,60 @@ class CommentReadbackTests(unittest.TestCase):
         with self.assertRaisesRegex(rb.ReadbackHold, "CHANGED_DURING_COLLECTION|DUPLICATED"):
             self.run_readback(shifting)
         self.assertFalse(self.checkpoint.exists())
+
+    def test_d02_change_on_later_page_holds(self):
+        items = [comment(1000 + i, f"c{i}") for i in range(150)]
+        server = ListServer(items)
+        original = server.__call__
+
+        def editing(endpoint, destination):
+            value = original(endpoint, destination)
+            if endpoint.endswith("page=2") and "recheck" not in str(destination):
+                server.comments[140] = comment(1140, "edited during collection")
+            return value
+        with self.assertRaisesRegex(rb.ReadbackHold, "CHANGED_DURING_COLLECTION"):
+            self.run_readback(editing)
+        self.assertFalse(self.checkpoint.exists())
+
+    def test_d02_append_after_last_page_holds(self):
+        items = [comment(1000 + i, f"c{i}") for i in range(100)]
+        server = ListServer(items)
+        original = server.__call__
+
+        def appending(endpoint, destination):
+            value = original(endpoint, destination)
+            if endpoint.endswith("page=2") and "recheck" not in str(destination):
+                server.comments.append(comment(5000, "late"))
+            return value
+        with self.assertRaisesRegex(rb.ReadbackHold, "CHANGED_DURING_COLLECTION"):
+            self.run_readback(appending)
+
+    def test_d03_obligation_stays_pending_across_restart_until_ack(self):
+        server = ListServer([comment(1, "QIKVRT_A_V1")])
+        first = self.run_readback(server)
+        digest = first["received"][0]["body_sha256"]
+        restarted = self.run_readback(server)  # process restarted before processing
+        self.assertEqual(restarted["received"], [])
+        self.assertEqual([p["id"] for p in restarted["pending"]], [1])
+        with self.assertRaisesRegex(rb.ReadbackHold, "ACK_DIGEST_MISMATCH"):
+            rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                           identifier=1, body_sha256="0" * 64)
+        done = rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                              identifier=1, body_sha256=digest)
+        self.assertEqual(done["pending_count"], 0)
+        self.assertEqual(self.run_readback(server)["pending"], [])
+        with self.assertRaisesRegex(rb.ReadbackHold, "ACK_NOT_PENDING"):
+            rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                           identifier=1, body_sha256=digest)
+
+    def test_d03_edit_after_ack_becomes_pending_again(self):
+        server = ListServer([comment(1, "v1")])
+        first = self.run_readback(server)
+        rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                       identifier=1, body_sha256=first["received"][0]["body_sha256"])
+        server.comments[0] = comment(1, "v2", "2026-12-22T10:20:00Z")
+        result = self.run_readback(server)
+        self.assertEqual([p["id"] for p in result["pending"]], [1])
 
     def test_r03_repeated_reception_is_idempotent(self):
         server = ListServer([comment(1, "QIKVRT_A_V1")])
@@ -238,6 +292,47 @@ class ControlPlaneObservationTests(unittest.TestCase):
         before = sorted(p.name for p in path.parent.iterdir())
         self.assertEqual(rb.observe_control_plane(path, now=NOW)["state"], "OBSERVED")
         self.assertEqual(sorted(p.name for p in path.parent.iterdir()), before)
+
+    def test_d01_path_swap_holds(self):
+        path = make_sink(self.dir / "private")
+        other = make_sink(self.dir / "other")
+        real_connect = rb.sqlite3.connect
+
+        def swapping(*args, **kwargs):
+            os.replace(other, path)  # attacker swaps the file under the path
+            return real_connect(*args, **kwargs)
+        rb.sqlite3.connect = swapping
+        try:
+            result = rb.observe_control_plane(path, now=NOW)
+        finally:
+            rb.sqlite3.connect = real_connect
+        self.assertEqual((result["state"], result["reason"]), ("HOLD", "CONTROL_PLANE_PATH_SWAPPED"))
+
+    def test_d01_concurrent_write_holds(self):
+        path = make_sink(self.dir / "private")
+        real_connect = rb.sqlite3.connect
+
+        def writing(*args, **kwargs):
+            db = real_connect(path)
+            db.execute("UPDATE state SET document=document")
+            db.execute("PRAGMA user_version=1")
+            db.commit()
+            db.close()
+            with open(path, "r+b") as handle:  # guarantee a byte change
+                handle.seek(24)  # file change counter
+                handle.write(b"\x00\x00\x00\x07")
+            return real_connect(*args, **kwargs)
+        rb.sqlite3.connect = writing
+        try:
+            result = rb.observe_control_plane(path, now=NOW)
+        finally:
+            rb.sqlite3.connect = real_connect
+        self.assertEqual((result["state"], result["reason"]), ("HOLD", "CONTROL_PLANE_CHANGED_DURING_OBSERVATION"))
+
+    def test_d01_reads_through_descriptor_immutably(self):
+        path = make_sink(self.dir / "private")
+        result = rb.observe_control_plane(path, now=NOW)
+        self.assertEqual(result["read_mode"], "FD_BOUND_IMMUTABLE")
 
     def test_invalid_state_holds(self):
         path = make_sink(self.dir / "private")
