@@ -78,17 +78,27 @@ class StaticWriterLeaseTests(unittest.TestCase):
 
     def test_reconciliation_blocks_reexecution(self):
         a = self.m.acquire(self.store, "writerA", now=T0)
-        self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "UNCERTAIN", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "UNCERTAIN", nonce="n1", now=T0)
         with self.assertRaises(self.Fence) as ctx:
-            self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", now=T0)
+            self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", nonce="n2", now=T0)
         self.assertIn("RECONCILE_REQUIRED", str(ctx.exception))
         self.m.reconcile(self.store, a["fencing_token"], "upload-index", "ABSENT", now=T0)
-        r = self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", now=T0)
+        r = self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", nonce="n2", now=T0)
         self.assertEqual(r["obligations"], [])
+
+    def test_replay_same_nonce_different_content_refused(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-x", "VERIFIED", nonce="rep", now=T0)
+        # identical replay is idempotent
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-x", "VERIFIED", nonce="rep", now=T0)
+        # same nonce, different content -> replay/divergence refused
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.commit_effect(self.store, a["fencing_token"], "upload-y", "VERIFIED", nonce="rep", now=T0)
+        self.assertIn("JOURNAL_CONFLICT", str(ctx.exception))
 
     def test_open_obligation_survives_succession(self):
         a = self.m.acquire(self.store, "writerA", lease_seconds=60, now=T0)
-        self.m.commit_effect(self.store, a["fencing_token"], "upload-css", "UNCERTAIN", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-css", "UNCERTAIN", nonce="c1", now=T0)
         # lease expires; a new writer succeeds and still sees the open obligation
         b = self.m.acquire(self.store, "writerB", now=T0 + dt.timedelta(seconds=61))
         self.assertEqual([o["effect_id"] for o in b["obligations"]], ["upload-css"])
@@ -112,8 +122,9 @@ class StaticWriterLeaseTests(unittest.TestCase):
             self.m.acquire(pathlib.Path(d), "writerA", now=T0)
 
     # --- authority binding: no second authority (D07.1 / global single-writer) ---
-    def _auth(self, epoch, writer):
-        return {"schema": self.m.AUTHORITY_SCHEMA, "epoch": epoch, "writer": writer}
+    def _auth(self, epoch, writer, control_sha="a" * 40):
+        return {"schema": self.m.AUTHORITY_SCHEMA, "epoch": epoch, "writer": writer,
+                "control_sha": control_sha}
 
     def test_holder_must_be_authority_writer(self):
         with self.assertRaises(self.Fence) as ctx:
@@ -147,10 +158,28 @@ class StaticWriterLeaseTests(unittest.TestCase):
                            now=T0 + dt.timedelta(seconds=1))
         self.assertIn("AUTHORITY_EPOCH_REGRESSION", str(ctx.exception))
 
+    def test_manipulated_attestation_is_fenced(self):
+        r = self.m.acquire(self.store, "writerA", authority=self._auth(3, "writerA", "b" * 40), now=T0)
+        # same epoch/writer but a DIFFERENT control_sha (forged/stale authority ref)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.verify(self.store, r["fencing_token"], authority=self._auth(3, "writerA", "c" * 40), now=T0)
+        self.assertIn("AUTHORITY_SUPERSEDED", str(ctx.exception))
+
+    def test_invalid_attestation_shape_refused(self):
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerA",
+                           authority={"schema": self.m.AUTHORITY_SCHEMA, "epoch": 1, "writer": "writerA"}, now=T0)
+        self.assertIn("ATTESTATION_INVALID", str(ctx.exception))
+
+    def test_require_authority_partition_fails_closed(self):
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerA", require_authority=True, now=T0)
+        self.assertIn("AUTHORITY_ATTESTATION_REQUIRED", str(ctx.exception))
+
     # --- crash recovery (D07.4) ---
     def test_recover_surfaces_open_obligations(self):
         a = self.m.acquire(self.store, "writerA", now=T0)
-        self.m.commit_effect(self.store, a["fencing_token"], "upload-x", "UNCERTAIN", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-x", "UNCERTAIN", nonce="rx", now=T0)
         rec = self.m.recover(self.store, now=T0)
         self.assertTrue(rec["requires_reconcile"])
         self.assertEqual([o["effect_id"] for o in rec["open_obligations"]], ["upload-x"])

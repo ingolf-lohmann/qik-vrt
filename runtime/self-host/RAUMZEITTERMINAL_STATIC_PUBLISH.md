@@ -85,7 +85,16 @@ Gebaut (dieses Gerüst):
   nur in einer Vorprüfung. `recover()` ist der deterministische Crash-Recovery-Einstieg: er
   legt offene Verpflichtungen offen, die vor jeder Re-Ausführung unabhängig per Host-Readback
   zu reconcilen sind (keine Auto-Retry, keine Mutation).
-  Tests: `tests/test_static_writer_lease.py` (15). Der Mehrdatei-Remote-Adapter routet jede
+  **Attestierungs-Härtung (Abschnitt-1-Tabelle):** die Attestierung trägt die Authority-
+  Control-SHA (`control_sha`) → Authentizität (nennt eine bestimmte Authority-Control) und
+  Freshness (eine abgelöste Control passt bei `verify` nicht mehr); `require_authority`
+  erzwingt die Bindung (Nichtumgehbarkeit) und lässt bei nicht verifizierbarer Authority
+  keine Mutation zu (Partitionstoleranz, fail-closed); jede Mutation trägt eine `nonce`
+  (Replay-Schutz: identischer Replay idempotent, gleiche Nonce mit anderem Inhalt abgewiesen);
+  ein manipuliertes `control_sha` wird am `verify`-Punkt gefenced. Negativ-Regressionen für
+  manipulierte Attestierung, abgelaufene Lease, Generationswechsel, konkurrierende Writer,
+  Replay und Partition.
+  Tests: `tests/test_static_writer_lease.py` (19). Der Mehrdatei-Remote-Adapter routet jede
   produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
   Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
