@@ -129,9 +129,22 @@ Gebaut (dieses Gerüst):
   Admission/Intent/Unterbrechung/Replay/Reconciliation/Sukzession erhalten die Invarianten
   (strenge Generations-Monotonie, mitgeführte Obligations = Referenzmodell, rekonstruierte
   offene Menge disjunkt zu reconcilierten und gleich dem Modell).
-  Tests: `tests/test_static_writer_lease.py` (22, inkl. Modelltest). Der Mehrdatei-Remote-Adapter routet jede
-  produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
-  Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
+  Tests: `tests/test_static_writer_lease.py` (22, inkl. Modelltest).
+- `tools/qikvrt_static_multifile_publish.py` — **Mehrdatei-Remote-Adapter (A07 / Stufe 2)**.
+  Verallgemeinert das Einzeldatei-`STATIC_REMOTE`-Protokoll auf einen ganzen Site-Baum unter
+  Wiederverwendung seiner Sicherheitsdisziplin (absoluter symlink-freier Webroot, pro-Datei-CAS
+  auf den erwarteten Vorgänger, exklusiver flock, atomarer Staged-Replace + fsync) und erweitert
+  sie auf beliebig tiefe Relativpfade mit pro-Komponente-Symlink-/Traversal-Abweisung. Jede
+  produktive Mutation läuft durch die gefencete Lease: `verify` → `commit_effect` (Intent) →
+  Host-Write → signierte Readback-Evidenz → `reconcile`; der Publish ist **eine** gefencete
+  Obligation (reconcile-first-konform), die Pro-Datei-Bindung macht das Remote-CAS. **Dasselbe**
+  Remote-Skript wird in den Tests lokal gegen ein Temp-Webroot ausgeführt, sodass seine
+  Durchsetzungslogik (Pfadsicherheit, CAS, Atomarität, Abweisung) ohne Host qualifiziert ist;
+  ein veralteter Token lässt keinen Write zu. Tests: `tests/test_static_multifile_publish.py` (12):
+  verschachtelter Baum, idempotenter Republish, CAS-Update, Stale-Token-Fence, Path-Traversal,
+  absoluter Pfad, Symlink-Komponente, SHA-Mismatch, CAS-Vorgänger-Mismatch, Manifest-Sicherheit.
+  **Host-seitig offen (D07.7/D07.8):** der reale SSH-/Host-E2E-Nachweis und die *Erzeugung* der
+  signierten Readback-Evidenz am Originalhost — die Bindung erzwinge ich, den Beweis liefert der Host.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
   Diagnose** vor jeder produktiven Mutation. Sie ruft die vorhandenen Primitive
   (`static_binding`, `Receipts`-Lease, `static_read`) wieder auf und klassifiziert den
