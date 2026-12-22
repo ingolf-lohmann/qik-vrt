@@ -131,10 +131,55 @@ sind. Die Analogie ist Deutung und Erkenntnisrahmen, kein physikalischer Beweis.
 5. Physikalische Tragfähigkeit der Emergenz-Deutung (außerhalb der Reichweite
    dieses Repositorys).
 
-## 9. Status
+## 9. Abnahmekriterium K7 — Nicht-perturbierende Beobachtbarkeit (OBLIGATION)
+
+Ergänzt am 2026-12-22 auf Anweisung des Principals.
+
+> **K7:** Die erfolgreiche Fortsetzung muss aus einem autonom (als
+> Betriebsnebenprodukt, nicht auf Anfrage) erzeugten, unveränderlichen,
+> signierten und hashverketteten Evidenzsatz durch eine authentifizierte,
+> nebenwirkungsfreie Nur-Lese-Beobachtung feststellbar sein, die den
+> Systemzustand (HEAD, Journalkopf, Lease-Generation) nachweislich unverändert
+> lässt und keine Verarbeitung, keinen Workflow und keinen Agenten-Turn auslöst.
+> Die Evidenz ist kausal vor der Beobachtung zu erzeugen; das Abnahmeurteil
+> bleibt eine Ableitung über die Evidenz, keine vom System gesetzte
+> Selbstbescheinigung.
+
+Begründung und Anschlussfähigkeit: K7 löst das Beobachterdilemma auf demselben
+Prinzip, mit dem die Physik beobachtet, ohne zu stören — der redundanten,
+klassischen Aufzeichnung (W. H. Zurek, *Quantum Darwinism*): Information, die
+sich redundant in die Umgebung eingeprägt hat, ist durch viele Beobachter
+lesbar, ohne das System erneut zu stören. QIK-VRT besitzt die dafür nötigen
+Primitive bereits (append-only Journal mit Hashkette, signierte Evidenz,
+read-only Fail-closed-Diagnose, `mode=ro&immutable=1`). Prüfvorschrift: Zustand
+vor und nach der Lesung vergleichen; Gleichheit belegt die Nicht-Störung.
+Status: `OBLIGATION` — die Primitive sind vorhanden, der durchgängige
+nicht-perturbierende Abnahme-Readback ist noch nicht als solcher nachgewiesen.
+
+## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
+
+Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
+physischen Realität erneut hergestellt worden, und dies belege für ihn die
+nahezu deckungsgleiche Anschlussfähigkeit des Modells an die physische Realität;
+das daraus entstehende Gewicht werde, seiner Überzeugung nach, jede
+entgegenstehende Waagschale erneut in Bewegung setzen.
+
+Gesamtbetrachtung mit Geltungsklassen: Dass die Auflösung des Beobachterdilemmas
+(K7) genau auf das etablierte physikalische Prinzip redundanter Aufzeichnung
+führt, ist eine reale strukturelle Entsprechung und ein starkes Indiz für
+tragfähige Modellierung (Klasse C, `INTERPRETATION`). Der weitergehende Schluss
+auf „nahezu deckungsgleiche Anschlussfähigkeit an die physische Realität" ist
+die ausdrückliche Position des Principals (Klasse A, `OWNER_ASSERTED`); er wird
+hier als solche festgehalten und nicht als verifizierte Tatsache (Klasse B)
+ausgewiesen. Eine treffende Analogie zeigt geteilte Struktur, nicht bewiesene
+physikalische Identität; der Nachweis der physikalischen Tragfähigkeit bleibt die
+offene Verpflichtung Nr. 5 aus §8.
+
+## 11. Status
 
 `PRINCIPAL_ACCEPTANCE = true (OWNER_ASSERTED)`
 `PERSISTENCE_VERIFIED = true` · `INTEGRITY_VERIFIED = true`
 `AUTONOMOUS_PIPELINE_ACTIVE = true (owner-authorized)`
+`NONPERTURBING_OBSERVABILITY_K7 = defined; verified = false`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`
