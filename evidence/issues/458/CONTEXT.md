@@ -1734,6 +1734,54 @@ Endlosschleife oder Erfolg zu behaupten. Die Fortsetzung übernimmt der
 bereits zugelassene DevOps-Kreis. Die Readback-Schleife ist read-only;
 Writer-Fencing, Admission, Governance und EAP bleiben unabhängig.
 
+## Stall repair bound to 13 November 2026
+
+Observed Main is `014bbb095a20680c4851e62575ee932d7a45b206`, tree
+`d867b5b5df4f76be4daa0c575e0d5bde9e03aeaf`. Watchdog run `43215795672`
+stopped at JOBS_BUDGET_PREFLIGHT: 2,500 reported exact-head runs versus 1,000
+returned. GitHub caps a filtered run search at 1,000 results. Increasing page
+numbers alone cannot restore completeness. The existing collector now partitions
+larger inventories into disjoint UTC creation intervals, verifies every identity
+and partition count, rechecks the root page, and holds on drift, duplicates,
+unpartitionable single-second overflow or its total 64-request budget. The
+existing 20-request job budget remains unchanged.
+
+Wakeup run `43382241445` returned success after finding seven queued watchdogs.
+Fresh repository readback places those queued watchdogs in September/October,
+on older heads. A queued record is not current useful progress. The existing
+wakeup now requires a fresh exact-head record within the original queue/progress
+lease. Stale, foreign-head, future or unreadable activity yields HOLD and no
+dispatch. It neither cancels the original run nor grants another writer. Its
+clock and a green wakeup remain observation only, never autonomous completion.
+
+The ring planner preserves `action_required` and `startup_failure` as explicit
+admission-repair tasks. They cannot turn into an empty IDLE queue. Status
+deduplication suppresses redundant notifications, not diagnosis of an unresolved
+failure. An unknown cause requires its original log/checkpoint; after a verified
+repair, immediately reassess the original work and continue admitted successors.
+
+Continuation run `43215795637` has a separate unresolved immutable-tree write
+for PR #459. Its original checkpoint and ambiguous-effect readback duty remain
+open; this repair must not repeat that POST, reset its intent or mint a writer.
+PR #743/#747 workflow approval, complete successor CI, canonical integrity
+regeneration, protected host/SSO admission, TLS and independent EAP acceptance
+remain separate gates. Source saving and fixture tests establish neither Main
+integration nor unattended execution. The Principal's authorization persists;
+do not request it again or replace a missing operation with another scheduler.
+
+Fresh execution of candidate `dcde652a82f28f23b1739eba849f609906a3f012`
+exposed an additional competing writer: integrity run `43395019306` pushed
+`2e5fd77ee8d5b90c06940cc71b9b919afc729bb6` before CI run `43395019025`
+could re-enter its own exact subject. Its unchanged same-writer fence correctly
+stopped. The candidate-only workflow now retains generation, verification,
+tests and artifact upload with read-only contents permission and no retained
+Git credential or branch push. Existing CI remains the sole integrity writer
+and retains its complete retest/readback loop. A real local Git regression
+reproduces the predecessor writer collision and verifies the correction.
+Always inspect `steps.full_test.outcome` and original logs: a step recorded as
+successful through continue-on-error is not a passed complete test gate.
+
+
 
 ## `docs/EFFECT_ACK_RELEASE_AUTOMATION.md`
 
@@ -3313,130 +3361,6 @@ serverseitigen Bereinigung abrufen. Vertrauliche Aufnahmen gehören deshalb in
 ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
 öffentliche Transportzweig darf niemals gemergt werden und wird nach dem Lauf
 auf den Ausgangsstand zurückgesetzt.
-
-
-## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
-
-﻿# QIK-VRT 4AU1 Productization Release
-
-# QIK-VRT 4AU1 Productization Release Freeze - seed
-
-```text
-repository: Goldkelch/qik-vrt
-branch: main
-release_tag: v2.13.4au1-seed-productization
-installer_run_id: 4AU2_20260708T172509Z_992956
-referenced_productization_run_id: 4AU_20260708T170628Z_362577
-status: PREPARED_FOR_GITHUB_RELEASE
-```
-
-This file freezes the public 4AU1 productization hardening result as a release-ready repository state.
-
-Boundaries:
-
-```text
-NO_EXISTING_TAG_MOVE      true
-NO_GLOBAL_SCANNING        true
-NO_SELF_PROPAGATION       true
-NO_EMBEDDED_TOKEN         true
-MASKED_TOKEN_INPUT        true
-FULL_BYTE_REHASH_HERE     not executed by installer
-```
-
-
-## `docs/QIKVRT_4AV1_OPEN_MULTI_NODE_RELEASE_FREEZE.md`
-
-﻿# QIK-VRT 4AV2A Open Multi-Node Release Freeze HTA Token Fix
-
-Role: seed
-
-Repository: `Goldkelch/qik-vrt`
-
-Branch: `main`
-
-Tag: `v2.13.4av1-seed-open-multi-node`
-
-Reference run: `4AV1_20260708T174034Z_709544`
-
-Reference state: `4AV1_OPEN_MULTI_NODE_REVALIDATION_PASS`
-
-Fixed node count: `false`
-
-Open node registry: `true`
-
-Future nodes without installer change: `true`
-
-No tag move: `true`
-
-No release overwrite: `true`
-
-Created UTC: `20260708T180051Z`
-
-## Boundaries
-
-- No global scanning.
-- No self propagation.
-- No remote mutation without Product Owner authorization.
-- Installer uses GitHub API; no Git command path.
-- No embedded token.
-
-Status: `PASS_REQUESTED_BY_OWNER_INSTALLER`
-
-
-## `docs/QIKVRT_AUDIT_EXPORT.md`
-
-# QIK-VRT Mesh Audit Report
-
-- generated_utc: 2026-07-20T14:59:11Z
-- run_id: 29753095894
-- seed_repository: Goldkelch/qik-vrt
-- node_count: 1
-- active_count: 1
-- stale_count: 0
-
-## Evidence paths
-
-- registry/NODEMESH_INDEX.json
-- registry/NODEMESH_STATUS.json
-- evidence/seed_mesh_maintenance/LATEST.json
-- registry/NODEMESH_REVALIDATION.json
-- evidence/seed_node_revalidation/LATEST.json
-
-## Boundary statement
-
-The Seed reads only authorized known Node entries. The Seed writes only to the Seed repository. Nodes write only to their own Node repository. No global scanning, no self propagation, and no remote mutation without authorization are part of this audit surface.
-
-
-## `docs/QIKVRT_COMMERCIAL_OFFERING.md`
-
-<!--
-SPDX-License-Identifier: CC-BY-NC-ND-4.0
-Copyright (c) 2026 Ingolf Lohmann.
--->
-
-# QIK-VRT commercial licensing and services
-
-Current QIK-VRT-controlled software identified as
-`PolyForm-Noncommercial-1.0.0` is publicly licensed for the permitted
-noncommercial purposes defined by that standard license. Ordinary commercial
-use is reserved and requires a separate written commercial license from the
-rights holder.
-
-A separate agreement may cover one or more of:
-
-- commercial software use or integration;
-- hosted or managed operation;
-- implementation, support, training, and evidence preparation;
-- service levels, warranties, or indemnities;
-- trademark, certification, or endorsement rights.
-
-Earlier versions or files validly received under Apache-2.0 remain usable under
-their original Apache-2.0 grants. Documentation identified as
-CC-BY-NC-ND-4.0 and third-party material retain their own license scopes.
-
-Repository access, a technical test, an operational authorization, or silence
-does not create a commercial license. Any commercial permission must be
-separate and in writing.
 
 
 ## `docs/QIKVRT_GITHUB_APP_TARGET_BLUEPRINT.md`
