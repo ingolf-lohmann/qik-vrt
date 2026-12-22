@@ -71,6 +71,7 @@
         "zenodo-22283396"
       ],
       "article_ids": [
+        "der-entscheidende-unterschied",
         "universaler-transputer",
         "physics-nobel-2026-decay-continuity"
       ]
@@ -93,7 +94,7 @@
     "rule": "Neue Beiträge benötigen Quellenprüfung und die für ihren Inhalt geltende Veröffentlichungsfreigabe. Die Ressortfestlegung allein belegt keine automatische Veröffentlichung."
   },
   "owner_topic_decision_on": "2026-09-30",
-  "updated_on": "2026-10-13",
+  "updated_on": "2026-12-22",
   "publication_index": {
     "html": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.html",
     "json": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.json",
@@ -177,6 +178,23 @@
     }
   ],
   "articles": [
+    {
+      "id": "der-entscheidende-unterschied",
+      "href": "der-entscheidende-unterschied/",
+      "metadata_href": "der-entscheidende-unterschied/index.json",
+      "title": "Der entscheidende Unterschied",
+      "date": "2026-12-22",
+      "classification": "GENERAL_AUDIENCE_EXPLANATION_WITH_SEPARATED_EVIDENCE_SCOPE",
+      "canonical_url": "https://raumzeitterminal.de/news/der-entscheidende-unterschied/",
+      "languages": [
+        "de"
+      ],
+      "variants": [
+        "full"
+      ],
+      "metadata_sha256": "de9b44649725915b742ce2ff43b7d14e0ceca1af36c1b5d9c3bca117a580c721",
+      "related_publication_path": "docs/publications/2026-12-21-planck-causal-information/README.md"
+    },
     {
       "id": "universaler-transputer",
       "href": "universaler-transputer/",
