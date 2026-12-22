@@ -43,6 +43,11 @@ _TOOLS = pathlib.Path(__file__).resolve().parent
 if str(_TOOLS) not in sys.path:
     sys.path.insert(0, str(_TOOLS))
 from qikvrt_writer_fence import FenceBlocked, _now, _utc, SCHEMA as AUTHORITY_SCHEMA  # noqa: E402
+# Reuse the existing Ed25519 attestation verification (no second crypto core).
+_SRC = _TOOLS.parent / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+from qikvrt_crypto_core import verify_sig, canon as _crypto_canon  # noqa: E402
 
 SCHEMA = "qikvrt_static_writer_control_v1"
 JOURNAL_SCHEMA = "qikvrt_static_writer_journal_v1"
@@ -71,19 +76,35 @@ def _identity(value: str) -> str:
 _HEX40 = __import__("re").compile(r"[0-9a-f]{40}")
 
 
-def _attestation(value):
-    """A single-authority attestation derived from the existing writer_fence control.
-    ``control_sha`` is the authority control commit the attestation was read from;
-    binding to it gives authenticity (the attestation names a specific authority
-    control) and freshness (a superseded control no longer matches at verify). The
-    caller (the admitted adapter) must produce it from a FRESH authoritative read;
-    the host-local lease cannot itself contact the authority."""
+def attestation_message(epoch: int, writer: str, control_sha: str) -> bytes:
+    """Canonical bytes the authority signs. Reuses the authority crypto core's
+    canonicalization so the signature is over exactly these authenticated fields."""
+    return _crypto_canon({"schema": AUTHORITY_SCHEMA, "epoch": epoch,
+                          "writer": writer, "control_sha": control_sha})
+
+
+def _attestation(value, pubkey):
+    """A single-authority attestation. Authenticity is established by an Ed25519
+    signature (verified with the pinned authority public key ``pubkey``), NOT by a
+    self-asserted hash: HashMatch does not imply Authentic (review A01). ``control_sha``
+    binds the attestation to a specific authority control; ``pubkey`` is the trust
+    anchor, supplied out of band, never taken from the attestation itself."""
     if (not isinstance(value, dict) or value.get("schema") != AUTHORITY_SCHEMA
             or type(value.get("epoch")) is not int or value["epoch"] < 1
             or not isinstance(value.get("writer"), str) or not value["writer"]
             or not isinstance(value.get("control_sha"), str)
-            or not _HEX40.fullmatch(value["control_sha"])):
+            or not _HEX40.fullmatch(value["control_sha"])
+            or not isinstance(value.get("signature"), str) or not value["signature"]):
         raise FenceBlocked("STATIC_LEASE_AUTHORITY_ATTESTATION_INVALID")
+    if not isinstance(pubkey, str) or not pubkey:
+        raise FenceBlocked("STATIC_LEASE_AUTHORITY_PUBKEY_REQUIRED")
+    message = attestation_message(value["epoch"], value["writer"], value["control_sha"])
+    try:
+        authentic = verify_sig(pubkey, message, value["signature"])
+    except Exception:  # noqa: BLE001 — any malformed key/signature is a failed proof
+        authentic = False
+    if not authentic:
+        raise FenceBlocked("AUTHORITY_SIGNATURE_INVALID")
     return value
 
 
@@ -166,7 +187,35 @@ def _journal(store: pathlib.Path, epoch: int, generation: int, stage: str, value
         handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
+    # A06: fsync the journal directory so the entry survives a crash even if the
+    # control-record write that follows does not complete.
+    dir_fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
     return _digest(value)
+
+
+def _journal_obligations(store: pathlib.Path) -> list:
+    """Reconstruct open obligations from the durable journal alone (A06). An effect
+    journaled UNCERTAIN with no later matching reconcile entry is an open obligation,
+    even if a crash prevented the control record from recording it."""
+    directory = store / JOURNAL_DIR
+    if not directory.is_dir():
+        return []
+    effects, reconciled = {}, set()
+    for path in sorted(directory.glob("*.json")):
+        try:
+            entry = json.loads(path.read_bytes())
+        except (ValueError, OSError):
+            continue
+        name = path.name
+        if "-effect-" in name and entry.get("state") == "UNCERTAIN":
+            effects[entry.get("effect_id")] = entry
+        elif "-reconcile-" in name and entry.get("state") == "RECONCILED":
+            reconciled.add(entry.get("effect_id"))
+    return [entry for eid, entry in effects.items() if eid not in reconciled]
 
 
 def _token(epoch: int, generation: int, holder: str, acquired_at: str,
@@ -181,7 +230,7 @@ def _expired(control, now) -> bool:
     return _utc(control["expires_at"]) <= now
 
 
-def acquire(store, holder: str, *, authority=None, require_authority: bool = False,
+def acquire(store, holder: str, *, authority=None, authority_pubkey=None, require_authority: bool = True,
             lease_seconds: int = DEFAULT_LEASE_SECONDS, now=None) -> dict:
     """Admit at most one writer. Generation strictly increases; epoch increases on
     authorized succession (prior lease released or expired, or a different holder).
@@ -197,7 +246,7 @@ def acquire(store, holder: str, *, authority=None, require_authority: bool = Fal
         previous = _read_control(store)
         auth_epoch = auth_writer = auth_control_sha = None
         if authority is not None:
-            att = _attestation(authority)
+            att = _attestation(authority, authority_pubkey)
             auth_epoch, auth_writer, auth_control_sha = att["epoch"], att["writer"], att["control_sha"]
             if holder != auth_writer:
                 raise FenceBlocked("AUTHORITY_WRITER_MISMATCH")
@@ -229,7 +278,7 @@ def acquire(store, holder: str, *, authority=None, require_authority: bool = Fal
         return record
 
 
-def _verify_locked(control, token: str, now, authority) -> dict:
+def _verify_locked(control, token: str, now, authority, authority_pubkey) -> dict:
     """Pure fence check against an already-read control (one lock, one point)."""
     if control is None:
         raise FenceBlocked("STATIC_LEASE_NO_CONTROL")
@@ -242,7 +291,9 @@ def _verify_locked(control, token: str, now, authority) -> dict:
     if control.get("authority_epoch") is not None:
         if authority is None:
             raise FenceBlocked("AUTHORITY_ATTESTATION_REQUIRED")
-        att = _attestation(authority)
+        # A03: independently RE-AUTHENTICATE the attestation at this execution point
+        # (signature check), not merely compare it to the stored one.
+        att = _attestation(authority, authority_pubkey)
         if (att["writer"] != control["authority_writer"] or att["epoch"] != control["authority_epoch"]
                 or att["control_sha"] != control.get("authority_control_sha")):
             # The single authority has advanced (succession) or the attestation does
@@ -252,16 +303,17 @@ def _verify_locked(control, token: str, now, authority) -> dict:
     return control
 
 
-def verify(store, token: str, *, authority=None, now=None) -> dict:
+def verify(store, token: str, *, authority=None, authority_pubkey=None, now=None) -> dict:
     """The non-bypassable gate. Returns the admitted record, or raises FenceBlocked
     for a stale token, an expired lease, a released lease, or a superseded authority."""
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        return _verify_locked(_read_control(store), token, now, authority)
+        return _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
 
 
-def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str, authority=None, now=None) -> dict:
+def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str,
+                  authority=None, authority_pubkey=None, now=None) -> dict:
     """Record a productive effect under the admitted lease. ``outcome`` is one of
     VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation that fences re-execution.
 
@@ -281,11 +333,13 @@ def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str
     with _locked(store):
         # flock is not reentrant across file descriptors in one process, so the
         # fence check and the state transition share this one lock.
-        control = _verify_locked(_read_control(store), token, now, authority)
+        control = _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
         if any(o["effect_id"] == effect_id and o["state"] == "UNCERTAIN" for o in control["obligations"]):
             raise FenceBlocked("STATIC_LEASE_RECONCILE_REQUIRED")
+        # A05: the keyed entry is deterministic (no timestamp), so a time-shifted
+        # identical replay is byte-identical and idempotent, not a spurious conflict.
         entry = {"effect_id": effect_id, "nonce": nonce, "state": outcome,
-                 "epoch": control["epoch"], "generation": control["generation"], "at": now.isoformat()}
+                 "epoch": control["epoch"], "generation": control["generation"]}
         # The nonce keys the immutable journal entry: an identical replay is idempotent;
         # the same nonce with different content is a replay/divergence and is refused.
         _journal(store, control["epoch"], control["generation"], "effect-" + nonce, entry)
@@ -297,21 +351,23 @@ def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str
         return record
 
 
-def reconcile(store, token: str, effect_id: str, verified_outcome: str, *, now=None) -> dict:
+def reconcile(store, token: str, effect_id: str, verified_outcome: str, *,
+              authority=None, authority_pubkey=None, now=None) -> dict:
     """Resolve an UNCERTAIN obligation after an independent re-check, before any
-    re-execution. ``verified_outcome`` is VERIFIED (effect happened) or ABSENT."""
+    re-execution. ``verified_outcome`` is VERIFIED (effect happened) or ABSENT.
+
+    A04: reconciliation enforces the full fence (authority binding + lease expiry),
+    not only a token match, so a stale/superseded or expired writer cannot resolve
+    an obligation."""
     if verified_outcome not in ("VERIFIED", "ABSENT"):
         raise FenceBlocked("STATIC_LEASE_RECONCILE_OUTCOME_INVALID")
     effect_id = _identity(effect_id)
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        control = _read_control(store)
-        if control is None or control["fencing_token"] != token:
-            raise FenceBlocked("STALE_FENCING_TOKEN")
+        control = _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
         obligations = [o for o in control["obligations"] if o["effect_id"] != effect_id]
-        resolved = {"effect_id": effect_id, "state": "RECONCILED", "resolution": verified_outcome,
-                    "at": now.isoformat()}
+        resolved = {"effect_id": effect_id, "state": "RECONCILED", "resolution": verified_outcome}
         _journal(store, control["epoch"], control["generation"],
                  "reconcile-" + _digest(resolved)[:16], resolved)
         record = dict(control, obligations=obligations)
@@ -340,11 +396,25 @@ def recover(store, *, now=None) -> dict:
     now = now or _now()
     with _locked(store):
         control = _read_control(store)
+        journal_open = _journal_obligations(store)
     if control is None:
-        return {"state": "NO_LEASE", "open_obligations": [], "requires_reconcile": False, "expired": False}
+        # A journal may hold obligations from a crash before the first control write.
+        return {"state": "NO_LEASE", "open_obligations": journal_open,
+                "requires_reconcile": bool(journal_open), "expired": False,
+                "reconstructed_from_journal": bool(journal_open)}
+    # Union of control-recorded and journal-reconstructed obligations (A06): an
+    # incomplete transition (journalled but not yet in the control) is not lost.
+    by_id = {o["effect_id"]: o for o in control["obligations"]}
+    reconstructed = False
+    for entry in journal_open:
+        if entry.get("effect_id") not in by_id:
+            by_id[entry["effect_id"]] = entry
+            reconstructed = True
+    obligations = list(by_id.values())
     return {"state": control["state"], "epoch": control["epoch"], "generation": control["generation"],
-            "open_obligations": control["obligations"], "requires_reconcile": bool(control["obligations"]),
-            "expired": control["state"] == "CLAIMED" and _expired(control, now)}
+            "open_obligations": obligations, "requires_reconcile": bool(obligations),
+            "expired": control["state"] == "CLAIMED" and _expired(control, now),
+            "reconstructed_from_journal": reconstructed}
 
 
 def session_status(store, *, now=None) -> dict:

@@ -94,7 +94,16 @@ Gebaut (dieses Gerüst):
   ein manipuliertes `control_sha` wird am `verify`-Punkt gefenced. Negativ-Regressionen für
   manipulierte Attestierung, abgelaufene Lease, Generationswechsel, konkurrierende Writer,
   Replay und Partition.
-  Tests: `tests/test_static_writer_lease.py` (19). Der Mehrdatei-Remote-Adapter routet jede
+  **Static-Review-Fixes A01–A06:** Authentizität per **Ed25519-Signatur** (verifiziert mit
+  dem gepinnten Authority-Public-Key über `qikvrt_crypto_core.verify_sig`; `HashMatch ⇏
+  Authentic`, A01); `require_authority` **standardmäßig True** (keine ungebundene Admission
+  per Default, A02); `verify` **re-authentifiziert** die Attestierung bei jedem Aufruf
+  (A03); `reconcile` setzt die volle Fence durch (Authority + Ablauf, A04); der
+  Replay-Journaleintrag ist **zeitstempelfrei** (zeitversetzter identischer Replay bleibt
+  idempotent, A05); `recover()` rekonstruiert offene Verpflichtungen **aus Control UND
+  Journal** mit Directory-fsync (eine abgebrochene Transition bleibt erhalten, A06). A07
+  (externe Mutation im geschützten Pfad) ist der Remote-Adapter, Stufe 2.
+  Tests: `tests/test_static_writer_lease.py` (24). Der Mehrdatei-Remote-Adapter routet jede
   produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
   Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige

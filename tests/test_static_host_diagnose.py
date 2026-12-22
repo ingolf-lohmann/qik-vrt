@@ -206,7 +206,7 @@ class StaticHostDiagnoseTests(unittest.TestCase):
         store = pathlib.Path(self._tmp.name) / "lease"
         store.mkdir(mode=0o700)
         past = dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc)
-        lease.acquire(store, "writerA", lease_seconds=1, now=past)  # long expired
+        lease.acquire(store, "writerA", require_authority=False, lease_seconds=1, now=past)  # long expired
         base = self._use_stub()
         r = self.mod.diagnose(_args(lease_store=store, **base))
         self.assertEqual(r["diagnostic_code"], "HOLD_SESSION_EXPIRED")
