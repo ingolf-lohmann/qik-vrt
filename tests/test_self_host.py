@@ -2,6 +2,7 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: OpenAI Codex.
 """Real exported-process tests; local filesystem/HTTP evidence, not deployment."""
 from __future__ import annotations
+from tools import qikvrt_artifact_succession as succession
 import contextlib
 import hashlib
 import importlib.util
@@ -1399,8 +1400,10 @@ print('PACKAGED_FALLBACK_SOURCE_VERIFIED; NATIVE_EFFECT_NOT_EXECUTED')
             self.assertEqual(body, (self.export / "docs/monitor" / name).read_text())
             self.assertEqual(self.get(route, method="POST")[0], 405)
         original = (self.export / "docs/monitor/scheibenhard-original.html").read_bytes()
-        self.assertEqual(hashlib.sha256(original).hexdigest(),
-                         "141035ce256549227e3a427fe0db5558a7356c530ec4d7662abddad4a0b80de6")
+        # Pinned original or its recorded authorized successor (one shared rule).
+        self.assertIsNotNone(succession.satisfies(
+            "docs/monitor/scheibenhard-original.html",
+            "141035ce256549227e3a427fe0db5558a7356c530ec4d7662abddad4a0b80de6", 19160, data=original))
         code, runtime = self.get("/api/runtime")
         self.assertEqual(code, 200)
         self.assertFalse(runtime["public_routing_verified"])
