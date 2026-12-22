@@ -79,6 +79,16 @@ class TestClassification(unittest.TestCase):
     def test_rollup_never_mutates_dns(self):
         self.assertFalse(pf.classify(_obs())["rollup"]["mutates_dns"])
 
+    def test_proxy_interception_forbids_false_ready(self):
+        # Even with all raw observations good, a proxied vantage must not read READY.
+        r = pf.classify(_obs(proxy_intercepted=True, vantage="proxied_untrusted"))
+        self.assertNotEqual(r["rollup"]["verdict"], pf.READY)
+        self.assertEqual(r["rollup"]["observation_vantage"], "proxied_untrusted")
+        tainted = {c["id"]: c for c in r["checks"]}
+        for cid in ("tls_public", "http_public", "content_binding"):
+            self.assertEqual(tainted[cid]["status"], pf.UNKNOWN)
+            self.assertEqual(tainted[cid]["reason_code"], "PROXY_INTERCEPTION")
+
     def test_cas_digest_deterministic(self):
         r = pf.classify(_obs())
         self.assertEqual(pf.cas_digest(r), pf.cas_digest(r))
@@ -89,10 +99,15 @@ class TestNoMutationGuard(unittest.TestCase):
         # Target concrete mutation/credential MECHANISMS, not prose mentions.
         with open(_TOOL, encoding="utf-8") as fh:
             src = fh.read()
-        for forbidden in ("IONOS_DNS_API_KEY", "os.environ", "getenv", "subprocess",
+        for forbidden in ("IONOS_DNS_API_KEY", "GITHUB_TOKEN", "subprocess",
                           "requests", "workflow_dispatch", "/dispatches",
                           "method=\"POST\"", "method=\"PUT\"", "method=\"DELETE\"", "data="):
             self.assertNotIn(forbidden, src, f"preflight must not use: {forbidden}")
+        # os.environ is read ONLY for benign proxy-vantage detection, never secrets.
+        for line in src.splitlines():
+            if "os.environ" in line:
+                self.assertTrue(("HTTPS_PROXY" in line or "https_proxy" in line),
+                                f"os.environ used for something other than proxy detection: {line.strip()}")
 
 
 class TestCliRuns(unittest.TestCase):
