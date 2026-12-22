@@ -65,12 +65,38 @@ def observe(host, target_ipv4, expect_bytes, timeout):
     return obs
 
 
+# Issuer organisation substrings that indicate a private / enterprise / MITM CA
+# rather than a public web CA. Not exhaustive by design (see path integrity).
+_PRIVATE_CA_MARKERS = ("anthropic", "mitm", "proxy", "internal", "corp ", "enterprise", "qik")
+
+
 def _proxy_intercepted(issuers):
     if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
         return True
     if os.path.exists(os.path.expanduser("~/.ccr/ca-bundle.crt")):
         return True
-    return any(iss and "anthropic" in str(iss).lower() for iss in issuers)
+    return any(iss and any(m in str(iss).lower() for m in _PRIVATE_CA_MARKERS) for iss in issuers)
+
+
+# External predicates whose truth depends on an unmediated TLS/HTTP path.
+_EXTERNAL_PREDICATES = ("tls_public", "origin_direct", "http_public", "content_binding")
+
+
+def path_integrity_state(obs):
+    """Statement-relative observation-path integrity for external TLS/HTTP claims.
+
+    INTERCEPTED: a re-signing proxy / private CA is detected on the path.
+    UNVERIFIED:  no interception marker found, but the vantage was NOT attested
+                 as unmediated -- absence of a marker is not proof of a direct
+                 path, so external-TLS claims remain unqualified.
+    ESTABLISHED: the operator attested an un-proxied vantage AND no interception
+                 marker was detected; external-TLS claims may be admitted.
+    """
+    if obs.get("proxy_intercepted"):
+        return "INTERCEPTED"
+    if not obs.get("vantage_attested"):
+        return "UNVERIFIED"
+    return "ESTABLISHED"
 
 
 def _tls_probe(connect_host, sni, timeout):
@@ -167,16 +193,24 @@ def classify(obs):
     if "origin_direct" in obs:
         checks.append(_tls_check("origin_direct", obs["origin_direct"]))
 
-    # Vantage integrity: if a re-signing proxy intercepts egress, external
-    # TLS/HTTP observations are not trustworthy -> never let them read READY.
-    if obs.get("proxy_intercepted"):
-        for c in checks:
-            if c["id"] in ("tls_public", "origin_direct", "http_public", "content_binding"):
+    # Observation-path integrity (Admissible(e,p) => PathIntegrity(e,p)):
+    # an external-TLS/HTTP claim is admissible only if its path is adequate for
+    # THAT claim. Absence of a proxy marker is not proof of a direct path.
+    state = path_integrity_state(obs)
+    for c in checks:
+        if c["id"] in _EXTERNAL_PREDICATES:
+            c["path_integrity"] = state
+            if state != "ESTABLISHED" and c["status"] in (READY, BLOCKED):
                 c["status"] = UNKNOWN
-                c["reason_code"] = "PROXY_INTERCEPTION"
-                c["detail"] = ("Egress is intercepted by a re-signing proxy (issuer Anthropic / "
-                               "HTTPS_PROXY set); external TLS/HTTP state is not observable truthfully "
-                               "from this vantage. Run the preflight from an un-proxied host.")
+                if state == "INTERCEPTED":
+                    c["reason_code"] = "PROXY_INTERCEPTION"
+                    c["detail"] = ("Egress intercepted by a re-signing proxy (HTTPS_PROXY / private CA / "
+                                   "~/.ccr bundle); external TLS/HTTP state is not observable truthfully here.")
+                else:
+                    c["reason_code"] = "OBSERVATION_PATH_UNVERIFIED"
+                    c["detail"] = ("Vantage not attested as un-proxied; absence of a proxy marker is not "
+                                   "proof of a direct path. Re-run with --attest-unproxied-vantage from a "
+                                   "host whose egress is known to be unmediated.")
 
     # Authenticated provider-side zone binding is not publicly observable.
     checks.append(_chk("provider_binding", UNKNOWN, "PROVIDER_BINDING_OWNER_SCOPE",
@@ -200,6 +234,7 @@ def classify(obs):
                      "FAILED": "causal recovery"}[verdict],
         "mutates_dns": False,
         "observation_vantage": obs.get("vantage", "direct"),
+        "path_integrity": state,
         "note": "Read-only. READY means publicly observable serving is good; it never triggers a commit.",
     }
     return {"schema": "qikvrt_golive_preflight_v1", "observed_at": obs.get("observed_at"),
@@ -230,6 +265,9 @@ def main(argv):
                     help="repository artifact the served root must match")
     ap.add_argument("--snapshot-out", default="", help="write recoverable observable-state snapshot JSON here")
     ap.add_argument("--timeout", type=float, default=8.0)
+    ap.add_argument("--attest-unproxied-vantage", action="store_true",
+                    help="operator asserts this run's egress is unmediated; still refused if a "
+                         "proxy/private-CA marker is detected. Required before external-TLS claims READY.")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv[1:])
 
@@ -241,7 +279,17 @@ def main(argv):
         pass
 
     obs = observe(args.host, args.target_ipv4 or None, expect_bytes, args.timeout)
+    obs["vantage_attested"] = bool(args.attest_unproxied_vantage)
     result = classify(obs)
+    result["observer"] = {
+        "host_probed": args.host,
+        "vantage_attested_unproxied": obs["vantage_attested"],
+        "https_proxy_env_present": bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")),
+        "ccr_ca_bundle_present": os.path.exists(os.path.expanduser("~/.ccr/ca-bundle.crt")),
+        "observed_issuers": [t.get("issuer") for t in (obs.get("tls_public"), obs.get("origin_direct"))
+                             if isinstance(t, dict)],
+        "proxy_intercepted": bool(obs.get("proxy_intercepted")),
+    }
     result["cas_digest"] = cas_digest(result)
     result["evidence_valid_until"] = time.strftime(
         "%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 900))  # 15 min temporal validity

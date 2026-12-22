@@ -27,6 +27,7 @@ def _obs(**over):
         "dns": {"a": ["217.160.0.52"], "aaaa": ["2001:8d8:100f:f000::205"]},
         "tls_public": {"ok": True, "not_after": "Jan 21 2027", "subject": "raumzeitterminal.de"},
         "http_public": {"status": 200, "sha256": "deadbeef", "bytes": 10, "content_matches": True},
+        "vantage_attested": True,  # positive tests represent an attested un-proxied vantage
     }
     o.update(over)
     return o
@@ -78,6 +79,20 @@ class TestClassification(unittest.TestCase):
 
     def test_rollup_never_mutates_dns(self):
         self.assertFalse(pf.classify(_obs())["rollup"]["mutates_dns"])
+
+    def test_unverified_vantage_forbids_false_ready(self):
+        # No proxy marker, but vantage NOT attested -> external claims stay UNKNOWN.
+        r = pf.classify(_obs(vantage_attested=False))
+        self.assertNotEqual(r["rollup"]["verdict"], pf.READY)
+        self.assertEqual(r["rollup"]["path_integrity"], "UNVERIFIED")
+        tainted = {c["id"]: c for c in r["checks"]}
+        self.assertEqual(tainted["tls_public"]["status"], pf.UNKNOWN)
+        self.assertEqual(tainted["tls_public"]["reason_code"], "OBSERVATION_PATH_UNVERIFIED")
+
+    def test_attested_unproxied_vantage_can_be_ready(self):
+        r = pf.classify(_obs(vantage_attested=True))
+        self.assertEqual(r["rollup"]["verdict"], pf.READY)
+        self.assertEqual(r["rollup"]["path_integrity"], "ESTABLISHED")
 
     def test_proxy_interception_forbids_false_ready(self):
         # Even with all raw observations good, a proxied vantage must not read READY.
