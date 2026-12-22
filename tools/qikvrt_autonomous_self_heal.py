@@ -776,9 +776,31 @@ def eligible_pr(pr: Mapping[str, Any], repository: str) -> bool:
             and SHA_PATTERN.fullmatch(head.get("sha") or "") is not None)
 
 
+DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
+                              + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})")
+
+
+def deferred_heads(refs: Sequence[Mapping[str, Any]], base: str) -> set[tuple[int, str]]:
+    """Cause-bound deferrals: (pull request, exact head) rejected on this base.
+
+    A deferral is created only after an atomic, effect-free FORBIDDEN claim
+    rejection. It binds the exact head and base, so any head or base change
+    re-admits the pull request automatically, without a principal impulse.
+    """
+    result = set()
+    for ref in refs:
+        match = DEFERRAL_PATTERN.fullmatch(ref.get("ref") or "")
+        if match is None or ref.get("object", {}).get("sha") != match.group(3):
+            raise SelfHealBlock("malformed continuation deferral inventory")
+        if match.group(3) == base:
+            result.add((int(match.group(1)), match.group(2)))
+    return result
+
+
 def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
              attempts: Sequence[Mapping[str, Any]],
-             comments: Mapping[int, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
+             comments: Mapping[int, Sequence[Mapping[str, Any]]],
+             deferred: frozenset[tuple[int, str]] | set[tuple[int, str]] = frozenset()) -> list[dict[str, Any]]:
     """Least recently attempted, then PR number. Heads never reset service age.
 
     Native workflow concurrency serializes distinct runs. The run claim below
@@ -797,6 +819,8 @@ def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
         if not eligible_pr(pr, repository):
             continue
         number = int(pr["number"])
+        if (number, pr["head"]["sha"]) in deferred:
+            continue
         legacy = [str(comment.get("created_at") or "")
                   for comment in comments.get(number, [])
                   if (comment.get("user") or {}).get("login") == "github-actions[bot]"
@@ -822,7 +846,8 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
             raise SelfHealBlock("malformed continuation turn inventory")
         turn_numbers.append(int(match.group(1)))
     main_sha = api.ref("refs/heads/main")["object"]["sha"]
-    ranked = rank_prs(prs, api.repository, attempts, comments)
+    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"), main_sha)
+    ranked = rank_prs(prs, api.repository, attempts, comments, deferred)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
             "ranked": ranked, "selected": ranked[0] if ranked else None,
@@ -838,6 +863,24 @@ def reobserve_selection(api: GitHubREST, plan: Mapping[str, Any], head: str) -> 
             or api.ref("refs/heads/main")["object"]["sha"] != plan["base_sha"]):
         raise SelfHealBlock("opt-in, exact head, branch or current main changed")
     return pr
+
+
+def _acquire_forbidden(run_id: int) -> bool:
+    """True only if this run's acquire journal recorded a GraphQL FORBIDDEN."""
+    root = os.environ.get("RUNNER_TEMP", "")
+    if not os.path.isabs(root):
+        return False
+    found = False
+    for path in pathlib.Path(root, "qikvrt-writer-acquire").glob(f"acquire-{run_id}-*/response.json"):
+        try:
+            stdout = json.loads(path.read_text()).get("stdout") or ""
+            errors = json.loads(stdout).get("errors") or []
+        except (OSError, ValueError, AttributeError):
+            return False
+        if not errors or any((error or {}).get("type") != "FORBIDDEN" for error in errors):
+            return False
+        found = True
+    return found
 
 
 def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[str, Any]:
@@ -858,6 +901,14 @@ def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[st
     try:
         claim = writer_fence.acquire(api, plan, run_id)
     except RuntimeError as exc:
+        if str(exc) == "CLAIM_REJECTED" and _acquire_forbidden(run_id):
+            # Effect-free (readback-proven) and caused by missing integration
+            # permission for this exact head: defer it so other eligible
+            # pull requests are selected. Never retried on the same cause.
+            ref = (CONTINUATION_REFS + f"deferrals/{selected['pull_request']}/"
+                   f"{selected['head_sha']}-{plan['base_sha']}")
+            api.create_once(ref, plan["base_sha"])
+            raise SelfHealBlock("CLAIM_REJECTED_FORBIDDEN_DEFERRED") from exc
         raise SelfHealBlock(str(exc)) from exc
     successors = api.pages(f"git/matching-refs/qikvrt/pr-continuation/effects/{selected['pull_request']}/")
     resume = []
