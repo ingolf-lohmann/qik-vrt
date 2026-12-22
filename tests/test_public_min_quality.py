@@ -67,6 +67,8 @@ class TestMinimumQuality(unittest.TestCase):
             rel = os.path.relpath(p, _REPO)
             if "/impressum/" not in s:
                 problems.append(f"{rel}: missing Impressum link (/impressum/)")
+            if "/datenschutz/" not in s:
+                problems.append(f"{rel}: missing Datenschutz link (/datenschutz/)")
             if "ViSdP" not in s:
                 problems.append(f"{rel}: missing press-law responsible (ViSdP)")
             if "by-nc-nd" not in s.lower() and "creativecommons" not in s.lower():
@@ -81,6 +83,16 @@ class TestMinimumQuality(unittest.TestCase):
         self.assertIn("Ingolf Lohmann", s)
         self.assertIn("18 Abs. 2 MStV", s, "ViSdP legal basis must be cited")
         self.assertIn("5 TMG", s, "Diensteanbieter legal basis must be cited")
+
+    def test_required_legal_pages_exist(self):
+        for rel in ("impressum/index.html", "datenschutz/index.html", "barrierefreiheit/index.html"):
+            self.assertTrue(os.path.exists(os.path.join(_DOCS, rel)), f"missing required page: {rel}")
+
+    def test_sitemap_and_robots_present(self):
+        self.assertTrue(os.path.exists(os.path.join(_DOCS, "sitemap.xml")))
+        with open(os.path.join(_DOCS, "robots.txt"), encoding="utf-8") as fh:
+            robots = fh.read()
+        self.assertIn("Sitemap: https://raumzeitterminal.de/sitemap.xml", robots)
 
     def test_landing_has_multilingual_entry_and_panpsychism_hook(self):
         p = os.path.join(_DOCS, "index.html")
