@@ -67,6 +67,8 @@
       "build_input_check": "python3 -B tools/qikvrt_iac_input_check.py",
       "temdd_qualification": "tests/test_universal_terminal_compose_temdd.py (compose topology/hardening/subnet contract)",
       "deploy_runbook": "deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md",
+      "ha_orchestration": "deploy/universal-terminal/stack.swarm.yaml (Swarm; replicas for stateless, singletons + postgres primary/replica for stateful; qualified by tests/test_orchestration_manifest.py)",
+      "ha_runbook": "docs/QIKVRT_HOCHVERFUEGBARKEIT_RUNBOOK.md",
       "image_publish": {
         "workflow": ".github/workflows/qikvrt_universal_terminal_image_publish.yml",
         "registry_image": "ghcr.io/ingolf-lohmann/qik-vrt/universal-terminal",
