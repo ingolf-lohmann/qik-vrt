@@ -202,6 +202,17 @@ class CommentReadbackTests(unittest.TestCase):
             {"id": 1, "body_sha256": result["received"][0]["body_sha256"]}]})
         self.assertEqual(len(result["markers"]["QIKVRT_OWN_RECEIPT_V1"]), 2)
 
+    def test_readback_preserves_dispatch_records(self):
+        server = ListServer([comment(1, "a")])
+        self.run_readback(server)
+        value = json.loads(self.checkpoint.read_bytes())
+        value["dispatched"] = {"1": {"key": "k" * 0 + "1" * 64, "body_sha256": value["comments"]["1"]["body_sha256"],
+                                     "head": "a" * 40, "tree": "b" * 40}}
+        rb.save_checkpoint(self.checkpoint, value)
+        server.comments.append(comment(2, "b", "2026-12-22T10:00:00Z"))
+        self.run_readback(server)
+        self.assertIn("1", json.loads(self.checkpoint.read_bytes())["dispatched"])
+
     def test_r03_repeated_reception_is_idempotent(self):
         server = ListServer([comment(1, "QIKVRT_A_V1")])
         first = self.run_readback(server)

@@ -13,8 +13,11 @@
 #
 # Runs only trusted default-branch code, never for pull_request-triggered
 # watchdog runs, with a job-scoped write permission. Phase OBSERVE only:
-# PULL -> COMMENTS -> CAS-PUSH I into refs/qikvrt/watchdog-readback/765/checkpoint.
-# PROCESS, VERIFY and ACK stay with the existing repair consumer.
+# OBSERVE  = PULL -> COMMENTS -> CAS-PUSH I into refs/qikvrt/watchdog-readback/765/checkpoint;
+# CYCLE    = VERIFY dispatched obligations against run, receipt and key-bound effect,
+#            ACK them (digest + evidence bound), DISPATCH the next eligible obligation
+#            to claude.yml via repository_dispatch, CAS-PUSH II, name the successor.
+# Eligible = contains the line "QIKVRT_DISPATCH: claude" and its author has write access.
 name: QIKVRT watchdog durable obligations
 
 on:
@@ -40,6 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
       issues: read
     env:
@@ -81,6 +85,23 @@ jobs:
             --local "$RUNNER_TEMP/qikvrt-checkpoint/checkpoint.json" \
             --directory "$root/pages" > "$root/observe-receipt.json" || status=$?
           cat "$root/observe-receipt.json"
+          exit "$status"
+
+      - name: Verify, acknowledge, dispatch and select the successor (CAS-PUSH II)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.qikvrt/durable-obligations
+          status=0
+          python3 -B tools/qikvrt_autonomy_cycle.py cycle \
+            --repository "$REPOSITORY" --issue "$WORK_ITEM" \
+            --local "$RUNNER_TEMP/qikvrt-checkpoint/checkpoint.json" \
+            --head "$(git rev-parse --verify HEAD^{commit})" \
+            --tree "$(git rev-parse --verify HEAD^{tree})" > "$root/cycle-receipt.json" || status=$?
+          cat "$root/cycle-receipt.json"
           exit "$status"
 
       - name: Preserve the durable-obligation receipt
