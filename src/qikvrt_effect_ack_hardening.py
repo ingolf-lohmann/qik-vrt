@@ -23,10 +23,12 @@ PREDICATES = ("origin", "context", "semantics", "effect", "risk", "responsibilit
 _REQUIRED_CERT_FIELDS = ("H", "B", "G", "R", "T", "F", "pi", "tau", "sigma", "evidence")
 
 
-def predicate_message(predicate: str, H: str, B: str) -> bytes:
-    """Canonical message an independent verifier signs to attest predicate A_i
-    for object B at evidence root H. Deterministic -> reproducible verification."""
-    return _canon({"predicate": predicate, "H": H, "B": B})
+def attestation_message(predicate: str, cert: dict, at) -> bytes:
+    """Canonical message a verifier signs to attest predicate A_i at time 'at'. It covers
+    every certificate field except the evidence itself, so policy, validity period,
+    verifier set and signing time cannot be changed after signing."""
+    return _canon({"predicate": predicate, "at": at,
+                   "certificate": {k: v for k, v in cert.items() if k != "evidence"}})
 
 
 def evidence_root(cert: dict) -> str:
@@ -108,7 +110,6 @@ def verify_effect_done_hardened(cert: dict, *, registry: VerifierRegistry, now, 
         raise ValueError("OUTSIDE_VALIDITY_PERIOD")
 
     ev = cert["evidence"]
-    H, B = cert["H"], cert["B"]
     for p in PREDICATES:
         # (1) evidence-binding: every A_i needs an evidence entry, not a bare boolean
         if p not in ev or not isinstance(ev[p], dict):
@@ -124,8 +125,12 @@ def verify_effect_done_hardened(cert: dict, *, registry: VerifierRegistry, now, 
         # permissive-register bypass). A key added via plain register() is not trusted here.
         if not registry.is_quorum_approved(vid):
             raise ValueError("NOT_QUORUM_REGISTERED:" + p)
+        if vid not in cert["sigma"]:
+            raise ValueError("VERIFIER_NOT_IN_SIGMA:" + p)
+        if entry["at"] > now:
+            raise ValueError("SIGNED_IN_FUTURE:" + p)
         # (2)+(4) signature by a registered, not-currently-revoked verifier (revocation ref = now)
-        msg = predicate_message(p, H, B)
+        msg = attestation_message(p, cert, entry["at"])
         if not registry.verify(vid, msg, entry["sig"], at_time=now):
             raise ValueError("INDEPENDENT_VERIFICATION_FAILED:" + p)
     return True
@@ -140,14 +145,15 @@ def is_historically_valid(cert: dict, *, registry: VerifierRegistry) -> bool:
     except ValueError:
         return False
     ev = cert["evidence"]
-    H, B = cert["H"], cert["B"]
     for p in PREDICATES:
         entry = ev.get(p)
         if not isinstance(entry, dict) or "sig" not in entry or "at" not in entry:
             return False
         if not registry.is_quorum_approved(entry.get("verifier")):   # same provenance rule
             return False
-        msg = predicate_message(p, H, B)
+        if entry.get("verifier") not in cert["sigma"]:
+            return False
+        msg = attestation_message(p, cert, entry["at"])
         # revocation reference = the time the signature was made (its own 'at')
         if not registry.verify(entry["verifier"], msg, entry["sig"], at_time=entry["at"]):
             return False
