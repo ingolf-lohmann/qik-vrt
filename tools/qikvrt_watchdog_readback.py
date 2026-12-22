@@ -37,7 +37,10 @@ or an EFFECT_ACK.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
+import time
 import json
 import os
 import re
@@ -165,7 +168,7 @@ def _validate_comment(entry: Any, repository: str, issue: int) -> dict[str, Any]
             "markers": sorted(set(MARKER.findall(body)))}
 
 
-def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, directory: Path,
+def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path: Path, directory: Path,
                       now: datetime, fetch: Fetch = _default_fetch,
                       overlap_seconds: int = DEFAULT_OVERLAP_SECONDS) -> dict[str, Any]:
     """Complete, idempotent list readback of one work item's comments."""
@@ -251,7 +254,7 @@ def readback_comments(*, repository: str, issue: int, checkpoint_path: Path, dir
             "effect_ack_done": False}
 
 
-def acknowledge(*, repository: str, issue: int, checkpoint_path: Path, identifier: int,
+def _acknowledge_unlocked(*, repository: str, issue: int, checkpoint_path: Path, identifier: int,
                 body_sha256: str) -> dict[str, Any]:
     """Remove one pending obligation only after its processing, bound to its digest.
 
@@ -269,6 +272,52 @@ def acknowledge(*, repository: str, issue: int, checkpoint_path: Path, identifie
     return {"schema": COMMENT_SCHEMA, "state": "ACKNOWLEDGED", "id": identifier,
             "body_sha256": body_sha256, "pending_count": len(checkpoint["pending"]),
             "effect_ack_done": False}
+
+
+LOCK_TIMEOUT_SECONDS = 30
+
+
+@contextlib.contextmanager
+def checkpoint_lock(checkpoint_path: Path, timeout: float = LOCK_TIMEOUT_SECONDS):
+    """Serialise every read-modify-write of one checkpoint (readback and ack).
+
+    An exclusive flock on a sibling lock file; held across load, compute and
+    atomic replace, so concurrent calls cannot lose updates. Not acquired in
+    time -> typed HOLD, nothing written.
+    """
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = checkpoint_path.with_name(checkpoint_path.name + ".lock")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise ReadbackHold("CHECKPOINT_LOCKED") from None
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def readback_comments(*, checkpoint_path: Path, lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+                      **kwargs: Any) -> dict[str, Any]:
+    """Serialised list readback; see _readback_comments_unlocked."""
+    with checkpoint_lock(checkpoint_path, lock_timeout):
+        return _readback_comments_unlocked(checkpoint_path=checkpoint_path, **kwargs)
+
+
+def acknowledge(*, checkpoint_path: Path, lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+                **kwargs: Any) -> dict[str, Any]:
+    """Serialised, digest-bound acknowledgement; see _acknowledge_unlocked."""
+    with checkpoint_lock(checkpoint_path, lock_timeout):
+        return _acknowledge_unlocked(checkpoint_path=checkpoint_path, **kwargs)
 
 
 SIDE_FILE_SUFFIXES = ("-wal", "-shm", "-journal")

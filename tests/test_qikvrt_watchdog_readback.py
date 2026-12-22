@@ -147,6 +147,42 @@ class CommentReadbackTests(unittest.TestCase):
         result = self.run_readback(server)
         self.assertEqual([p["id"] for p in result["pending"]], [1])
 
+    def test_checkpoint_operations_are_serialised(self):
+        server = ListServer([comment(1, "a")])
+        with rb.checkpoint_lock(self.checkpoint):
+            with self.assertRaisesRegex(rb.ReadbackHold, "CHECKPOINT_LOCKED"):
+                self.run_readback(server, lock_timeout=0.1)
+            with self.assertRaisesRegex(rb.ReadbackHold, "CHECKPOINT_LOCKED"):
+                rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                               identifier=1, body_sha256="0" * 64, lock_timeout=0.1)
+        self.assertFalse(self.checkpoint.exists())
+        self.assertEqual(self.run_readback(server)["state"], "READBACK_COMPLETE")
+
+    def test_concurrent_readback_and_ack_lose_no_update(self):
+        import threading
+        server = ListServer([comment(1, "a"), comment(2, "b")])
+        first = self.run_readback(server)
+        digests = {c["id"]: c["body_sha256"] for c in first["received"]}
+        server.comments.append(comment(3, "c", "2026-12-22T10:05:00Z"))
+        errors = []
+
+        def ack(identifier):
+            try:
+                rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
+                               identifier=identifier, body_sha256=digests[identifier])
+            except Exception as exc:  # pragma: no cover - reported below
+                errors.append(exc)
+        threads = [threading.Thread(target=ack, args=(i,)) for i in (1, 2)]
+        threads.append(threading.Thread(target=lambda: self.run_readback(server)))
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        final = json.loads(self.checkpoint.read_bytes())
+        self.assertEqual(sorted(final["pending"]), ["3"])
+        self.assertEqual(sorted(final["comments"], key=int), ["1", "2", "3"])
+
     def test_r03_repeated_reception_is_idempotent(self):
         server = ListServer([comment(1, "QIKVRT_A_V1")])
         first = self.run_readback(server)
