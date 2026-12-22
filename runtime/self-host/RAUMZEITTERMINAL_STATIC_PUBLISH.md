@@ -64,6 +64,18 @@ die `host-static-*`-Operationen `HOLD_*`-Zustände und schreiben nichts.
 ## Was Claude gebaut hat — und was bewusst offen bleibt
 
 Gebaut (dieses Gerüst):
+- `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
+  Diagnose** vor jeder produktiven Mutation. Sie ruft die vorhandenen Primitive
+  (`static_binding`, `Receipts`-Lease, `static_read`) wieder auf und klassifiziert den
+  Blocker maschinell in stabile Codes: `HOLD_BINDING_REFERENCE_MISSING`,
+  `HOLD_BINDING_UNRESOLVED`, `HOLD_BINDING_DIGEST_MISMATCH`, `HOLD_EXECUTOR_UNAVAILABLE`,
+  `HOLD_WRITER_ADMISSION_FAILED`, `HOLD_HOST_IDENTITY_MISMATCH`, `HOLD_HOST_AUTH_REJECTED`
+  (plus reserviert `HOLD_SESSION_EXPIRED`). Standardmäßig **kein** Hostkontakt; optional
+  `--attempt-host-readback` führt genau **einen** read-only SSH-Readback aus, und nur dort,
+  wo der vom Operator hinterlegte Schlüssel bereits auflösbar ist. Damit lässt sich
+  entscheiden, ob der Blocker ein Code-/Kontextproblem (fehlender Mount, nicht auflösbare
+  Referenz, fehlender nativer Executor) oder ein echter Credential-/Host-Sachverhalt ist —
+  ohne Schlüsseltransport und ohne Ersatzidentität. Test: `tests/test_static_host_diagnose.py`.
 - `runtime/self-host/raumzeitterminal-static-publish.workflow.yml.template` — ein
   **inertes** Workflow-Template (außerhalb von `.github/workflows/`, wird von
   GitHub nicht ausgeführt und vom Action-Pin-Test nicht erfasst). Es enthält nur
