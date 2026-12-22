@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import socket
 import ssl
 import sys
@@ -54,7 +55,22 @@ def observe(host, target_ipv4, expect_bytes, timeout):
     # Optional direct origin check against a candidate IPv4 (still SNI=host).
     if target_ipv4:
         obs["origin_direct"] = _tls_probe(target_ipv4, host, timeout)
+    # Vantage integrity: a re-signing egress proxy (e.g. this agent sandbox,
+    # issuer "Anthropic", HTTPS_PROXY set) makes external TLS/HTTP observations
+    # untrustworthy. Detect it so the preflight never reports a false READY.
+    issuers = [t.get("issuer") for t in (obs.get("tls_public"), obs.get("origin_direct"))
+               if isinstance(t, dict)]
+    obs["proxy_intercepted"] = _proxy_intercepted(issuers)
+    obs["vantage"] = "proxied_untrusted" if obs["proxy_intercepted"] else "direct"
     return obs
+
+
+def _proxy_intercepted(issuers):
+    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
+        return True
+    if os.path.exists(os.path.expanduser("~/.ccr/ca-bundle.crt")):
+        return True
+    return any(iss and "anthropic" in str(iss).lower() for iss in issuers)
 
 
 def _tls_probe(connect_host, sni, timeout):
@@ -63,7 +79,7 @@ def _tls_probe(connect_host, sni, timeout):
         with socket.create_connection((connect_host, 443), timeout=timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=sni) as tls:
                 cert = tls.getpeercert()
-        return {"ok": True, "not_after": cert.get("notAfter"), "subject": _cn(cert)}
+        return {"ok": True, "not_after": cert.get("notAfter"), "subject": _cn(cert), "issuer": _issuer(cert)}
     except ssl.SSLCertVerificationError as e:
         return {"ok": False, "class": "TLS_CERT_INVALID", "error": str(e)}
     except ssl.SSLError as e:
@@ -80,6 +96,14 @@ def _cn(cert):
             if k == "commonName":
                 return v
     return None
+
+
+def _issuer(cert):
+    found = {}
+    for rdn in cert.get("issuer", ()):
+        for k, v in rdn:
+            found[k] = v
+    return found.get("organizationName") or found.get("commonName")
 
 
 def _http_probe(url, timeout, expect_bytes):
@@ -143,6 +167,17 @@ def classify(obs):
     if "origin_direct" in obs:
         checks.append(_tls_check("origin_direct", obs["origin_direct"]))
 
+    # Vantage integrity: if a re-signing proxy intercepts egress, external
+    # TLS/HTTP observations are not trustworthy -> never let them read READY.
+    if obs.get("proxy_intercepted"):
+        for c in checks:
+            if c["id"] in ("tls_public", "origin_direct", "http_public", "content_binding"):
+                c["status"] = UNKNOWN
+                c["reason_code"] = "PROXY_INTERCEPTION"
+                c["detail"] = ("Egress is intercepted by a re-signing proxy (issuer Anthropic / "
+                               "HTTPS_PROXY set); external TLS/HTTP state is not observable truthfully "
+                               "from this vantage. Run the preflight from an un-proxied host.")
+
     # Authenticated provider-side zone binding is not publicly observable.
     checks.append(_chk("provider_binding", UNKNOWN, "PROVIDER_BINDING_OWNER_SCOPE",
                        "Authenticated IONOS provider binding is not verifiable by a public read-only probe; "
@@ -164,6 +199,7 @@ def classify(obs):
                      "BLOCKED": "persistent cause handling", "UNKNOWN": "evidence gathering",
                      "FAILED": "causal recovery"}[verdict],
         "mutates_dns": False,
+        "observation_vantage": obs.get("vantage", "direct"),
         "note": "Read-only. READY means publicly observable serving is good; it never triggers a commit.",
     }
     return {"schema": "qikvrt_golive_preflight_v1", "observed_at": obs.get("observed_at"),
