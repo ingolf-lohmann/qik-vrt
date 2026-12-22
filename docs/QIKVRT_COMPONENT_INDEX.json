@@ -65,7 +65,10 @@
       "ports": {"novnc": 6080, "mesh": 8080, "effect_ack": 8771},
       "hardening": "read_only container, cap_drop ALL, no-new-privileges",
       "build_input_check": "python3 -B tools/qikvrt_iac_input_check.py",
-      "notes": "Builds qemu-m68k runtime + Firefox-ESR-over-noVNC gateway. Build and run on the VPS is the owner host step; this index does not deploy."
+      "temdd_qualification": "tests/test_universal_terminal_compose_temdd.py (compose topology/hardening/subnet contract)",
+      "deploy_runbook": "deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md",
+      "services": ["terminal", "gateway", "mc68000 (virtual Mega ST)", "sshd", "sqld", "dnsd", "smtpd", "snmpd", "mirror", "edge (public-tls profile)"],
+      "notes": "Full virtual VPS on the 10.73.0.0/24 mesh. Builds qemu-m68k runtime + Firefox-ESR-over-noVNC gateway. Build and run on the VPS is the owner host step; this index does not deploy."
     },
     {
       "id": "firefox-gateway",
@@ -93,12 +96,14 @@
         "docs/QIKVRT_REFLEXIVE_PERSISTENCE_CONFORMANCE_20261222.md",
         "tools/qikvrt_continuation_sampler.py",
         "tools/qikvrt_reconfiguration_invariant.py",
-        "tools/qikvrt_iac_input_check.py"
+        "tools/qikvrt_iac_input_check.py",
+        "tests/test_universal_terminal_compose_temdd.py"
       ],
       "run": {
         "ekg": "python3 -B tools/qikvrt_continuation_sampler.py --as-of now",
         "invariant": "python3 -B tools/qikvrt_reconfiguration_invariant.py",
-        "iac_inputs": "python3 -B tools/qikvrt_iac_input_check.py"
+        "iac_inputs": "python3 -B tools/qikvrt_iac_input_check.py",
+        "compose_contract": "python3 -B -m unittest tests.test_universal_terminal_compose_temdd"
       },
       "notes": "Criteria K7 (non-perturbing observability), K8 (dynamics/Nyquist + heartbeat EKG), the reconfiguration invariant, and K9 (locatability + build-input integrity, this index)."
     }
