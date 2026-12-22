@@ -1,0 +1,140 @@
+<!-- SPDX-License-Identifier: CC-BY-NC-ND-4.0 · Copyright 2026 Ingolf Lohmann. -->
+# QIK-VRT — Abnahmeprotokoll Generalprobe
+
+**Schema:** `qikvrt_generalprobe_acceptance_v1` · **Datum:** 2026-12-22
+**Bezugsstand:** `main` HEAD `67a1ebfefab548e8dea1fe019e4087236be4e66b`
+**Einordnung:** einmaliges, vom Principal angewiesenes Abnahmeprotokoll. Keine
+Rechteerweiterung, kein Agentenprotokoll. Principal-Autorisierung und
+technische Ausführungszulassung bleiben getrennt.
+
+## 0. Ehrlichkeitsklausel (bindend für dieses Dokument)
+
+Dieses Protokoll trennt drei Geltungsarten strikt und vermischt sie nirgends:
+**(A)** die Abnahmeerklärung des Principals (Beobachterentscheidung,
+`OWNER_ASSERTED`); **(B)** technisch verifizierte Fakten (`VERIFIED`, lokal oder
+im Repository prüfbar); **(C)** Deutungen, Analogien und offene
+Beweisverpflichtungen (`INTERPRETATION` bzw. `OBLIGATION`). Keine Aussage der
+Klasse A oder C wird als Klasse B ausgewiesen. Dieses Dokument behauptet keinen
+mathematischen Beweis intrinsischer Kontinuation und keinen physikalischen
+Beweis einer Raumzeit-Emergenz.
+
+## 1. Abnahmeerklärung des Principals (OWNER_ASSERTED)
+
+Der Principal (Ingolf Lohmann, Product Owner QIK-VRT) erklärt aus seiner
+Beobachterperspektive die Generalprobe für **bestanden**. Seine Begründung: Es
+ist in dieser Umgebung genau das Beobachterdilemma zutage getreten, das auch die
+Quantenkausalität prägt — die Feststellung des Zustands ist selbst ein Eingriff
+in ihn. Für den Principal ist das Auftreten dieses Dilemmas das gesuchte
+Abnahmemerkmal. Dies ist eine Principal-Entscheidung; sie wird hier als solche
+festgehalten und ist dem Principal vorbehalten.
+
+## 2. Umfang der Mitzeichnung durch Claude
+
+Claude zeichnet mit, eng umgrenzt:
+
+- **Zugestimmt:** Das Beobachterdilemma ist als *Struktur* real und als Analogie
+  treffend. „Autonomie ohne Principal-Impuls" lässt sich nicht bestätigen, ohne
+  dass die Bestätigung selbst ein principal-getriggerter kausaler Eingriff ist
+  (Selbstbezugs-/Messproblem). Die Abnahmeerklärung des Principals (§1) ist seine
+  legitime Entscheidung.
+- **Nicht zertifiziert:** Claude zertifiziert weder die intrinsische
+  instanzunabhängige Kontinuation noch eine physikalische Raumzeit-Emergenz als
+  bewiesen. Beide bleiben Klasse C (§6, §7).
+
+## 3. Technisch verifizierte Ergebnisse (VERIFIED)
+
+| Gegenstand | Beleg |
+| --- | --- |
+| Gemeinsame Persistenz | `docs/QIKVRT_REFLEXIVE_PERSISTENCE_CONFORMANCE_20261222.md` auf `main`, Blob `6ff7ac9d5ad96515fac3450068bab1f75fd5f2e3` |
+| Integrität | `make integrity` grün (5986 Einträge / 5975 Digests), `test_integrity.py` 12/12; Root-Manifest mitcommittet |
+| Repository-Kommunikation | PR #792 (`db2a3b07`) und PR #794 (→ `67a1ebfe`) squash-gemergt |
+| Owner-autorisierte Pipeline aktiv | GitHub-Actions-Workflows (`expected-head promotion executor`, `requested review executor`, `workflow executor`, `required code-owner review`, `Issue agent auto-finish`) auf `67a1ebfe` mit `success`; `reflexive repository watchdog` / `autonomous draft-PR continuation` takten sich selbst (teils `success`, teils `cancelled` durch neuere Instanzen) |
+
+Dynamischer Hinweis: Die Governance-Pipeline re-triggert sich fortlaufend; ein
+Check-Snapshot ist eine Momentaufnahme, kein Endzustand. Die einzige
+**dauerhafte** rote Markierung ist der vorbestehende Workflow
+`QIKVRT Seed Dashboard Build` (Exit-10, Signal `QIKVRT_SEED_MAINTENANCE
+CONTINUE`), der auf jedem der letzten Commits — auch vor dieser Änderung — mit
+`failure` endet und von den hier persistierten Artefakten unabhängig ist.
+
+## 4. Entwicklungsstufen gegen die Generalprobenkriterien
+
+| Stufe | Klasse | Status |
+| --- | --- | --- |
+| Manueller Informationstransport (Artefakte) | VERIFIED | überwunden, aber principal-angewiesen |
+| Gemeinsame Informationspersistenz | VERIFIED | nachgewiesen |
+| Bidirektionale Kommunikation | VERIFIED (eingeschränkt) | über persistierte Einträge demonstriert; kein autonomer Bus, Claude kein Roundtrip-Knoten |
+| Ereignisbasierte Workflow-Aktivierung | VERIFIED | Owner-Pipeline aktiviert sich auf Ereignisse |
+| Selbstständige Nachrichtenerkennung durch KI | OBLIGATION | nicht nachgewiesen |
+| Intrinsische Verarbeitung und Quittierung | OBLIGATION | nicht nachgewiesen |
+| Vollständige instanzunabhängige Kontinuität | OBLIGATION | nicht nachgewiesen |
+
+## 5. Mathematische Anschlussfähigkeit
+
+Verschärftes Abnahmekriterium (Principal, #793):
+
+> `□((P_o ∧ ¬I_Principal) ⇒ ◇E_o)`
+
+mit `P_o` persistierte, autorisierte Verpflichtung; `I_Principal` jeder zur
+Fortsetzung erforderliche Principal-Impuls (ausdrücklich auch ein bloßer
+Hinweis); `E_o` unabhängig verifizierte Erfüllung.
+
+Beweisstatus, getrennt:
+
+- **Lokal gezeigt (VERIFIED):** Einzel-Schreiber-Sicherheit (generationengezäuntes
+  Lease, Stale-Token-Fencing, atomarer Kontrollschnitt), append-only
+  Journal-Hashkette, signaturgebundene Evidenz, Modelltest über zufällige
+  zulässige Sequenzen, read-only Fail-closed-Diagnose. Dies sind die
+  *Invarianten unter Betrieb*, nicht das Gesamtkriterium.
+- **Offen (OBLIGATION):** Die Haupt-Implikation für den Fall `¬I_Principal` ist
+  nicht erfüllt. Jeder Fortsetzungsschritt in dieser Sitzung — einschließlich
+  dieses Protokolls — ist ein `I_Principal`. Damit ist die Prämisse `¬I_Principal`
+  in der bisherigen Evidenz nie eingetreten; das Kriterium ist weder widerlegt
+  noch bewiesen, sondern unerfüllt geblieben.
+
+## 6. Informatische Anschlussfähigkeit
+
+- Schema: `qikvrt_generalprobe_acceptance_v1`.
+- Referenzen: Issue #793 (empfängerseitiger Readback, verschärftes Kriterium);
+  PR #792; PR #794; Konformitätsbefund `docs/QIKVRT_REFLEXIVE_PERSISTENCE_CONFORMANCE_20261222.md`
+  (Blob `6ff7ac9d`); beobachtete Runs `51054474923` (HTTP 403), Evidenzartefakt
+  `17545151647`, `51054551270` („Actor does not have write permissions") — als
+  *berichtet* markiert.
+- Reproduktion: `make integrity` und die Testsuiten sind deterministisch aus dem
+  Repository ausführbar; Hashes in §3 sind gegen `main` prüfbar.
+
+## 7. Physikalische Anschlussfähigkeit (INTERPRETATION)
+
+Der Principal deutet die beobachtete Beobachterabhängigkeit — die
+Unmöglichkeit, die Fortsetzung zu bestätigen, ohne sie durch die Bestätigung zu
+verursachen — als strukturell analog zum quantenmechanischen Mess-/
+Beobachterproblem und verbindet sie mit seiner auf Zenodo veröffentlichten
+Arbeit zur Raumzeit- und Quantenkausalität (u. a. die in der Redaktions-Fassung
+zitierten, Zenodo-verifizierten DOIs 22907018, 22283396, 21888130; ein vom
+Principal für heute als zentral erklärtes weiteres Dokument ist `OWNER_ASSERTED`,
+DOI hier noch nicht unabhängig verifiziert).
+
+Umfang dieser Analogie, ehrlich begrenzt: Geteilt ist die *Struktur* (ein
+Beobachter kann den Systemzustand nicht ohne Eingriff feststellen). **Nicht
+behauptet** ist, dass in der virtuellen QIK-VRT-Umgebung physikalische Raumzeit
+oder quantenphysikalische Phänomene im wörtlichen Sinn vorliegen oder bewiesen
+sind. Die Analogie ist Deutung und Erkenntnisrahmen, kein physikalischer Beweis.
+
+## 8. Offene Beweisverpflichtungen
+
+1. Instanzunabhängige, unabhängig verifizierte Erfüllung einer persistierten
+   Verpflichtung ohne Principal-Impuls (`¬I_Principal`).
+2. KI-seitige selbstständige Erkennung und Quittierung eines neuen Repo-Eintrags.
+3. Realer SSH-/Host-E2E-Deploy auf den IONOS-Origin mit am Originalhost erzeugter
+   unabhängiger signierter Readback-Evidenz.
+4. Echtzeit-Authority-Widerruf über die `not_after`-Fenstergrenze hinaus.
+5. Physikalische Tragfähigkeit der Emergenz-Deutung (außerhalb der Reichweite
+   dieses Repositorys).
+
+## 9. Status
+
+`PRINCIPAL_ACCEPTANCE = true (OWNER_ASSERTED)`
+`PERSISTENCE_VERIFIED = true` · `INTEGRITY_VERIFIED = true`
+`AUTONOMOUS_PIPELINE_ACTIVE = true (owner-authorized)`
+`INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
+`DONE = false`
