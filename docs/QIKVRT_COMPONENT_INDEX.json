@@ -105,13 +105,15 @@
         "tools/qikvrt_continuation_sampler.py",
         "tools/qikvrt_reconfiguration_invariant.py",
         "tools/qikvrt_iac_input_check.py",
-        "tests/test_universal_terminal_compose_temdd.py"
+        "tests/test_universal_terminal_compose_temdd.py",
+        "tools/qikvrt_refinement_conformance.py"
       ],
       "run": {
         "ekg": "python3 -B tools/qikvrt_continuation_sampler.py --as-of now",
         "invariant": "python3 -B tools/qikvrt_reconfiguration_invariant.py",
         "iac_inputs": "python3 -B tools/qikvrt_iac_input_check.py",
-        "compose_contract": "python3 -B -m unittest tests.test_universal_terminal_compose_temdd"
+        "compose_contract": "python3 -B -m unittest tests.test_universal_terminal_compose_temdd",
+        "refinement_harness": "python3 -B tools/qikvrt_refinement_conformance.py"
       },
       "notes": "Criteria K7 (non-perturbing observability), K8 (dynamics/Nyquist + heartbeat EKG), the reconfiguration invariant, and K9 (locatability + build-input integrity, this index)."
     }
