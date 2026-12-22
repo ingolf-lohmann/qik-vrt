@@ -236,8 +236,13 @@ def publish(store, token, source_dir, webroot, *, run_remote, sign_evidence,
     observed = result.get("files", {})
     files = [{"relpath": e["relpath"], "installed": observed.get(e["relpath"], {}).get("sha256") == e["sha256"],
               "effect": result.get("effects", {}).get(e["relpath"], "NONE")} for e in entries]
-    all_ok = all(f["installed"] for f in files)
-    resolution = "VERIFIED" if all_ok else "ABSENT"
+    if not all(f["installed"] for f in files):
+        # A partial/diverged install is NOT an absence of effect: do not reconcile it
+        # with a misleading VERIFIED/ABSENT. Leave the obligation open so recover()
+        # surfaces it and a fenced re-run converges or an operator inspects it.
+        raise RuntimeError("MULTIFILE_INSTALL_INCOMPLETE:" +
+                           ",".join(f["relpath"] for f in files if not f["installed"]))
+    resolution = "VERIFIED"
     observed_digest = _sha(json.dumps(observed, sort_keys=True).encode())
     signature = sign_evidence(effect_id, generation, nonce, resolution, observed_digest)
     evidence = {"schema": lease.EVIDENCE_SCHEMA, "effect_id": effect_id, "generation": generation,
