@@ -10,20 +10,32 @@ QIKVRT_WATCHDOG_DURABLE_STORE_REVIEW_20261222_V1, #765 comment 7947980129):
 C01 identity      the commit holds one ``checkpoint.json`` whose schema,
                   repository and issue are validated on every read.
 C02 durability    the ref lives in the Authority, not on a runner.
-C03 atomicity     create-only POST for the first version; afterwards a
-                  non-forced PATCH. Every new commit has the exact read-back
-                  predecessor as its only parent, so GitHub accepts the
-                  fast-forward only while the ref still equals it: a CAS.
+C03 atomicity     exact-OID CAS through the existing GraphQL ``updateRefs``
+                  operation of ``qikvrt_autonomous_self_heal.GitHubREST``
+                  (``beforeOid`` = the read-back predecessor, all zeros for
+                  the first version). A fast-forward check alone would
+                  accept a ref reset to an ancestor; ``beforeOid`` does not.
 C04 isolation     any other ref name is refused before a request is made;
                   this module never touches heads, tags or the PR-continuation
                   control ref, and grants no writer admission.
 C05 monotony      a write is refused unless every comment and every pending
                   obligation of the predecessor is still present, as pending
-                  or as acknowledged with the same digest.
+                  or as acknowledged with the same digest; a pending digest
+                  may only change together with an observed newer revision
+                  of that comment, and every pending digest must equal its
+                  comment's current digest.
 C06 reentry       an ambiguous or failed ref update is decided only by reading
                   the ref back; it is never retried blindly.
-C07 ack           unchanged: only the digest-bound ``ack`` moves an obligation
-                  from pending to acked.
+C07 ack           only the digest- and evidence-bound ``ack`` moves an
+                  obligation from pending to acked; acked entries carry the
+                  SHA-256 of the independent verification evidence.
+
+Crash-safe sequence (peer review 7948154035): ``observe`` = PULL -> COMMENTS
+-> CAS-PUSH I, so obligations are durable before any processing; then the
+watchdog's own PROCESS and VERIFY; then ``ack`` = re-PULL -> ACK (digest and
+evidence bound) -> CAS-PUSH II. A crash between the phases leaves the
+obligation pending in the Authority; an effect that already happened must be
+recognised by the processing step's own readback, never repeated blindly.
 
 C08 (continuation without any chat node) needs the scheduled watchdog wiring
 and is not provided here. Nothing here is an EFFECT_ACK.
@@ -60,8 +72,12 @@ class ApiError(RuntimeError):
         self.status = status
 
 
+ZERO = "0" * 40
+
+
 class Api(Protocol):
     def call(self, method: str, path: str, body: Mapping[str, Any] | None = None) -> Any: ...
+    def update_ref_exact(self, name: str, before: str, after: str, operation_id: str) -> None: ...
 
 
 class GhApi:
@@ -88,6 +104,17 @@ class GhApi:
         if result.returncode or status is None or status >= 400:
             raise ApiError(status, payload[:200].decode("utf-8", "replace"))
         return json.loads(payload) if payload.strip() else None
+
+    def update_ref_exact(self, name, before, after, operation_id):
+        """One existing updateRefs transaction; any failure is decided by readback."""
+        if not REF_PATTERN.fullmatch(name):
+            raise RefStoreHold("CHECKPOINT_REF_REFUSED")
+        from tools import qikvrt_autonomous_self_heal as self_heal
+        try:
+            self_heal.GitHubREST(self.repository).atomic_refs(
+                [{"name": name, "beforeOid": before, "afterOid": after}], operation_id=operation_id)
+        except self_heal.SelfHealBlock as exc:
+            raise ApiError(None, str(exc)) from None
 
 
 def ref_name(issue: int) -> str:
@@ -152,15 +179,24 @@ def read_checkpoint(api: Api, *, repository: str, issue: int) -> tuple[str | Non
 
 
 def check_monotony(previous: Mapping[str, Any] | None, current: Mapping[str, Any]) -> None:
-    """C05: nothing the predecessor knew or still owed may disappear."""
+    """C05: nothing the predecessor knew or still owed may disappear or drift."""
+    for key, digest in current["pending"].items():
+        if current["comments"][key]["body_sha256"] != digest:
+            raise RefStoreHold("CHECKPOINT_PENDING_DIGEST_UNBOUND")
     if previous is None:
         return
     if not set(previous["comments"]) <= set(current["comments"]):
         raise RefStoreHold("CHECKPOINT_COMMENT_LOST")
     for key, digest in previous["pending"].items():
-        if current["pending"].get(key) is not None:
+        now = current["pending"].get(key)
+        if now is not None:
+            if now != digest and not (
+                    rb._time(current["comments"][key]["updated_at"], "updated_at")
+                    > rb._time(previous["comments"][key]["updated_at"], "updated_at")):
+                raise RefStoreHold("CHECKPOINT_PENDING_DIGEST_CHANGED_WITHOUT_REVISION")
             continue
-        if current["acked"].get(key) != digest:
+        acked = current["acked"].get(key)
+        if not isinstance(acked, Mapping) or acked.get("body_sha256") != digest:
             raise RefStoreHold("CHECKPOINT_PENDING_LOST")
 
 
@@ -187,10 +223,7 @@ def write_checkpoint(api: Api, *, repository: str, issue: int, expected: str | N
         raise RefStoreHold("CHECKPOINT_OBJECT_WRITE_UNAVAILABLE") from None
     new = _sha(commit.get("sha"))
     try:
-        if expected is None:
-            api.call("POST", "git/refs", {"ref": name, "sha": new})
-        else:
-            api.call("PATCH", f"git/refs/{_ref_path(name)}", {"sha": new, "force": False})
+        api.update_ref_exact(name, expected or ZERO, new, f"qikvrt-watchdog-checkpoint-{issue}-{new[:16]}")
     except ApiError:
         pass  # C06: the ref readback below is the only decision
     after = read_ref(api, name)
@@ -220,17 +253,64 @@ def push(api: Api, *, repository: str, issue: int, local: Path, expected: str | 
         return write_checkpoint(api, repository=repository, issue=issue, expected=expected, checkpoint=value)
 
 
+def observe(api: Api, *, repository: str, issue: int, local: Path, directory: Path,
+            now: Any, fetch: Any = None) -> dict[str, Any]:
+    """Phases PULL -> COMMENTS -> CAS-PUSH I: obligations are durable before processing.
+
+    Returns the durable pending set. A crash after this point leaves every
+    obligation in the Authority; nothing has been processed or acknowledged.
+    """
+    pulled = pull(api, repository=repository, issue=issue, local=local)
+    kwargs = {} if fetch is None else {"fetch": fetch}
+    receipt = rb.readback_comments(repository=repository, issue=issue, checkpoint_path=local,
+                                   directory=directory, now=now, **kwargs)
+    persisted = push(api, repository=repository, issue=issue, local=local, expected=pulled["commit"])
+    return {"state": "OBLIGATIONS_PERSISTED", "commit": persisted["commit"], "pending": receipt["pending"],
+            "declared": receipt["declared"], "received": receipt["received"],
+            "reverified": receipt["reverified"], "effect_ack_done": False}
+
+
+def acknowledge_durably(api: Api, *, repository: str, issue: int, local: Path, identifier: int,
+                        body_sha256: str, evidence_sha256: str) -> dict[str, Any]:
+    """Phases ACK -> CAS-PUSH II, after PROCESS and VERIFY produced the evidence.
+
+    Re-pulls first, so an ack is always applied to the current durable state;
+    a lost race is a typed HOLD and the obligation stays pending.
+    """
+    pulled = pull(api, repository=repository, issue=issue, local=local)
+    if not pulled["present"]:
+        raise RefStoreHold("CHECKPOINT_ABSENT")
+    rb.acknowledge(repository=repository, issue=issue, checkpoint_path=local, identifier=identifier,
+                   body_sha256=body_sha256, evidence_sha256=evidence_sha256)
+    persisted = push(api, repository=repository, issue=issue, local=local, expected=pulled["commit"])
+    return {"state": "ACK_PERSISTED", "commit": persisted["commit"], "id": identifier,
+            "body_sha256": body_sha256, "evidence_sha256": evidence_sha256, "effect_ack_done": False}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("operation", choices=("pull", "push"))
+    parser.add_argument("operation", choices=("pull", "push", "observe", "ack"))
     parser.add_argument("--repository", required=True)
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--local", type=Path, required=True)
     parser.add_argument("--expected", help="commit returned by pull; omit only for the first version")
+    parser.add_argument("--directory", type=Path, help="observe: page receipts")
+    parser.add_argument("--id", type=int, help="ack: comment id")
+    parser.add_argument("--body-sha256", help="ack: digest of the processed comment body")
+    parser.add_argument("--evidence-sha256", help="ack: digest of the independent verification evidence")
     args = parser.parse_args(argv)
     api = GhApi(args.repository)
     try:
-        if args.operation == "pull":
+        if args.operation == "observe":
+            from datetime import datetime, timezone
+            result = observe(api, repository=args.repository, issue=args.issue, local=args.local,
+                             directory=args.directory or args.local.parent / "pages",
+                             now=datetime.now(timezone.utc))
+        elif args.operation == "ack":
+            result = acknowledge_durably(api, repository=args.repository, issue=args.issue, local=args.local,
+                                         identifier=args.id, body_sha256=args.body_sha256,
+                                         evidence_sha256=args.evidence_sha256)
+        elif args.operation == "pull":
             result = pull(api, repository=args.repository, issue=args.issue, local=args.local)
         else:
             result = push(api, repository=args.repository, issue=args.issue, local=args.local,

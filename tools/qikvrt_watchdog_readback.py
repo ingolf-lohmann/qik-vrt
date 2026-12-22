@@ -120,12 +120,18 @@ def validate_checkpoint(value: Any, repository: str, issue: int) -> dict[str, An
         if (not key.isdigit() or not isinstance(entry, dict)
                 or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("body_sha256", "")))):
             raise ReadbackHold("CHECKPOINT_ENTRY_INVALID")
-    for field in ("pending", "acked"):
-        entries = value.setdefault(field, {})
-        if not isinstance(entries, dict) or any(
-                not key.isdigit() or key not in value["comments"]
-                or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in entries.items()):
-            raise ReadbackHold(f"CHECKPOINT_{field.upper()}_INVALID")
+    pending = value.setdefault("pending", {})
+    if not isinstance(pending, dict) or any(
+            not key.isdigit() or key not in value["comments"]
+            or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in pending.items()):
+        raise ReadbackHold("CHECKPOINT_PENDING_INVALID")
+    acked = value.setdefault("acked", {})
+    if not isinstance(acked, dict) or any(
+            not key.isdigit() or key not in value["comments"] or not isinstance(entry, dict)
+            or set(entry) != {"body_sha256", "evidence_sha256"}
+            or not all(re.fullmatch(r"[0-9a-f]{64}", str(item)) for item in entry.values())
+            for key, entry in acked.items()):
+        raise ReadbackHold("CHECKPOINT_ACKED_INVALID")
     return value
 
 
@@ -156,6 +162,13 @@ def save_checkpoint(path: Path, value: Mapping[str, Any]) -> None:
         os.close(directory)
 
 
+def _declared_marker(body: str) -> str | None:
+    """Only a marker that is the whole first line declares the comment's identity;
+    markers quoted elsewhere are references."""
+    first = body.split("\n", 1)[0].strip()
+    return first if MARKER.fullmatch(first) else None
+
+
 def _validate_comment(entry: Any, repository: str, issue: int) -> dict[str, Any]:
     if not isinstance(entry, Mapping):
         raise ReadbackHold("COMMENT_ENTRY_INVALID")
@@ -171,7 +184,8 @@ def _validate_comment(entry: Any, repository: str, issue: int) -> dict[str, Any]
     return {"id": identifier, "author": user["login"], "created_at": entry["created_at"],
             "updated_at": entry["updated_at"], "updated": updated,
             "body_sha256": _sha256(body.encode("utf-8")),
-            "markers": sorted(set(MARKER.findall(body)))}
+            "markers": sorted(set(MARKER.findall(body))),
+            "declared_marker": _declared_marker(body)}
 
 
 def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path: Path, directory: Path,
@@ -225,7 +239,8 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
     for identifier in sorted(seen):
         comment = seen[identifier]
         previous = known.get(str(identifier))
-        record = {key: comment[key] for key in ("id", "author", "created_at", "updated_at", "body_sha256", "markers")}
+        record = {key: comment[key] for key in ("id", "author", "created_at", "updated_at", "body_sha256",
+                                                "markers", "declared_marker")}
         if previous is None:
             received.append(record)
         elif previous["body_sha256"] != comment["body_sha256"]:
@@ -240,12 +255,18 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
     comments = dict(known)
     for identifier, comment in seen.items():
         comments[str(identifier)] = {"body_sha256": comment["body_sha256"], "updated_at": comment["updated_at"],
-                                     "markers": comment["markers"]}
+                                     "markers": comment["markers"], "declared_marker": comment["declared_marker"]}
     high_water = checkpoint["high_water"]
     if seen:
         newest = max(comment["updated"] for comment in seen.values())
         if high_water is None or newest > _time(high_water, "checkpoint_high_water"):
             high_water = _iso(newest)
+    declared: dict[str, list[dict[str, Any]]] = {}
+    for identifier in sorted(comments, key=int):
+        marker = comments[identifier].get("declared_marker")
+        if marker:
+            declared.setdefault(marker, []).append({"id": int(identifier),
+                                                    "body_sha256": comments[identifier]["body_sha256"]})
     markers: dict[str, list[dict[str, Any]]] = {}
     for identifier in sorted(comments, key=int):
         for marker in comments[identifier]["markers"]:
@@ -257,14 +278,14 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
     return {"schema": COMMENT_SCHEMA, "state": "READBACK_COMPLETE", "repository": repository, "issue": issue,
             "observed_at": _iso(now), "path": "ISSUE_COMMENT_LIST", "since": query.get("since"),
             "page_requests": requests, "received": received, "reverified": reverified,
-            "unchanged_count": len(unchanged), "high_water": high_water, "markers": markers,
+            "unchanged_count": len(unchanged), "high_water": high_water, "markers": markers, "declared": declared,
             "pending": [{"id": int(key), "body_sha256": digest, "markers": comments[key]["markers"]}
                         for key, digest in sorted(pending.items(), key=lambda item: int(item[0]))],
             "effect_ack_done": False}
 
 
 def _acknowledge_unlocked(*, repository: str, issue: int, checkpoint_path: Path, identifier: int,
-                body_sha256: str) -> dict[str, Any]:
+                          body_sha256: str, evidence_sha256: str) -> dict[str, Any]:
     """Remove one pending obligation only after its processing, bound to its digest.
 
     The readback checkpoint records reception; an obligation stays pending
@@ -272,15 +293,18 @@ def _acknowledge_unlocked(*, repository: str, issue: int, checkpoint_path: Path,
     """
     checkpoint = load_checkpoint(checkpoint_path, repository, issue)
     key = str(identifier)
+    if not isinstance(evidence_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", evidence_sha256):
+        raise ReadbackHold("ACK_EVIDENCE_REQUIRED")
     if key not in checkpoint["pending"]:
         raise ReadbackHold("ACK_NOT_PENDING")
     if checkpoint["pending"][key] != body_sha256:
         raise ReadbackHold("ACK_DIGEST_MISMATCH")
     del checkpoint["pending"][key]
-    checkpoint["acked"][key] = body_sha256
+    checkpoint["acked"][key] = {"body_sha256": body_sha256, "evidence_sha256": evidence_sha256}
     save_checkpoint(checkpoint_path, checkpoint)
     return {"schema": COMMENT_SCHEMA, "state": "ACKNOWLEDGED", "id": identifier,
-            "body_sha256": body_sha256, "pending_count": len(checkpoint["pending"]),
+            "body_sha256": body_sha256, "evidence_sha256": evidence_sha256,
+            "pending_count": len(checkpoint["pending"]),
             "effect_ack_done": False}
 
 
@@ -425,6 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     ack.add_argument("--checkpoint", type=Path, required=True)
     ack.add_argument("--id", type=int, required=True)
     ack.add_argument("--body-sha256", required=True)
+    ack.add_argument("--evidence-sha256", required=True,
+                     help="SHA-256 of the independent verification evidence of the processed effect")
     plane = commands.add_parser("control-plane")
     plane.add_argument("--control-plane", type=Path)
     args = parser.parse_args(argv)
@@ -440,7 +466,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "ack":
         try:
             result = acknowledge(repository=args.repository, issue=args.issue, checkpoint_path=args.checkpoint,
-                                 identifier=args.id, body_sha256=args.body_sha256)
+                                 identifier=args.id, body_sha256=args.body_sha256,
+                                 evidence_sha256=args.evidence_sha256)
         except ReadbackHold as exc:
             result = {"schema": COMMENT_SCHEMA, "state": "HOLD", "reason": str(exc), "effect_ack_done": False}
     else:

@@ -129,20 +129,20 @@ class CommentReadbackTests(unittest.TestCase):
         self.assertEqual([p["id"] for p in restarted["pending"]], [1])
         with self.assertRaisesRegex(rb.ReadbackHold, "ACK_DIGEST_MISMATCH"):
             rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                           identifier=1, body_sha256="0" * 64)
+                           identifier=1, body_sha256="0" * 64, evidence_sha256="e" * 64)
         done = rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                              identifier=1, body_sha256=digest)
+                              identifier=1, body_sha256=digest, evidence_sha256="e" * 64)
         self.assertEqual(done["pending_count"], 0)
         self.assertEqual(self.run_readback(server)["pending"], [])
         with self.assertRaisesRegex(rb.ReadbackHold, "ACK_NOT_PENDING"):
             rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                           identifier=1, body_sha256=digest)
+                           identifier=1, body_sha256=digest, evidence_sha256="e" * 64)
 
     def test_d03_edit_after_ack_becomes_pending_again(self):
         server = ListServer([comment(1, "v1")])
         first = self.run_readback(server)
         rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                       identifier=1, body_sha256=first["received"][0]["body_sha256"])
+                       identifier=1, body_sha256=first["received"][0]["body_sha256"], evidence_sha256="e" * 64)
         server.comments[0] = comment(1, "v2", "2026-12-22T10:20:00Z")
         result = self.run_readback(server)
         self.assertEqual([p["id"] for p in result["pending"]], [1])
@@ -154,7 +154,7 @@ class CommentReadbackTests(unittest.TestCase):
                 self.run_readback(server, lock_timeout=0.1)
             with self.assertRaisesRegex(rb.ReadbackHold, "CHECKPOINT_LOCKED"):
                 rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                               identifier=1, body_sha256="0" * 64, lock_timeout=0.1)
+                               identifier=1, body_sha256="0" * 64, evidence_sha256="e" * 64, lock_timeout=0.1)
         self.assertFalse(self.checkpoint.exists())
         self.assertEqual(self.run_readback(server)["state"], "READBACK_COMPLETE")
 
@@ -169,7 +169,7 @@ class CommentReadbackTests(unittest.TestCase):
         def ack(identifier):
             try:
                 rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint,
-                               identifier=identifier, body_sha256=digests[identifier])
+                               identifier=identifier, body_sha256=digests[identifier], evidence_sha256="e" * 64)
             except Exception as exc:  # pragma: no cover - reported below
                 errors.append(exc)
         threads = [threading.Thread(target=ack, args=(i,)) for i in (1, 2)]
@@ -182,6 +182,25 @@ class CommentReadbackTests(unittest.TestCase):
         final = json.loads(self.checkpoint.read_bytes())
         self.assertEqual(sorted(final["pending"]), ["3"])
         self.assertEqual(sorted(final["comments"], key=int), ["1", "2", "3"])
+
+    def test_ack_requires_evidence(self):
+        first = self.run_readback(ListServer([comment(1, "a")]))
+        with self.assertRaisesRegex(rb.ReadbackHold, "ACK_EVIDENCE_REQUIRED"):
+            rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint, identifier=1,
+                           body_sha256=first["received"][0]["body_sha256"], evidence_sha256="")
+        done = rb.acknowledge(repository=REPO, issue=ISSUE, checkpoint_path=self.checkpoint, identifier=1,
+                              body_sha256=first["received"][0]["body_sha256"], evidence_sha256="e" * 64)
+        self.assertEqual(done["evidence_sha256"], "e" * 64)
+        stored = json.loads(self.checkpoint.read_bytes())["acked"]["1"]
+        self.assertEqual(stored, {"body_sha256": first["received"][0]["body_sha256"], "evidence_sha256": "e" * 64})
+
+    def test_only_first_line_marker_is_declared(self):
+        result = self.run_readback(ListServer([
+            comment(1, "QIKVRT_OWN_RECEIPT_V1\n\nrefers to QIKVRT_OTHER_REVIEW_V1"),
+            comment(2, "text mentioning QIKVRT_OWN_RECEIPT_V1 only", "2026-12-22T09:50:00Z")]))
+        self.assertEqual(result["declared"], {"QIKVRT_OWN_RECEIPT_V1": [
+            {"id": 1, "body_sha256": result["received"][0]["body_sha256"]}]})
+        self.assertEqual(len(result["markers"]["QIKVRT_OWN_RECEIPT_V1"]), 2)
 
     def test_r03_repeated_reception_is_idempotent(self):
         server = ListServer([comment(1, "QIKVRT_A_V1")])
