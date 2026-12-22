@@ -179,7 +179,7 @@ class MemoryREST(controller.GitHubREST):
                               for item in self.prs if ref == "refs/heads/" + item["head"]["ref"]), None)
         return value
 
-    def atomic_refs(self, changes, *, operation_id):
+    def atomic_refs(self, changes, *, operation_id, journal=None):
         if self.barrier:
             self.barrier.wait(timeout=10)
         with self.lock:
@@ -247,7 +247,158 @@ class MemoryREST(controller.GitHubREST):
             return result
 
 
+class AcquireReadbackTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="runner temp ")
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name) / "qikvrt-writer-acquire"
+        env = mock.patch.dict(os.environ, RUNNER_TEMP=temporary.name, GITHUB_REPOSITORY=REPOSITORY,
+                              GITHUB_ACTOR="test", GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1")
+        env.start()
+        self.addCleanup(env.stop)
+        self.api = MemoryREST()
+        controller.claim_pr_plan(self.api, controller.observe_pr_plan(self.api), 1)
+        self.plan = controller.observe_pr_plan(self.api)
+        os.environ["GITHUB_RUN_ID"] = "2"
+
+    def exercise(self, effect, expected, *, unreadable=None, expire=False, confirmed=False):
+        api = self.api
+        original = api.call
+        original_ref = api.ref
+        helper = controller._writer_fence()
+
+        def rest(method, path, payload=None):
+            if (method, path) == ("GET", ""):
+                return {"node_id": "test-repository"}
+            return original(method, path, payload)
+
+        def observe(name):
+            if unreadable and unreadable in name:
+                raise controller.SelfHealBlock("read unavailable")
+            return original_ref(name)
+
+        directory = self.root / "acquire-2-2-2"
+        stdout = ('{"data":{"updateRefs":{"clientMutationId":"acquire-2-2-2"}}}' if confirmed
+                  else '{"errors":[{"message":"ambiguous"}]}')
+
+        def gh(command, **kwargs):
+            self.assertEqual(command, ["gh", "api", "graphql", "--input", "-"])
+            request = json.loads(kwargs["input"])
+            self.assertEqual(request, json.loads((directory / "request.json").read_text()))
+            updates = request["variables"]["input"]["refUpdates"]
+            self.assertEqual(len(updates), 7)
+            for change in updates:
+                outcome = effect(change["name"])
+                if outcome:
+                    sha = outcome if isinstance(outcome, str) else change["afterOid"]
+                    api.refs[change["name"]] = {"ref": change["name"], "object": {"sha": sha}}
+            reads.reset_mock()
+            reads.side_effect = observe
+            if expire:
+                helper._now = lambda: datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+            return subprocess.CompletedProcess(command, 0 if confirmed else 1, stdout,
+                                               "" if confirmed else "gh: failed")
+
+        with mock.patch.object(controller, "_writer_fence", return_value=helper), \
+             mock.patch.object(api, "call", side_effect=rest), \
+             mock.patch.object(api, "ref", wraps=api.ref) as reads, \
+             mock.patch.object(MemoryREST, "atomic_refs", controller.GitHubREST.atomic_refs), \
+             mock.patch.object(controller.subprocess, "run", side_effect=gh) as transport:
+            if expected == "CLAIMED":
+                result = controller.claim_pr_plan(api, self.plan, 2)
+                self.assertEqual(result["state"], "SELECTION_CLAIMED")
+                self.assertEqual(result["fencing_epoch"], 2)
+            else:
+                with self.assertRaisesRegex(controller.SelfHealBlock, expected):
+                    controller.claim_pr_plan(api, self.plan, 2)
+        transport.assert_called_once()
+        prefix = controller.CONTINUATION_REFS
+        names = [call.args[0] for call in reads.call_args_list]
+        self.assertEqual(names[0], prefix + "control")
+        self.assertEqual([name.split("/")[-2] for name in names[1:]], ["epochs", "runs", "turns", "attempts"])
+        if confirmed:
+            self.assertFalse((directory / "readback.json").exists())
+            return
+        readback = json.loads((directory / "readback.json").read_text())
+        self.assertEqual(readback["state"], expected)
+        self.assertFalse(readback["automatic_retry"])
+        self.assertEqual(bool(readback["errors"]), bool(unreadable))
+        self.assertEqual(names[-1], readback["attempt_ref"])
+        self.assertEqual(set(readback["refs_match"]), {"epoch", "run", "turn", "attempt"})
+        self.assertEqual(json.loads((directory / "response.json").read_text()),
+                         {"returncode": 1, "stdout": stdout, "stderr": "gh: failed", "transport_error": None})
+
+    def test_error_after_effect_recovers_exact_claim(self):
+        self.exercise(lambda name: True, "CLAIMED")
+
+    def test_old_control_and_absent_attempt_hold(self):
+        self.exercise(lambda name: False, "CLAIM_REJECTED")
+        before = list(self.api.posts)
+        with self.assertRaisesRegex(controller.SelfHealBlock, "ACQUIRE_JOURNAL_ALREADY_EXISTS"):
+            controller.claim_pr_plan(self.api, self.plan, 2)
+        self.assertEqual(before, self.api.posts)
+
+    def test_new_control_without_attempt_holds(self):
+        self.exercise(lambda name: "/attempts/" not in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_attempt_without_new_control_holds(self):
+        self.exercise(lambda name: "/attempts/" in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_unavailable_attempt_is_not_rejection(self):
+        self.exercise(lambda name: False, "CLAIM_STATE_INCONSISTENT", unreadable="/attempts/")
+
+    def test_control_read_failure_still_checks_attempt(self):
+        self.exercise(lambda name: True, "CLAIM_STATE_INCONSISTENT", unreadable="/control")
+
+    def test_exact_but_expired_claim_cannot_continue(self):
+        self.exercise(lambda name: True, "WRITER_LEASE_EXPIRED", expire=True)
+
+    # H1: CLAIMED only when control, epoch, run, turn and attempt are all exact.
+    WRONG = "f" * 40
+
+    def test_each_missing_created_ref_holds(self):
+        for part in ("/control", "/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(missing=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: part not in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_deviating_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(deviating=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: self.WRONG if part in name else True,
+                              "CLAIM_STATE_INCONSISTENT")
+
+    def test_missing_run_and_turn_hold(self):
+        self.exercise(lambda name: "/runs/" not in name and "/turns/" not in name,
+                      "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_unreadable_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/"):
+            with self.subTest(unreadable=part):
+                self.setUp()
+                self.exercise(lambda name: True, "CLAIM_STATE_INCONSISTENT", unreadable=part)
+
+    def test_confirmed_mutation_with_missing_epoch_is_not_claimed(self):
+        self.exercise(lambda name: "/epochs/" not in name, "CLAIM_STATE_INCONSISTENT", confirmed=True)
+
+    def test_confirmed_exact_mutation_is_claimed(self):
+        self.exercise(lambda name: True, "CLAIMED", confirmed=True)
+
+    def test_acquire_journal_upload_precedes_successor(self):
+        source = CONTINUATION.read_text()
+        after = source.split('id: select', 1)[1].split('      - name: Resume an existing', 1)[0]
+        self.assertIn("always() && (steps.select.outcome == 'failure' || steps.select.outputs.found == 'true')", after)
+        self.assertIn("path: ${{ runner.temp }}/qikvrt-writer-acquire/", after)
+        self.assertIn("actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a", after)
+
+
 def fenced_fixture(test):
+    temporary = tempfile.TemporaryDirectory()
+    test.addCleanup(temporary.cleanup)
+    environment = mock.patch.dict(os.environ, RUNNER_TEMP=temporary.name)
+    environment.start()
+    test.addCleanup(environment.stop)
     # These existing fairness/transport tests model independent native runs.
     # Identity rejection itself remains covered by the fence/bootstrap TEMDD.
     helper = controller._writer_fence()

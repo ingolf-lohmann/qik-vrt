@@ -1,0 +1,154 @@
+"""QIK-VRT EFFECT_ACK hardening layer — enforces the four spec-gap properties
+identified in the HEAD 29d7a712 qualification, on top of the base EFFECT_ACK core.
+
+Closes, as executable checks, the gaps between src/qikvrt_effect_ack.py (base)
+and the consolidated formal spec:
+  (1) predicate evidence-binding   — Verified(A_i) must rest on an evidence entry,
+                                      not a producer-set boolean;
+  (2) independent verification A7  — each A_i signed by a REGISTERED verifier != producer;
+  (3) certificate carries Pi/tau/Sigma (policy digest / validity period / verifier ids);
+  (4) time-scoped revocation       — HistoricallyValid =/=> CurrentlyApplicable.
+
+Non-compensable: ANY failing predicate invalidates DONE (conjunction, no averaging).
+Reuses Ed25519 (cryptography), consistent with qikvrt_completion_core.py. REUSE_BEFORE_CREATE.
+"""
+import os, sys, hashlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig   # shared primitives (dedup)
+
+# A_i bundle enforced in the core done-path (subset of the consolidated A1..A10
+# that is expressible against a single EFFECT_ACK record).
+PREDICATES = ("origin", "context", "semantics", "effect", "risk", "responsibility", "policy")
+
+_REQUIRED_CERT_FIELDS = ("H", "B", "G", "R", "T", "F", "pi", "tau", "sigma", "evidence")
+
+
+def predicate_message(predicate: str, H: str, B: str) -> bytes:
+    """Canonical message an independent verifier signs to attest predicate A_i
+    for object B at evidence root H. Deterministic -> reproducible verification."""
+    return _canon({"predicate": predicate, "H": H, "B": B})
+
+
+def evidence_root(cert: dict) -> str:
+    cells = {k: cert[k] for k in cert if k != "sigma"}
+    return hashlib.sha256(_canon(cells)).hexdigest()
+
+
+class VerifierRegistry:
+    """Independent verifiers (Sigma). Revocation is time-scoped: it carries an
+    effective_from; whether a revoked key counts as valid is decided against a
+    reference time, NOT globally -> HistoricallyValid =/=> CurrentlyApplicable."""
+    def __init__(self):
+        self._pub = {}              # verifier_id -> raw ed25519 public key hex
+        self._revoked = {}          # verifier_id -> effective_from (revocation time)
+        self._quorum_approved = set()  # verifier_ids admitted via register_quorum only
+
+    def register(self, verifier_id: str, pub_hex: str):
+        """Low-level/test registration ONLY. A key added here is NOT quorum-approved and
+        is therefore rejected by the DONE acceptance path (verify_effect_done_hardened /
+        is_historically_valid), which trusts only register_quorum keys. This closes the
+        bypass where a permissively registered key could back a DONE."""
+        self._pub[verifier_id] = pub_hex
+
+    def is_quorum_approved(self, verifier_id: str) -> bool:
+        return verifier_id in self._quorum_approved
+
+    def register_quorum(self, verifier_id: str, pub_hex: str, *, authority: str, quorum_voters, quorum_fn):
+        """Quorum-authorized registration (production path): the writer/authority alone
+        CANNOT register an 'independent' verifier. Mirrors completion_core.register_verifier
+        so both registries enforce the same anti-puppet guarantee."""
+        quorum_fn(quorum_voters)                                  # raises if not a valid quorum
+        voters = set(quorum_voters or [])
+        if authority in voters and len(voters - {authority}) < 1:
+            raise ValueError("WRITER_CANNOT_SELF_REGISTER_VERIFIER")
+        if verifier_id == authority:
+            raise ValueError("VERIFIER_MUST_DIFFER_FROM_AUTHORITY")
+        self._pub[verifier_id] = pub_hex
+        self._quorum_approved.add(verifier_id)   # provenance: only these back a DONE
+        return self
+
+    def revoke(self, verifier_id: str, *, effective_from):
+        self._revoked[verifier_id] = effective_from
+
+    def is_revoked_at(self, verifier_id: str, at_time) -> bool:
+        ef = self._revoked.get(verifier_id)
+        return ef is not None and at_time >= ef
+
+    def verify(self, verifier_id: str, message: bytes, sig_hex: str, *, at_time) -> bool:
+        if verifier_id not in self._pub:
+            return False
+        if self.is_revoked_at(verifier_id, at_time):   # time-scoped gate
+            return False
+        return _verify_sig(self._pub[verifier_id], message, sig_hex)   # shared primitive
+
+
+def _check_structure(cert: dict):
+    for f in _REQUIRED_CERT_FIELDS:
+        if f not in cert or cert[f] in (None, "", {}, []):
+            raise ValueError("MISSING_" + f.upper())      # (3) Pi/tau/Sigma presence
+    pi = cert["pi"]
+    if not all(k in pi and pi[k] not in (None, "") for k in ("policy_id", "version", "sha256")):
+        raise ValueError("POLICY_DIGEST_INCOMPLETE")
+    tau = cert["tau"]
+    if "from" not in tau or "until" not in tau:
+        raise ValueError("VALIDITY_PERIOD_INCOMPLETE")
+
+
+def verify_effect_done_hardened(cert: dict, *, registry: VerifierRegistry, now, producer_id: str) -> bool:
+    """Return True iff cert may ordinarily release as EFFECT_ACK_DONE under the
+    hardened rules. Raise ValueError on the FIRST failing conjunct (non-compensable).
+
+    'now' is the reference time for current applicability: a verifier revoked
+    with effective_from <= now does not currently support DONE, whenever it signed."""
+    _check_structure(cert)
+
+    # (3) tau: current time inside validity period
+    t0, t1 = cert["tau"]["from"], cert["tau"]["until"]
+    if not (t0 <= now <= t1):
+        raise ValueError("OUTSIDE_VALIDITY_PERIOD")
+
+    ev = cert["evidence"]
+    H, B = cert["H"], cert["B"]
+    for p in PREDICATES:
+        # (1) evidence-binding: every A_i needs an evidence entry, not a bare boolean
+        if p not in ev or not isinstance(ev[p], dict):
+            raise ValueError("PREDICATE_EVIDENCE_ABSENT:" + p)
+        entry = ev[p]
+        vid = entry.get("verifier")
+        if vid is None or "sig" not in entry or "at" not in entry:
+            raise ValueError("PREDICATE_EVIDENCE_MALFORMED:" + p)
+        # (2) independence A7: verifier must not be the producer
+        if vid == producer_id:
+            raise ValueError("PRODUCER_SELF_VERIFICATION:" + p)
+        # (2b) provenance: only quorum-approved verifiers may back a DONE (closes the
+        # permissive-register bypass). A key added via plain register() is not trusted here.
+        if not registry.is_quorum_approved(vid):
+            raise ValueError("NOT_QUORUM_REGISTERED:" + p)
+        # (2)+(4) signature by a registered, not-currently-revoked verifier (revocation ref = now)
+        msg = predicate_message(p, H, B)
+        if not registry.verify(vid, msg, entry["sig"], at_time=now):
+            raise ValueError("INDEPENDENT_VERIFICATION_FAILED:" + p)
+    return True
+
+
+def is_historically_valid(cert: dict, *, registry: VerifierRegistry) -> bool:
+    """Whether the certificate's attestations were valid AT THE TIME they were made,
+    ignoring later revocation. HistoricallyValid=True with CurrentlyApplicable=False
+    is the intended, representable state (e.g. a verifier later revoked)."""
+    try:
+        _check_structure(cert)
+    except ValueError:
+        return False
+    ev = cert["evidence"]
+    H, B = cert["H"], cert["B"]
+    for p in PREDICATES:
+        entry = ev.get(p)
+        if not isinstance(entry, dict) or "sig" not in entry or "at" not in entry:
+            return False
+        if not registry.is_quorum_approved(entry.get("verifier")):   # same provenance rule
+            return False
+        msg = predicate_message(p, H, B)
+        # revocation reference = the time the signature was made (its own 'at')
+        if not registry.verify(entry["verifier"], msg, entry["sig"], at_time=entry["at"]):
+            return False
+    return True

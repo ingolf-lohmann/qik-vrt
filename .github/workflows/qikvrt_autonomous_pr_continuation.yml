@@ -219,6 +219,15 @@ jobs:
           python3 -B "$RUNNER_TEMP/qikvrt-pr-controller.py" pr-select \
             --output "$RUNNER_TEMP/qikvrt-pr-selection.json"
 
+      - name: Preserve the acquire journal even when selection fails
+        if: always() && (steps.select.outcome == 'failure' || steps.select.outputs.found == 'true')
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-writer-acquire-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qikvrt-writer-acquire/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Resume an existing exact successor handoff without a new commit
         if: steps.select.outputs.found == 'true' && steps.select.outputs.resume_handoff == 'true'
         env:
