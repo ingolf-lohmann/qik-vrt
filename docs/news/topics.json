@@ -49,7 +49,9 @@
       "publication_source_ids": [
         "zenodo-23008704"
       ],
-      "article_ids": []
+      "article_ids": [
+        "generalprobe-beobachterdilemma"
+      ]
     },
     {
       "id": "physik",
@@ -93,7 +95,7 @@
     "rule": "Neue Beiträge benötigen Quellenprüfung und die für ihren Inhalt geltende Veröffentlichungsfreigabe. Die Ressortfestlegung allein belegt keine automatische Veröffentlichung."
   },
   "owner_topic_decision_on": "2026-09-30",
-  "updated_on": "2026-10-13",
+  "updated_on": "2026-12-22",
   "publication_index": {
     "html": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.html",
     "json": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.json",
@@ -177,6 +179,22 @@
     }
   ],
   "articles": [
+    {
+      "id": "generalprobe-beobachterdilemma",
+      "href": "generalprobe-beobachterdilemma/",
+      "metadata_href": "generalprobe-beobachterdilemma/index.json",
+      "title": "Die Generalprobe und das Beobachterdilemma",
+      "date": "2026-12-22",
+      "classification": "COMMENTARY_ANALYSIS_WITH_OWNER_POSITION",
+      "canonical_url": "https://raumzeitterminal.de/news/generalprobe-beobachterdilemma/",
+      "languages": [
+        "de"
+      ],
+      "variants": [
+        "full"
+      ],
+      "metadata_sha256": "75ddad21d50a4e1e19d478eb72953650452e7d19b3ed9ed8edcbbe2007d28d94"
+    },
     {
       "id": "universaler-transputer",
       "href": "universaler-transputer/",

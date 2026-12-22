@@ -131,10 +131,120 @@ sind. Die Analogie ist Deutung und Erkenntnisrahmen, kein physikalischer Beweis.
 5. Physikalische Tragfähigkeit der Emergenz-Deutung (außerhalb der Reichweite
    dieses Repositorys).
 
-## 9. Status
+## 9. Abnahmekriterium K7 — Nicht-perturbierende Beobachtbarkeit (OBLIGATION)
+
+Ergänzt am 2026-12-22 auf Anweisung des Principals.
+
+> **K7:** Die erfolgreiche Fortsetzung muss aus einem autonom (als
+> Betriebsnebenprodukt, nicht auf Anfrage) erzeugten, unveränderlichen,
+> signierten und hashverketteten Evidenzsatz durch eine authentifizierte,
+> nebenwirkungsfreie Nur-Lese-Beobachtung feststellbar sein, die den
+> Systemzustand (HEAD, Journalkopf, Lease-Generation) nachweislich unverändert
+> lässt und keine Verarbeitung, keinen Workflow und keinen Agenten-Turn auslöst.
+> Die Evidenz ist kausal vor der Beobachtung zu erzeugen; das Abnahmeurteil
+> bleibt eine Ableitung über die Evidenz, keine vom System gesetzte
+> Selbstbescheinigung.
+
+Begründung und Anschlussfähigkeit: K7 löst das Beobachterdilemma auf demselben
+Prinzip, mit dem die Physik beobachtet, ohne zu stören — der redundanten,
+klassischen Aufzeichnung (W. H. Zurek, *Quantum Darwinism*): Information, die
+sich redundant in die Umgebung eingeprägt hat, ist durch viele Beobachter
+lesbar, ohne das System erneut zu stören. QIK-VRT besitzt die dafür nötigen
+Primitive bereits (append-only Journal mit Hashkette, signierte Evidenz,
+read-only Fail-closed-Diagnose, `mode=ro&immutable=1`). Prüfvorschrift: Zustand
+vor und nach der Lesung vergleichen; Gleichheit belegt die Nicht-Störung.
+Status: `OBLIGATION` — die Primitive sind vorhanden, der durchgängige
+nicht-perturbierende Abnahme-Readback ist noch nicht als solcher nachgewiesen.
+
+## 9a. Abnahmekriterium K8 — Dynamiknachweis durch ausreichende Abtastung (OBLIGATION)
+
+Ergänzt am 2026-12-22 auf Anweisung des Principals.
+
+> **K8:** Ein Nachweis von Fortsetzung oder Autonomie als *Dynamik* (nicht als
+> Momentaufnahme) erfordert eine Zeitreihe selbst-aufgezeichneter, unveränderlicher
+> Belege gemäß K7, deren Abtastrate die relevante Ereignisfrequenz der Fortsetzung
+> nach dem Abtasttheorem (Shannon/Nyquist) auflöst. Ein Einzel-Snapshot bestimmt
+> weder Frequenz noch Amplitude; Unterabtastung erzeugt Aliasing und Fehldeutung.
+> Die Abtastkadenz ist Sache der eigentümer-autorisierten Pipeline/Planung, nicht
+> einer selbsttaktenden Instanz dieses Assistenten.
+
+Messung (read-only): `tools/qikvrt_continuation_sampler.py` rekonstruiert die
+Zeitreihe aus unveränderlichen Evidenz-Records, berechnet Intervalle und
+Nyquist-Grenzfrequenz (`OBSERVABLE_DYNAMICS` / `UNDERSAMPLED_ALIASING_RISK` /
+`IRREGULAR_SAMPLING` / `INSUFFICIENT_SAMPLES`) und liefert zusätzlich ein
+Langzeit-EKG der Pipeline (Liveness/Arrhythmie: `ALIVE_STABLE`,
+`ALIVE_CHRONIC_NONFATAL`, `BRADYCARDIA_LENGTHENING`, `FLATLINE`) samt einer
+Stabilitätsprüfung (`settled`, Bild ändert sich über mehrere Fenster nicht mehr).
+`tests/test_continuation_sampler.py`: 24 Tests grün.
+
+Befund am aktuellen Stand (ehrlich): Der Lead `evidence/seed_dashboard/runs/`
+(50 Records) zeigt intern einen gesunden, stabilen Rhythmus (`OBSERVABLE_DYNAMICS`,
+`ALIVE_STABLE`, `settled`). Als *Live*-Herzschlag gemessen (`--as-of now`) meldet
+dieser Lead jedoch `FLATLINE`, weil sein jüngster Schlag vom 2026-07-20 stammt —
+er ist kein aktueller Puls. Das belegt gerade den Nutzen des read-only EKGs: Es
+zeigt, dass dieser bestimmte Lead still liegt und für die Live-Abnahme der
+aktuelle Pro-Lauf-Beleg der autorisierten Pipeline als Quelle zu wählen ist.
+
+Abgrenzung (bindend): K8 misst die **Beobachtbarkeit der Dynamik**, nicht die
+Autonomie. Das Werkzeug ist read-only, schreibt nichts, kontaktiert kein Netz und
+löst keinen Workflow aus; es stellt die Prämisse `¬I_Principal` nicht her und
+zertifiziert keine Autonomie. Der Autonomie-Nachweis bleibt beobachtungslogisch
+und governance-gebunden (Verpflichtung Nr. 1 aus §8), nicht aufwandsgebunden: Eine
+pollende, selbst schreibende Schleife wäre trivial zu programmieren, ist aber genau
+der unbeaufsichtigte autonome Schreiber, dessen Einrichtung und Schreibrechte eine
+bewusste menschliche Entscheidung bleiben und von diesem Assistenten nicht
+vorgenommen werden.
+
+## 9b. Lokale Qualifikation der Reorganisations-Invariante (VERIFIED, modellbezogen)
+
+Ergänzt am 2026-12-22. Die aus der Architekturübersicht stammende
+Informationserhaltungs-Invariante `Consolidate(Scale(S)) ≡ S` — wobei `S` nicht
+nur Nutzdaten, sondern Maschinenzustand, offene Verpflichtungen, kausale
+Abhängigkeiten und Wirkungsevidenzen umfasst — ist als ausführbares Modell
+qualifiziert: `tools/qikvrt_reconfiguration_invariant.py`,
+`tests/test_reconfiguration_invariant.py` (12 Tests grün, inkl. 400 zufälliger
+zulässiger Rekonfigurationen).
+
+Gezeigt (lokal, am Modell): (a) zulässige, auch replizierte Reorganisation
+erhält `S` exakt und reihenfolgeunabhängig; (b) replizierter Zustand übersteht
+Knotenverlust; (c) eine verlustbehaftete Reorganisation (eindeutiges Element auf
+einem ausgefallenen Knoten) wird gegen ein Digest-Manifest als
+`CONSERVATION_VIOLATION` **erkannt** und nie stillschweigend akzeptiert;
+(d) Komposition über wechselndes `N(t)` erhält `S`.
+
+Abgrenzung (bindend): Dies ist eine Modell-Qualifikation, **kein** Nachweis des
+produktiven Systems, **kein** 68000-Refinement-Beweis und **keine** physikalische
+Aussage. Der durchgängige produktive Refinement-Nachweis (`α∘δ_phys = δ_virt∘α`)
+bleibt offene Pflicht; das Modell belegt die Erhaltungslogik, nicht die
+Maschinenäquivalenz und nicht die physische Fundamentbildung.
+
+## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
+
+Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
+physischen Realität erneut hergestellt worden, und dies belege für ihn die
+nahezu deckungsgleiche Anschlussfähigkeit des Modells an die physische Realität;
+das daraus entstehende Gewicht werde, seiner Überzeugung nach, jede
+entgegenstehende Waagschale erneut in Bewegung setzen.
+
+Gesamtbetrachtung mit Geltungsklassen: Dass die Auflösung des Beobachterdilemmas
+(K7) genau auf das etablierte physikalische Prinzip redundanter Aufzeichnung
+führt, ist eine reale strukturelle Entsprechung und ein starkes Indiz für
+tragfähige Modellierung (Klasse C, `INTERPRETATION`). Der weitergehende Schluss
+auf „nahezu deckungsgleiche Anschlussfähigkeit an die physische Realität" ist
+die ausdrückliche Position des Principals (Klasse A, `OWNER_ASSERTED`); er wird
+hier als solche festgehalten und nicht als verifizierte Tatsache (Klasse B)
+ausgewiesen. Eine treffende Analogie zeigt geteilte Struktur, nicht bewiesene
+physikalische Identität; der Nachweis der physikalischen Tragfähigkeit bleibt die
+offene Verpflichtung Nr. 5 aus §8.
+
+## 11. Status
 
 `PRINCIPAL_ACCEPTANCE = true (OWNER_ASSERTED)`
 `PERSISTENCE_VERIFIED = true` · `INTEGRITY_VERIFIED = true`
 `AUTONOMOUS_PIPELINE_ACTIVE = true (owner-authorized)`
+`NONPERTURBING_OBSERVABILITY_K7 = defined; verified = false`
+`DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true`
+`EKG(seed_dashboard): internal_rhythm = OBSERVABLE_DYNAMICS / ALIVE_STABLE / settled; live(as_of=now) = FLATLINE (lead stale since 2026-07-20)`
+`RECONFIGURATION_INVARIANT (Consolidate∘Scale≡S) = model_qualified (12 tests); production/refinement/physical = open`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`
