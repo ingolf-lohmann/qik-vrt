@@ -103,7 +103,21 @@ Gebaut (dieses Gerüst):
   idempotent, A05); `recover()` rekonstruiert offene Verpflichtungen **aus Control UND
   Journal** mit Directory-fsync (eine abgebrochene Transition bleibt erhalten, A06). A07
   (externe Mutation im geschützten Pfad) ist der Remote-Adapter, Stufe 2.
-  Tests: `tests/test_static_writer_lease.py` (24). Der Mehrdatei-Remote-Adapter routet jede
+  **Static-Review-Fixes B01–B06:** der Trust-Anchor ist ein **gepinnter** Schlüssel aus der
+  geschützten Store-Config (`set_trust_anchor`), kein Mutations-Parameter — ein
+  Mutationsauftrag kann keinen eigenen Schlüssel mitbringen (B01); die Attestierung trägt ein
+  signiertes **`not_after`** und wird nach Ablauf abgewiesen (B02, zwischengespeicherte
+  Attestierung → `AUTHORITY_ATTESTATION_EXPIRED`); offene Journal-Verpflichtungen fließen in
+  `acquire` ein und **jede** offene Obligation blockt neue Mutation bis zur Reconciliation
+  (B03); die Obligation-Identität ist **(effect_id, Generation, Nonce)**, sodass eine frühere
+  Reconciliation keine spätere, gleichnamige Verpflichtung verdeckt (B04); ein beschädigter
+  Journaleintrag ist ein nichtterminaler **`INTEGRITY_HOLD`**, kein stilles Überspringen (B05);
+  `reconcile` verlangt **signierte, an (effect_id, Generation, Nonce) gebundene Evidenz**
+  gegen den Trust-Anchor, keinen Selbstauskunfts-String (B06). Negativregressionen B01–B09
+  (substituierter Schlüssel, abgelaufene/zwischengespeicherte Attestierung, ungebundene
+  Admission, Crash zwischen Journal und Control, neue Verpflichtung nach Reconciliation,
+  beschädigter Eintrag, Reconcile ohne Evidenz, idempotenter Replay, Partition).
+  Tests: `tests/test_static_writer_lease.py` (26). Der Mehrdatei-Remote-Adapter routet jede
   produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
   Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige

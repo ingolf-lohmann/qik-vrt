@@ -76,35 +76,70 @@ def _identity(value: str) -> str:
 _HEX40 = __import__("re").compile(r"[0-9a-f]{40}")
 
 
-def attestation_message(epoch: int, writer: str, control_sha: str) -> bytes:
+TRUST_ANCHOR_NAME = "authority-trust-anchor.json"
+TRUST_ANCHOR_SCHEMA = "qikvrt_static_authority_trust_anchor_v1"
+_HEX64 = __import__("re").compile(r"[0-9a-f]{64}")
+
+
+def set_trust_anchor(store, pubkey: str) -> dict:
+    """Provision the pinned authority public key into the protected store config
+    (owner-only, 0600). The trust anchor is NOT a mutation-request parameter (B01):
+    acquire/verify read the pinned key from here, so a mutation cannot bring its own
+    key. Changing it is an explicit provisioning act, separate from any mutation."""
+    store = _store(store)
+    if not isinstance(pubkey, str) or not _HEX64.fullmatch(pubkey):
+        raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_INVALID")
+    with _locked(store):
+        _write_json(store / TRUST_ANCHOR_NAME, {"schema": TRUST_ANCHOR_SCHEMA, "pubkey": pubkey})
+    return {"schema": TRUST_ANCHOR_SCHEMA, "pubkey": pubkey}
+
+
+def _trust_anchor(store: pathlib.Path) -> str:
+    path = store / TRUST_ANCHOR_NAME
+    if not path.exists():
+        raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_REQUIRED")
+    if path.is_symlink() or path.lstat().st_nlink != 1:
+        raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_PATH_INVALID")
+    value = json.loads(path.read_bytes())
+    if (not isinstance(value, dict) or value.get("schema") != TRUST_ANCHOR_SCHEMA
+            or not isinstance(value.get("pubkey"), str) or not _HEX64.fullmatch(value["pubkey"])):
+        raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_INVALID")
+    return value["pubkey"]
+
+
+def attestation_message(epoch: int, writer: str, control_sha: str, not_after: str) -> bytes:
     """Canonical bytes the authority signs. Reuses the authority crypto core's
-    canonicalization so the signature is over exactly these authenticated fields."""
-    return _crypto_canon({"schema": AUTHORITY_SCHEMA, "epoch": epoch,
-                          "writer": writer, "control_sha": control_sha})
+    canonicalization so the signature is over exactly these authenticated fields,
+    including the ``not_after`` validity bound (B02)."""
+    return _crypto_canon({"schema": AUTHORITY_SCHEMA, "epoch": epoch, "writer": writer,
+                          "control_sha": control_sha, "not_after": not_after})
 
 
-def _attestation(value, pubkey):
-    """A single-authority attestation. Authenticity is established by an Ed25519
-    signature (verified with the pinned authority public key ``pubkey``), NOT by a
-    self-asserted hash: HashMatch does not imply Authentic (review A01). ``control_sha``
-    binds the attestation to a specific authority control; ``pubkey`` is the trust
-    anchor, supplied out of band, never taken from the attestation itself."""
+def _attestation(value, pubkey, now):
+    """A single-authority attestation. Authenticity is an Ed25519 signature verified
+    with the PINNED trust anchor ``pubkey`` (not a self-asserted hash, A01/B01). The
+    signed ``not_after`` gives bounded validity (A revoked/superseded attestation is
+    rejected once its window passes, B02); full real-time revocation needs the live
+    authority and is host-side."""
     if (not isinstance(value, dict) or value.get("schema") != AUTHORITY_SCHEMA
             or type(value.get("epoch")) is not int or value["epoch"] < 1
             or not isinstance(value.get("writer"), str) or not value["writer"]
             or not isinstance(value.get("control_sha"), str)
             or not _HEX40.fullmatch(value["control_sha"])
+            or not isinstance(value.get("not_after"), str)
             or not isinstance(value.get("signature"), str) or not value["signature"]):
         raise FenceBlocked("STATIC_LEASE_AUTHORITY_ATTESTATION_INVALID")
     if not isinstance(pubkey, str) or not pubkey:
         raise FenceBlocked("STATIC_LEASE_AUTHORITY_PUBKEY_REQUIRED")
-    message = attestation_message(value["epoch"], value["writer"], value["control_sha"])
+    message = attestation_message(value["epoch"], value["writer"], value["control_sha"], value["not_after"])
     try:
         authentic = verify_sig(pubkey, message, value["signature"])
     except Exception:  # noqa: BLE001 — any malformed key/signature is a failed proof
         authentic = False
     if not authentic:
         raise FenceBlocked("AUTHORITY_SIGNATURE_INVALID")
+    if _utc(value["not_after"]) <= now:
+        raise FenceBlocked("AUTHORITY_ATTESTATION_EXPIRED")
     return value
 
 
@@ -156,20 +191,24 @@ def _read_control(store: pathlib.Path):
     return value
 
 
-def _write_control(store: pathlib.Path, value) -> None:
-    # Atomic replace: temp in the same owner-only dir, fsync, os.replace, fsync dir.
-    tmp = store / (CONTROL_NAME + ".tmp")
+def _write_json(path: pathlib.Path, value) -> None:
+    # Atomic replace: temp in the same owner-only dir, fsync file, os.replace, fsync dir.
+    tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(_canon(value))
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(tmp, store / CONTROL_NAME)
-    dir_fd = os.open(store, os.O_RDONLY)
+    os.replace(tmp, path)
+    dir_fd = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(dir_fd)
     finally:
         os.close(dir_fd)
+
+
+def _write_control(store: pathlib.Path, value) -> None:
+    _write_json(store / CONTROL_NAME, value)
 
 
 def _journal(store: pathlib.Path, epoch: int, generation: int, stage: str, value) -> str:
@@ -197,10 +236,22 @@ def _journal(store: pathlib.Path, epoch: int, generation: int, stage: str, value
     return _digest(value)
 
 
+EVIDENCE_SCHEMA = "qikvrt_static_effect_evidence_v1"
+
+
+def _obligation_key(entry):
+    """Obligation identity is (effect_id, generation, nonce) and a causal transition,
+    not effect_id alone (B04): an earlier reconciliation cannot mask a later, newly
+    arisen obligation that happens to reuse the same effect_id."""
+    return (entry.get("effect_id"), entry.get("generation"), entry.get("nonce"))
+
+
 def _journal_obligations(store: pathlib.Path) -> list:
     """Reconstruct open obligations from the durable journal alone (A06). An effect
-    journaled UNCERTAIN with no later matching reconcile entry is an open obligation,
-    even if a crash prevented the control record from recording it."""
+    journaled UNCERTAIN with no later reconcile entry for the SAME (effect_id,
+    generation, nonce) is an open obligation, even if a crash prevented the control
+    record from recording it. A corrupt entry is a non-terminal INTEGRITY_HOLD, never
+    silently skipped (B05)."""
     directory = store / JOURNAL_DIR
     if not directory.is_dir():
         return []
@@ -208,14 +259,61 @@ def _journal_obligations(store: pathlib.Path) -> list:
     for path in sorted(directory.glob("*.json")):
         try:
             entry = json.loads(path.read_bytes())
-        except (ValueError, OSError):
-            continue
+            if not isinstance(entry, dict):
+                raise ValueError("journal entry is not an object")
+        except (ValueError, OSError) as exc:
+            raise FenceBlocked("INTEGRITY_HOLD") from exc  # B05: no silent discard
         name = path.name
         if "-effect-" in name and entry.get("state") == "UNCERTAIN":
-            effects[entry.get("effect_id")] = entry
+            effects[_obligation_key(entry)] = entry
         elif "-reconcile-" in name and entry.get("state") == "RECONCILED":
-            reconciled.add(entry.get("effect_id"))
-    return [entry for eid, entry in effects.items() if eid not in reconciled]
+            reconciled.add(_obligation_key(entry))
+    return [entry for key, entry in effects.items() if key not in reconciled]
+
+
+def _merge_obligations(control_obligations, journal_open):
+    """Union by composite key: journal-reconstructed obligations that the control has
+    not yet recorded are not lost (A06/B03)."""
+    seen = {_obligation_key(o) for o in control_obligations}
+    merged = list(control_obligations)
+    reconstructed = False
+    for entry in journal_open:
+        if _obligation_key(entry) not in seen:
+            merged.append(entry)
+            seen.add(_obligation_key(entry))
+            reconstructed = True
+    return merged, reconstructed
+
+
+def _reconcile_evidence(evidence, pubkey):
+    """Independent, cryptographically bound effect evidence (B06): a VERIFIED/ABSENT
+    resolution must be a readback proof signed by the pinned authority trust anchor,
+    not a self-asserted string. The signed host readback that produces this evidence
+    is host-side (D07.7); the binding is enforced here."""
+    if (not isinstance(evidence, dict) or evidence.get("schema") != EVIDENCE_SCHEMA
+            or not isinstance(evidence.get("effect_id"), str)
+            or type(evidence.get("generation")) is not int
+            or not isinstance(evidence.get("nonce"), str)
+            or evidence.get("resolution") not in ("VERIFIED", "ABSENT")
+            or not isinstance(evidence.get("observed_sha256"), str)
+            or not _HEX64.fullmatch(evidence["observed_sha256"])
+            or not isinstance(evidence.get("signature"), str) or not evidence["signature"]):
+        raise FenceBlocked("STATIC_LEASE_RECONCILE_EVIDENCE_INVALID")
+    message = _crypto_canon({k: evidence[k] for k in
+                             ("schema", "effect_id", "generation", "nonce", "resolution", "observed_sha256")})
+    try:
+        ok = verify_sig(pubkey, message, evidence["signature"])
+    except Exception:  # noqa: BLE001
+        ok = False
+    if not ok:
+        raise FenceBlocked("STATIC_LEASE_RECONCILE_EVIDENCE_UNSIGNED")
+    return evidence
+
+
+def evidence_message(effect_id: str, generation: int, nonce: str, resolution: str, observed_sha256: str) -> bytes:
+    """Canonical bytes a host readback signs to resolve an obligation (B06)."""
+    return _crypto_canon({"schema": EVIDENCE_SCHEMA, "effect_id": effect_id, "generation": generation,
+                          "nonce": nonce, "resolution": resolution, "observed_sha256": observed_sha256})
 
 
 def _token(epoch: int, generation: int, holder: str, acquired_at: str,
@@ -230,15 +328,17 @@ def _expired(control, now) -> bool:
     return _utc(control["expires_at"]) <= now
 
 
-def acquire(store, holder: str, *, authority=None, authority_pubkey=None, require_authority: bool = True,
+def acquire(store, holder: str, *, authority=None, require_authority: bool = True,
             lease_seconds: int = DEFAULT_LEASE_SECONDS, now=None) -> dict:
     """Admit at most one writer. Generation strictly increases; epoch increases on
     authorized succession (prior lease released or expired, or a different holder).
 
     When ``authority`` (a single-authority attestation) is given, the lease binds to
-    it: the holder must be the authority's admitted writer, the authority epoch may
-    not regress, and once bound the binding cannot be dropped. This forbids a second
-    authority and ties the host-local lease to the global single-writer admission."""
+    it: the trust anchor is the PINNED key from the store config (B01, not a request
+    parameter), the attestation must be signature-authentic and within its signed
+    ``not_after`` window (A01/B02), the holder must be the authority's admitted writer,
+    the authority epoch may not regress, and once bound the binding cannot be dropped.
+    ``require_authority`` defaults to True (A02); host-local-only mode must opt out."""
     store = _store(store)
     holder = _identity(holder)
     now = now or _now()
@@ -246,7 +346,7 @@ def acquire(store, holder: str, *, authority=None, authority_pubkey=None, requir
         previous = _read_control(store)
         auth_epoch = auth_writer = auth_control_sha = None
         if authority is not None:
-            att = _attestation(authority, authority_pubkey)
+            att = _attestation(authority, _trust_anchor(store), now)
             auth_epoch, auth_writer, auth_control_sha = att["epoch"], att["writer"], att["control_sha"]
             if holder != auth_writer:
                 raise FenceBlocked("AUTHORITY_WRITER_MISMATCH")
@@ -264,7 +364,10 @@ def acquire(store, holder: str, *, authority=None, authority_pubkey=None, requir
         else:
             epoch = (previous["epoch"] + 1) if previous else 1   # authorized succession
         generation = (previous["generation"] + 1) if previous else 1
-        obligations = list(previous["obligations"]) if previous else []
+        # B03: fold durable journal obligations into the new control so an orphaned,
+        # not-yet-reconciled obligation survives into admission and blocks mutation.
+        obligations, _ = _merge_obligations(list(previous["obligations"]) if previous else [],
+                                            _journal_obligations(store))
         acquired_at = now.isoformat()
         expires_at = (now + __import__("datetime").timedelta(seconds=int(lease_seconds))).isoformat()
         token = _token(epoch, generation, holder, acquired_at, auth_epoch, auth_writer, auth_control_sha)
@@ -278,7 +381,7 @@ def acquire(store, holder: str, *, authority=None, authority_pubkey=None, requir
         return record
 
 
-def _verify_locked(control, token: str, now, authority, authority_pubkey) -> dict:
+def _verify_locked(store, control, token: str, now, authority) -> dict:
     """Pure fence check against an already-read control (one lock, one point)."""
     if control is None:
         raise FenceBlocked("STATIC_LEASE_NO_CONTROL")
@@ -291,36 +394,38 @@ def _verify_locked(control, token: str, now, authority, authority_pubkey) -> dic
     if control.get("authority_epoch") is not None:
         if authority is None:
             raise FenceBlocked("AUTHORITY_ATTESTATION_REQUIRED")
-        # A03: independently RE-AUTHENTICATE the attestation at this execution point
-        # (signature check), not merely compare it to the stored one.
-        att = _attestation(authority, authority_pubkey)
+        # A03/B02: independently RE-AUTHENTICATE the attestation against the PINNED
+        # trust anchor at this execution point, including its not_after window; a mere
+        # comparison to the stored attestation is not enough.
+        att = _attestation(authority, _trust_anchor(store), now)
         if (att["writer"] != control["authority_writer"] or att["epoch"] != control["authority_epoch"]
                 or att["control_sha"] != control.get("authority_control_sha")):
             # The single authority has advanced (succession) or the attestation does
-            # not match the admitted control (authenticity/freshness): the held writer
-            # is stale at the authority level -> no productive effect.
+            # not match the admitted control: the held writer is stale -> no effect.
             raise FenceBlocked("AUTHORITY_SUPERSEDED")
     return control
 
 
-def verify(store, token: str, *, authority=None, authority_pubkey=None, now=None) -> dict:
+def verify(store, token: str, *, authority=None, now=None) -> dict:
     """The non-bypassable gate. Returns the admitted record, or raises FenceBlocked
     for a stale token, an expired lease, a released lease, or a superseded authority."""
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        return _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
+        return _verify_locked(store, _read_control(store), token, now, authority)
 
 
 def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str,
-                  authority=None, authority_pubkey=None, now=None) -> dict:
+                  authority=None, now=None) -> dict:
     """Record a productive effect under the admitted lease. ``outcome`` is one of
-    VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation that fences re-execution.
+    VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation.
 
-    ``nonce`` gives replay protection: a replayed (nonce, effect_id) under a token is
-    idempotent (maps to the same immutable journal entry) and can never legitimize a
-    second, different productive effect; a nonce reused with different content is
-    rejected. A token from a prior generation/epoch is already fenced by _verify_locked.
+    B03: while ANY obligation is open, no NEW productive mutation is admitted — the
+    caller must reconcile first (ObligationsReconciled is not compensable). Only the
+    idempotent re-journal of an already-open obligation's exact (effect_id, generation,
+    nonce) is permitted (B08). ``nonce`` keys the immutable journal entry: an identical
+    replay is idempotent; the same nonce with different content is refused. A token
+    from a prior generation/epoch is already fenced by _verify_locked.
 
     The fence is enforced here, at the mutation's linearization point, inside the
     same lock as the journal+control write (not only at a preceding verify)."""
@@ -333,43 +438,50 @@ def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str
     with _locked(store):
         # flock is not reentrant across file descriptors in one process, so the
         # fence check and the state transition share this one lock.
-        control = _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
-        if any(o["effect_id"] == effect_id and o["state"] == "UNCERTAIN" for o in control["obligations"]):
+        control = _verify_locked(store, _read_control(store), token, now, authority)
+        obligations, _ = _merge_obligations(control["obligations"], _journal_obligations(store))
+        this_key = (effect_id, control["generation"], nonce)
+        open_keys = {_obligation_key(o) for o in obligations}
+        # B03: reconcile open obligations first; only an idempotent UNCERTAIN re-journal
+        # of this exact obligation is allowed while obligations remain open.
+        if open_keys and not (outcome == "UNCERTAIN" and this_key in open_keys):
             raise FenceBlocked("STATIC_LEASE_RECONCILE_REQUIRED")
-        # A05: the keyed entry is deterministic (no timestamp), so a time-shifted
-        # identical replay is byte-identical and idempotent, not a spurious conflict.
         entry = {"effect_id": effect_id, "nonce": nonce, "state": outcome,
                  "epoch": control["epoch"], "generation": control["generation"]}
-        # The nonce keys the immutable journal entry: an identical replay is idempotent;
-        # the same nonce with different content is a replay/divergence and is refused.
         _journal(store, control["epoch"], control["generation"], "effect-" + nonce, entry)
-        obligations = [o for o in control["obligations"] if o["effect_id"] != effect_id]
-        if outcome == "UNCERTAIN":
-            obligations.append(entry)
+        if outcome == "UNCERTAIN" and this_key not in open_keys:
+            obligations = obligations + [entry]
         record = dict(control, obligations=obligations)
         _write_control(store, record)
         return record
 
 
-def reconcile(store, token: str, effect_id: str, verified_outcome: str, *,
-              authority=None, authority_pubkey=None, now=None) -> dict:
-    """Resolve an UNCERTAIN obligation after an independent re-check, before any
-    re-execution. ``verified_outcome`` is VERIFIED (effect happened) or ABSENT.
-
-    A04: reconciliation enforces the full fence (authority binding + lease expiry),
-    not only a token match, so a stale/superseded or expired writer cannot resolve
-    an obligation."""
-    if verified_outcome not in ("VERIFIED", "ABSENT"):
-        raise FenceBlocked("STATIC_LEASE_RECONCILE_OUTCOME_INVALID")
+def reconcile(store, token: str, effect_id: str, generation: int, nonce: str, evidence, *,
+              authority=None, now=None) -> dict:
+    """Resolve ONE open obligation, identified by (effect_id, generation, nonce) (B04),
+    with independent cryptographically bound ``evidence`` (B06) — not a self-asserted
+    string. ``evidence`` must be signed by the pinned trust anchor and must name exactly
+    this obligation. A04: reconciliation enforces the full fence (authority + expiry),
+    so a stale/superseded or expired writer cannot resolve an obligation."""
     effect_id = _identity(effect_id)
+    nonce = _identity(nonce)
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        control = _verify_locked(_read_control(store), token, now, authority, authority_pubkey)
-        obligations = [o for o in control["obligations"] if o["effect_id"] != effect_id]
-        resolved = {"effect_id": effect_id, "state": "RECONCILED", "resolution": verified_outcome}
-        _journal(store, control["epoch"], control["generation"],
-                 "reconcile-" + _digest(resolved)[:16], resolved)
+        control = _verify_locked(store, _read_control(store), token, now, authority)
+        proof = _reconcile_evidence(evidence, _trust_anchor(store))
+        if (proof["effect_id"] != effect_id or proof["generation"] != generation
+                or proof["nonce"] != nonce):
+            raise FenceBlocked("STATIC_LEASE_RECONCILE_EVIDENCE_MISMATCH")
+        key = (effect_id, generation, nonce)
+        obligations, _ = _merge_obligations(control["obligations"], _journal_obligations(store))
+        if key not in {_obligation_key(o) for o in obligations}:
+            raise FenceBlocked("STATIC_LEASE_NO_SUCH_OBLIGATION")
+        obligations = [o for o in obligations if _obligation_key(o) != key]
+        resolved = {"effect_id": effect_id, "generation": generation, "nonce": nonce,
+                    "state": "RECONCILED", "resolution": proof["resolution"],
+                    "evidence_sha256": _digest(evidence)}
+        _journal(store, control["epoch"], generation, "reconcile-" + _digest(resolved)[:16], resolved)
         record = dict(control, obligations=obligations)
         _write_control(store, record)
         return record
@@ -402,15 +514,10 @@ def recover(store, *, now=None) -> dict:
         return {"state": "NO_LEASE", "open_obligations": journal_open,
                 "requires_reconcile": bool(journal_open), "expired": False,
                 "reconstructed_from_journal": bool(journal_open)}
-    # Union of control-recorded and journal-reconstructed obligations (A06): an
-    # incomplete transition (journalled but not yet in the control) is not lost.
-    by_id = {o["effect_id"]: o for o in control["obligations"]}
-    reconstructed = False
-    for entry in journal_open:
-        if entry.get("effect_id") not in by_id:
-            by_id[entry["effect_id"]] = entry
-            reconstructed = True
-    obligations = list(by_id.values())
+    # Union by composite key of control-recorded and journal-reconstructed obligations
+    # (A06/B04): an incomplete transition (journalled but not yet in the control) is
+    # not lost, and a reused effect_id does not collapse distinct obligations.
+    obligations, reconstructed = _merge_obligations(control["obligations"], journal_open)
     return {"state": control["state"], "epoch": control["epoch"], "generation": control["generation"],
             "open_obligations": obligations, "requires_reconcile": bool(obligations),
             "expired": control["state"] == "CLAIMED" and _expired(control, now),
