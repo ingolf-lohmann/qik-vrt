@@ -6,6 +6,7 @@ import json
 import copy
 import concurrent.futures
 import base64
+import hashlib
 import datetime
 import io
 import os
@@ -154,7 +155,7 @@ def pr(number: int, head: str | None = None) -> dict:
 
 
 class MemoryREST(controller.GitHubREST):
-    """An independent in-memory REST server with atomic create-only refs."""
+    """Independent REST/Git/atomic-ref fixture; no live writer admission."""
     def __init__(self, prs=None):
         super().__init__(REPOSITORY)
         self.prs = copy.deepcopy(prs or [pr(437), pr(459)])
@@ -167,13 +168,34 @@ class MemoryREST(controller.GitHubREST):
         self.lock = threading.RLock()
         self.barrier = None
         self._reads = 0
+        self.commits = {}
+        self.atomic_calls = []
 
     def ref(self, ref):
         with self.lock:
             value = copy.deepcopy(self.refs.get(ref))
-        if self.barrier and "/turns/" in ref and value is None:
-            self.barrier.wait(timeout=10)
+            if value is None:
+                value = next(({"ref": ref, "object": {"sha": item["head"]["sha"]}}
+                              for item in self.prs if ref == "refs/heads/" + item["head"]["ref"]), None)
         return value
+
+    def atomic_refs(self, changes, *, operation_id, journal=None):
+        if self.barrier:
+            self.barrier.wait(timeout=10)
+        with self.lock:
+            if any((self.ref(change["name"]) or {}).get("object", {}).get("sha", "0" * 40)
+                   != change["beforeOid"] for change in changes):
+                raise controller.SelfHealBlock("atomic reference CAS conflict")
+            self.atomic_calls.append(copy.deepcopy(changes))
+            self.posts.append(("GRAPHQL", "updateRefs", copy.deepcopy(changes)))
+            for change in changes:
+                if change["beforeOid"] == change["afterOid"]:
+                    continue
+                branch = next((p for p in self.prs if change["name"] == "refs/heads/" + p["head"]["ref"]), None)
+                if branch is not None:
+                    branch["head"]["sha"] = change["afterOid"]
+                else:
+                    self.refs[change["name"]] = {"ref": change["name"], "object": {"sha": change["afterOid"]}}
 
     def pages(self, path):
         with self.lock:
@@ -189,11 +211,21 @@ class MemoryREST(controller.GitHubREST):
         with self.lock:
             if (method, path) in self.rejections:
                 raise controller.SelfHealBlock('REST ' + method + ' ' + path + ': 403; no automatic retry')
+            if method == "GET" and path.startswith("actions/runs/"):
+                return {"id": int(path.split("/")[-1]), "status": "completed"}
+            if method == "GET" and path.startswith("git/commits/"):
+                sha = path.split("/")[-1]
+                return copy.deepcopy(self.commits.get(sha, {"sha": sha, "tree": {"sha": "d" * 40}, "message": "", "parents": []}))
             if method == "GET" and path.startswith("pulls/"):
                 return copy.deepcopy(next(p for p in self.prs if p['number'] == int(path.split('/')[1])))
             if method == "GET" and path.startswith("issues/comments/"):
                 return copy.deepcopy(next(c for cs in self.comments.values() for c in cs if c['id'] == int(path.split('/')[-1])))
-            if method == "POST" and path == "git/refs":
+            if method == "POST" and path == "git/commits":
+                sha = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                self.commits[sha] = {"sha": sha, "tree": {"sha": payload["tree"]}, "message": payload["message"],
+                                     "parents": [{"sha": parent} for parent in payload["parents"]]}
+                result = {"sha": sha}
+            elif method == "POST" and path == "git/refs":
                 if payload['ref'] in self.refs:
                     raise controller.SelfHealBlock("REST POST git/refs: 422; no automatic retry")
                 self.refs[payload['ref']] = {"ref": payload['ref'], "object": {"sha": payload['sha']}}
@@ -215,6 +247,167 @@ class MemoryREST(controller.GitHubREST):
             return result
 
 
+class AcquireReadbackTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="runner temp ")
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name) / "qikvrt-writer-acquire"
+        env = mock.patch.dict(os.environ, RUNNER_TEMP=temporary.name, GITHUB_REPOSITORY=REPOSITORY,
+                              GITHUB_ACTOR="test", GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1")
+        env.start()
+        self.addCleanup(env.stop)
+        self.api = MemoryREST()
+        controller.claim_pr_plan(self.api, controller.observe_pr_plan(self.api), 1)
+        self.plan = controller.observe_pr_plan(self.api)
+        os.environ["GITHUB_RUN_ID"] = "2"
+
+    def exercise(self, effect, expected, *, unreadable=None, expire=False, confirmed=False):
+        api = self.api
+        original = api.call
+        original_ref = api.ref
+        helper = controller._writer_fence()
+
+        def rest(method, path, payload=None):
+            if (method, path) == ("GET", ""):
+                return {"node_id": "test-repository"}
+            return original(method, path, payload)
+
+        def observe(name):
+            if unreadable and unreadable in name:
+                raise controller.SelfHealBlock("read unavailable")
+            return original_ref(name)
+
+        directory = self.root / "acquire-2-2-2"
+        stdout = ('{"data":{"updateRefs":{"clientMutationId":"acquire-2-2-2"}}}' if confirmed
+                  else '{"errors":[{"message":"ambiguous"}]}')
+
+        def gh(command, **kwargs):
+            self.assertEqual(command, ["gh", "api", "graphql", "--input", "-"])
+            request = json.loads(kwargs["input"])
+            self.assertEqual(request, json.loads((directory / "request.json").read_text()))
+            updates = request["variables"]["input"]["refUpdates"]
+            self.assertEqual(len(updates), 7)
+            for change in updates:
+                outcome = effect(change["name"])
+                if outcome:
+                    sha = outcome if isinstance(outcome, str) else change["afterOid"]
+                    api.refs[change["name"]] = {"ref": change["name"], "object": {"sha": sha}}
+            reads.reset_mock()
+            reads.side_effect = observe
+            if expire:
+                helper._now = lambda: datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+            return subprocess.CompletedProcess(command, 0 if confirmed else 1, stdout,
+                                               "" if confirmed else "gh: failed")
+
+        with mock.patch.object(controller, "_writer_fence", return_value=helper), \
+             mock.patch.object(api, "call", side_effect=rest), \
+             mock.patch.object(api, "ref", wraps=api.ref) as reads, \
+             mock.patch.object(MemoryREST, "atomic_refs", controller.GitHubREST.atomic_refs), \
+             mock.patch.object(controller.subprocess, "run", side_effect=gh) as transport:
+            if expected == "CLAIMED":
+                result = controller.claim_pr_plan(api, self.plan, 2)
+                self.assertEqual(result["state"], "SELECTION_CLAIMED")
+                self.assertEqual(result["fencing_epoch"], 2)
+            else:
+                with self.assertRaisesRegex(controller.SelfHealBlock, expected):
+                    controller.claim_pr_plan(api, self.plan, 2)
+        transport.assert_called_once()
+        prefix = controller.CONTINUATION_REFS
+        names = [call.args[0] for call in reads.call_args_list]
+        self.assertEqual(names[0], prefix + "control")
+        self.assertEqual([name.split("/")[-2] for name in names[1:]], ["epochs", "runs", "turns", "attempts"])
+        if confirmed:
+            self.assertFalse((directory / "readback.json").exists())
+            return
+        readback = json.loads((directory / "readback.json").read_text())
+        self.assertEqual(readback["state"], expected)
+        self.assertFalse(readback["automatic_retry"])
+        self.assertEqual(bool(readback["errors"]), bool(unreadable))
+        self.assertEqual(names[-1], readback["attempt_ref"])
+        self.assertEqual(set(readback["refs_match"]), {"epoch", "run", "turn", "attempt"})
+        self.assertEqual(json.loads((directory / "response.json").read_text()),
+                         {"returncode": 1, "stdout": stdout, "stderr": "gh: failed", "transport_error": None})
+
+    def test_error_after_effect_recovers_exact_claim(self):
+        self.exercise(lambda name: True, "CLAIMED")
+
+    def test_old_control_and_absent_attempt_hold(self):
+        self.exercise(lambda name: False, "CLAIM_REJECTED")
+        before = list(self.api.posts)
+        with self.assertRaisesRegex(controller.SelfHealBlock, "ACQUIRE_JOURNAL_ALREADY_EXISTS"):
+            controller.claim_pr_plan(self.api, self.plan, 2)
+        self.assertEqual(before, self.api.posts)
+
+    def test_new_control_without_attempt_holds(self):
+        self.exercise(lambda name: "/attempts/" not in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_attempt_without_new_control_holds(self):
+        self.exercise(lambda name: "/attempts/" in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_unavailable_attempt_is_not_rejection(self):
+        self.exercise(lambda name: False, "CLAIM_STATE_INCONSISTENT", unreadable="/attempts/")
+
+    def test_control_read_failure_still_checks_attempt(self):
+        self.exercise(lambda name: True, "CLAIM_STATE_INCONSISTENT", unreadable="/control")
+
+    def test_exact_but_expired_claim_cannot_continue(self):
+        self.exercise(lambda name: True, "WRITER_LEASE_EXPIRED", expire=True)
+
+    # H1: CLAIMED only when control, epoch, run, turn and attempt are all exact.
+    WRONG = "f" * 40
+
+    def test_each_missing_created_ref_holds(self):
+        for part in ("/control", "/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(missing=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: part not in name, "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_deviating_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/", "/attempts/"):
+            with self.subTest(deviating=part):
+                self.setUp()
+                self.exercise(lambda name, part=part: self.WRONG if part in name else True,
+                              "CLAIM_STATE_INCONSISTENT")
+
+    def test_missing_run_and_turn_hold(self):
+        self.exercise(lambda name: "/runs/" not in name and "/turns/" not in name,
+                      "CLAIM_STATE_INCONSISTENT")
+
+    def test_each_unreadable_created_ref_holds(self):
+        for part in ("/epochs/", "/runs/", "/turns/"):
+            with self.subTest(unreadable=part):
+                self.setUp()
+                self.exercise(lambda name: True, "CLAIM_STATE_INCONSISTENT", unreadable=part)
+
+    def test_confirmed_mutation_with_missing_epoch_is_not_claimed(self):
+        self.exercise(lambda name: "/epochs/" not in name, "CLAIM_STATE_INCONSISTENT", confirmed=True)
+
+    def test_confirmed_exact_mutation_is_claimed(self):
+        self.exercise(lambda name: True, "CLAIMED", confirmed=True)
+
+    def test_acquire_journal_upload_precedes_successor(self):
+        source = CONTINUATION.read_text()
+        after = source.split('id: select', 1)[1].split('      - name: Resume an existing', 1)[0]
+        self.assertIn("always() && (steps.select.outcome == 'failure' || steps.select.outputs.found == 'true')", after)
+        self.assertIn("path: ${{ runner.temp }}/qikvrt-writer-acquire/", after)
+        self.assertIn("actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a", after)
+
+
+def fenced_fixture(test):
+    temporary = tempfile.TemporaryDirectory()
+    test.addCleanup(temporary.cleanup)
+    environment = mock.patch.dict(os.environ, RUNNER_TEMP=temporary.name)
+    environment.start()
+    test.addCleanup(environment.stop)
+    # These existing fairness/transport tests model independent native runs.
+    # Identity rejection itself remains covered by the fence/bootstrap TEMDD.
+    helper = controller._writer_fence()
+    helper._claim_identity = lambda api, run_id: f"fixture-native-run:{run_id}:1"
+    binding = mock.patch.object(controller, "_writer_fence", return_value=helper)
+    binding.start()
+    test.addCleanup(binding.stop)
+
+
 class FairSelfHealHandoffIntegrationTests(unittest.TestCase):
     """Exercise both production functions against one persistent REST state.
 
@@ -224,6 +417,7 @@ class FairSelfHealHandoffIntegrationTests(unittest.TestCase):
     """
 
     def setUp(self):
+        fenced_fixture(self)
         from tools import qikvrt_self_heal_pr_materializer as materializer
         self.materializer = materializer
         fingerprint = "f" * 64
@@ -294,7 +488,7 @@ class FairSelfHealHandoffIntegrationTests(unittest.TestCase):
         self.assertEqual(self.api.ref("refs/heads/" + self.candidate.branch)
                          ["object"]["sha"], self.candidate_head)
         self.git.assert_not_called()
-        self.assertTrue(all(path in ("git/refs", "pulls")
+        self.assertTrue(all(path in ("git/refs", "git/commits", "updateRefs", "pulls")
                             for _, path, _ in self.api.posts))
         for _, path, payload in self.api.posts:
             if path == "git/refs":
@@ -384,6 +578,9 @@ class FairSelfHealHandoffIntegrationTests(unittest.TestCase):
 
 
 class FairContinuationRegressionTests(unittest.TestCase):
+    def setUp(self):
+        fenced_fixture(self)
+
     def test_initial_selection_uses_legacy_service_without_touching_459(self):
         api = MemoryREST()
         api.comments[437] = [{"user": {"login": "github-actions[bot]"},
@@ -395,15 +592,17 @@ class FairContinuationRegressionTests(unittest.TestCase):
         self.assertEqual(api.prs[1], original)
         self.assertEqual(api.posts, [])
 
-    def test_many_noops_rotate_all_prs_without_commits_or_handoffs(self):
+    def test_many_noops_rotate_all_prs_without_branch_changes_or_handoffs(self):
         api = MemoryREST([pr(500), pr(459), pr(437)])
         selected = []
         for run_id in range(1, 13):
             result = controller.claim_pr_plan(api, controller.observe_pr_plan(api), run_id)
             selected.append(result['selected']['pull_request'])
         self.assertEqual(selected, [437, 459, 500] * 4)
-        self.assertTrue(all(path == 'git/refs' for _, path, _ in api.posts))
-        self.assertTrue(all(value['ref'].startswith(controller.CONTINUATION_REFS) for _, _, value in api.posts))
+        self.assertTrue(all(path in ('git/commits', 'updateRefs') for _, path, _ in api.posts))
+        self.assertTrue(all(change['beforeOid'] == change['afterOid']
+                            for changes in api.atomic_calls for change in changes
+                            if change['name'].startswith('refs/heads/')))
 
     def test_noop_cannot_publish_a_successor(self):
         api = MemoryREST()
@@ -547,7 +746,7 @@ class FairContinuationRegressionTests(unittest.TestCase):
         self.assertTrue(resumed['selected']['resume_handoff'])
         self.assertEqual(resumed['selected']['source_head_sha'], selected['head_sha'])
         self.assertEqual(resumed['selected']['head_sha'], candidate)
-        self.assertTrue(all(path == 'git/refs' for _, path, _ in api.posts))
+        self.assertTrue(all(path in ('git/refs', 'git/commits', 'updateRefs') for _, path, _ in api.posts))
 
     def test_changed_head_before_handoff_has_no_external_effect(self):
         api, plan, candidate = self.prepare_handoff()
@@ -660,7 +859,9 @@ class GitDataREST(MemoryREST):
         elif method == 'POST' and path == 'git/commits':
             headers = ['tree ' + payload['tree'], *['parent ' + p for p in payload['parents']]]
             for role in ('author', 'committer'):
-                identity = payload[role]; date = datetime.datetime.fromisoformat(identity['date'])
+                identity = payload.get(role, {'name': 'native fixture', 'email': 'fixture@example.invalid',
+                                              'date': '2026-10-08T12:00:00+00:00'})
+                date = datetime.datetime.fromisoformat(identity['date'])
                 zone = date.strftime('%z')
                 headers.append(f"{role} {identity['name']} <{identity['email']}> {int(date.timestamp())} {zone}")
             raw = ('\n'.join(headers) + '\n\n' + payload['message'] + '\n').encode()
@@ -677,6 +878,7 @@ class GitDataREST(MemoryREST):
 
 class RESTTransportRegressionTests(unittest.TestCase):
     def setUp(self):
+        fenced_fixture(self)
         self.directory = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.directory.name) / 'source'; self.root.mkdir()
         git_bytes(self.root, 'init', '-b', 'main')
@@ -780,9 +982,13 @@ class RESTTransportRegressionTests(unittest.TestCase):
         controller.export_rest_successor(api, self.root, plan, candidate)
         self.assertEqual(api.prs[0]['head']['sha'], candidate)
         patches = [payload for method, _, payload in api.posts if method == 'PATCH']
-        self.assertEqual(patches, [{'sha': candidate, 'force': False}])
+        self.assertEqual(patches, [])
+        publication = api.atomic_calls[-1]
+        self.assertIn({'name': 'refs/heads/work/pr-437', 'beforeOid': source, 'afterOid': candidate}, publication)
+        self.assertTrue(any(change['name'] == 'refs/qikvrt/pr-continuation/control'
+                            and change['beforeOid'] == plan['control_sha'] for change in publication))
         commits = [payload for _, path, payload in api.posts if path == 'git/commits']
-        self.assertEqual(commits[0]['parents'], [source, main])
+        self.assertEqual([commit for commit in commits if commit['parents'] == [source, main]][0]['tree'], tree)
         trees = [payload for _, path, payload in api.posts if path == 'git/trees']
         self.assertTrue(any(item['sha'] is None and item['path'] == 'nested/run.sh' for item in trees[0]['tree']))
         self.assertEqual(git_bytes(self.root, 'rev-parse', candidate + '^{tree}').decode().strip(), tree)
@@ -806,6 +1012,7 @@ class RESTTransportRegressionTests(unittest.TestCase):
         candidate = self.commit('candidate')
         api = GitDataREST(self.root, self.initial, self.initial)
         plan = self.plan(api)
+        api.export_start = len(api.posts)
         original = api.call
         reads = []
         def call(method, path, payload=None):
@@ -835,7 +1042,8 @@ class RESTTransportRegressionTests(unittest.TestCase):
         tree = git_bytes(self.root, 'rev-parse', candidate + '^{tree}').decode().strip()
         self.assertEqual(reads, ['git/trees/' + tree])
         self.assertEqual(sum(path == 'git/trees' for _, path, _ in api.posts), 1)
-        self.assertEqual(sum(method == 'PATCH' for method, _, _ in api.posts), 1)
+        self.assertEqual(sum(method == 'PATCH' for method, _, _ in api.posts), 0)
+        self.assertEqual(sum(path == 'updateRefs' for _, path, _ in api.posts[api.export_start:]), 1)
 
     def test_tree_transport_timeout_uses_one_readback_without_another_post(self):
         api, plan, candidate, reads = self.ambiguous_tree_export(failure='timeout')
@@ -853,8 +1061,8 @@ class RESTTransportRegressionTests(unittest.TestCase):
                 self.assertEqual(api.prs[0]['head']['sha'], self.initial)
                 self.assertEqual(len(reads), 1)
                 self.assertEqual(sum(path == 'git/trees' for _, path, _ in api.posts), 1)
-                self.assertFalse(any(path == 'git/commits' or method == 'PATCH'
-                                     for method, path, _ in api.posts))
+                self.assertFalse(any(path in ('git/commits', 'updateRefs') or method == 'PATCH'
+                                     for method, path, _ in api.posts[api.export_start:]))
 
     def test_tree_permission_denial_is_not_reclassified_as_an_ambiguous_ack(self):
         api, plan, candidate, reads = self.ambiguous_tree_export(failure='403')

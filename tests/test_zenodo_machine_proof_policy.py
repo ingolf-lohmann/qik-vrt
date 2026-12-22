@@ -2942,6 +2942,11 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
                         publish.publish(manifest_path, root)
                     client.assert_not_called()
 
+    def test_consumption_tag_date_has_git_second_precision(self):
+        convert = publish._canonical_github_tagger_date
+        self.assertEqual(convert("2026-10-24T14:41:42.229857+00:00"), "2026-10-24T14:41:42Z")
+        self.assertEqual(convert("2026-07-30T18:00:00+02:00"), "2026-07-30T16:00:00Z")
+
     def test_wrong_github_sha_is_blocked_before_remote_lock(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
