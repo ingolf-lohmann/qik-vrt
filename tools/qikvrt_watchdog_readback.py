@@ -105,7 +105,28 @@ def _default_fetch(endpoint: str, destination: Path) -> Any:
 
 def _empty_checkpoint(repository: str, issue: int) -> dict[str, Any]:
     return {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
-            "high_water": None, "comments": {}, "pending": {}}
+            "high_water": None, "comments": {}, "pending": {}, "acked": {}}
+
+
+def validate_checkpoint(value: Any, repository: str, issue: int) -> dict[str, Any]:
+    """Schema and subject binding of a checkpoint, wherever it was stored."""
+    if (not isinstance(value, dict) or value.get("schema") != CHECKPOINT_SCHEMA
+            or value.get("repository") != repository or value.get("issue") != issue
+            or not isinstance(value.get("comments"), dict)):
+        raise ReadbackHold("CHECKPOINT_BINDING_MISMATCH")
+    if value.get("high_water") is not None:
+        _time(value["high_water"], "checkpoint_high_water")
+    for key, entry in value["comments"].items():
+        if (not key.isdigit() or not isinstance(entry, dict)
+                or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("body_sha256", "")))):
+            raise ReadbackHold("CHECKPOINT_ENTRY_INVALID")
+    for field in ("pending", "acked"):
+        entries = value.setdefault(field, {})
+        if not isinstance(entries, dict) or any(
+                not key.isdigit() or key not in value["comments"]
+                or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in entries.items()):
+            raise ReadbackHold(f"CHECKPOINT_{field.upper()}_INVALID")
+    return value
 
 
 def load_checkpoint(path: Path, repository: str, issue: int) -> dict[str, Any]:
@@ -115,22 +136,7 @@ def load_checkpoint(path: Path, repository: str, issue: int) -> dict[str, Any]:
         value = json.loads(path.read_bytes())
     except (OSError, ValueError, UnicodeError):
         raise ReadbackHold("CHECKPOINT_UNREADABLE") from None
-    if (not isinstance(value, dict) or value.get("schema") != CHECKPOINT_SCHEMA
-            or value.get("repository") != repository or value.get("issue") != issue
-            or not isinstance(value.get("comments"), dict)):
-        raise ReadbackHold("CHECKPOINT_BINDING_MISMATCH")
-    if value["high_water"] is not None:
-        _time(value["high_water"], "checkpoint_high_water")
-    for key, entry in value["comments"].items():
-        if (not key.isdigit() or not isinstance(entry, dict)
-                or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("body_sha256", "")))):
-            raise ReadbackHold("CHECKPOINT_ENTRY_INVALID")
-    pending = value.setdefault("pending", {})
-    if not isinstance(pending, dict) or any(
-            not key.isdigit() or key not in value["comments"]
-            or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in pending.items()):
-        raise ReadbackHold("CHECKPOINT_PENDING_INVALID")
-    return value
+    return validate_checkpoint(value, repository, issue)
 
 
 def save_checkpoint(path: Path, value: Mapping[str, Any]) -> None:
@@ -227,8 +233,10 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
         else:
             unchanged.append(identifier)
     pending = dict(checkpoint["pending"])
+    acked = dict(checkpoint["acked"])
     for record in received + reverified:
         pending[str(record["id"])] = record["body_sha256"]
+        acked.pop(str(record["id"]), None)
     comments = dict(known)
     for identifier, comment in seen.items():
         comments[str(identifier)] = {"body_sha256": comment["body_sha256"], "updated_at": comment["updated_at"],
@@ -244,7 +252,8 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
             markers.setdefault(marker, []).append({"id": int(identifier),
                                                    "body_sha256": comments[identifier]["body_sha256"]})
     save_checkpoint(checkpoint_path, {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
-                                      "high_water": high_water, "comments": comments, "pending": pending})
+                                      "high_water": high_water, "comments": comments, "pending": pending,
+                                      "acked": acked})
     return {"schema": COMMENT_SCHEMA, "state": "READBACK_COMPLETE", "repository": repository, "issue": issue,
             "observed_at": _iso(now), "path": "ISSUE_COMMENT_LIST", "since": query.get("since"),
             "page_requests": requests, "received": received, "reverified": reverified,
@@ -268,6 +277,7 @@ def _acknowledge_unlocked(*, repository: str, issue: int, checkpoint_path: Path,
     if checkpoint["pending"][key] != body_sha256:
         raise ReadbackHold("ACK_DIGEST_MISMATCH")
     del checkpoint["pending"][key]
+    checkpoint["acked"][key] = body_sha256
     save_checkpoint(checkpoint_path, checkpoint)
     return {"schema": COMMENT_SCHEMA, "state": "ACKNOWLEDGED", "id": identifier,
             "body_sha256": body_sha256, "pending_count": len(checkpoint["pending"]),
