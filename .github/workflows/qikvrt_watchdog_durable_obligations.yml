@@ -55,10 +55,11 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.12"
+      # The runner's system python3 (3.12 on ubuntu-24.04) is used; no extra
+      # setup-python pin is added to the repository's audited action inventory.
+      - name: Require the runner's Python 3.10 or newer
+        shell: bash
+        run: python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'
 
       - name: Bind the checkout to the current main head
         env:
