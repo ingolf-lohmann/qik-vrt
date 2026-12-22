@@ -55,6 +55,12 @@ Zwei komplementäre Pfade:
 - **Bereitgestelltes Artefakt:** falsifizierbare Hypothese + Quellen (Zenodo-DOIs, Redaktionsartikel „Der entscheidende Unterschied").
 - **Abnahme:** unabhängige empirische Bestätigung.
 
+### D5 · Hochverfügbarkeit, Skalierung, verlustfreie Konsolidierung
+- **Ausführer:** Design/Qualifizierung — Engineering (erledigt); Produktionsnachweis — Owner/Ops.
+- **Bereitgestelltes Artefakt:** Dienste-Klassifikation + Invariantenbindung (`docs/QIKVRT_SCALE_CONSOLIDATE_CONTRACT.json`, `tests/test_scale_consolidate_contract.py`, 6 Tests); HA-Spezifikation/Runbook (`docs/QIKVRT_HOCHVERFUEGBARKEIT_RUNBOOK.md`).
+- **Benötigter Input/Schritt (Owner/Ops):** Mehr-Host-Orchestrator (Swarm/K8s), Repliken der Stateless-Dienste, zustandsbewusste HA der Stateful-Singletons, realer Last-/Ausfall-/Konsolidierungstest.
+- **Abnahme:** gemessene Verfügbarkeit über ein Ausfallfenster, Skalierung ohne Konsistenzverlust, `Consolidate(Scale(S)) == S` am **realen** Verbund verifiziert.
+
 ## Bereits geschlossen / qualifiziert (zur Abgrenzung)
 
 - Reorganisations-Invariante `Consolidate(Scale(S)) ≡ S` — modell-qualifiziert (`tools/qikvrt_reconfiguration_invariant.py`, 12 Tests).
