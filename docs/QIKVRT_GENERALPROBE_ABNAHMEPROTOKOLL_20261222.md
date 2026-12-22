@@ -218,6 +218,34 @@ Aussage. Der durchgängige produktive Refinement-Nachweis (`α∘δ_phys = δ_vi
 bleibt offene Pflicht; das Modell belegt die Erhaltungslogik, nicht die
 Maschinenäquivalenz und nicht die physische Fundamentbildung.
 
+## 9c. Abnahmekriterium K9 — Lokalisierbarkeit und Build-Input-Integrität (teilerfüllt)
+
+Ergänzt am 2026-12-22. Damit die Generalprobe nicht an „verlorenem Wissen"
+scheitert, gilt: Jede deklarierte Laufzeitkomponente muss über einen Index
+auffindbar sein, und die Build-Inputs ihrer IaC müssen vorhanden und prüfbar
+sein.
+
+> **K9:** (a) Ein maschinenlesbarer Komponenten-Index bildet den Distributionspfad
+> auf konkrete `main`-Pfade mit ehrlichem Präsenzstatus ab
+> (`docs/QIKVRT_COMPONENT_INDEX.json`, `qikvrt_component_index_v1`). (b) Ein
+> read-only, fail-closed Prüfer verifiziert, dass jede vom IaC-Dockerfile
+> referenzierte Eingabe im Baum existiert (`tools/qikvrt_iac_input_check.py`).
+> `LOCATED` bedeutet Auffindbarkeit, nicht Baubarkeit/Lauffähigkeit/Beweis.
+
+Befund und Reparatur am aktuellen Stand: Der lauffähige „virtuelle Mega ST" ist
+als IaC unter `deploy/universal-terminal/` lokalisiert (Dockerfile cross-kompiliert
+C90→MC68000, führt es unter `qemu-m68k` aus und bringt Firefox-ESR über noVNC als
+Gateway hoch). Zwei Build-Inputs fehlten auf `main`
+(`src/cloud_transputer/m68k_contract_probe.c`,
+`policy/QIKVRT_CLOUD_TRANSPUTER_V1.json`); beide wurden byte-identisch aus Commit
+`d003251a` restauriert. Danach: alle sieben Dockerfile-Policy-Asserts bestehen,
+der C90-Host-Syntaxcheck besteht, und `qikvrt_iac_input_check.py` meldet `OK`
+(keine fehlenden Inputs). `tests/test_iac_input_check.py`: 7 Tests grün.
+
+Abgrenzung (bindend): Dies stellt Auffindbarkeit und Input-Präsenz her, nicht den
+m68k-Cross-Build (braucht `m68k-linux-gnu-gcc`/`qemu-m68k` auf dem Build-Host) und
+nicht das Deployment auf dem VPS — Letzteres bleibt der Host-Schritt des Owners.
+
 ## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
 
 Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
@@ -246,5 +274,6 @@ offene Verpflichtung Nr. 5 aus §8.
 `DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true`
 `EKG(seed_dashboard): internal_rhythm = OBSERVABLE_DYNAMICS / ALIVE_STABLE / settled; live(as_of=now) = FLATLINE (lead stale since 2026-07-20)`
 `RECONFIGURATION_INVARIANT (Consolidate∘Scale≡S) = model_qualified (12 tests); production/refinement/physical = open`
+`LOCATABILITY_AND_BUILD_INPUTS_K9: component_index = present; iac_inputs(universal-terminal) = OK (restored from d003251a); m68k_cross_build/VPS_deploy = owner_host_step`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`

@@ -1,0 +1,118 @@
+{
+  "schema": "qikvrt_component_index_v1",
+  "generated_on": "2026-12-22",
+  "base_ref_at_authoring": "725a84274b2525b18a9653a7c926f31bc19a7dc1",
+  "purpose": "Locate the QIK-VRT distribution-path components by concrete main-tree path, so any session finds the right artifact without relying on model memory.",
+  "honesty": "Locatability only. Presence of a path does NOT imply the component builds, runs, is deployed, or is proven. Status LOCATED means the files exist on main; it is not a build, run, or acceptance claim.",
+  "status_vocabulary": {
+    "LOCATED": "files exist on the current main tree",
+    "HISTORICAL_REFERENCE_ONLY": "referenced in archived evidence or history; not on current main",
+    "NEEDS_OWNER_POINTER": "expected to exist but not located; owner must supply branch/path"
+  },
+  "distribution_path_order": [
+    "ai-boot", "c90-core", "mc68000-program", "cloud-transputer-contract",
+    "iac-gateway", "firefox-gateway", "sqlite-reader", "acceptance-instruments"
+  ],
+  "components": [
+    {
+      "id": "ai-boot",
+      "role": "AI runtime entrypoint and read order",
+      "status": "LOCATED",
+      "locations": ["AI", "AI_CONTEXT.json", "tools/ai_runtime_bootloader.py"],
+      "run": "python3 -B tools/ai_runtime_bootloader.py --profile all",
+      "notes": "Read AI then AI_CONTEXT.json.required_read_order first. Bootloader is read-only, no network."
+    },
+    {
+      "id": "c90-core",
+      "role": "C90 implementation: finite machine, universal codec, Effect-Ack, fixed-point, sha256",
+      "status": "LOCATED",
+      "locations": [
+        "src/finite_machine.c", "src/codec_native.c", "src/effect_ack_core.c",
+        "src/fixed_q16.c", "src/sha256.c", "include/qikvrt/",
+        "tests/mini_internet/c90/", "tests/test_effect_ack_core.c", "tests/test_fixed_q16.c"
+      ],
+      "notes": "Portable C90 sources; see headers in include/qikvrt/."
+    },
+    {
+      "id": "mc68000-program",
+      "role": "The virtual Mega ST payload: QIK-VRT C90 program cross-compiled to real MC68000 code, run under qemu-m68k",
+      "status": "LOCATED",
+      "locations": [
+        "deploy/universal-terminal/qikvrt_ip_bootstrap.c",
+        "src/cloud_transputer/m68k_contract_probe.c"
+      ],
+      "toolchain": {"cross_compiler": "m68k-linux-gnu-gcc -m68000 -std=c90", "runner": "qemu-m68k"},
+      "notes": "m68k_contract_probe.c was restored from commit d003251a on 2026-12-22 (it had left the main tree). Host C90 syntax check passes; the real m68k cross-build needs the m68k toolchain present on the build host."
+    },
+    {
+      "id": "cloud-transputer-contract",
+      "role": "MC68000 / Cloud Transputer boundary + Effect-Ack register contract validated at image build",
+      "status": "LOCATED",
+      "locations": ["policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"],
+      "notes": "Restored from commit d003251a on 2026-12-22. All seven Dockerfile asserts (architecture=MC68000, decision_codes, binary_weights, effect_ack state_codes, register D4, overlay banks 4, ip subnet 10.73.0.0/24) pass against it."
+    },
+    {
+      "id": "iac-gateway",
+      "role": "Infrastructure as Code: builds and runs the Mega ST runtime + gateway. The first thing to run on the VPS.",
+      "status": "LOCATED",
+      "locations": [
+        "deploy/universal-terminal/Dockerfile", "deploy/universal-terminal/compose.yaml",
+        "deploy/universal-terminal/service-entrypoint.sh", "deploy/universal-terminal/entrypoint.sh",
+        "deploy/universal-terminal/cloud-entrypoint.sh", "deploy/universal-terminal/runtime-health.sh",
+        "deploy/universal-terminal/Caddyfile", "deploy/universal-terminal/nginx.conf"
+      ],
+      "run": "docker compose -f deploy/universal-terminal/compose.yaml up --build   (on the VPS)",
+      "ports": {"novnc": 6080, "mesh": 8080, "effect_ack": 8771},
+      "hardening": "read_only container, cap_drop ALL, no-new-privileges",
+      "build_input_check": "python3 -B tools/qikvrt_iac_input_check.py",
+      "notes": "Builds qemu-m68k runtime + Firefox-ESR-over-noVNC gateway. Build and run on the VPS is the owner host step; this index does not deploy."
+    },
+    {
+      "id": "firefox-gateway",
+      "role": "Wise Web (weises Netz) gateway: provenance/Effect-Ack-gated Firefox view of the web (owner coinage)",
+      "status": "LOCATED",
+      "locations": [
+        "browser/firefox/qikvrt-terminal/", "runtime/self-host/original-firefox/",
+        "personal/ingolf-lohmann/firefox-assistant/"
+      ],
+      "notes": "WebExtension (manifest v3, 'QIKVRT AI Terminal') packaged into an XPI by the Dockerfile. 'Wise Web' is the owner's name for the evidence-gated layer; the gateway guarantees origin, not truth."
+    },
+    {
+      "id": "sqlite-reader",
+      "role": "Read-only SQLite reader worker",
+      "status": "LOCATED",
+      "locations": ["docs/monitor/origin/sqlite-reader.js", "runtime/self-host/ORIGIN_SQLITE_LOCK.json"],
+      "notes": "Fixed read-only SQL; embedded carrier code is never executed."
+    },
+    {
+      "id": "acceptance-instruments",
+      "role": "Generalprobe acceptance protocol and its read-only measurement instruments",
+      "status": "LOCATED",
+      "locations": [
+        "docs/QIKVRT_GENERALPROBE_ABNAHMEPROTOKOLL_20261222.md",
+        "docs/QIKVRT_REFLEXIVE_PERSISTENCE_CONFORMANCE_20261222.md",
+        "tools/qikvrt_continuation_sampler.py",
+        "tools/qikvrt_reconfiguration_invariant.py",
+        "tools/qikvrt_iac_input_check.py"
+      ],
+      "run": {
+        "ekg": "python3 -B tools/qikvrt_continuation_sampler.py --as-of now",
+        "invariant": "python3 -B tools/qikvrt_reconfiguration_invariant.py",
+        "iac_inputs": "python3 -B tools/qikvrt_iac_input_check.py"
+      },
+      "notes": "Criteria K7 (non-perturbing observability), K8 (dynamics/Nyquist + heartbeat EKG), the reconfiguration invariant, and K9 (locatability + build-input integrity, this index)."
+    }
+  ],
+  "historical_or_unlocated": [
+    {
+      "ref": "distribution/qikvrt-megast/runtime-witness.py",
+      "status": "HISTORICAL_REFERENCE_ONLY",
+      "notes": "Appears only in archived evidence (2026-10-15 measurement) and in commit d003251a history; not on current main."
+    },
+    {
+      "ref": "tools/qikvrt_static_host_diagnose.py, tools/qikvrt_static_writer_lease.py, tools/qikvrt_static_multifile_publish.py",
+      "status": "HISTORICAL_REFERENCE_ONLY",
+      "notes": "Built in an earlier session but not present on current main (that work was not merged to main)."
+    }
+  ]
+}
