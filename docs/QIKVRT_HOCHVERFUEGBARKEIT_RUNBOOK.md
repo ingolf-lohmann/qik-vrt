@@ -42,10 +42,16 @@ Nur der verbleibende Teil braucht reale Mehr-Host-Infrastruktur und echten
 Laufzeit-Zustand — die *physische* Verfügbarkeits-/MTTR-Messung über mehrere
 Maschinen, nicht die oben bereits gegateten Funktions-/Last-/Resilienz-Logik.
 
-1. **Orchestrator:** Docker Swarm oder Kubernetes über ≥ 3 Knoten.
+1. **Orchestrator:** Docker Swarm über ≥ 3 Knoten. **Bereitgestelltes Manifest:**
+   `deploy/universal-terminal/stack.swarm.yaml` (statisch gegen den Vertrag
+   qualifiziert, `tests/test_orchestration_manifest.py`) — Repliken für Stateless,
+   Singletons für Stateful, Postgres Primary/Replica, Overlay-Netz mit
+   Service-Discovery (keine statischen IPs), zieht das GHCR-Image. Deploy:
+   `docker stack deploy -c deploy/universal-terminal/stack.swarm.yaml qikvrt`.
+   Noch auf dem Cluster zu validieren: Gateway→Terminal-Upstream über Service-Name,
+   PostgreSQL-Streaming-Replikation, Knoten-Labels (`qikvrt_terminal`, `qikvrt_db_*`).
 2. **Stateless skalieren:** `qikvrt-gateway`, `qikvrt-dnsd`, `qikvrt-snmpd` mit
-   `replicas ≥ 2` hinter einem Load-Balancer; statische `ipv4_address` für
-   Repliken entfernen (sonst IP-Konflikt), Service-Discovery über das Mesh.
+   `replicas ≥ 2` hinter dem Overlay/Ingress (im Manifest gesetzt).
 3. **Stateful hochverfügbar machen (nicht durch bloßes Kopieren):**
    - `qikvrt-sqld` (PostgreSQL): Primary/Replica mit synchroner Replikation + Failover.
    - `qikvrt-mirror`, `qikvrt-smtpd`, `qikvrt-sshd`, `qikvrt-universal-terminal`/

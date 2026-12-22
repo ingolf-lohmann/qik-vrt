@@ -57,7 +57,7 @@ Zwei komplementäre Pfade:
 
 ### D5 · Hochverfügbarkeit, Skalierung, verlustfreie Konsolidierung
 - **Ausführer:** Design/Qualifizierung + Last-/NFR-Gate — Engineering (erledigt); physische Verfügbarkeitsmessung — Owner/Ops.
-- **Bereitgestelltes Artefakt:** Dienste-Klassifikation + Invariantenbindung (`docs/QIKVRT_SCALE_CONSOLIDATE_CONTRACT.json`, `tests/test_scale_consolidate_contract.py`); HA-Spezifikation/Runbook (`docs/QIKVRT_HOCHVERFUEGBARKEIT_RUNBOOK.md`); **Pre-Deploy-Last-/NFR-Gate** (`tools/qikvrt_load_nfr_probe.py`, `tests/test_load_nfr.py`) — Durchsatz, Last, Nebenläufigkeit, Resilienz (0 silent loss / 400 Trials), Verlustfreiheit unter Last.
+- **Bereitgestelltes Artefakt:** Dienste-Klassifikation + Invariantenbindung (`docs/QIKVRT_SCALE_CONSOLIDATE_CONTRACT.json`, `tests/test_scale_consolidate_contract.py`); HA-Spezifikation/Runbook (`docs/QIKVRT_HOCHVERFUEGBARKEIT_RUNBOOK.md`); **Pre-Deploy-Last-/NFR-Gate** (`tools/qikvrt_load_nfr_probe.py`, `tests/test_load_nfr.py`) — Durchsatz, Last, Nebenläufigkeit, Resilienz (0 silent loss / 400 Trials), Verlustfreiheit unter Last; **Swarm-Orchestrator-Manifest** (`deploy/universal-terminal/stack.swarm.yaml`, `tests/test_orchestration_manifest.py`) — Repliken/Singletons/Primary-Replica gegen den Vertrag qualifiziert.
 - **Benötigter Input/Schritt (Owner/Ops):** Mehr-Host-Orchestrator (Swarm/K8s), Repliken der Stateless-Dienste, zustandsbewusste HA der Stateful-Singletons, **physische** Verfügbarkeits-/MTTR-Messung mit echtem Failover und realem Zustand.
 - **Abnahme:** die NFR-Gates sind grün (Repo/CI); zusätzlich gemessene Verfügbarkeit über ein reales Ausfallfenster und `Consolidate(Scale(S)) == S` am realen Verbund.
 
