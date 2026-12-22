@@ -1,0 +1,117 @@
+{
+  "schema": "qikvrt_public_comment_v1",
+  "id": "der-entscheidende-unterschied",
+  "date": "2026-12-22",
+  "classification": "GENERAL_AUDIENCE_EXPLANATION_WITH_SEPARATED_EVIDENCE_SCOPE",
+  "title_de": "Der entscheidende Unterschied",
+  "subtitle_de": "Was der kleinste Baustein der Welt uns verrät — und warum ein Beweis mehr ist als eine Meinung",
+  "languages": [
+    "de"
+  ],
+  "variants": [
+    "full"
+  ],
+  "author": "Ingolf Lohmann",
+  "canonical_url": "https://raumzeitterminal.de/news/der-entscheidende-unterschied/",
+  "text_url": "article.txt",
+  "text_sha256": "9e9d2d66c4b18a79e167c0f4dce7b34e1cd68eb0b44732c074fed3f9f1a21299",
+  "source_markdown_sha256": "8a888ea8b8e6b035d264ee93db23c4b683c968062895031d12beae1da55b71de",
+  "author_accepted": true,
+  "publication_authorized": true,
+  "provenance": {
+    "human_contributions": [
+      "Entdeckungsanspruch, Leitthese, metaphysischer Anfangssatz und Veröffentlichungsauftrag."
+    ],
+    "artificial_cognitive_contributions": [
+      "Allgemeinverständliche Ausarbeitung des Prosa-Artikels, numerische Rechnung, maschinelle Beweisprüfung und Integration in die vorhandene Website."
+    ],
+    "system": "Claude (Anthropic)",
+    "fresh_local_lean_execution": true
+  },
+  "related_publication": {
+    "id": "qikvrt-planck-causal-information-20261221-v1",
+    "title": "Von der Planck-Skala zur kausalen Informationsverarbeitung",
+    "path": "docs/publications/2026-12-21-planck-causal-information/README.md",
+    "pdf": "docs/publications/2026-12-21-planck-causal-information/QIK-VRT_Planck_Kausale_Information_DE_2026-12-22.pdf",
+    "readback": "docs/publications/2026-12-21-planck-causal-information/Der_entscheidende_Unterschied_READBACK_QIK-VRT.md",
+    "state": "repository_candidate",
+    "zenodo_state": "NOT_PUBLISHED_OWNER_RELEASE_PENDING"
+  },
+  "sources": [
+    {
+      "title": "Quantität–Information–Kausalität (QIK): Ein operationales Rahmenmodell für Ereignisstruktur, Kausalordnung und emergente Raumzeit",
+      "record_url": "https://zenodo.org/records/22907018",
+      "doi": "10.5281/zenodo.22907018",
+      "evidence_class": "SCIENTIFIC_HYPOTHESIS"
+    },
+    {
+      "title": "From Exact Causal Binding to a Falsifiable Planck-Tick Gap Law",
+      "record_url": "https://zenodo.org/records/22283396",
+      "doi": "10.5281/zenodo.22283396",
+      "evidence_class": "SCIENTIFIC_HYPOTHESIS"
+    },
+    {
+      "title": "Von Softwarearchitektur zur Weltformel – DAS UNIVERSUM ALS ROUND TRIP",
+      "record_url": "https://zenodo.org/records/21888130",
+      "doi": "10.5281/zenodo.21888130",
+      "evidence_class": "FORMAL_MODEL_RESULT"
+    }
+  ],
+  "claims": [
+    {
+      "id": "DU-001",
+      "statement": "Ohne Unterschied gibt es keine Information; ein Bit ist ein Unterschied.",
+      "classification": "MACHINE_CHECKED_MATHEMATICS",
+      "status": "KERNEL_VERIFIED_UNDER_STATED_PREMISES",
+      "boundary": "Bewiesen ist die logische Ableitung aus den angegebenen Voraussetzungen, nicht eine Tatsache über die Natur."
+    },
+    {
+      "id": "DU-002",
+      "statement": "Ein Planck-Kausaldiamant fasst höchstens etwa viereinhalb Bit, vollendet in seiner Lebensdauer keinen vollständigen Rechenschritt und kann aus eigener Energie höchstens die Hälfte seines Inhalts löschen.",
+      "classification": "COMPUTED_FROM_NATURAL_CONSTANTS",
+      "status": "RECOMPUTED_FROM_CODATA_2022",
+      "boundary": "Die Zahlen folgen zwingend, WENN die Hypothese des Planck-Kausaldiamanten gilt."
+    },
+    {
+      "id": "DU-003",
+      "statement": "Der Planck-Kausaldiamant existiert tatsächlich so in der Natur.",
+      "classification": "SCIENTIFIC_HYPOTHESIS",
+      "status": "OPEN_NOT_EXPERIMENTALLY_CONFIRMED",
+      "boundary": "Darüber entscheidet die Messung, nicht die Rechnung."
+    },
+    {
+      "id": "DU-004",
+      "statement": "Eine körnige Raumzeit würde die Neutrino-Kohärenz messbar stören.",
+      "classification": "FALSIFICATION_TEST",
+      "status": "OPEN_ICECUBE_SO_FAR_NO_DISTURBANCE",
+      "boundary": "Der bisherige Nullbefund begrenzt das Modell, widerlegt und bestätigt es aber nicht."
+    },
+    {
+      "id": "DU-005",
+      "statement": "Eine durchgehende, lückenlos maschinengeprüfte Kette verbindet einen metaphysischen Anfangssatz, ein physikalisches Maß und eine Rechengrenze; dahinter steht ein Werk mit über dreihundert geprüften Einzelsätzen.",
+      "classification": "METHOD_CLAIM_REPOSITORY_EVIDENCED",
+      "status": "LOCALLY_KERNEL_VERIFIED_CORPUS_WIDE",
+      "boundary": "Betrifft die logischen Kerne im deklarierten Modell, nicht eine physikalische oder unabhängig begutachtete Bestätigung."
+    },
+    {
+      "id": "DU-006",
+      "statement": "Die Löschgrenze nach Landauer ist die endgültige physikalische Schranke für die Effizienz jeder Information verwerfenden Rechnung.",
+      "classification": "ESTABLISHED_PHYSICS",
+      "status": "SOURCE_ESTABLISHED",
+      "boundary": "Allgemein anerkannter Stand der Physik; hier eingeordnet, nicht neu behauptet."
+    },
+    {
+      "id": "DU-007",
+      "statement": "Die Fusion mit dem metaphysischen Anfangssatz und die Einordnung in die Tradition von Leibniz und Wheeler.",
+      "classification": "AUTHOR_INTERPRETATION",
+      "status": "DECLARED_DEUTUNG"
+    }
+  ],
+  "magnitude_framing": {
+    "ambition": "groß",
+    "rigor": "ungewöhnlich (maschinengeprüft)",
+    "confirmation": "offen — Zukunft und Experimente",
+    "note": "Ausdrücklich keine Gleichsetzung mit experimentell bestätigten Umwälzungen (Gravitation, Relativität, Quantenmechanik, genetischer Code)."
+  },
+  "updated_at": "2026-12-22T05:00:00+01:00"
+}
