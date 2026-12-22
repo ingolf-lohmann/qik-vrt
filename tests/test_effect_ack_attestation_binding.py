@@ -38,8 +38,10 @@ class AttestationBindingTests(unittest.TestCase):
         return H.verify_effect_done_hardened(cert, registry=self.registry, now=now, producer_id="PROD")
 
     def test_untampered_certificate_is_accepted(self):
-        self.assertIs(self.verify(self.cert()), True)
-        self.assertIs(H.is_historically_valid(self.cert(), registry=self.registry), True)
+        cert = self.cert()
+        self.assertIs(self.verify(cert), True)
+        self.registry.record_acceptance(cert, now=100, producer_id="PROD")
+        self.assertIs(H.is_historically_valid(cert, registry=self.registry), True)
 
     def test_every_field_changed_after_signing_is_rejected(self):
         changes = {"B": "other", "G": {"scope": "part"}, "H": "x", "R": "x", "T": "x", "F": {"writer": "X"},
