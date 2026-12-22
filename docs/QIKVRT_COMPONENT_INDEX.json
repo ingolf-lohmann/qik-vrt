@@ -115,7 +115,8 @@
         "iac_inputs": "python3 -B tools/qikvrt_iac_input_check.py",
         "compose_contract": "python3 -B -m unittest tests.test_universal_terminal_compose_temdd",
         "refinement_harness": "python3 -B tools/qikvrt_refinement_conformance.py",
-        "m68k_witness_equivalence": "python3 -B tools/qikvrt_m68k_witness_equivalence.py   (m68k leg needs qemu-m68k + cross-gcc, present in the universal-terminal image)"
+        "m68k_witness_equivalence": "python3 -B tools/qikvrt_m68k_witness_equivalence.py   (m68k leg needs qemu-m68k + cross-gcc, present in the universal-terminal image)",
+        "load_nfr_gate": "python3 -B tools/qikvrt_load_nfr_probe.py   (pre-deploy load/NFR/resilience gate)"
       },
       "notes": "Criteria K7 (non-perturbing observability), K8 (dynamics/Nyquist + heartbeat EKG), the reconfiguration invariant, and K9 (locatability + build-input integrity, this index)."
     }
