@@ -169,11 +169,21 @@ Ergänzt am 2026-12-22 auf Anweisung des Principals.
 > einer selbsttaktenden Instanz dieses Assistenten.
 
 Messung (read-only): `tools/qikvrt_continuation_sampler.py` rekonstruiert die
-Zeitreihe aus den vorhandenen, unveränderlichen Evidenz-Records
-(`evidence/seed_dashboard/runs/`), berechnet Intervalle und Nyquist-Grenzfrequenz
-und meldet `OBSERVABLE_DYNAMICS`, `UNDERSAMPLED_ALIASING_RISK`, `IRREGULAR_SAMPLING`
-oder `INSUFFICIENT_SAMPLES`. Belegt am aktuellen Stand: 50 Records,
-`OBSERVABLE_DYNAMICS` (`tests/test_continuation_sampler.py`, 14 Tests grün).
+Zeitreihe aus unveränderlichen Evidenz-Records, berechnet Intervalle und
+Nyquist-Grenzfrequenz (`OBSERVABLE_DYNAMICS` / `UNDERSAMPLED_ALIASING_RISK` /
+`IRREGULAR_SAMPLING` / `INSUFFICIENT_SAMPLES`) und liefert zusätzlich ein
+Langzeit-EKG der Pipeline (Liveness/Arrhythmie: `ALIVE_STABLE`,
+`ALIVE_CHRONIC_NONFATAL`, `BRADYCARDIA_LENGTHENING`, `FLATLINE`) samt einer
+Stabilitätsprüfung (`settled`, Bild ändert sich über mehrere Fenster nicht mehr).
+`tests/test_continuation_sampler.py`: 24 Tests grün.
+
+Befund am aktuellen Stand (ehrlich): Der Lead `evidence/seed_dashboard/runs/`
+(50 Records) zeigt intern einen gesunden, stabilen Rhythmus (`OBSERVABLE_DYNAMICS`,
+`ALIVE_STABLE`, `settled`). Als *Live*-Herzschlag gemessen (`--as-of now`) meldet
+dieser Lead jedoch `FLATLINE`, weil sein jüngster Schlag vom 2026-07-20 stammt —
+er ist kein aktueller Puls. Das belegt gerade den Nutzen des read-only EKGs: Es
+zeigt, dass dieser bestimmte Lead still liegt und für die Live-Abnahme der
+aktuelle Pro-Lauf-Beleg der autorisierten Pipeline als Quelle zu wählen ist.
 
 Abgrenzung (bindend): K8 misst die **Beobachtbarkeit der Dynamik**, nicht die
 Autonomie. Das Werkzeug ist read-only, schreibt nichts, kontaktiert kein Netz und
@@ -210,6 +220,7 @@ offene Verpflichtung Nr. 5 aus §8.
 `PERSISTENCE_VERIFIED = true` · `INTEGRITY_VERIFIED = true`
 `AUTONOMOUS_PIPELINE_ACTIVE = true (owner-authorized)`
 `NONPERTURBING_OBSERVABILITY_K7 = defined; verified = false`
-`DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true; current_series = OBSERVABLE_DYNAMICS`
+`DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true`
+`EKG(seed_dashboard): internal_rhythm = OBSERVABLE_DYNAMICS / ALIVE_STABLE / settled; live(as_of=now) = FLATLINE (lead stale since 2026-07-20)`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`

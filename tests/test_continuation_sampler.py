@@ -150,5 +150,89 @@ class RunContractTests(unittest.TestCase):
         self.assertIn(code, (0, 2))
 
 
+class LivenessTests(unittest.TestCase):
+    def _records(self, d, step, count, jitter=None, status="PASS", statuses=None):
+        start = datetime(2026, 7, 8, 17, 0, 0, tzinfo=timezone.utc)
+        for i in range(count):
+            offset = step * i + (jitter[i] if jitter else 0)
+            dt = start + timedelta(seconds=offset)
+            st = statuses[i] if statuses else status
+            rec = {"generated_utc": dt.strftime("%Y-%m-%dT%H:%M:%SZ"), "run_id": str(i), "status": st}
+            with open(os.path.join(d, "run-%03d.json" % i), "w", encoding="utf-8") as fh:
+                json.dump(rec, fh)
+        return start + timedelta(seconds=step * (count - 1))
+
+    def test_stable_alive_when_regular_and_all_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._records(d, 3600, 8)
+            recs, _ = cs.load_records(d)
+            self.assertEqual(cs.liveness(recs)["verdict"], cs.L_ALIVE_STABLE)
+
+    def test_chronic_nonfatal_when_recurring_failures_but_rhythm_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            # regular beats, some FAIL interspersed -> chronic but compensated
+            statuses = ["PASS", "FAIL", "PASS", "FAIL", "PASS", "PASS", "FAIL", "PASS"]
+            self._records(d, 3600, 8, statuses=statuses)
+            recs, _ = cs.load_records(d)
+            self.assertEqual(cs.liveness(recs)["verdict"], cs.L_ALIVE_CHRONIC_NONFATAL)
+
+    def test_flatline_when_trailing_gap_exceeds_threshold(self):
+        with tempfile.TemporaryDirectory() as d:
+            last = self._records(d, 3600, 8)
+            recs, _ = cs.load_records(d)
+            # as_of far after the last beat (median R-R 3600, factor 3 -> 10800s)
+            as_of = (last + timedelta(seconds=40000)).timestamp()
+            self.assertEqual(cs.liveness(recs, as_of=as_of)["verdict"], cs.L_FLATLINE)
+
+    def test_not_flatline_when_trailing_gap_within_threshold(self):
+        with tempfile.TemporaryDirectory() as d:
+            last = self._records(d, 3600, 8)
+            recs, _ = cs.load_records(d)
+            as_of = (last + timedelta(seconds=3600)).timestamp()
+            self.assertNotEqual(cs.liveness(recs, as_of=as_of)["verdict"], cs.L_FLATLINE)
+
+    def test_bradycardia_when_intervals_lengthen(self):
+        with tempfile.TemporaryDirectory() as d:
+            # early beats close, later beats far apart -> lengthening
+            jitter = [0, 0, 0, 0, 20000, 45000, 75000, 110000]
+            self._records(d, 1000, 8, jitter=jitter)
+            recs, _ = cs.load_records(d)
+            self.assertEqual(cs.liveness(recs)["verdict"], cs.L_BRADYCARDIA_LENGTHENING)
+
+    def test_insufficient_when_too_few_beats(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._records(d, 3600, 2)
+            recs, _ = cs.load_records(d)
+            self.assertEqual(cs.liveness(recs)["verdict"], cs.L_INSUFFICIENT)
+
+    def test_settled_true_for_uniform_healthy_series(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._records(d, 3600, 12)
+            recs, _ = cs.load_records(d)
+            s = cs.is_settled(recs, windows=3)
+            self.assertTrue(s["settled"])
+            self.assertEqual(len(set(s["window_verdicts"])), 1)
+
+    def test_settled_false_when_too_short(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._records(d, 3600, 5)
+            recs, _ = cs.load_records(d)
+            self.assertFalse(cs.is_settled(recs, windows=3)["settled"])
+
+    def test_combined_exit_takes_worst_of_sampling_and_liveness(self):
+        healthy = {"verdict": cs.V_OBSERVABLE, "liveness": {"verdict": cs.L_FLATLINE}}
+        self.assertEqual(cs._combined_exit(healthy), 2)
+        good = {"verdict": cs.V_OBSERVABLE, "liveness": {"verdict": cs.L_ALIVE_STABLE}}
+        self.assertEqual(cs._combined_exit(good), 0)
+
+    def test_run_includes_liveness_and_settled(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._records(d, 3600, 12)
+            report = cs.run(d)
+            self.assertIn("liveness", report)
+            self.assertIn("settled", report)
+            self.assertFalse(report["proves_autonomy"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
