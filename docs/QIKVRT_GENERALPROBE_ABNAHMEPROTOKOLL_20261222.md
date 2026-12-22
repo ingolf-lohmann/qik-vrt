@@ -195,6 +195,29 @@ der unbeaufsichtigte autonome Schreiber, dessen Einrichtung und Schreibrechte ei
 bewusste menschliche Entscheidung bleiben und von diesem Assistenten nicht
 vorgenommen werden.
 
+## 9b. Lokale Qualifikation der Reorganisations-Invariante (VERIFIED, modellbezogen)
+
+Ergänzt am 2026-12-22. Die aus der Architekturübersicht stammende
+Informationserhaltungs-Invariante `Consolidate(Scale(S)) ≡ S` — wobei `S` nicht
+nur Nutzdaten, sondern Maschinenzustand, offene Verpflichtungen, kausale
+Abhängigkeiten und Wirkungsevidenzen umfasst — ist als ausführbares Modell
+qualifiziert: `tools/qikvrt_reconfiguration_invariant.py`,
+`tests/test_reconfiguration_invariant.py` (12 Tests grün, inkl. 400 zufälliger
+zulässiger Rekonfigurationen).
+
+Gezeigt (lokal, am Modell): (a) zulässige, auch replizierte Reorganisation
+erhält `S` exakt und reihenfolgeunabhängig; (b) replizierter Zustand übersteht
+Knotenverlust; (c) eine verlustbehaftete Reorganisation (eindeutiges Element auf
+einem ausgefallenen Knoten) wird gegen ein Digest-Manifest als
+`CONSERVATION_VIOLATION` **erkannt** und nie stillschweigend akzeptiert;
+(d) Komposition über wechselndes `N(t)` erhält `S`.
+
+Abgrenzung (bindend): Dies ist eine Modell-Qualifikation, **kein** Nachweis des
+produktiven Systems, **kein** 68000-Refinement-Beweis und **keine** physikalische
+Aussage. Der durchgängige produktive Refinement-Nachweis (`α∘δ_phys = δ_virt∘α`)
+bleibt offene Pflicht; das Modell belegt die Erhaltungslogik, nicht die
+Maschinenäquivalenz und nicht die physische Fundamentbildung.
+
 ## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
 
 Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
@@ -222,5 +245,6 @@ offene Verpflichtung Nr. 5 aus §8.
 `NONPERTURBING_OBSERVABILITY_K7 = defined; verified = false`
 `DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true`
 `EKG(seed_dashboard): internal_rhythm = OBSERVABLE_DYNAMICS / ALIVE_STABLE / settled; live(as_of=now) = FLATLINE (lead stale since 2026-07-20)`
+`RECONFIGURATION_INVARIANT (Consolidate∘Scale≡S) = model_qualified (12 tests); production/refinement/physical = open`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`
