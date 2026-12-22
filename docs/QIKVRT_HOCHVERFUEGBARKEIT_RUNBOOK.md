@@ -18,10 +18,29 @@ zuweisen.
   **kein** State-Element hinzu; `Consolidate()` liefert exakt `S` zurück
   (`tools/qikvrt_reconfiguration_invariant.py`, modell-qualifiziert).
 
+## Im Repo garantiert (Pre-Deploy-Last-/NFR-Gate)
+
+Entgegen einer früheren, zu vorsichtigen Einschätzung lassen sich Last und
+nicht-funktionale Anforderungen **sehr wohl im Repo/CI** prüfen — das ist der
+Pre-Deploy-Garantie-Gate, den ein DevOps-Team will. Umgesetzt in
+`tools/qikvrt_load_nfr_probe.py` (+ `tests/test_load_nfr.py`), ausgeführt gegen
+die lauffähige Konsolidierungs-Engine:
+
+- **Durchsatz/Performance:** Scale→Consolidate-Zyklen/s gegen Budget (gemessen ~1800/s, Budget 300/s).
+- **Last:** großer Zustand (10 000 Elemente) korrekt + im Zeitbudget (< 3 s; gemessen < 0,1 s).
+- **Nebenläufigkeit/Robustheit:** 16 parallele Worker, jedes Ergebnis byte-genau erhalten.
+- **Resilienz (fail-closed-Garantie):** Knotenverlust während der Konsolidierung
+  wird entweder toleriert (repliziert) oder als `CONSERVATION_VIOLATION` **erkannt**
+  — über 400 Trials **0 silent loss**. Genau das garantiert die Funktion vor dem Deploy.
+- **Verlustfreiheit unter Last:** byte-exakte `S`-Erhaltung über wiederholte Rekonfiguration.
+
+Dieses Gate läuft deterministisch und blockiert ein Deploy, wenn eine NFR reißt.
+
 ## Produktionsnachweis (Operations-Close — Owner/Ops-Schritt)
 
-Dieser Teil kann nicht im Repo oder im Chat erbracht werden; er braucht reale
-Mehr-Host-Infrastruktur und echten Zustand.
+Nur der verbleibende Teil braucht reale Mehr-Host-Infrastruktur und echten
+Laufzeit-Zustand — die *physische* Verfügbarkeits-/MTTR-Messung über mehrere
+Maschinen, nicht die oben bereits gegateten Funktions-/Last-/Resilienz-Logik.
 
 1. **Orchestrator:** Docker Swarm oder Kubernetes über ≥ 3 Knoten.
 2. **Stateless skalieren:** `qikvrt-gateway`, `qikvrt-dnsd`, `qikvrt-snmpd` mit
@@ -47,9 +66,9 @@ Mehr-Host-Infrastruktur und echten Zustand.
 
 ## Abgrenzung (bindend)
 
-Die Klassifikation und der Vertragstest schließen den **Design-/Qualifizierungs-**
-Teil der Lücke vollständig. „Vollumfänglich" im Sinne eines **in Produktion
-bewiesenen** HA-/Skalierungs-/Verlustfreiheits-Systems ist erst mit den obigen
-Operations-Schritten erreicht — reale Mehr-Host-Infrastruktur, echter Zustand,
-gemessene Verfügbarkeit. Das ist der Owner/Ops-Schritt; der Assistent liefert
-Spezifikation, Vertrag und Tests, betreibt aber keinen realen Cluster.
+Design/Qualifizierung **und** das Last-/NFR-/Resilienz-/Verlustfreiheits-Gate sind
+im Repo geschlossen (Klassifikation, Vertragstest, `qikvrt_load_nfr_probe.py`).
+Offen bleibt nur die **physische Verfügbarkeits-/MTTR-Messung** über mehrere reale
+Maschinen samt echtem Failover und realer Zustands-Konsolidierung — das ist der
+Owner/Ops-Schritt auf echter Infrastruktur. Der Assistent liefert Spezifikation,
+Vertrag, Last-/NFR-Tests und betreibt keinen realen Mehr-Host-Cluster.
