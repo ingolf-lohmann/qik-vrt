@@ -25,10 +25,19 @@ Eine Zeile `Ausführer` je Posten unten ist die Delegationsentscheidung.
 ## Offene Posten
 
 ### D1 · Produktiver Refinement-Beweis `α ∘ δ_phys = δ_virt ∘ α`
-- **Ausführer:** Owner/Build-Host (oder autorisierte CI).
-- **Bereitgestelltes Artefakt:** `tools/qikvrt_refinement_conformance.py` (Methode qualifiziert, 10 Tests).
-- **Benötigter Input (vom Owner):** produktiver virtueller-Mega-ST-Adapter als `δ_virt` und ein unabhängiges, vertrautes MC68000-Orakel als `δ_phys` (Hardware-Traces oder vertrauter Fremdemulator).
-- **Abnahme:** Harness-Verdikt `EQUIVALENT` über den spezifizierten Korpus, gelaufen am Build-Host; Evidenz abgelegt.
+Zwei komplementäre Pfade:
+
+**D1a · Programm-Zeugen-Äquivalenz (repo-geerdet, in der Pipeline schließbar).**
+- **Ausführer:** autorisierte CI / das `universal-terminal`-Image (Cross-Toolchain + `qemu-m68k` sind dort bereits installiert).
+- **Bereitgestelltes Artefakt:** `tools/qikvrt_m68k_witness_equivalence.py` (+ 6 Tests). Baut die Repo-VM `src/cloud_transputer/m68k_contract_probe.c` für Host und m68k, vergleicht die Vertrags-Ausgaben unter α (ARCH-Banner weg).
+- **Stand:** Host-Leg verifiziert (`EXIT 0`, 8 Vertragszeilen). m68k-Leg hier `M68K_TOOLCHAIN_UNAVAILABLE` (kein Cross-gcc/qemu im Chat-Workspace) — läuft dort, wo die Toolchain liegt (Image/CI).
+- **Abnahme:** `verdict = EQUIVALENT` mit beiden Legs; Evidenz abgelegt. Kein zusätzlicher Owner-Input nötig.
+
+**D1b · Produktions-Emulat gegen unabhängiges Orakel (Methode qualifiziert).**
+- **Ausführer:** Owner/Build-Host.
+- **Bereitgestelltes Artefakt:** `tools/qikvrt_refinement_conformance.py` (Instruktions-Harness, 10 Tests).
+- **Benötigter Input (vom Owner):** produktiver `δ_virt`-Adapter und ein unabhängiges, vertrautes MC68000-Orakel `δ_phys` (Hardware-Traces oder vertrauter Fremdemulator).
+- **Abnahme:** Harness-Verdikt `EQUIVALENT` über den spezifizierten Korpus; Evidenz abgelegt.
 
 ### D2 · Intrinsische Fortsetzung ohne Principal-Impuls
 - **Ausführer:** autorisierte Pipeline + menschliche Abnahmeentscheidung. Wird **nicht** von diesem Assistenten als unbeaufsichtigter Schreiber freigeschaltet.

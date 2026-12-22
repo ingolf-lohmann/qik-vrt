@@ -116,7 +116,7 @@ Aussage über Baubarkeit, Lauf oder Beweis. Maschinenlesbar:
 | Schicht / Aussage | Ort | Evidenzstand |
 | --- | --- | --- |
 | Motorola 68000 / virtueller Mega ST | `deploy/universal-terminal/qikvrt_ip_bootstrap.c`, `src/cloud_transputer/m68k_contract_probe.c`, Runner `qemu-m68k` | LOCATED; Host-C90-Syntax ok; m68k-Cross-Build = Build-Host-Schritt |
-| Refinement `α ∘ δ_phys = δ_virt ∘ α` | `tools/qikvrt_refinement_conformance.py`, `tests/test_refinement_conformance.py` | METHODE qualifiziert (Harness, 10 Tests; erkennt Divergenz, fail-closed ohne Orakel); produktiver Beweis = OFFEN (braucht reales Emulat + vertrautes 68000-Orakel) |
+| Refinement `α ∘ δ_phys = δ_virt ∘ α` | `tools/qikvrt_refinement_conformance.py` (Instruktions-Harness, 10 Tests); `tools/qikvrt_m68k_witness_equivalence.py` (Programm-Zeuge Host/qemu-m68k, 6 Tests) | METHODE qualifiziert; Host-Leg des Repo-Zeugen verifiziert; m68k-Leg läuft im Image/CI (Toolchain dort); produktiver Emulat-gegen-Orakel-Beweis = OFFEN |
 | Docker / OCI, IaC, virtueller VPS | `deploy/universal-terminal/` (Dockerfile, compose.yaml) | LOCATED; Compose-Vertrag TEMDD-qualifiziert (`tests/test_universal_terminal_compose_temdd.py`) |
 | Universales Terminal / Firefox-Gateway (Wise Web) | `browser/firefox/qikvrt-terminal/` | LOCATED |
 | Informationserhaltung `Consolidate(Scale(S)) ≡ S` | `tools/qikvrt_reconfiguration_invariant.py`, `tests/test_reconfiguration_invariant.py` | MODELL-qualifiziert (12 Tests); kein Produktionsbeweis |
