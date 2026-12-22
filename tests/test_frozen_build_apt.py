@@ -114,8 +114,13 @@ class FrozenBuildAPT(unittest.TestCase):
         self.assertIn("include-hidden-files: true", result)
         publisher = workflow.split("\n  container_publish:", 1)[1].split("\n  container_deploy:", 1)[0]
         self.assertIn("name: qikvrt-s1-original-carrier-${{ needs.container.outputs.head }}", publisher)
-        for artifact in ("qikvrt-s1-container-", "qikvrt-s1-original-carrier-"):
-            self.assertIn("name: " + artifact + "${{ github.event.pull_request.head.sha || github.sha }}", result)
+        self.assertIn("name: qikvrt-s1-container-${{ github.event.pull_request.head.sha || github.sha }}", result)
+        self.assertIn("name: qikvrt-s1-original-carrier-${{ github.event.pull_request.head.sha || github.sha }}", original)
+        # The readback downloads exactly the artifacts these uploads returned, by ID.
+        self.assertIn("id: container-evidence-upload", workflow.split("- name: Preserve exact OCI image and non-secret original evidence\n", 1)[1][:80])
+        self.assertIn("id: original-carrier-upload", original)
+        for step in ("container-evidence-upload", "original-carrier-upload"):
+            self.assertIn("artifact-ids: ${{ steps." + step + ".outputs.artifact-id }}", result)
         self.assertIn("restore_artifact_package", result)
         self.assertIn("carrier_archive_check", result)
         readback = workflow.split("\n  container_public_readback:", 1)[1]
