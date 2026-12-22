@@ -32,10 +32,17 @@ def _load():
     return module
 
 
+def _load_sibling(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _args(**kw):
     base = dict(production_binding=None, binding_sha256=None, receipts=None,
                s1_config_path=None, s1_admission_path=None, s1_admission_sha256=None,
-               require_s1_admission=False, attempt_host_readback=False)
+               lease_store=None, require_s1_admission=False, attempt_host_readback=False)
     base.update(kw)
     return types.SimpleNamespace(**base)
 
@@ -192,10 +199,22 @@ class StaticHostDiagnoseTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("HOLD_BINDING_REFERENCE_MISSING", proc.stdout)
 
-    # --- D05: reserved codes are declared, not silently emitted by this path ---
+    # --- D05: session expiry is functionally detected via the fenced lease ---
+    def test_expired_lease_yields_session_expired(self):
+        import datetime as dt
+        lease = _load_sibling("qikvrt_static_writer_lease")
+        store = pathlib.Path(self._tmp.name) / "lease"
+        store.mkdir(mode=0o700)
+        past = dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc)
+        lease.acquire(store, "writerA", lease_seconds=1, now=past)  # long expired
+        base = self._use_stub()
+        r = self.mod.diagnose(_args(lease_store=store, **base))
+        self.assertEqual(r["diagnostic_code"], "HOLD_SESSION_EXPIRED")
+        self.assertTrue(r["checked"]["lease_session"])
+
     def test_reserved_codes_declared(self):
-        for code in ("HOLD_SESSION_EXPIRED", "HOLD_HOST_AUTH_REJECTED"):
-            self.assertIn(code, self.mod.CODES)
+        self.assertIn("HOLD_HOST_AUTH_REJECTED", self.mod.CODES)
+        self.assertIn("HOLD_SESSION_EXPIRED", self.mod.CODES)
 
 
 if __name__ == "__main__":

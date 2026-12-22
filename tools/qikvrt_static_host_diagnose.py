@@ -87,11 +87,20 @@ def _error_token(exc: BaseException) -> str:
     return "UNCLASSIFIED"
 
 
-def _provider():
+def _tools_on_path():
     tools = pathlib.Path(__file__).resolve().parent
     if str(tools) not in sys.path:
         sys.path.insert(0, str(tools))
+
+
+def _provider():
+    _tools_on_path()
     return importlib.import_module("qikvrt_self_host_provider")
+
+
+def _lease():
+    _tools_on_path()
+    return importlib.import_module("qikvrt_static_writer_lease")
 
 
 def _classify_binding_token(token: str) -> str:
@@ -125,9 +134,9 @@ def diagnose(args) -> dict:
         "ssh_client_present": None,
         "writer_lease": None,
         "checked": {"binding": False, "s1_config": False, "s1_admission": False,
-                    "executor_precondition": False, "host_readback": False},
+                    "lease_session": False, "executor_precondition": False, "host_readback": False},
         "error_token": None,
-        "reserved_codes": ["HOLD_SESSION_EXPIRED", "HOLD_HOST_AUTH_REJECTED"],
+        "reserved_codes": ["HOLD_HOST_AUTH_REJECTED"],
         "effect_ack_done": False,
     }
 
@@ -169,6 +178,20 @@ def diagnose(args) -> dict:
     if args.require_s1_admission and not s1_complete:
         result.update(diagnostic_code="HOLD_BINDING_REFERENCE_MISSING", stage="s1-admission")
         return result
+
+    # Stage 2c — lease session (D05): a held lease past its expiry is reported as
+    # HOLD_SESSION_EXPIRED via the generation-fenced lease, not merely reserved.
+    if args.lease_store:
+        try:
+            status = _lease().session_status(pathlib.Path(args.lease_store))
+        except BaseException as exc:  # noqa: BLE001
+            result.update(diagnostic_code="HOLD_WRITER_ADMISSION_FAILED", stage="lease-session",
+                          error_token=_error_token(exc))
+            return result
+        result["checked"]["lease_session"] = True
+        if status.get("state") == "HOLD_SESSION_EXPIRED":
+            result.update(diagnostic_code="HOLD_SESSION_EXPIRED", stage="lease-session")
+            return result
 
     # Stage 3 — native executor PRECONDITION only (D02): ssh client present?
     result["ssh_client_present"] = shutil.which("ssh") is not None
@@ -230,6 +253,8 @@ def main() -> int:
     parser.add_argument("--s1-config-path", type=pathlib.Path)
     parser.add_argument("--s1-admission-path", type=pathlib.Path)
     parser.add_argument("--s1-admission-sha256")
+    parser.add_argument("--lease-store", type=pathlib.Path,
+                        help="generation-fenced lease store; an expired held lease yields HOLD_SESSION_EXPIRED (D05)")
     parser.add_argument("--require-s1-admission", action="store_true",
                         help="require S1 config+admission references for an EXECUTOR_READY verdict (D06)")
     parser.add_argument("--attempt-host-readback", action="store_true",

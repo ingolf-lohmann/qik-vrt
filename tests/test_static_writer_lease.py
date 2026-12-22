@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+"""Property contract for tools/qikvrt_static_writer_lease.py.
+
+Verifies the generation-fenced single-writer lease: monotonicity, single-writer
+invariant, stale-token fencing, lease expiry (D05 session expiry), reconciliation,
+continuity across succession, non-bypassable verify, and persistence/atomicity.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import os
+import pathlib
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MODULE = ROOT / "tools" / "qikvrt_static_writer_lease.py"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("qikvrt_static_writer_lease", MODULE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+T0 = dt.datetime(2026, 12, 22, 7, 0, tzinfo=dt.timezone.utc)
+
+
+class StaticWriterLeaseTests(unittest.TestCase):
+    def setUp(self):
+        self.m = _load()
+        self.Fence = self.m.FenceBlocked
+        d = tempfile.mkdtemp()
+        os.chmod(d, 0o700)
+        self.store = pathlib.Path(d)
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+
+    def test_acquire_initial(self):
+        r = self.m.acquire(self.store, "writerA", now=T0)
+        self.assertEqual((r["epoch"], r["generation"], r["state"]), (1, 1, "CLAIMED"))
+        self.assertTrue(r["fencing_token"])
+
+    def test_generation_monotonic_and_epoch_succession(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        b = self.m.acquire(self.store, "writerA", now=T0 + dt.timedelta(seconds=10))  # renewal
+        self.assertEqual((b["epoch"], b["generation"]), (1, 2))
+        self.m.release(self.store, b["fencing_token"], now=T0 + dt.timedelta(seconds=20))
+        c = self.m.acquire(self.store, "writerB", now=T0 + dt.timedelta(seconds=30))  # succession
+        self.assertEqual((c["epoch"], c["generation"]), (2, 3))
+        self.assertGreater(c["generation"], a["generation"])
+
+    def test_single_writer_invariant(self):
+        self.m.acquire(self.store, "writerA", now=T0)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerB", now=T0 + dt.timedelta(seconds=5))
+        self.assertIn("ACTIVE_EXCLUSIVE_WRITER_LEASE", str(ctx.exception))
+
+    def test_stale_token_is_fenced(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        b = self.m.acquire(self.store, "writerA", now=T0 + dt.timedelta(seconds=10))
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.verify(self.store, a["fencing_token"], now=T0 + dt.timedelta(seconds=11))
+        self.assertIn("STALE_FENCING_TOKEN", str(ctx.exception))
+        self.assertEqual(self.m.verify(self.store, b["fencing_token"],
+                                       now=T0 + dt.timedelta(seconds=11))["generation"], 2)
+
+    def test_lease_expiry_and_session_status(self):
+        a = self.m.acquire(self.store, "writerA", lease_seconds=60, now=T0)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.verify(self.store, a["fencing_token"], now=T0 + dt.timedelta(seconds=61))
+        self.assertIn("WRITER_LEASE_EXPIRED", str(ctx.exception))
+        status = self.m.session_status(self.store, now=T0 + dt.timedelta(seconds=61))
+        self.assertEqual(status["state"], "HOLD_SESSION_EXPIRED")
+
+    def test_reconciliation_blocks_reexecution(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "UNCERTAIN", now=T0)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", now=T0)
+        self.assertIn("RECONCILE_REQUIRED", str(ctx.exception))
+        self.m.reconcile(self.store, a["fencing_token"], "upload-index", "ABSENT", now=T0)
+        r = self.m.commit_effect(self.store, a["fencing_token"], "upload-index", "VERIFIED", now=T0)
+        self.assertEqual(r["obligations"], [])
+
+    def test_open_obligation_survives_succession(self):
+        a = self.m.acquire(self.store, "writerA", lease_seconds=60, now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-css", "UNCERTAIN", now=T0)
+        # lease expires; a new writer succeeds and still sees the open obligation
+        b = self.m.acquire(self.store, "writerB", now=T0 + dt.timedelta(seconds=61))
+        self.assertEqual([o["effect_id"] for o in b["obligations"]], ["upload-css"])
+
+    def test_verify_is_only_admit_path(self):
+        self.m.acquire(self.store, "writerA", now=T0)
+        with self.assertRaises(self.Fence):
+            self.m.verify(self.store, "deadbeef" * 8, now=T0)
+
+    def test_persistence_across_fresh_calls(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        # A fresh module import simulates a process restart; state must persist.
+        m2 = _load()
+        r = m2.verify(self.store, a["fencing_token"], now=T0 + dt.timedelta(seconds=1))
+        self.assertEqual(r["epoch"], 1)
+
+    def test_store_must_be_owner_only(self):
+        d = tempfile.mkdtemp()
+        os.chmod(d, 0o755)
+        with self.assertRaises(self.Fence):
+            self.m.acquire(pathlib.Path(d), "writerA", now=T0)
+
+
+if __name__ == "__main__":
+    unittest.main()

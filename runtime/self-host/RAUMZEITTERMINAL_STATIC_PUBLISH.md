@@ -64,6 +64,20 @@ die `host-static-*`-Operationen `HOLD_*`-Zustände und schreiben nichts.
 ## Was Claude gebaut hat — und was bewusst offen bleibt
 
 Gebaut (dieses Gerüst):
+- `tools/qikvrt_static_writer_lease.py` — **host-lokale, persistente, generationsgebundene
+  Single-Writer-Lease** für den Schreibpfad. Verwendet den vorhandenen Fencing-Kern wieder
+  (`FenceBlocked`, Monotonie-/Lease-/Stale-Token-Modell aus `qikvrt_writer_fence`; **keine
+  zweite Authority**) und persistiert host-lokal per atomarem Control-File (`os.replace`+`fsync`),
+  `flock` und unveränderlichem Append-Journal. Garantiert: Persistenz über Neustarts,
+  strenge Generations-Monotonie (Epochenerhöhung bei autorisierter Sukzession), Fencing
+  veralteter Writer, Atomarität von Admission/Übergang/Journal, Reconciliation (ungewisser
+  Effekt sperrt die Re-Ausführung bis zur unabhängigen Prüfung), Kontinuität offener
+  Wirkungsverpflichtungen über Lease-Verlust/Sukzession, Nichtumgehbarkeit (`verify` ist der
+  einzige Admission-Pfad), und die Invariante „höchstens ein zugelassener Writer je Zeitpunkt".
+  Damit ist auch **D05 funktional geschlossen**: eine abgelaufene gehaltene Lease liefert
+  `HOLD_SESSION_EXPIRED` (von der Diagnose über `--lease-store` ausgewiesen).
+  Tests: `tests/test_static_writer_lease.py` (10). Der Mehrdatei-Remote-Adapter routet später
+  jede produktive Mutation zwingend durch `verify`.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
   Diagnose** vor jeder produktiven Mutation. Sie ruft die vorhandenen Primitive
   (`static_binding`, `Receipts`-Lease, `static_read`) wieder auf und klassifiziert den
