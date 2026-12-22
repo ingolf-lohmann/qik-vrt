@@ -1,0 +1,101 @@
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 · Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic). -->
+# raumzeitterminal.de — automatisierte statische Publikation (Gerüst + Delegation)
+
+Dieses Dokument beschreibt den **Delegationsakt**, mit dem die Veröffentlichung
+von Site-Inhalten auf raumzeitterminal.de von einem manuellen Eingriff zu einem
+dauerhaft autorisierten, zweckgebundenen Maschinenpfad wird — ohne dass
+Credentials jemals in das Repository, in Chat, in Logs oder in Claudes Hände
+gelangen.
+
+Es ersetzt den bestehenden Deployment-Pfad nicht und legt keine zweite
+Control-Plane an. Es verdrahtet die **vorhandenen** Adapter-Operationen
+(`tools/qikvrt_self_host.py` → `host-static-*`) und wiederverwendet das
+bestehende Host-Binding, den Static-Delivery-Adapter, die SSH-/Receipt-/
+Readback-Primitive und die bestehende Environment-/Vars-Fencing-Konvention des
+`deploy-existing-linux-host`-Jobs in `qikvrt_effect_ack_http_terminal.yml`.
+
+## Trennung der drei Ebenen
+
+| Ebene | Wer | Artefakt |
+| --- | --- | --- |
+| Delegierte Autorisierung `A_valid` | **Product Owner (einmalig)** | Host-Binding + geschützter SSH-Schlüssel + GitHub `vars`/Environment |
+| Ausführungsidentität `I_verified` | Maschine (self-hosted Runner) | Bestehender S1-Runner, bestehendes systemd/Host-Konto |
+| Ausführungsgates `G_pass`, Fencing `F_valid` | Workflow + Adapter | Exact-HEAD-Bindung, Guard-Pin, Receipts, öffentlicher Readback |
+
+Nach dem einmaligen Delegationsakt des Owners handelt die zweckgebundene
+Maschinenidentität innerhalb dieser Delegation **ohne erneute menschliche
+Interaktion**. Plattformseitig erzwungene Environment-Freigaben (falls der Owner
+sie für das Environment konfiguriert) bleiben verbindlich und sind seine Wahl.
+
+## Was der Owner einmalig hinterlegt (A_valid)
+
+### 1. Host-Binding-Datei (geschützt, auf dem Runner — nie im Repo)
+
+Schema `qikvrt-owned-host-static-binding/v1`, Modus `0600`, exakt die Felder aus
+`runtime/self-host/STATIC_DELIVERY.md`:
+
+    { "schema":"qikvrt-owned-host-static-binding/v1", "provider":"ionos",
+      "product":"vps", "contract_id":"…", "server_id":"…",
+      "host":"<öffentliche VPS-IPv4>", "port":22, "user":"<SSH-User>",
+      "domain":"raumzeitterminal.de", "webroot":"<bestehender Dokumentwurzel>",
+      "identity_file":"<absoluter Pfad zum geschützten Schlüssel>",
+      "known_hosts_file":"<absoluter Pfad>", "known_hosts_sha256":"<sha256>",
+      "authorization_reference":"<bestehende Owner-Produktionsfreigabe>" }
+
+Der private Schlüssel bleibt in seiner geschützten Datei (`identity_file`). Er
+wird nie erzeugt, gedruckt, ins Git, in Receipts oder in Logs geschrieben. Der
+Adapter (`static_binding`/`static_ssh`) erzwingt strikte Host-Key-Prüfung, einen
+einzigen Verbindungsversuch, kein Passwort-/Agent-Fallback, keinen Proxy.
+
+### 2. GitHub Repository-Variablen (`vars`, keine Secrets)
+
+| Variable | Bedeutung |
+| --- | --- |
+| `QIKVRT_STATIC_HOST_RUNNER` | JSON-Label-Array des self-hosted Runners mit Hostzugang |
+| `QIKVRT_STATIC_ENVIRONMENT` | Name des GitHub-Environments (Freigaberegeln = Owner-Wahl) |
+| `QIKVRT_STATIC_BINDING_PATH` | Absoluter Pfad der Host-Binding-Datei auf dem Runner |
+| `QIKVRT_STATIC_BINDING_SHA256` | Unabhängiger sha256-Pin der Host-Binding-Datei |
+| `QIKVRT_STATIC_GUARD_PATH` | Absoluter Pfad der installierten `tools/qikvrt_self_host.py`-Kopie (Guard-Pin) |
+
+**Fail-closed:** Sind diese Variablen nicht gesetzt, läuft der Publish-Job nicht
+(`if:`-Bedingung falsch). Ist das Binding/der Schlüssel nicht vorhanden, liefern
+die `host-static-*`-Operationen `HOLD_*`-Zustände und schreiben nichts.
+
+## Was Claude gebaut hat — und was bewusst offen bleibt
+
+Gebaut (dieses Gerüst):
+- `runtime/self-host/raumzeitterminal-static-publish.workflow.yml.template` — ein
+  **inertes** Workflow-Template (außerhalb von `.github/workflows/`, wird von
+  GitHub nicht ausgeführt und vom Action-Pin-Test nicht erfasst). Es enthält nur
+  **lesende/prüfende** Schritte: Exact-HEAD-Bindung, Guard-Pin, `host-static-readback`
+  und `host-static-public-readback` (byte-genauer öffentlicher Wirkungsnachweis).
+  Der Schreib-Effekt (`host-static-upload` + `host-static-reconcile`) ist als
+  **deaktivierter Platzhalter** markiert (`UPLOAD_SHAPE_PENDING_DECISION`) und
+  schreibt nichts, bis die Upload-Form entschieden ist.
+- Persistenz/Wiederaufnahme: Receipt-Verzeichnis als Run-Artefakt (Restore beim
+  Re-Run), stabile `host-operation-id` pro HEAD. Der Adapter fenced über
+  immutable Receipts gegen doppelte/ungewisse Schreibvorgänge.
+
+Bewusst offen (gemeinsame Entscheidung, bevor der Pfad schreibend wird):
+- **Upload-Form.** Der vorhandene `host-static-upload` liefert **genau eine**
+  Datei an den Webroot (`STATIC_MAX_BYTES`-begrenzt, Einzeldatei-Readback). Die
+  vollständige Artikelseite (HTML + CSS + `article.txt` + PDF) erfordert eine
+  **mehrdateiige** Erweiterung des Adapters (gleiche Primitive, pro-Datei-Receipts,
+  Baum-Readback). Diese Erweiterung ist der nächste Schritt und wird separat
+  entworfen und geprüft, nicht in diesem Gerüst vorweggenommen.
+
+## Aktivierung (wenn Owner und Upload-Form entschieden sind)
+
+1. Upload-Form festlegen; Adapter ggf. um mehrdateiigen Publish erweitern (eigener,
+   geprüfter Change).
+2. Template nach `.github/workflows/qikvrt_raumzeitterminal_static_publish.yml`
+   verschieben; dabei `tests/test_workflow_action_runtime_pins.py` **bewusst** um
+   den neuen Workflow erweitern (Zählungen `EXPECTED_SETUP_*`), wie es der Test
+   ausdrücklich verlangt.
+3. Die oben genannten `vars`/Environment und die Host-Binding-Datei hinterlegen
+   (Owner-Delegationsakt `A_valid`).
+4. Steady-State-Trigger (`push` auf `main` unter `docs/**`) aktivieren, sobald der
+   schreibende Pfad geprüft ist.
+
+Bis dahin bleibt der Pfad fail-closed: kein Schreib-Effekt, keine produktive
+Veröffentlichung, keine Verwendung von Credentials durch Claude.
