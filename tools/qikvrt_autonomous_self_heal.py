@@ -780,21 +780,38 @@ DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
                               + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})")
 
 
-def deferred_heads(refs: Sequence[Mapping[str, Any]], base: str) -> set[tuple[int, str]]:
-    """Cause-bound deferrals: (pull request, exact head) rejected on this base.
+def deferred_heads(refs: Sequence[Mapping[str, Any]], workflow_tree: str) -> set[tuple[int, str]]:
+    """Cause-bound deferrals: (pull request, exact head) rejected under this workflow tree.
 
     A deferral is created only after an atomic, effect-free FORBIDDEN claim
-    rejection. It binds the exact head and base, so any head or base change
-    re-admits the pull request automatically, without a principal impulse.
+    rejection. GitHub refuses integration tokens refs whose workflow files
+    diverge, so the cause is the pair (exact head, main's .github/workflows
+    tree). Unrelated main changes keep the deferral (no starvation under a
+    moving main); a head change or a workflow change on main re-admits the
+    pull request automatically, without a principal impulse.
     """
     result = set()
     for ref in refs:
         match = DEFERRAL_PATTERN.fullmatch(ref.get("ref") or "")
-        if match is None or ref.get("object", {}).get("sha") != match.group(3):
+        if match is None or SHA_PATTERN.fullmatch(ref.get("object", {}).get("sha") or "") is None:
             raise SelfHealBlock("malformed continuation deferral inventory")
-        if match.group(3) == base:
+        if match.group(3) == workflow_tree:
             result.add((int(match.group(1)), match.group(2)))
     return result
+
+
+def workflow_tree(api: GitHubREST, commit: str) -> str:
+    """Exact Git tree id of .github/workflows at commit; fail closed."""
+    tree = api.call("GET", f"git/commits/{commit}")["tree"]["sha"]
+    for name in (".github", "workflows"):
+        entries = api.call("GET", f"git/trees/{tree}").get("tree") or []
+        match = [entry for entry in entries if entry.get("path") == name and entry.get("type") == "tree"]
+        if not match and not any(entry.get("path") == name for entry in entries):
+            return "0" * 40  # no workflow tree is itself an exact, comparable state
+        if len(match) != 1 or SHA_PATTERN.fullmatch(match[0].get("sha") or "") is None:
+            raise SelfHealBlock("workflow tree of main is not observable")
+        tree = match[0]["sha"]
+    return tree
 
 
 def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
@@ -846,12 +863,13 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
             raise SelfHealBlock("malformed continuation turn inventory")
         turn_numbers.append(int(match.group(1)))
     main_sha = api.ref("refs/heads/main")["object"]["sha"]
-    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"), main_sha)
+    workflows = workflow_tree(api, main_sha)
+    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"), workflows)
     ranked = rank_prs(prs, api.repository, attempts, comments, deferred)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
             "ranked": ranked, "selected": ranked[0] if ranked else None,
-            "turn_number": max(turn_numbers, default=0) + 1,
+            "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows,
             "state": "READ_ONLY_PLAN", "main_activation": False}
 
 
@@ -906,7 +924,7 @@ def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[st
             # permission for this exact head: defer it so other eligible
             # pull requests are selected. Never retried on the same cause.
             ref = (CONTINUATION_REFS + f"deferrals/{selected['pull_request']}/"
-                   f"{selected['head_sha']}-{plan['base_sha']}")
+                   f"{selected['head_sha']}-{plan['workflow_tree']}")
             api.create_once(ref, plan["base_sha"])
             raise SelfHealBlock("CLAIM_REJECTED_FORBIDDEN_DEFERRED") from exc
         raise SelfHealBlock(str(exc)) from exc

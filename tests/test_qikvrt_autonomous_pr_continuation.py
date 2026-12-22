@@ -170,6 +170,7 @@ class MemoryREST(controller.GitHubREST):
         self._reads = 0
         self.commits = {}
         self.atomic_calls = []
+        self.workflows = "5" * 40
 
     def ref(self, ref):
         with self.lock:
@@ -216,6 +217,11 @@ class MemoryREST(controller.GitHubREST):
             if method == "GET" and path.startswith("git/commits/"):
                 sha = path.split("/")[-1]
                 return copy.deepcopy(self.commits.get(sha, {"sha": sha, "tree": {"sha": "d" * 40}, "message": "", "parents": []}))
+            if method == "GET" and path.startswith("git/trees/"):
+                sha = path.split("/")[-1]
+                if sha == "6" * 40:
+                    return {"sha": sha, "tree": [{"path": "workflows", "type": "tree", "sha": self.workflows}]}
+                return {"sha": sha, "tree": [{"path": ".github", "type": "tree", "sha": "6" * 40}]}
             if method == "GET" and path.startswith("pulls/"):
                 return copy.deepcopy(next(p for p in self.prs if p['number'] == int(path.split('/')[1])))
             if method == "GET" and path.startswith("issues/comments/"):
@@ -1228,7 +1234,7 @@ class CauseBoundDeferralTests(unittest.TestCase):
         self.forbidden[552] = "FORBIDDEN"
         first = self.run_once(10)
         self.assertEqual(first, {"blocked": "CLAIM_REJECTED_FORBIDDEN_DEFERRED"})
-        self.assertEqual(self.deferrals(), [controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{MAIN}"])
+        self.assertEqual(self.deferrals(), [controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}"])
         second = self.run_once(11)
         self.assertEqual(second["state"], "SELECTION_CLAIMED")
         self.assertEqual(second["selected"]["pull_request"], 459)
@@ -1246,13 +1252,28 @@ class CauseBoundDeferralTests(unittest.TestCase):
         ranked = [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]]
         self.assertIn(552, ranked)
 
-    def test_r04_base_change_readmits(self):
+    def test_r04_workflow_change_on_main_readmits(self):
         self.forbidden[552] = "FORBIDDEN"
         self.api.prs = [pr(552)]
         self.run_once(30)
         self.assertIsNone(controller.observe_pr_plan(self.api)["selected"])
-        self.api.refs["refs/heads/main"]["object"]["sha"] = "d" * 40
+        self.api.workflows = "4" * 40
         self.assertEqual(controller.observe_pr_plan(self.api)["selected"]["pull_request"], 552)
+
+    def test_r09_unrelated_main_changes_keep_deferral_and_459_progresses(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        self.run_once(80)
+        served = []
+        for run_id in range(81, 91):
+            # main moves before every run, but its workflow tree does not
+            self.api.refs["refs/heads/main"]["object"]["sha"] = f"{run_id:040x}"
+            for item in self.api.prs:
+                item["base"]["sha"] = f"{run_id:040x}"
+            result = self.run_once(run_id)
+            served.append(result.get("selected", {}).get("pull_request"))
+        self.assertEqual(served, [459] * 10)
+        self.assertEqual(self.acquire_calls.count(552), 1)
 
     def test_r05_deferral_is_durable_state_not_process_memory(self):
         self.forbidden[552] = "FORBIDDEN"
@@ -1282,7 +1303,7 @@ class CauseBoundDeferralTests(unittest.TestCase):
         self.assertEqual(self.deferrals(), [])
 
     def test_malformed_deferral_inventory_blocks(self):
-        name = controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{MAIN}"
-        self.api.refs[name] = {"ref": name, "object": {"sha": "0" * 40}}
+        name = controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}"
+        self.api.refs[name] = {"ref": name, "object": {"sha": "not-a-sha"}}
         with self.assertRaisesRegex(controller.SelfHealBlock, "malformed continuation deferral"):
             controller.observe_pr_plan(self.api)
