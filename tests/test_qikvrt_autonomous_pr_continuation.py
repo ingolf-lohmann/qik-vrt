@@ -171,6 +171,7 @@ class MemoryREST(controller.GitHubREST):
         self.commits = {}
         self.atomic_calls = []
         self.workflows = "5" * 40
+        self.trees = {}
 
     def ref(self, ref):
         with self.lock:
@@ -219,9 +220,12 @@ class MemoryREST(controller.GitHubREST):
                 return copy.deepcopy(self.commits.get(sha, {"sha": sha, "tree": {"sha": "d" * 40}, "message": "", "parents": []}))
             if method == "GET" and path.startswith("git/trees/"):
                 sha = path.split("/")[-1]
+                if sha in self.trees:
+                    return copy.deepcopy(self.trees[sha])
                 if sha == "6" * 40:
-                    return {"sha": sha, "tree": [{"path": "workflows", "type": "tree", "sha": self.workflows}]}
-                return {"sha": sha, "tree": [{"path": ".github", "type": "tree", "sha": "6" * 40}]}
+                    return {"sha": sha, "truncated": False,
+                            "tree": [{"path": "workflows", "type": "tree", "sha": self.workflows}]}
+                return {"sha": sha, "truncated": False, "tree": [{"path": ".github", "type": "tree", "sha": "6" * 40}]}
             if method == "GET" and path.startswith("pulls/"):
                 return copy.deepcopy(next(p for p in self.prs if p['number'] == int(path.split('/')[1])))
             if method == "GET" and path.startswith("issues/comments/"):
@@ -1206,7 +1210,11 @@ class CauseBoundDeferralTests(unittest.TestCase):
                 journal.mkdir(parents=True)
                 (journal / "response.json").write_text(json.dumps({"returncode": 1, "stdout": json.dumps(
                     {"data": {"updateRefs": None}, "errors": [{"type": self.forbidden[number]}]})}))
-                raise self.helper.FenceBlocked("CLAIM_REJECTED")
+                (journal / "readback.json").write_text(json.dumps(
+                    {"state": "CLAIM_REJECTED", "automatic_retry": False}))
+                blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+                blocked.journal = journal
+                raise blocked
             return self.real_acquire(api, plan, run_id)
         patcher = mock.patch.object(self.helper, "acquire", side_effect=acquire)
         patcher.start()
@@ -1234,7 +1242,8 @@ class CauseBoundDeferralTests(unittest.TestCase):
         self.forbidden[552] = "FORBIDDEN"
         first = self.run_once(10)
         self.assertEqual(first, {"blocked": "CLAIM_REJECTED_FORBIDDEN_DEFERRED"})
-        self.assertEqual(self.deferrals(), [controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}"])
+        self.assertEqual(self.deferrals(), [controller.CONTINUATION_REFS
+                                            + f"deferrals/552/{552:040x}-{'5' * 40}-{controller.revalidation_period()}"])
         second = self.run_once(11)
         self.assertEqual(second["state"], "SELECTION_CLAIMED")
         self.assertEqual(second["selected"]["pull_request"], 459)
@@ -1303,7 +1312,62 @@ class CauseBoundDeferralTests(unittest.TestCase):
         self.assertEqual(self.deferrals(), [])
 
     def test_malformed_deferral_inventory_blocks(self):
-        name = controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}"
+        name = controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}-{controller.revalidation_period()}"
         self.api.refs[name] = {"ref": name, "object": {"sha": "not-a-sha"}}
         with self.assertRaisesRegex(controller.SelfHealBlock, "malformed continuation deferral"):
             controller.observe_pr_plan(self.api)
+
+    def test_r10_only_the_exact_attempt_journal_counts(self):
+        self.api.prs = [pr(552)]
+        # A FORBIDDEN journal of another attempt of the same run must not count.
+        other = pathlib.Path(os.environ["RUNNER_TEMP"], "qikvrt-writer-acquire", "acquire-90-9-9")
+        other.mkdir(parents=True)
+        (other / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "FORBIDDEN"}]})}))
+        (other / "readback.json").write_text(json.dumps({"state": "CLAIM_REJECTED", "automatic_retry": False}))
+        own = pathlib.Path(os.environ["RUNNER_TEMP"], "own")
+        own.mkdir()
+        (own / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "STALE"}]})}))
+        (own / "readback.json").write_text(json.dumps({"state": "CLAIM_REJECTED", "automatic_retry": False}))
+        blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+        blocked.journal = own
+        with mock.patch.object(self.helper, "acquire", side_effect=blocked):
+            self.assertEqual(self.run_once(90), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_r10_readback_must_confirm_effect_free_rejection(self):
+        self.api.prs = [pr(552)]
+        own = pathlib.Path(os.environ["RUNNER_TEMP"], "own2")
+        own.mkdir()
+        (own / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "FORBIDDEN"}]})}))
+        (own / "readback.json").write_text(json.dumps({"state": "CLAIM_STATE_INCONSISTENT", "automatic_retry": False}))
+        blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+        blocked.journal = own
+        with mock.patch.object(self.helper, "acquire", side_effect=blocked):
+            self.assertEqual(self.run_once(91), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_r11_incomplete_tree_listing_fails_closed(self):
+        self.api.trees["d" * 40] = {"sha": "d" * 40, "truncated": True,
+                                    "tree": [{"path": "README", "type": "blob", "sha": "1" * 40}]}
+        with self.assertRaisesRegex(controller.SelfHealBlock, "listing incomplete"):
+            controller.observe_pr_plan(self.api)
+        self.api.trees["d" * 40] = {"sha": "d" * 40}
+        with self.assertRaisesRegex(controller.SelfHealBlock, "listing incomplete"):
+            controller.observe_pr_plan(self.api)
+
+    def test_r11_truly_absent_workflows_is_an_exact_state(self):
+        self.api.trees["d" * 40] = {"sha": "d" * 40, "truncated": False,
+                                    "tree": [{"path": "README", "type": "blob", "sha": "1" * 40}]}
+        self.assertEqual(controller.observe_pr_plan(self.api)["workflow_tree"], "0" * 40)
+
+    def test_r12_new_revalidation_period_readmits_once(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        week1 = datetime.datetime(2026, 12, 22, tzinfo=datetime.timezone.utc)
+        week2 = datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)
+        real = controller.revalidation_period
+        with mock.patch.object(controller, "revalidation_period", lambda now=None: real(week1)):
+            self.run_once(100)
+            self.assertEqual([c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]], [459])
+        with mock.patch.object(controller, "revalidation_period", lambda now=None: real(week2)):
+            self.assertIn(552, [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]])

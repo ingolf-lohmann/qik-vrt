@@ -777,10 +777,20 @@ def eligible_pr(pr: Mapping[str, Any], repository: str) -> bool:
 
 
 DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
-                              + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})")
+                              + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})-([0-9]{4}w[0-9]{2})")
 
 
-def deferred_heads(refs: Sequence[Mapping[str, Any]], workflow_tree: str) -> set[tuple[int, str]]:
+def revalidation_period(now: datetime.datetime | None = None) -> str:
+    """UTC ISO week. FORBIDDEN is an error class, not a unique cause: a
+    permission change outside the repository (installation or Actions
+    settings) is not visible in any tree, so every deferral is re-validated
+    once per week by exactly one bounded attempt."""
+    year, week, _ = (now or datetime.datetime.now(datetime.timezone.utc)).isocalendar()
+    return f"{year:04d}w{week:02d}"
+
+
+def deferred_heads(refs: Sequence[Mapping[str, Any]], workflow_tree: str,
+                   period: str) -> set[tuple[int, str]]:
     """Cause-bound deferrals: (pull request, exact head) rejected under this workflow tree.
 
     A deferral is created only after an atomic, effect-free FORBIDDEN claim
@@ -795,7 +805,7 @@ def deferred_heads(refs: Sequence[Mapping[str, Any]], workflow_tree: str) -> set
         match = DEFERRAL_PATTERN.fullmatch(ref.get("ref") or "")
         if match is None or SHA_PATTERN.fullmatch(ref.get("object", {}).get("sha") or "") is None:
             raise SelfHealBlock("malformed continuation deferral inventory")
-        if match.group(3) == workflow_tree:
+        if match.group(3) == workflow_tree and match.group(4) == period:
             result.add((int(match.group(1)), match.group(2)))
     return result
 
@@ -804,7 +814,11 @@ def workflow_tree(api: GitHubREST, commit: str) -> str:
     """Exact Git tree id of .github/workflows at commit; fail closed."""
     tree = api.call("GET", f"git/commits/{commit}")["tree"]["sha"]
     for name in (".github", "workflows"):
-        entries = api.call("GET", f"git/trees/{tree}").get("tree") or []
+        listing = api.call("GET", f"git/trees/{tree}")
+        entries = listing.get("tree") if isinstance(listing, dict) else None
+        # Absence counts only for a complete, well-formed listing (R11).
+        if not isinstance(entries, list) or listing.get("truncated") is not False:
+            raise SelfHealBlock("workflow tree listing incomplete; fail closed")
         match = [entry for entry in entries if entry.get("path") == name and entry.get("type") == "tree"]
         if not match and not any(entry.get("path") == name for entry in entries):
             return "0" * 40  # no workflow tree is itself an exact, comparable state
@@ -864,12 +878,14 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
         turn_numbers.append(int(match.group(1)))
     main_sha = api.ref("refs/heads/main")["object"]["sha"]
     workflows = workflow_tree(api, main_sha)
-    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"), workflows)
+    period = revalidation_period()
+    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"),
+                              workflows, period)
     ranked = rank_prs(prs, api.repository, attempts, comments, deferred)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
             "ranked": ranked, "selected": ranked[0] if ranked else None,
-            "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows,
+            "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows, "revalidation_period": period,
             "state": "READ_ONLY_PLAN", "main_activation": False}
 
 
@@ -883,22 +899,19 @@ def reobserve_selection(api: GitHubREST, plan: Mapping[str, Any], head: str) -> 
     return pr
 
 
-def _acquire_forbidden(run_id: int) -> bool:
-    """True only if this run's acquire journal recorded a GraphQL FORBIDDEN."""
-    root = os.environ.get("RUNNER_TEMP", "")
-    if not os.path.isabs(root):
+def _acquire_forbidden(journal: Any) -> bool:
+    """True only if exactly this acquire attempt's journal (R10) recorded a
+    GraphQL FORBIDDEN and its readback classified the attempt CLAIM_REJECTED."""
+    if not isinstance(journal, pathlib.Path) or not journal.is_absolute():
         return False
-    found = False
-    for path in pathlib.Path(root, "qikvrt-writer-acquire").glob(f"acquire-{run_id}-*/response.json"):
-        try:
-            stdout = json.loads(path.read_text()).get("stdout") or ""
-            errors = json.loads(stdout).get("errors") or []
-        except (OSError, ValueError, AttributeError):
-            return False
-        if not errors or any((error or {}).get("type") != "FORBIDDEN" for error in errors):
-            return False
-        found = True
-    return found
+    try:
+        response = json.loads((journal / "response.json").read_text())
+        readback = json.loads((journal / "readback.json").read_text())
+        errors = json.loads(response.get("stdout") or "").get("errors") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return (readback.get("state") == "CLAIM_REJECTED" and readback.get("automatic_retry") is False
+            and bool(errors) and all((error or {}).get("type") == "FORBIDDEN" for error in errors))
 
 
 def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[str, Any]:
@@ -919,12 +932,12 @@ def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[st
     try:
         claim = writer_fence.acquire(api, plan, run_id)
     except RuntimeError as exc:
-        if str(exc) == "CLAIM_REJECTED" and _acquire_forbidden(run_id):
+        if str(exc) == "CLAIM_REJECTED" and _acquire_forbidden(getattr(exc, "journal", None)):
             # Effect-free (readback-proven) and caused by missing integration
             # permission for this exact head: defer it so other eligible
             # pull requests are selected. Never retried on the same cause.
             ref = (CONTINUATION_REFS + f"deferrals/{selected['pull_request']}/"
-                   f"{selected['head_sha']}-{plan['workflow_tree']}")
+                   f"{selected['head_sha']}-{plan['workflow_tree']}-{plan['revalidation_period']}")
             api.create_once(ref, plan["base_sha"])
             raise SelfHealBlock("CLAIM_REJECTED_FORBIDDEN_DEFERRED") from exc
         raise SelfHealBlock(str(exc)) from exc
