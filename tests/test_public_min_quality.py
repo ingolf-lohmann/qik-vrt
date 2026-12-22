@@ -59,6 +59,29 @@ class TestMinimumQuality(unittest.TestCase):
                 problems.append(f"{rel}: missing/empty <title>")
         self.assertEqual(problems, [], "minimum-quality violations:\n" + "\n".join(problems))
 
+    def test_every_served_page_has_press_law_footer(self):
+        problems = []
+        for p in _served_pages():
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                s = fh.read()
+            rel = os.path.relpath(p, _REPO)
+            if "/impressum/" not in s:
+                problems.append(f"{rel}: missing Impressum link (/impressum/)")
+            if "ViSdP" not in s:
+                problems.append(f"{rel}: missing press-law responsible (ViSdP)")
+            if "by-nc-nd" not in s.lower() and "creativecommons" not in s.lower():
+                problems.append(f"{rel}: missing CC BY-NC-ND license reference")
+        self.assertEqual(problems, [], "press-law footer violations:\n" + "\n".join(problems))
+
+    def test_impressum_names_responsible_person(self):
+        p = os.path.join(_DOCS, "impressum", "index.html")
+        self.assertTrue(os.path.exists(p), "Impressum page must exist")
+        with open(p, encoding="utf-8") as fh:
+            s = fh.read()
+        self.assertIn("Ingolf Lohmann", s)
+        self.assertIn("18 Abs. 2 MStV", s, "ViSdP legal basis must be cited")
+        self.assertIn("5 TMG", s, "Diensteanbieter legal basis must be cited")
+
     def test_landing_has_multilingual_entry_and_panpsychism_hook(self):
         p = os.path.join(_DOCS, "index.html")
         with open(p, encoding="utf-8") as fh:
