@@ -1,0 +1,37 @@
+{
+  "schema": "qikvrt_wise_web_entry_surfaces_v1",
+  "owner": "Ingolf Lohmann",
+  "established_on": "2026-12-22",
+  "purpose": "Verbindliche Einstiegs-Spezifikation dessen, was der virtuelle VPS (Wise Web / weises Netz) ueber den Universal-Terminal-Firefox-Gateway an die Welt liefert: mehrsprachig, mit Wikipedia-Panpsychismus als metaphysischem Einstiegs-Haken und anschlussfaehiger Weiterfuehrung in die QIK-VRT-Arbeiten.",
+  "i18n": {
+    "default_language": "en",
+    "rtl_languages": ["ar"],
+    "languages": ["ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "pt-BR", "ru", "tr", "zh-CN"],
+    "source_of_truth": "runtime/self-host/original-firefox/_locales",
+    "note": "Die Oberflaeche folgt der Firefox-Sprache; nicht unterstuetzte Sprachen nutzen Englisch."
+  },
+  "external_delivery_surfaces": {
+    "note": "Erste explizite Produktionsflaechen des authenticated-delivery-Adapters. Repository-gebunden, Prepare/Commit, fail-closed Readback. Weder HTTP-Erfolg noch ein Klick ist EFFECT_ACK_DONE.",
+    "surfaces": [
+      {"id": "wikipedia", "hosts": ["*.wikipedia.org", "*.wikimedia.org", "auth.wikimedia.org"]},
+      {"id": "arxiv", "hosts": ["arxiv.org"]}
+    ]
+  },
+  "metaphysical_entry": {
+    "title": "Panpsychismus",
+    "kind": "metaphysics_hook",
+    "role": "Philosophischer Einstieg ueber Wikipedia als Haken in die Metaphysik; von dort anschlussfaehig in die QIK-VRT-Arbeiten.",
+    "wikipedia": {
+      "de": "https://de.wikipedia.org/wiki/Panpsychismus",
+      "en": "https://en.wikipedia.org/wiki/Panpsychism"
+    },
+    "stanford_encyclopedia": "https://plato.stanford.edu/entries/panpsychism/",
+    "evidence_boundary": "Einstieg und Haken, kein Wahrheitsanspruch: Panpsychismus bleibt Metaphysik/Philosophie des Geistes, nicht bewiesener Bestand der Physik. Panpsychismus != Kosmopsychismus != Theismus != physikalischer Nachweis.",
+    "onward_connection": [
+      {"label": "Die Spirale des entscheidenden Unterschieds (Ausstieg beim Panpsychismus)", "repo_path": "docs/Die_Spirale_des_entscheidenden_Unterschieds.md"},
+      {"label": "Kanonischer Speicher & panpsychistische Lesart (empirisch offen)", "repo_path": "docs/publications/2026-07-30-canonical-temporal-memory-effect-ack/CHANGE_NOTICE.md"},
+      {"label": "Superdeterminismus virtuell vs. physisch", "repo_path": "docs/publications/2026-12-22-superdeterminism-virtuell-physisch/Superdeterminismus_Virtuell_vs_Physisch_2026-12-22.tex"},
+      {"label": "Redaktion / Ressort Physik", "repo_path": "docs/news/topics.json"}
+    ]
+  }
+}
