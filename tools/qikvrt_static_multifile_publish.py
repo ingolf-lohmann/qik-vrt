@@ -35,10 +35,11 @@ READBACK_SCHEMA = "qikvrt-static-multifile-readback/v1"
 DEFAULT_LIMIT = 16 * 1024 * 1024          # per-file byte cap
 DEFAULT_TOTAL = 128 * 1024 * 1024         # whole-batch byte cap
 
-# Remote payload is data, never shell source (invoked as: python3 -c SCRIPT <base64>).
+# Remote payload is data, never shell source. It arrives on STDIN (A07.5: no argv
+# ARG_MAX ceiling), invoked as: python3 -I -c SCRIPT  < payload.json
 REMOTE_MULTIFILE = r'''
 import base64,fcntl,hashlib,json,os,secrets,stat,sys
-r=json.loads(base64.b64decode(sys.argv[1],validate=True))
+r=json.load(sys.stdin)
 LIMIT=int(r.get("limit",16777216))
 root=r["webroot"]
 if not os.path.isabs(root) or root=="/" or ".." in root.split("/"):
@@ -81,6 +82,15 @@ def observe(dfd,name):
             raise ValueError("FILE_CHANGED_DURING_READ")
     return {"sha256":hashlib.sha256(body).hexdigest(),"bytes":len(body)}
 effects={}
+def final_observe():
+    out={}
+    for entry in r["files"]:
+        dirparts,name=comps(entry["relpath"])
+        try: dfd=open_dir(dirparts,False)
+        except FileNotFoundError: out[entry["relpath"]]={"sha256":None,"bytes":0};continue
+        try: out[entry["relpath"]]=observe(dfd,name)
+        finally: os.close(dfd)
+    return out
 if r["mode"]=="install":
     if r.get("root_identity")!=root_id: raise ValueError("WEBROOT_IDENTITY_CHANGED")
     lock=os.open(".qikvrt-static.lock",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600,dir_fd=rootfd)
@@ -114,18 +124,15 @@ if r["mode"]=="install":
                     except FileNotFoundError: pass
             finally:
                 os.close(dfd)
+        files=final_observe()   # A07.3: observed whole-state is taken UNDER the lock
     finally:
         os.close(lock)
-elif r["mode"]!="readback": raise ValueError("STATIC_MODE_INVALID")
-files={}
-for entry in r["files"]:
-    dirparts,name=comps(entry["relpath"])
-    try: dfd=open_dir(dirparts,False)
-    except FileNotFoundError: files[entry["relpath"]]={"sha256":None,"bytes":0};continue
-    try: files[entry["relpath"]]=observe(dfd,name)
-    finally: os.close(dfd)
+elif r["mode"]=="readback":
+    files=final_observe()
+else:
+    raise ValueError("STATIC_MODE_INVALID")
 print(json.dumps({"schema":"qikvrt-static-multifile-readback/v1","root_identity":root_id,
-                  "files":files,"effects":effects},sort_keys=True))
+                  "files":files,"effects":effects,"fencing_token":r.get("fencing_token")},sort_keys=True))
 os.close(rootfd)
 '''
 
@@ -165,13 +172,14 @@ def build_manifest(source_dir, limit: int = DEFAULT_LIMIT, total: int = DEFAULT_
 
 
 def run_remote_local(payload: dict, python: str = sys.executable) -> dict:
-    """Run the SAME remote script locally (sandbox qualification). ``payload['webroot']``
-    must be an existing absolute dir. Returns the parsed readback JSON."""
-    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
-    proc = subprocess.run([python, "-I", "-c", REMOTE_MULTIFILE, encoded],
+    """Run the SAME remote script locally (sandbox qualification), passing the payload
+    on STDIN (A07.5, no argv ceiling). ``payload['webroot']`` must be an existing
+    absolute dir. Returns the parsed readback JSON."""
+    proc = subprocess.run([python, "-I", "-c", REMOTE_MULTIFILE], input=json.dumps(payload),
                           capture_output=True, text=True, timeout=120)
     if proc.returncode != 0:
-        raise RuntimeError("REMOTE_FAILED:" + proc.stderr.strip().splitlines()[-1] if proc.stderr else "REMOTE_FAILED")
+        tail = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "REMOTE_FAILED"
+        raise RuntimeError("REMOTE_FAILED:" + tail)
     return json.loads(proc.stdout)
 
 
@@ -180,7 +188,7 @@ def _readback_payload(webroot, entries, limit):
             "files": [{"relpath": e["relpath"]} for e in entries]}
 
 
-def _install_payload(webroot, root_identity, entries, previous, limit):
+def _install_payload(webroot, root_identity, entries, previous, limit, fencing_token=None):
     files = []
     for e in entries:
         body = pathlib.Path(e["abspath"]).read_bytes()
@@ -188,7 +196,7 @@ def _install_payload(webroot, root_identity, entries, previous, limit):
                       "expected_previous_sha256": previous.get(e["relpath"]),
                       "body": base64.b64encode(body).decode()})
     return {"mode": "install", "webroot": webroot, "root_identity": root_identity,
-            "limit": limit, "files": files}
+            "limit": limit, "fencing_token": fencing_token, "files": files}
 
 
 def publish(store, token, source_dir, webroot, *, run_remote, sign_evidence,
@@ -223,7 +231,8 @@ def publish(store, token, source_dir, webroot, *, run_remote, sign_evidence,
     # Observe current remote state (expected predecessors), then install atomically.
     rb = run_remote(_readback_payload(webroot, entries, limit))
     previous = {k: v.get("sha256") for k, v in rb.get("files", {}).items()}
-    result = run_remote(_install_payload(webroot, rb.get("root_identity"), entries, previous, limit))
+    result = run_remote(_install_payload(webroot, rb.get("root_identity"), entries, previous,
+                                         limit, fencing_token=token))
     observed = result.get("files", {})
     files = [{"relpath": e["relpath"], "installed": observed.get(e["relpath"], {}).get("sha256") == e["sha256"],
               "effect": result.get("effects", {}).get(e["relpath"], "NONE")} for e in entries]

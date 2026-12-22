@@ -143,8 +143,18 @@ Gebaut (dieses Gerüst):
   ein veralteter Token lässt keinen Write zu. Tests: `tests/test_static_multifile_publish.py` (12):
   verschachtelter Baum, idempotenter Republish, CAS-Update, Stale-Token-Fence, Path-Traversal,
   absoluter Pfad, Symlink-Komponente, SHA-Mismatch, CAS-Vorgänger-Mismatch, Manifest-Sicherheit.
+  **A07-Review-Fixes:** Payload über **stdin** statt argv (keine ARG_MAX-Grenze; große Dateien/PDF,
+  Basis für segmentierten Transport, A07.5); finaler Readback **innerhalb** des Locks (konsistenter
+  Gesamtzustand, A07.3); Fencing-Token in die Install-Payload gebunden (Nachvollziehbarkeit an der
+  Effektsenke, A07.2); **Wiederanlauf-Konvergenz** — ein Abbruch mitten im Publish hinterlässt dank
+  atomarem Pro-Datei-Replace keine halbe Datei, und der erneute gefencete Lauf vervollständigt den
+  Baum idempotent zum konsistenten Zielzustand (A07.1 via nachweislich sichere Wiederanlaufsemantik;
+  Test `test_restart_converges_after_partial`). Tests: `tests/test_static_multifile_publish.py` (14).
   **Host-seitig offen (D07.7/D07.8):** der reale SSH-/Host-E2E-Nachweis und die *Erzeugung* der
-  signierten Readback-Evidenz am Originalhost — die Bindung erzwinge ich, den Beweis liefert der Host.
+  signierten Readback-Evidenz am Originalhost (A07.7) — die Bindung erzwinge ich, den Beweis liefert
+  der Host. Eine *instantan* atomare Ganzbaum-Aktivierung (Release-Verzeichnis + Symlink-Flip) wäre
+  ein optionales Upgrade, das die Serving-Layout-Entscheidung des Owners berührt — daher nicht
+  einseitig gesetzt.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
   Diagnose** vor jeder produktiven Mutation. Sie ruft die vorhandenen Primitive
   (`static_binding`, `Receipts`-Lease, `static_read`) wieder auf und klassifiziert den

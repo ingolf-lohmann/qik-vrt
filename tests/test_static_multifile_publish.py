@@ -189,6 +189,39 @@ class MultifilePublishTests(unittest.TestCase):
             self.m.build_manifest(self.source, limit=1024)
         self.assertIn("FILE_TOO_LARGE", str(ctx.exception))
 
+    # ---------- A07.5: large file via stdin (beyond argv ARG_MAX) ----------
+    def test_large_file_publishes_via_stdin(self):
+        big = b"x" * (2 * 1024 * 1024)  # 2 MiB, far beyond a safe argv size
+        self._write("big.bin", big)
+        a = self.lease.acquire(self.store, "writerA", require_authority=False, now=T0)
+        result = self._publish(a["fencing_token"])
+        self.assertEqual(result["resolution"], "VERIFIED")
+        self.assertEqual((self.webroot / "big.bin").read_bytes(), big)
+
+    # ---------- A07.1b / A07.6: restart converges to the full consistent tree ----------
+    def test_restart_converges_after_partial(self):
+        import hashlib
+        self._write("a.html", b"A")
+        self._write("b.html", b"B")
+        self._write("c.html", b"C")
+        # Simulate a crash mid-publish: only a.html reached the webroot.
+        rb = self.m.run_remote_local({"mode": "readback", "webroot": str(self.webroot),
+                                      "files": [{"relpath": "a.html"}]})
+        self.m.run_remote_local({"mode": "install", "webroot": str(self.webroot),
+                                 "root_identity": rb["root_identity"], "files": [
+                                     {"relpath": "a.html", "sha256": hashlib.sha256(b"A").hexdigest(),
+                                      "expected_previous_sha256": None,
+                                      "body": __import__("base64").b64encode(b"A").decode()}]})
+        self.assertTrue((self.webroot / "a.html").exists() and not (self.webroot / "b.html").exists())
+        # Re-run the full publish: a.html ALREADY_PRESENT, b/c INSTALLED -> consistent tree.
+        a = self.lease.acquire(self.store, "writerA", require_authority=False, now=T0)
+        result = self._publish(a["fencing_token"])
+        self.assertEqual(result["resolution"], "VERIFIED")
+        self.assertEqual((self.webroot / "b.html").read_bytes(), b"B")
+        self.assertEqual((self.webroot / "c.html").read_bytes(), b"C")
+        effects = {f["relpath"]: f["effect"] for f in result["files"]}
+        self.assertEqual(effects["a.html"], "ALREADY_PRESENT")
+
     def test_manifest_is_deterministic_and_posix(self):
         self._write("b/2.html", b"2")
         self._write("a/1.html", b"1")
