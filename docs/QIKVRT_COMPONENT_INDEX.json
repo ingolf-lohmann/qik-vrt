@@ -67,6 +67,13 @@
       "build_input_check": "python3 -B tools/qikvrt_iac_input_check.py",
       "temdd_qualification": "tests/test_universal_terminal_compose_temdd.py (compose topology/hardening/subnet contract)",
       "deploy_runbook": "deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md",
+      "image_publish": {
+        "workflow": ".github/workflows/qikvrt_universal_terminal_image_publish.yml",
+        "registry_image": "ghcr.io/ingolf-lohmann/qik-vrt/universal-terminal",
+        "triggers": ["workflow_dispatch (manual)", "push tag v*"],
+        "auth": "built-in GITHUB_TOKEN; no third-party account",
+        "note": "Publishes the image to GHCR (free, global pull). Enabling = owner merge; publishing = owner-triggered. Does not deploy or run a public service."
+      },
       "services": ["terminal", "gateway", "mc68000 (virtual Mega ST)", "sshd", "sqld", "dnsd", "smtpd", "snmpd", "mirror", "edge (public-tls profile)"],
       "notes": "Full virtual VPS on the 10.73.0.0/24 mesh. Builds qemu-m68k runtime + Firefox-ESR-over-noVNC gateway. Build and run on the VPS is the owner host step; this index does not deploy."
     },
