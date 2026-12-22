@@ -23,16 +23,17 @@ def reg_quorum(pub, vid="V1"):
 
 B="obj-42"; Hh="sha256:"+"a"*64
 def sign_predicates(sk, preds, at, vid="V1"):
-    ev={}
-    for p in preds:
-        msg=H.predicate_message(p, Hh, B)
-        ev[p]={"verifier":vid,"sig":sk.sign(msg).hex(),"at":at}
-    return ev
+    return ("SIGN", sk, preds, at, vid)          # signed by base_cert over the finished certificate
 def base_cert(ev, now=100):
-    return {"B":B,"G":{"scope":"full"},"H":Hh,"R":"sha256:"+"b"*64,"T":"trust-root-X",
-            "F":{"writer":"W","epoch":1,"generation":0},
-            "pi":{"policy_id":"P1","version":"1","sha256":"c"*64},
-            "tau":{"from":0,"until":1000},"sigma":["V1"],"evidence":ev}
+    signing = isinstance(ev, tuple) and ev[0] == "SIGN"
+    cert={"B":B,"G":{"scope":"full"},"H":Hh,"R":"sha256:"+"b"*64,"T":"trust-root-X",
+          "F":{"writer":"W","epoch":1,"generation":0},
+          "pi":{"policy_id":"P1","version":"1","sha256":"c"*64},
+          "tau":{"from":0,"until":1000},"sigma":[ev[4] if signing else "V1"],"evidence":{} if signing else ev}
+    if signing:
+        _, sk, preds, at, vid = ev
+        cert["evidence"]={p:{"verifier":vid,"at":at,"sig":sk.sign(H.attestation_message(p,cert,at)).hex()} for p in preds}
+    return cert
 
 # 1) predicate evidence binding: bare booleans must be REJECTED; signed evidence accepted
 try:
