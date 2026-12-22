@@ -156,6 +156,35 @@ vor und nach der Lesung vergleichen; Gleichheit belegt die Nicht-Störung.
 Status: `OBLIGATION` — die Primitive sind vorhanden, der durchgängige
 nicht-perturbierende Abnahme-Readback ist noch nicht als solcher nachgewiesen.
 
+## 9a. Abnahmekriterium K8 — Dynamiknachweis durch ausreichende Abtastung (OBLIGATION)
+
+Ergänzt am 2026-12-22 auf Anweisung des Principals.
+
+> **K8:** Ein Nachweis von Fortsetzung oder Autonomie als *Dynamik* (nicht als
+> Momentaufnahme) erfordert eine Zeitreihe selbst-aufgezeichneter, unveränderlicher
+> Belege gemäß K7, deren Abtastrate die relevante Ereignisfrequenz der Fortsetzung
+> nach dem Abtasttheorem (Shannon/Nyquist) auflöst. Ein Einzel-Snapshot bestimmt
+> weder Frequenz noch Amplitude; Unterabtastung erzeugt Aliasing und Fehldeutung.
+> Die Abtastkadenz ist Sache der eigentümer-autorisierten Pipeline/Planung, nicht
+> einer selbsttaktenden Instanz dieses Assistenten.
+
+Messung (read-only): `tools/qikvrt_continuation_sampler.py` rekonstruiert die
+Zeitreihe aus den vorhandenen, unveränderlichen Evidenz-Records
+(`evidence/seed_dashboard/runs/`), berechnet Intervalle und Nyquist-Grenzfrequenz
+und meldet `OBSERVABLE_DYNAMICS`, `UNDERSAMPLED_ALIASING_RISK`, `IRREGULAR_SAMPLING`
+oder `INSUFFICIENT_SAMPLES`. Belegt am aktuellen Stand: 50 Records,
+`OBSERVABLE_DYNAMICS` (`tests/test_continuation_sampler.py`, 14 Tests grün).
+
+Abgrenzung (bindend): K8 misst die **Beobachtbarkeit der Dynamik**, nicht die
+Autonomie. Das Werkzeug ist read-only, schreibt nichts, kontaktiert kein Netz und
+löst keinen Workflow aus; es stellt die Prämisse `¬I_Principal` nicht her und
+zertifiziert keine Autonomie. Der Autonomie-Nachweis bleibt beobachtungslogisch
+und governance-gebunden (Verpflichtung Nr. 1 aus §8), nicht aufwandsgebunden: Eine
+pollende, selbst schreibende Schleife wäre trivial zu programmieren, ist aber genau
+der unbeaufsichtigte autonome Schreiber, dessen Einrichtung und Schreibrechte eine
+bewusste menschliche Entscheidung bleiben und von diesem Assistenten nicht
+vorgenommen werden.
+
 ## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
 
 Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
@@ -181,5 +210,6 @@ offene Verpflichtung Nr. 5 aus §8.
 `PERSISTENCE_VERIFIED = true` · `INTEGRITY_VERIFIED = true`
 `AUTONOMOUS_PIPELINE_ACTIVE = true (owner-authorized)`
 `NONPERTURBING_OBSERVABILITY_K7 = defined; verified = false`
+`DYNAMICS_SAMPLING_K8 = defined; measurement_tool_present = true; current_series = OBSERVABLE_DYNAMICS`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`
