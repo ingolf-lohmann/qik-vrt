@@ -111,6 +111,50 @@ class StaticWriterLeaseTests(unittest.TestCase):
         with self.assertRaises(self.Fence):
             self.m.acquire(pathlib.Path(d), "writerA", now=T0)
 
+    # --- authority binding: no second authority (D07.1 / global single-writer) ---
+    def _auth(self, epoch, writer):
+        return {"schema": self.m.AUTHORITY_SCHEMA, "epoch": epoch, "writer": writer}
+
+    def test_holder_must_be_authority_writer(self):
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerB", authority=self._auth(3, "writerA"), now=T0)
+        self.assertIn("AUTHORITY_WRITER_MISMATCH", str(ctx.exception))
+        r = self.m.acquire(self.store, "writerA", authority=self._auth(3, "writerA"), now=T0)
+        self.assertEqual(r["authority_epoch"], 3)
+
+    def test_superseded_authority_is_fenced_at_verify(self):
+        r = self.m.acquire(self.store, "writerA", authority=self._auth(3, "writerA"), now=T0)
+        # same authority epoch passes
+        self.assertEqual(self.m.verify(self.store, r["fencing_token"],
+                                       authority=self._auth(3, "writerA"), now=T0)["epoch"], 1)
+        # advanced authority (succession) fences the held token
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.verify(self.store, r["fencing_token"], authority=self._auth(4, "writerC"), now=T0)
+        self.assertIn("AUTHORITY_SUPERSEDED", str(ctx.exception))
+
+    def test_cannot_drop_authority_binding(self):
+        self.m.acquire(self.store, "writerA", authority=self._auth(3, "writerA"), now=T0)
+        self.m.release(self.store, self.m._read_control(self.store)["fencing_token"], now=T0)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerA", now=T0 + dt.timedelta(seconds=1))
+        self.assertIn("AUTHORITY_ATTESTATION_REQUIRED", str(ctx.exception))
+
+    def test_authority_epoch_cannot_regress(self):
+        self.m.acquire(self.store, "writerA", authority=self._auth(5, "writerA"), now=T0)
+        self.m.release(self.store, self.m._read_control(self.store)["fencing_token"], now=T0)
+        with self.assertRaises(self.Fence) as ctx:
+            self.m.acquire(self.store, "writerA", authority=self._auth(2, "writerA"),
+                           now=T0 + dt.timedelta(seconds=1))
+        self.assertIn("AUTHORITY_EPOCH_REGRESSION", str(ctx.exception))
+
+    # --- crash recovery (D07.4) ---
+    def test_recover_surfaces_open_obligations(self):
+        a = self.m.acquire(self.store, "writerA", now=T0)
+        self.m.commit_effect(self.store, a["fencing_token"], "upload-x", "UNCERTAIN", now=T0)
+        rec = self.m.recover(self.store, now=T0)
+        self.assertTrue(rec["requires_reconcile"])
+        self.assertEqual([o["effect_id"] for o in rec["open_obligations"]], ["upload-x"])
+
 
 if __name__ == "__main__":
     unittest.main()

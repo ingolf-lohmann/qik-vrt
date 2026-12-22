@@ -76,8 +76,18 @@ Gebaut (dieses Gerüst):
   einzige Admission-Pfad), und die Invariante „höchstens ein zugelassener Writer je Zeitpunkt".
   Damit ist auch **D05 funktional geschlossen**: eine abgelaufene gehaltene Lease liefert
   `HOLD_SESSION_EXPIRED` (von der Diagnose über `--lease-store` ausgewiesen).
-  Tests: `tests/test_static_writer_lease.py` (10). Der Mehrdatei-Remote-Adapter routet später
-  jede produktive Mutation zwingend durch `verify`.
+  **Authority-Binding (keine zweite Authority):** `acquire`/`verify` binden optional an eine
+  Single-Authority-Attestierung (Schema aus `qikvrt_writer_fence`): der Holder muss der von
+  der Authority zugelassene Writer sein, die Authority-Epoche darf nicht regressieren, die
+  Bindung kann nicht fallengelassen werden, und eine fortgeschrittene Authority (Sukzession)
+  fenced den gehaltenen Token am `verify`-Linearisierungspunkt (`AUTHORITY_SUPERSEDED`). Die
+  Fence wird in `commit_effect` **im selben Lock** wie Journal+Übergang durchgesetzt, nicht
+  nur in einer Vorprüfung. `recover()` ist der deterministische Crash-Recovery-Einstieg: er
+  legt offene Verpflichtungen offen, die vor jeder Re-Ausführung unabhängig per Host-Readback
+  zu reconcilen sind (keine Auto-Retry, keine Mutation).
+  Tests: `tests/test_static_writer_lease.py` (15). Der Mehrdatei-Remote-Adapter routet jede
+  produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
+  Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
   Diagnose** vor jeder produktiven Mutation. Sie ruft die vorhandenen Primitive
   (`static_binding`, `Receipts`-Lease, `static_read`) wieder auf und klassifiziert den

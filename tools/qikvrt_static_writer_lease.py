@@ -42,7 +42,7 @@ import sys
 _TOOLS = pathlib.Path(__file__).resolve().parent
 if str(_TOOLS) not in sys.path:
     sys.path.insert(0, str(_TOOLS))
-from qikvrt_writer_fence import FenceBlocked, _now, _utc  # noqa: E402
+from qikvrt_writer_fence import FenceBlocked, _now, _utc, SCHEMA as AUTHORITY_SCHEMA  # noqa: E402
 
 SCHEMA = "qikvrt_static_writer_control_v1"
 JOURNAL_SCHEMA = "qikvrt_static_writer_journal_v1"
@@ -65,6 +65,16 @@ def _digest(value) -> str:
 def _identity(value: str) -> str:
     if not isinstance(value, str) or not _ID.fullmatch(value):
         raise FenceBlocked("STATIC_LEASE_IDENTITY_INVALID")
+    return value
+
+
+def _attestation(value):
+    """A single-authority attestation (derived from the existing writer_fence
+    control). Binding the host-local lease to it forbids a second authority."""
+    if (not isinstance(value, dict) or value.get("schema") != AUTHORITY_SCHEMA
+            or type(value.get("epoch")) is not int or value["epoch"] < 1
+            or not isinstance(value.get("writer"), str) or not value["writer"]):
+        raise FenceBlocked("STATIC_LEASE_AUTHORITY_ATTESTATION_INVALID")
     return value
 
 
@@ -103,11 +113,14 @@ def _read_control(store: pathlib.Path):
             or not isinstance(value.get("holder"), str) or not value["holder"]
             or not isinstance(value.get("expires_at"), str)
             or not isinstance(value.get("fencing_token"), str)
-            or not isinstance(value.get("obligations"), list)):
+            or not isinstance(value.get("obligations"), list)
+            or not (value.get("authority_epoch") is None or (type(value["authority_epoch"]) is int and value["authority_epoch"] >= 1))
+            or not (value.get("authority_writer") is None or isinstance(value["authority_writer"], str))):
         raise FenceBlocked("STATIC_LEASE_CONTROL_FIELDS_INVALID")
     _utc(value["expires_at"])
     if value["fencing_token"] != _token(value["epoch"], value["generation"], value["holder"],
-                                        value["acquired_at"]):
+                                        value["acquired_at"], value.get("authority_epoch"),
+                                        value.get("authority_writer")):
         raise FenceBlocked("STATIC_LEASE_CONTROL_TOKEN_DRIFT")
     return value
 
@@ -146,23 +159,40 @@ def _journal(store: pathlib.Path, epoch: int, generation: int, stage: str, value
     return _digest(value)
 
 
-def _token(epoch: int, generation: int, holder: str, acquired_at: str) -> str:
+def _token(epoch: int, generation: int, holder: str, acquired_at: str,
+           authority_epoch=None, authority_writer=None) -> str:
     return _digest({"epoch": epoch, "generation": generation, "holder": holder,
-                    "acquired_at": acquired_at})
+                    "acquired_at": acquired_at, "authority_epoch": authority_epoch,
+                    "authority_writer": authority_writer})
 
 
 def _expired(control, now) -> bool:
     return _utc(control["expires_at"]) <= now
 
 
-def acquire(store, holder: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS, now=None) -> dict:
+def acquire(store, holder: str, *, authority=None, lease_seconds: int = DEFAULT_LEASE_SECONDS, now=None) -> dict:
     """Admit at most one writer. Generation strictly increases; epoch increases on
-    authorized succession (prior lease released or expired, or a different holder)."""
+    authorized succession (prior lease released or expired, or a different holder).
+
+    When ``authority`` (a single-authority attestation) is given, the lease binds to
+    it: the holder must be the authority's admitted writer, the authority epoch may
+    not regress, and once bound the binding cannot be dropped. This forbids a second
+    authority and ties the host-local lease to the global single-writer admission."""
     store = _store(store)
     holder = _identity(holder)
     now = now or _now()
     with _locked(store):
         previous = _read_control(store)
+        auth_epoch = auth_writer = None
+        if authority is not None:
+            att = _attestation(authority)
+            auth_epoch, auth_writer = att["epoch"], att["writer"]
+            if holder != auth_writer:
+                raise FenceBlocked("AUTHORITY_WRITER_MISMATCH")
+            if previous is not None and previous.get("authority_epoch") is not None and auth_epoch < previous["authority_epoch"]:
+                raise FenceBlocked("AUTHORITY_EPOCH_REGRESSION")
+        elif previous is not None and previous.get("authority_epoch") is not None:
+            raise FenceBlocked("AUTHORITY_ATTESTATION_REQUIRED")
         if previous is not None and previous["state"] == "CLAIMED" and not _expired(previous, now):
             if previous["holder"] != holder:
                 raise FenceBlocked("ACTIVE_EXCLUSIVE_WRITER_LEASE")
@@ -173,52 +203,62 @@ def acquire(store, holder: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS, n
         obligations = list(previous["obligations"]) if previous else []
         acquired_at = now.isoformat()
         expires_at = (now + __import__("datetime").timedelta(seconds=int(lease_seconds))).isoformat()
-        token = _token(epoch, generation, holder, acquired_at)
+        token = _token(epoch, generation, holder, acquired_at, auth_epoch, auth_writer)
         record = {"schema": SCHEMA, "state": "CLAIMED", "epoch": epoch, "generation": generation,
                   "holder": holder, "acquired_at": acquired_at, "expires_at": expires_at,
                   "fencing_token": token, "prev_digest": _digest(previous) if previous else None,
+                  "authority_epoch": auth_epoch, "authority_writer": auth_writer,
                   "obligations": obligations}
         _journal(store, epoch, generation, "acquire", record)
         _write_control(store, record)
         return record
 
 
-def verify(store, token: str, *, now=None) -> dict:
+def _verify_locked(control, token: str, now, authority) -> dict:
+    """Pure fence check against an already-read control (one lock, one point)."""
+    if control is None:
+        raise FenceBlocked("STATIC_LEASE_NO_CONTROL")
+    if control["state"] != "CLAIMED":
+        raise FenceBlocked("STATIC_LEASE_NOT_HELD")
+    if control["fencing_token"] != token:
+        raise FenceBlocked("STALE_FENCING_TOKEN")
+    if _expired(control, now):
+        raise FenceBlocked("WRITER_LEASE_EXPIRED")
+    if control.get("authority_epoch") is not None:
+        if authority is None:
+            raise FenceBlocked("AUTHORITY_ATTESTATION_REQUIRED")
+        att = _attestation(authority)
+        if att["writer"] != control["authority_writer"] or att["epoch"] != control["authority_epoch"]:
+            # The single authority has advanced (succession) since admission: the
+            # held writer is stale at the authority level -> no productive effect.
+            raise FenceBlocked("AUTHORITY_SUPERSEDED")
+    return control
+
+
+def verify(store, token: str, *, authority=None, now=None) -> dict:
     """The non-bypassable gate. Returns the admitted record, or raises FenceBlocked
-    for a stale token, an expired lease, or a released lease."""
+    for a stale token, an expired lease, a released lease, or a superseded authority."""
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        control = _read_control(store)
-        if control is None:
-            raise FenceBlocked("STATIC_LEASE_NO_CONTROL")
-        if control["state"] != "CLAIMED":
-            raise FenceBlocked("STATIC_LEASE_NOT_HELD")
-        if control["fencing_token"] != token:
-            raise FenceBlocked("STALE_FENCING_TOKEN")
-        if _expired(control, now):
-            raise FenceBlocked("WRITER_LEASE_EXPIRED")
-        return control
+        return _verify_locked(_read_control(store), token, now, authority)
 
 
-def commit_effect(store, token: str, effect_id: str, outcome: str, *, now=None) -> dict:
+def commit_effect(store, token: str, effect_id: str, outcome: str, *, authority=None, now=None) -> dict:
     """Record a productive effect under the admitted lease. ``outcome`` is one of
-    VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation that fences re-execution."""
+    VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation that fences re-execution.
+
+    The fence is enforced here, at the mutation's linearization point, inside the
+    same lock as the journal+control write (not only at a preceding verify)."""
     if outcome not in ("VERIFIED", "UNCERTAIN"):
         raise FenceBlocked("STATIC_LEASE_OUTCOME_INVALID")
     effect_id = _identity(effect_id)
     store = _store(store)
     now = now or _now()
     with _locked(store):
-        # Inline the verify checks to stay within this single lock (flock is not
-        # reentrant across file descriptors in one process).
-        control = _read_control(store)
-        if control is None or control["state"] != "CLAIMED":
-            raise FenceBlocked("STATIC_LEASE_NOT_HELD")
-        if control["fencing_token"] != token:
-            raise FenceBlocked("STALE_FENCING_TOKEN")
-        if _expired(control, now):
-            raise FenceBlocked("WRITER_LEASE_EXPIRED")
+        # flock is not reentrant across file descriptors in one process, so the
+        # fence check and the state transition share this one lock.
+        control = _verify_locked(_read_control(store), token, now, authority)
         if any(o["effect_id"] == effect_id and o["state"] == "UNCERTAIN" for o in control["obligations"]):
             raise FenceBlocked("STATIC_LEASE_RECONCILE_REQUIRED")
         entry = {"effect_id": effect_id, "state": outcome,
@@ -268,6 +308,21 @@ def release(store, token: str, *, now=None) -> dict:
         _journal(store, control["epoch"], control["generation"], "release", record)
         _write_control(store, record)
         return record
+
+
+def recover(store, *, now=None) -> dict:
+    """Crash-recovery entry point (D07.4). Surfaces open obligations that MUST be
+    reconciled by an independent host readback before any re-execution. Deterministic:
+    it performs no mutation and no auto-retry; the caller reconciles each obligation."""
+    store = _store(store)
+    now = now or _now()
+    with _locked(store):
+        control = _read_control(store)
+    if control is None:
+        return {"state": "NO_LEASE", "open_obligations": [], "requires_reconcile": False, "expired": False}
+    return {"state": control["state"], "epoch": control["epoch"], "generation": control["generation"],
+            "open_obligations": control["obligations"], "requires_reconcile": bool(control["obligations"]),
+            "expired": control["state"] == "CLAIMED" and _expired(control, now)}
 
 
 def session_status(store, *, now=None) -> dict:
