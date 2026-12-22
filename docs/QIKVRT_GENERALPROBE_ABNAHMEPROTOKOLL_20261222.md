@@ -246,6 +246,18 @@ Abgrenzung (bindend): Dies stellt Auffindbarkeit und Input-Präsenz her, nicht d
 m68k-Cross-Build (braucht `m68k-linux-gnu-gcc`/`qemu-m68k` auf dem Build-Host) und
 nicht das Deployment auf dem VPS — Letzteres bleibt der Host-Schritt des Owners.
 
+Virtueller VPS (TEMDD-qualifiziert): Die Compose-Definition unter
+`deploy/universal-terminal/` ist ein vollständiger virtueller VPS auf dem
+`10.73.0.0/24`-Mesh (Terminal+Gateway, `qikvrt-mc68000` = virtueller Mega ST,
+sshd, sqld, dnsd, smtpd, snmpd, Git-Mirror, optionaler TLS-Edge). Sie ist als
+Ereignis-/Vertragsmodell qualifiziert (`tests/test_universal_terminal_compose_temdd.py`,
+8 Tests grün): Servicetopologie, Service-Modi gegen den Entrypoint, Härtung
+(`read_only`/`cap_drop ALL`/`no-new-privileges`), Mesh-Subnetz gegen den
+MC68000-Policy-Vertrag, Loopback-Bindung und TLS-Edge nur hinter `public-tls`-Profil.
+Lokaler Lauf und IONOS-Inbetriebnahme folgen demselben Definitionsstand über
+`deploy/universal-terminal/IONOS_DEPLOY_RUNBOOK.md`; der Assistent qualifiziert die
+Definition, führt Build/`up`/Deploy aber nicht aus.
+
 ## 10. Kommentar des Principals (OWNER_ASSERTED) und Gesamtbetrachtung
 
 Der Principal hält fest: In diesem Durchlauf sei der direkte Zusammenhang zur
@@ -275,5 +287,6 @@ offene Verpflichtung Nr. 5 aus §8.
 `EKG(seed_dashboard): internal_rhythm = OBSERVABLE_DYNAMICS / ALIVE_STABLE / settled; live(as_of=now) = FLATLINE (lead stale since 2026-07-20)`
 `RECONFIGURATION_INVARIANT (Consolidate∘Scale≡S) = model_qualified (12 tests); production/refinement/physical = open`
 `LOCATABILITY_AND_BUILD_INPUTS_K9: component_index = present; iac_inputs(universal-terminal) = OK (restored from d003251a); m68k_cross_build/VPS_deploy = owner_host_step`
+`VIRTUAL_VPS_TEMDD: compose_contract = qualified (8 tests); local_run/IONOS_deploy = owner_host_step (runbook present)`
 `INTRINSIC_CONTINUATION_VERIFIED = false` · `PHYSICAL_EMERGENCE_PROVEN = false`
 `DONE = false`
