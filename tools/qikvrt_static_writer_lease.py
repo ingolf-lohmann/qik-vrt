@@ -81,15 +81,36 @@ TRUST_ANCHOR_SCHEMA = "qikvrt_static_authority_trust_anchor_v1"
 _HEX64 = __import__("re").compile(r"[0-9a-f]{64}")
 
 
-def set_trust_anchor(store, pubkey: str) -> dict:
+ROTATION_SCHEMA = "qikvrt_static_trust_anchor_rotation_v1"
+
+
+def rotation_message(new_pubkey: str) -> bytes:
+    """Canonical bytes the CURRENT trust anchor signs to authorize a rotation (C01)."""
+    return _crypto_canon({"schema": ROTATION_SCHEMA, "new_pubkey": new_pubkey})
+
+
+def set_trust_anchor(store, pubkey: str, *, authorization=None) -> dict:
     """Provision the pinned authority public key into the protected store config
-    (owner-only, 0600). The trust anchor is NOT a mutation-request parameter (B01):
-    acquire/verify read the pinned key from here, so a mutation cannot bring its own
-    key. Changing it is an explicit provisioning act, separate from any mutation."""
+    (owner-only, 0600). The trust anchor is NOT a mutation-request parameter (B01).
+
+    First provisioning (no existing anchor) bootstraps the key. OVERWRITING an existing
+    anchor is a cryptographically authorized succession (C01): ``authorization`` must be
+    a signature by the CURRENT anchor over ``rotation_message(pubkey)``. Filesystem
+    permissions alone do not authorize an authority succession."""
     store = _store(store)
     if not isinstance(pubkey, str) or not _HEX64.fullmatch(pubkey):
         raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_INVALID")
     with _locked(store):
+        if (store / TRUST_ANCHOR_NAME).exists():
+            current = _trust_anchor(store)
+            if not isinstance(authorization, dict) or not isinstance(authorization.get("signature"), str):
+                raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_SUCCESSION_REQUIRED")
+            try:
+                ok = verify_sig(current, rotation_message(pubkey), authorization["signature"])
+            except Exception:  # noqa: BLE001
+                ok = False
+            if not ok:
+                raise FenceBlocked("STATIC_LEASE_TRUST_ANCHOR_SUCCESSION_UNAUTHORIZED")
         _write_json(store / TRUST_ANCHOR_NAME, {"schema": TRUST_ANCHOR_SCHEMA, "pubkey": pubkey})
     return {"schema": TRUST_ANCHOR_SCHEMA, "pubkey": pubkey}
 
@@ -233,6 +254,7 @@ def _journal(store: pathlib.Path, epoch: int, generation: int, stage: str, value
         os.fsync(dir_fd)
     finally:
         os.close(dir_fd)
+    _append_chain(store, name, _digest(value))  # C03: tamper-evident chain of new entries
     return _digest(value)
 
 
@@ -255,14 +277,14 @@ def _journal_obligations(store: pathlib.Path) -> list:
     directory = store / JOURNAL_DIR
     if not directory.is_dir():
         return []
+    _verify_journal_chain(store)  # C03: tamper-evident integrity before trusting entries
     effects, reconciled = {}, set()
     for path in sorted(directory.glob("*.json")):
         try:
             entry = json.loads(path.read_bytes())
-            if not isinstance(entry, dict):
-                raise ValueError("journal entry is not an object")
         except (ValueError, OSError) as exc:
             raise FenceBlocked("INTEGRITY_HOLD") from exc  # B05: no silent discard
+        _validate_journal_entry(path.name, entry)  # C03: schema + required fields
         name = path.name
         if "-effect-" in name and entry.get("state") == "UNCERTAIN":
             effects[_obligation_key(entry)] = entry
@@ -314,6 +336,97 @@ def evidence_message(effect_id: str, generation: int, nonce: str, resolution: st
     """Canonical bytes a host readback signs to resolve an obligation (B06)."""
     return _crypto_canon({"schema": EVIDENCE_SCHEMA, "effect_id": effect_id, "generation": generation,
                           "nonce": nonce, "resolution": resolution, "observed_sha256": observed_sha256})
+
+
+EFFECT_SCHEMA = "qikvrt_static_effect_intent_v1"
+RECONCILE_SCHEMA = "qikvrt_static_reconcile_v1"
+CHAIN_NAME = "static-writer-journal-chain.jsonl"
+
+# Required fields per journal entry kind, for the semantic integrity check (C03).
+_JOURNAL_REQUIRED = {
+    "effect-": ({"schema", "effect_id", "nonce", "state", "epoch", "generation"}, EFFECT_SCHEMA),
+    "reconcile-": ({"schema", "effect_id", "generation", "nonce", "state", "resolution", "evidence_sha256"},
+                   RECONCILE_SCHEMA),
+}
+
+
+def _validate_journal_entry(name: str, entry) -> None:
+    """Semantic integrity (C03): a syntactically valid object is not enough; effect and
+    reconcile entries must carry their schema and required fields, or it is an
+    INTEGRITY_HOLD rather than a silently tolerated entry."""
+    if not isinstance(entry, dict):
+        raise FenceBlocked("INTEGRITY_HOLD")
+    for marker, (fields, schema) in _JOURNAL_REQUIRED.items():
+        if marker in name:
+            if set(entry).issuperset(fields) and entry.get("schema") == schema:
+                return
+            raise FenceBlocked("INTEGRITY_HOLD")
+    # acquire/release entries are full control records; a dict with the control schema.
+    if entry.get("schema") not in (SCHEMA, EFFECT_SCHEMA, RECONCILE_SCHEMA):
+        raise FenceBlocked("INTEGRITY_HOLD")
+
+
+def _append_chain(store: pathlib.Path, name: str, digest: str) -> None:
+    """Tamper-evident append-only chain of (name, digest) over genuinely-new journal
+    entries (C03). Entry content stays pure so idempotent replays stay byte-identical;
+    the chain, kept separately, lets recovery detect added/removed/edited entries."""
+    path = store / CHAIN_NAME
+    prev = path.read_bytes() if path.exists() else b""
+    line = _canon({"name": name, "digest": digest, "prev": hashlib.sha256(prev).hexdigest()}) + b"\n"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "ab") as handle:
+        handle.write(line)
+        handle.flush()
+        os.fsync(handle.fileno())
+    dir_fd = os.open(store, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+
+
+def _verify_journal_chain(store: pathlib.Path) -> None:
+    """Every journal entry file must appear in the chain with a matching digest, and
+    every chain record must point at an existing matching file (C03). Any mismatch
+    (added, removed, or edited entry) is a non-terminal INTEGRITY_HOLD."""
+    directory = store / JOURNAL_DIR
+    chain_path = store / CHAIN_NAME
+    files = {p.name for p in directory.glob("*.json")} if directory.is_dir() else set()
+    chained = {}
+    running = b""
+    if chain_path.exists():
+        for raw in chain_path.read_bytes().splitlines():
+            try:
+                rec = json.loads(raw)
+                if rec.get("prev") != hashlib.sha256(running).hexdigest():
+                    raise ValueError("chain link broken")
+            except (ValueError, OSError) as exc:
+                raise FenceBlocked("INTEGRITY_HOLD") from exc
+            chained[rec["name"]] = rec["digest"]
+            running += raw + b"\n"
+    if set(chained) != files:
+        raise FenceBlocked("INTEGRITY_HOLD")  # added or removed entry
+    for name, digest in chained.items():
+        data = (directory / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise FenceBlocked("INTEGRITY_HOLD")  # edited entry
+
+
+def _journal_reconciled(store: pathlib.Path) -> set:
+    """Composite keys of obligations already RECONCILED, from the durable journal (C04)."""
+    directory = store / JOURNAL_DIR
+    if not directory.is_dir():
+        return set()
+    done = set()
+    for path in sorted(directory.glob("*.json")):
+        if "-reconcile-" in path.name:
+            try:
+                entry = json.loads(path.read_bytes())
+            except (ValueError, OSError) as exc:
+                raise FenceBlocked("INTEGRITY_HOLD") from exc
+            if entry.get("state") == "RECONCILED":
+                done.add(_obligation_key(entry))
+    return done
 
 
 def _token(epoch: int, generation: int, holder: str, acquired_at: str,
@@ -415,22 +528,21 @@ def verify(store, token: str, *, authority=None, now=None) -> dict:
         return _verify_locked(store, _read_control(store), token, now, authority)
 
 
-def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str,
+def commit_effect(store, token: str, effect_id: str, *, nonce: str,
                   authority=None, now=None) -> dict:
-    """Record a productive effect under the admitted lease. ``outcome`` is one of
-    VERIFIED or UNCERTAIN; UNCERTAIN registers an obligation.
+    """Record a productive-effect INTENT under the admitted lease. It is always an
+    UNCERTAIN obligation (C02): there is no direct positive-completion path — an effect
+    is confirmed VERIFIED/ABSENT only through reconcile() with signed evidence, so the
+    evidence requirement cannot be bypassed.
 
-    B03: while ANY obligation is open, no NEW productive mutation is admitted — the
-    caller must reconcile first (ObligationsReconciled is not compensable). Only the
-    idempotent re-journal of an already-open obligation's exact (effect_id, generation,
-    nonce) is permitted (B08). ``nonce`` keys the immutable journal entry: an identical
-    replay is idempotent; the same nonce with different content is refused. A token
-    from a prior generation/epoch is already fenced by _verify_locked.
+    B03: while ANY obligation is open, no NEW productive mutation is admitted — reconcile
+    first. Only the idempotent re-journal of this exact obligation's (effect_id,
+    generation, nonce) is permitted (B08). C04: a key that has ALREADY been reconciled
+    is not revived — the whole transition is idempotent, not just the journal byte-write.
+    A token from a prior generation/epoch is already fenced by _verify_locked.
 
-    The fence is enforced here, at the mutation's linearization point, inside the
-    same lock as the journal+control write (not only at a preceding verify)."""
-    if outcome not in ("VERIFIED", "UNCERTAIN"):
-        raise FenceBlocked("STATIC_LEASE_OUTCOME_INVALID")
+    The fence is enforced here, at the mutation's linearization point, inside the same
+    lock as the journal+control write (not only at a preceding verify)."""
     effect_id = _identity(effect_id)
     nonce = _identity(nonce)
     store = _store(store)
@@ -442,14 +554,17 @@ def commit_effect(store, token: str, effect_id: str, outcome: str, *, nonce: str
         obligations, _ = _merge_obligations(control["obligations"], _journal_obligations(store))
         this_key = (effect_id, control["generation"], nonce)
         open_keys = {_obligation_key(o) for o in obligations}
-        # B03: reconcile open obligations first; only an idempotent UNCERTAIN re-journal
-        # of this exact obligation is allowed while obligations remain open.
-        if open_keys and not (outcome == "UNCERTAIN" and this_key in open_keys):
+        if this_key in _journal_reconciled(store):
+            # C04: a completed obligation is never revived; return the state unchanged.
+            return dict(control, obligations=obligations)
+        # B03: reconcile open obligations first; only the idempotent re-journal of this
+        # exact still-open obligation is allowed while obligations remain open.
+        if open_keys and this_key not in open_keys:
             raise FenceBlocked("STATIC_LEASE_RECONCILE_REQUIRED")
-        entry = {"effect_id": effect_id, "nonce": nonce, "state": outcome,
+        entry = {"schema": EFFECT_SCHEMA, "effect_id": effect_id, "nonce": nonce, "state": "UNCERTAIN",
                  "epoch": control["epoch"], "generation": control["generation"]}
         _journal(store, control["epoch"], control["generation"], "effect-" + nonce, entry)
-        if outcome == "UNCERTAIN" and this_key not in open_keys:
+        if this_key not in open_keys:
             obligations = obligations + [entry]
         record = dict(control, obligations=obligations)
         _write_control(store, record)
@@ -478,8 +593,8 @@ def reconcile(store, token: str, effect_id: str, generation: int, nonce: str, ev
         if key not in {_obligation_key(o) for o in obligations}:
             raise FenceBlocked("STATIC_LEASE_NO_SUCH_OBLIGATION")
         obligations = [o for o in obligations if _obligation_key(o) != key]
-        resolved = {"effect_id": effect_id, "generation": generation, "nonce": nonce,
-                    "state": "RECONCILED", "resolution": proof["resolution"],
+        resolved = {"schema": RECONCILE_SCHEMA, "effect_id": effect_id, "generation": generation,
+                    "nonce": nonce, "state": "RECONCILED", "resolution": proof["resolution"],
                     "evidence_sha256": _digest(evidence)}
         _journal(store, control["epoch"], generation, "reconcile-" + _digest(resolved)[:16], resolved)
         record = dict(control, obligations=obligations)

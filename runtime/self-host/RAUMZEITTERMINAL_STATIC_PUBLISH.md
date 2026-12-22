@@ -117,7 +117,19 @@ Gebaut (dieses Gerüst):
   (substituierter Schlüssel, abgelaufene/zwischengespeicherte Attestierung, ungebundene
   Admission, Crash zwischen Journal und Control, neue Verpflichtung nach Reconciliation,
   beschädigter Eintrag, Reconcile ohne Evidenz, idempotenter Replay, Partition).
-  Tests: `tests/test_static_writer_lease.py` (26). Der Mehrdatei-Remote-Adapter routet jede
+  **Static-Review-Fixes C01–C04:** Trust-Anchor-Sukzession ist **kryptografisch autorisiert** —
+  ein bestehender Anchor wird nur mit einer vom *aktuellen* Anchor signierten Rotation
+  überschrieben (C01); `commit_effect` ist **Intent-only** (immer `UNCERTAIN`), ein Effekt wird
+  ausschließlich über `reconcile` mit signierter Evidenz bestätigt — kein positiver
+  Umgehungspfad (C02); die Journal-Integrität ist **semantisch** (Schema + Pflichtfelder) und
+  **manipulationsfest** über eine Append-only-Hash-Kette (editierter/entfernter/zusätzlicher
+  Eintrag → `INTEGRITY_HOLD`, C03); eine bereits reconcilierte Obligation wird **nicht
+  wiederbelebt** — die gesamte Transition ist idempotent, nicht nur der Journal-Byte-Write (C04).
+  Zusätzlich ein **modellbasierter Zustandstest**: 400 zufällige zulässige Sequenzen aus
+  Admission/Intent/Unterbrechung/Replay/Reconciliation/Sukzession erhalten die Invarianten
+  (strenge Generations-Monotonie, mitgeführte Obligations = Referenzmodell, rekonstruierte
+  offene Menge disjunkt zu reconcilierten und gleich dem Modell).
+  Tests: `tests/test_static_writer_lease.py` (22, inkl. Modelltest). Der Mehrdatei-Remote-Adapter routet jede
   produktive Mutation zwingend durch `verify`; die host-seitige Durchsetzung (Remote-Abweisung,
   Empfänger-Wirkungsnachweis) ist nur am Host verifizierbar.
 - `tools/qikvrt_static_host_diagnose.py` — **read-only, mutationsfreie, Mesh-unabhängige
