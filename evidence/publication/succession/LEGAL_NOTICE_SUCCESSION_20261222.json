@@ -45,23 +45,6 @@
       "predecessor_pass_transferred": false
     },
     {
-      "path": "docs/monitor/offline/index.html",
-      "predecessor": {
-        "sha256": "2281a5a5cabacad9f2278b34fa4d978d8c2669b13fbb3bd4c2e05aafe43940b3",
-        "bytes": 1043,
-        "git_blob": "ee2aec977fb97cf1c4c47de1be75909a4c4ccb7b",
-        "commit": "0e05e258edde879b40946e1ca685da35627660c7",
-        "reconstruction_copy": "evidence/publication/succession/predecessors/docs/monitor/offline/index.html"
-      },
-      "successor": {
-        "sha256": "35439477ab247bd3815f01cba82a1405ef817b757de31a8be716d34ce4b0f45d",
-        "bytes": 1474,
-        "git_blob": "0b7898ff4674f08dd2d05be8143cd52de2c4fc57",
-        "commit": "823943fd14a38ab9ca3f92b7c626050e3ce7a941"
-      },
-      "predecessor_pass_transferred": false
-    },
-    {
       "path": "docs/monitor/origin/index.html",
       "predecessor": {
         "sha256": "457e89ef36a23a75f11887187c11f80ef71377b4b4913e20ba4487b731aadf40",
@@ -213,6 +196,13 @@
         "commit": "823943fd14a38ab9ca3f92b7c626050e3ce7a941"
       },
       "predecessor_pass_transferred": false
+    }
+  ],
+  "excluded": [
+    {
+      "path": "docs/monitor/offline/index.html",
+      "decision": "PREDECESSOR_BYTES_RESTORED",
+      "reason": "Frozen offline Site32 client: service-worker.js ASSETS and SOURCE.json bind index.html by sha256; the edited bytes break the cached client (CACHE_DIGEST_DRIFT). Function of the frozen bundle takes precedence; legal notices for /monitor/offline/ belong to a regenerated client, not to edited frozen bytes."
     }
   ]
 }

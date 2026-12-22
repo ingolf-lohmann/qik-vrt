@@ -20,7 +20,7 @@ RECORD = "evidence/publication/succession/LEGAL_NOTICE_SUCCESSION_20261222.json"
 class RepositorySuccessionTests(unittest.TestCase):
     def test_every_recorded_successor_is_current_and_predecessor_reconstructable(self):
         entries = succession.load()
-        self.assertEqual(len(entries), 12)
+        self.assertEqual(len(entries), 11)
         current = succession.succeeded_paths()
         self.assertEqual(sorted(current), sorted(e["path"] for e in entries))
         for entry in entries:
