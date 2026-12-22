@@ -198,8 +198,12 @@ def check_monotony(previous: Mapping[str, Any] | None, current: Mapping[str, Any
         acked = current["acked"].get(key)
         if not isinstance(acked, Mapping) or acked.get("body_sha256") != digest:
             raise RefStoreHold("CHECKPOINT_PENDING_LOST")
-    if not set(previous.get("dispatched", {})) <= set(current.get("dispatched", {})):
-        raise RefStoreHold("CHECKPOINT_DISPATCH_RECORD_LOST")
+    for key, record in previous.get("dispatched", {}).items():
+        now = current.get("dispatched", {}).get(key)
+        if now is None or now["attempt"] < record["attempt"]:
+            raise RefStoreHold("CHECKPOINT_DISPATCH_RECORD_LOST")
+    if not set(previous.get("evidence", {})) <= set(current.get("evidence", {})):
+        raise RefStoreHold("CHECKPOINT_EVIDENCE_LOST")
 
 
 def write_checkpoint(api: Api, *, repository: str, issue: int, expected: str | None,

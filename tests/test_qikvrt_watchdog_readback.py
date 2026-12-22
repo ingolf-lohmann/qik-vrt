@@ -207,7 +207,8 @@ class CommentReadbackTests(unittest.TestCase):
         self.run_readback(server)
         value = json.loads(self.checkpoint.read_bytes())
         value["dispatched"] = {"1": {"key": "k" * 0 + "1" * 64, "body_sha256": value["comments"]["1"]["body_sha256"],
-                                     "head": "a" * 40, "tree": "b" * 40}}
+                                     "head": "a" * 40, "tree": "b" * 40, "attempt": 1,
+                                     "intended_at": "2026-12-22T09:00:00Z"}}
         rb.save_checkpoint(self.checkpoint, value)
         server.comments.append(comment(2, "b", "2026-12-22T10:00:00Z"))
         self.run_readback(server)

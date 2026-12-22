@@ -105,7 +105,7 @@ def _default_fetch(endpoint: str, destination: Path) -> Any:
 
 def _empty_checkpoint(repository: str, issue: int) -> dict[str, Any]:
     return {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
-            "high_water": None, "comments": {}, "pending": {}, "acked": {}, "dispatched": {}}
+            "high_water": None, "comments": {}, "pending": {}, "acked": {}, "dispatched": {}, "evidence": {}}
 
 
 def validate_checkpoint(value: Any, repository: str, issue: int) -> dict[str, Any]:
@@ -135,13 +135,22 @@ def validate_checkpoint(value: Any, repository: str, issue: int) -> dict[str, An
     dispatched = value.setdefault("dispatched", {})
     if not isinstance(dispatched, dict) or any(
             not key.isdigit() or key not in value["comments"] or not isinstance(entry, dict)
-            or set(entry) != {"key", "body_sha256", "head", "tree"}
+            or set(entry) != {"key", "body_sha256", "head", "tree", "attempt", "intended_at"}
             or not re.fullmatch(r"[0-9a-f]{64}", str(entry["key"]))
             or not re.fullmatch(r"[0-9a-f]{64}", str(entry["body_sha256"]))
             or not re.fullmatch(r"[0-9a-f]{40}", str(entry["head"]))
             or not re.fullmatch(r"[0-9a-f]{40}", str(entry["tree"]))
+            or type(entry["attempt"]) is not int or entry["attempt"] < 1
             for key, entry in dispatched.items()):
         raise ReadbackHold("CHECKPOINT_DISPATCHED_INVALID")
+    for entry in dispatched.values():
+        _time(entry["intended_at"], "dispatch_intended_at")
+    evidence = value.setdefault("evidence", {})
+    if not isinstance(evidence, dict) or any(
+            key not in acked or not isinstance(record, dict)
+            or _sha256(_canonical(record)) != acked[key]["evidence_sha256"]
+            for key, record in evidence.items()):
+        raise ReadbackHold("CHECKPOINT_EVIDENCE_INVALID")
     return value
 
 
@@ -284,7 +293,8 @@ def _readback_comments_unlocked(*, repository: str, issue: int, checkpoint_path:
                                                    "body_sha256": comments[identifier]["body_sha256"]})
     save_checkpoint(checkpoint_path, {"schema": CHECKPOINT_SCHEMA, "repository": repository, "issue": issue,
                                       "high_water": high_water, "comments": comments, "pending": pending,
-                                      "acked": acked, "dispatched": dict(checkpoint["dispatched"])})
+                                      "acked": acked, "dispatched": dict(checkpoint["dispatched"]),
+                                      "evidence": dict(checkpoint["evidence"])})
     return {"schema": COMMENT_SCHEMA, "state": "READBACK_COMPLETE", "repository": repository, "issue": issue,
             "observed_at": _iso(now), "path": "ISSUE_COMMENT_LIST", "since": query.get("since"),
             "page_requests": requests, "received": received, "reverified": reverified,
