@@ -108,6 +108,28 @@
       "gate": "human_production",
       "blocked_by": [],
       "notes": "Qualifikation: docs/QIKVRT_GENERALPROBE_QUALIFICATION_20261223.json. Alle 12 Schritte host-/credential-/produktionsgebunden; nicht autonom vom Assistant ausfuehrbar."
+    },
+    {
+      "id": "A3",
+      "title": "HLC-Zeitstempel in den Event-Ledger integrieren (neben UTC-Zeit je Event)",
+      "priority": 3,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "in_session",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "Mechanismus vorhanden: tools/qikvrt_hybrid_logical_clock.py. Einbettung in src/qikvrt_temdd_event_ledger.py; autonom bearbeitbar."
+    },
+    {
+      "id": "O6",
+      "title": "Host-Uhrendisziplin NTP/chrony (ggf. PTP) auf den Mesh-Instanzen",
+      "priority": 3,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_host",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "Physische Uhrensynchronisation auf den Debian-Hosts; credentialgebunden. Logische Ordnung (HLC) ist unabhaengig davon bereits gegeben."
     }
   ]
 }
