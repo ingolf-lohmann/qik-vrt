@@ -12,11 +12,102 @@
     "runner": "runner_handler names an allowlisted read-only handler in tools/qikvrt_backlog_executor.py; the repository-native executor runs it on a GitHub runner, which has the capabilities needs_unproxied_vantage and needs_cross_client_tool. Receipts are run artifacts, not repository writes."
   },
   "items": [
-    {"id": "A1", "title": "Backlog-Selektor in make integrieren (make backlog-next)", "priority": 1, "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none", "blocked_by": []},
-    {"id": "A2", "title": "Autonomie-Schleife dokumentieren und querverlinken", "priority": 2, "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none", "blocked_by": ["A1"]},
-    {"id": "O1", "title": "Origin-TLS-Fehlerursache aus un-proxied Vantage lokalisieren", "priority": 1, "status": "open", "authorization": "granted", "capability": "needs_unproxied_vantage", "gate": "none", "blocked_by": [], "notes": "Operative Diagnose, read-only; nicht owner-normativ, sondern capability-blockiert: braucht eine Vantage ohne Re-Signing-Proxy (Owner-Host oder un-proxied Runner).", "runner_handler": "origin_tls_diagnosis", "runner_args": {"hosts": ["raumzeitterminal.de", "www.raumzeitterminal.de"]}},
-    {"id": "O2", "title": "Origin-TLS-Fehlkonfiguration beheben", "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_host", "gate": "none", "blocked_by": ["O1"], "notes": "Autorisierte technische Fehlerbehebung; credentialierter Host-Eingriff. Danach Assistant: Negativinvariante + Regressionstest (in_session)."},
-    {"id": "O3", "title": "DNS-Umschaltung raumzeitterminal.de (web-apply)", "priority": 3, "status": "open", "authorization": "granted", "capability": "needs_production_credential", "gate": "human_production", "blocked_by": ["O2"], "notes": "Autorisiert, aber human_production-Gate: credentialierte Live-Mutation verlangt menschliche Freigabe zum Ausfuehrungszeitpunkt, nicht nur Vorab-Autorisierung."},
-    {"id": "O4", "title": "Cross-Client-Verifikation (unabhaengige GitHub-Leseoperation)", "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_cross_client_tool", "gate": "none", "blocked_by": [], "notes": "Unabhaengige maschinelle Pruefverpflichtung; nicht owner-normativ, sondern capability-blockiert auf der Zweitclient-Seite. Claude-seitige Ruecklesung der Merges ist erfolgt, ersetzt aber keine unabhaengige Zweitclient-Pruefung.", "runner_handler": "independent_github_readback", "runner_args": {"pull_requests": [822, 824, 826, 829]}}
+    {
+      "id": "A1",
+      "title": "Backlog-Selektor in make integrieren (make backlog-next)",
+      "priority": 1,
+      "status": "done",
+      "authorization": "granted",
+      "capability": "in_session",
+      "gate": "none",
+      "blocked_by": []
+    },
+    {
+      "id": "A2",
+      "title": "Autonomie-Schleife dokumentieren und querverlinken",
+      "priority": 2,
+      "status": "done",
+      "authorization": "granted",
+      "capability": "in_session",
+      "gate": "none",
+      "blocked_by": [
+        "A1"
+      ]
+    },
+    {
+      "id": "O1",
+      "title": "Origin-TLS-Fehlerursache aus un-proxied Vantage lokalisieren",
+      "priority": 1,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_unproxied_vantage",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "Operative Diagnose, read-only; nicht owner-normativ, sondern capability-blockiert: braucht eine Vantage ohne Re-Signing-Proxy (Owner-Host oder un-proxied Runner).",
+      "runner_handler": "origin_tls_diagnosis",
+      "runner_args": {
+        "hosts": [
+          "raumzeitterminal.de",
+          "www.raumzeitterminal.de"
+        ]
+      }
+    },
+    {
+      "id": "O2",
+      "title": "Origin-TLS-Fehlkonfiguration beheben",
+      "priority": 2,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_host",
+      "gate": "none",
+      "blocked_by": [
+        "O1"
+      ],
+      "notes": "Autorisierte technische Fehlerbehebung; credentialierter Host-Eingriff. Danach Assistant: Negativinvariante + Regressionstest (in_session)."
+    },
+    {
+      "id": "O3",
+      "title": "DNS-Umschaltung raumzeitterminal.de (web-apply)",
+      "priority": 3,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_production_credential",
+      "gate": "human_production",
+      "blocked_by": [
+        "O2"
+      ],
+      "notes": "Autorisiert, aber human_production-Gate: credentialierte Live-Mutation verlangt menschliche Freigabe zum Ausfuehrungszeitpunkt, nicht nur Vorab-Autorisierung."
+    },
+    {
+      "id": "O4",
+      "title": "Cross-Client-Verifikation (unabhaengige GitHub-Leseoperation)",
+      "priority": 2,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_cross_client_tool",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "Unabhaengige maschinelle Pruefverpflichtung; nicht owner-normativ, sondern capability-blockiert auf der Zweitclient-Seite. Claude-seitige Ruecklesung der Merges ist erfolgt, ersetzt aber keine unabhaengige Zweitclient-Pruefung.",
+      "runner_handler": "independent_github_readback",
+      "runner_args": {
+        "pull_requests": [
+          822,
+          824,
+          826,
+          829
+        ]
+      }
+    },
+    {
+      "id": "O5",
+      "title": "Generalprobe-Abnahmekette (12 Schritte MESH_ACTIVATION) am Live-Host ausfuehren",
+      "priority": 4,
+      "status": "open",
+      "authorization": "granted",
+      "capability": "needs_host",
+      "gate": "human_production",
+      "blocked_by": [],
+      "notes": "Qualifikation: docs/QIKVRT_GENERALPROBE_QUALIFICATION_20261223.json. Alle 12 Schritte host-/credential-/produktionsgebunden; nicht autonom vom Assistant ausfuehrbar."
+    }
   ]
 }
