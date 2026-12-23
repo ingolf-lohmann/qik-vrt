@@ -11,15 +11,18 @@ case "$mode" in
     # gateway health to observed terminal endpoints before nginx publishes it;
     # the remaining Mesh roles stay separately bound by the exact-head workflow.
     ready=0
-    attempt=0
-    while [ "$attempt" -lt 60 ]; do
+    waited=0 gap=1 # widening wait: doubling gaps, last probe after 60 s
+    while :; do
       if curl --max-time 2 -fsS http://127.0.0.1:8771/.well-known/effect-ack >/dev/null 2>&1 \
         && curl --max-time 2 -fsS http://127.0.0.1:6080/vnc.html >/dev/null 2>&1; then
         ready=1
         break
       fi
-      attempt=$((attempt + 1))
-      sleep 1
+      [ "$waited" -lt 60 ] || break
+      if [ $((waited + gap)) -gt 60 ]; then gap=$((60 - waited)); fi
+      sleep "$gap"
+      waited=$((waited + gap))
+      gap=$((gap * 2))
     done
     [ "$ready" = 1 ] || {
       echo 'BLOCK: Compose gateway terminal endpoints did not become ready' >&2

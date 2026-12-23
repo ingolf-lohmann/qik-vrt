@@ -343,15 +343,17 @@ def checkpoint_lock(checkpoint_path: Path, timeout: float = LOCK_TIMEOUT_SECONDS
     lock_path = checkpoint_path.with_name(checkpoint_path.name + ".lock")
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        deadline = time.monotonic() + timeout
+        deadline, gap = time.monotonic() + timeout, 0.01
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                if time.monotonic() >= deadline:
+                left = deadline - time.monotonic()
+                if left <= 0:
                     raise ReadbackHold("CHECKPOINT_LOCKED") from None
-                time.sleep(0.05)
+                time.sleep(min(gap, left))  # widening wait, last probe at the deadline
+                gap *= 2
         try:
             yield
         finally:

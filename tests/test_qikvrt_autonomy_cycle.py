@@ -167,30 +167,25 @@ class AutonomyCycleTests(unittest.TestCase):
         self.assertEqual(value["dispatched"][str(payload["client_payload"]["obligation"])]["key"],
                          payload["client_payload"]["key"])
 
-    def test_r1_ambiguous_post_is_retried_after_timeout_with_bounded_attempts(self):
+    def test_r1_ambiguous_post_is_retried_with_widening_gaps_and_never_abandoned(self):
         ident = self.obligation()
         self.api.fail_dispatch = True
-        result = self.cycle()
-        self.assertEqual(result["holds"], {str(ident): "DISPATCH_NOT_CONFIRMED_INTENT_DURABLE"})
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 1)
-        self.assertEqual(self.cycle()["holds"][str(ident)], "AWAITING_RUN")  # no blind duplicate
-        later = self.api.clock + cyc.RETRY_AFTER
-        self.api.clock = later
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 1)
-        self.cycle(at=later)
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)
-        self.api.clock = later + cyc.RETRY_AFTER
-        self.cycle(at=self.api.clock)
-        self.api.clock += cyc.RETRY_AFTER
-        final = self.cycle(at=self.api.clock)
-        self.assertTrue(final["holds"][str(ident)].startswith("DISPATCH_ATTEMPTS_EXHAUSTED"))
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], cyc.MAX_ATTEMPTS)
+        self.assertEqual(self.cycle()["holds"], {str(ident): "DISPATCH_NOT_CONFIRMED_INTENT_DURABLE"})
+        for attempt in range(1, 9):
+            record = self.durable()["dispatched"][str(ident)]
+            self.assertEqual(record["attempt"], attempt)
+            intended = datetime.fromisoformat(record["intended_at"].replace("Z", "+00:00"))
+            gap = cyc.RETRY_AFTER * 2 ** (attempt - 1)
+            self.assertEqual(self.cycle(at=intended + gap - timedelta(seconds=1))["holds"][str(ident)], "AWAITING_RUN")
+            self.cycle(at=intended + gap)
+        self.assertIn(str(ident), self.durable()["pending"])
 
     def test_r1_failed_run_is_retried(self):
         ident = self.obligation()
         self.cycle()
         payload = self.api.dispatches[0]
         self.native(payload, conclusion="failure")
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.cycle()
         self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)
 
@@ -199,6 +194,7 @@ class AutonomyCycleTests(unittest.TestCase):
         self.cycle()
         old = self.durable()["dispatched"][str(ident)]["key"]
         self.native(self.api.dispatches[0], head="c" * 40)       # run on a different main
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.cycle(head="d" * 40, tree="e" * 40)
         new = self.durable()["dispatched"][str(ident)]
         self.assertNotEqual(new["key"], old)
@@ -264,11 +260,13 @@ class AutonomyCycleTests(unittest.TestCase):
         self.assertEqual((accepted["state"], accepted["effect"]), ("ACCEPTED", "commit"))
         key = accepted["key"]
         self.commit_effect(key, parent="c" * 40)
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.assertEqual(self.cycle()["holds"][str(ident)], "EFFECT_COMMIT_NOT_BOUND")
         self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)   # retried, same key
         self.assertEqual(self.api.dispatches[-1]["client_payload"]["key"], key)
         self.api.clock += timedelta(seconds=5)
         self.commit_effect(key, run_id=78, dispatch_attempt=2, files=("docs/a.md", ".github/workflows/x.yml"))
+        self.api.clock += 2 * cyc.FAILURE_RETRY_AFTER
         self.assertEqual(self.cycle()["holds"][str(ident)], "EFFECT_PATH_NOT_ALLOWED")
         self.api.clock += timedelta(seconds=5)
         self.commit_effect(key, run_id=79, dispatch_attempt=3)
@@ -310,6 +308,7 @@ class AutonomyCycleTests(unittest.TestCase):
         ident = self.obligation()
         self.cycle()
         self.native(self.api.dispatches[0], conclusion="failure")
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.assertEqual(self.cycle()["holds"][str(ident)], "RUN_NOT_BOUND_OR_NOT_SUCCESSFUL")
         self.api.clock += timedelta(seconds=5)
         self.assertEqual(self.native(self.api.dispatches[1], run_id=78)["state"], "RECONCILE")
@@ -345,18 +344,25 @@ class AutonomyCycleTests(unittest.TestCase):
         ident = self.obligation()
         self.cycle()
         self.native(self.api.dispatches[0], text="x", conclusion="failure")
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.cycle()
         self.assertEqual(self.cycle()["holds"][str(ident)], "AWAITING_RUN")
         self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)
 
-    def test_exhausted_obligation_resumes_on_a_new_head_only(self):
+    def test_failures_back_off_and_the_intent_is_rearmed_before_the_dispatch(self):
         ident = self.obligation()
-        for _ in range(cyc.MAX_ATTEMPTS + 2):
-            self.cycle()
-            self.api.clock += cyc.RETRY_AFTER
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], cyc.MAX_ATTEMPTS)
-        self.cycle(head="d" * 40, tree="e" * 40)
-        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], cyc.MAX_ATTEMPTS + 1)
+        self.cycle()
+        self.native(self.api.dispatches[0], conclusion="failure")
+        self.assertEqual(self.observe_only(), 1)
+        self.assertEqual(self.cycle()["dispatched"], [])                 # not immediately
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
+        self.api.fail_dispatch = True                                    # dies while doing the work
+        self.cycle()
+        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)
+
+    def observe_only(self):
+        self.observe()
+        return len(self.api.dispatches)
 
     def test_pr791_r2_publisher_is_fenced_by_the_durable_attempt(self):
         self.obligation()
@@ -396,6 +402,7 @@ class AutonomyCycleTests(unittest.TestCase):
         digest = cyc.rb._sha256(accepted["obligation_text"].encode())
         self.assertNotIn(digest, accepted["prompt"])                     # the model has to compute it
         self.native(self.api.dispatches[0], text=cyc.digest_ack(ident, "0" * 64, HEAD))
+        self.api.clock += cyc.FAILURE_RETRY_AFTER
         self.assertEqual(self.cycle()["holds"][str(ident)], "EFFECT_PREDICATE_FAILED")
         self.api.clock += timedelta(seconds=5)
         self.native(self.api.dispatches[1], run_id=78, text="ok\n" + cyc.digest_ack(ident, digest, HEAD))

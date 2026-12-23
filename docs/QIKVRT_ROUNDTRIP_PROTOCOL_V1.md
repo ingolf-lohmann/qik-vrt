@@ -30,7 +30,8 @@ Die Prüfung lief lokal in der Claude-Sitzung, noch nicht in der CI.
 | Gelingt jede Stufe immer wieder, wird der Auftrag abgenommen | `eventually_accepted` |
 | Die Übergabe ist genau dann autonom, wenn der Auslöser zum System gehört | `handoff_autonomous_iff` |
 
-Dateien: `formalization/ObligationAutonomy.lean`, `formalization/HandoffProtocol.lean`.
+Dateien: `formalization/ObligationAutonomy.lean`, `formalization/HandoffProtocol.lean`,
+`formalization/WideningTimer.lean`.
 
 **Grenze:** Bewiesen ist das Modell. Dass der Python-Code und GitHub ihm entsprechen, zeigen
 nur Tests und Läufe. Im Code gilt „höchstens einmal“ für die *anerkannte* Wirkung, also den ACK im
@@ -100,8 +101,8 @@ Der vorhandene periodische Wakeup startet die Kette nur dann, wenn ein Ereignis 
 ### A4. Jede Stufe gelingt immer wieder, und zwar rechtzeitig
 
 - **Abgesichert:** Ereignisse starten jede Stufe. Ohne Laufbeleg folgt nach 45 Minuten ein neuer Versuch,
-  höchstens drei je main-Stand; ein neuer main-Stand erlaubt einen weiteren. Fehler alter Versuche
-  verbrauchen keine neuen.
+  nach einem Fehlschlag nach 5; der Abstand verdoppelt sich jedes Mal. Aufgegeben wird nie. Der neue
+  Versuch ist gespeichert, bevor er startet. Beweis: `docs/QIKVRT_WIDENING_WAIT_V1.md`.
 - **Offen:** API-Limits, fehlende oder abgelaufene Claude-Zugangsdaten und Ausfälle von GitHub. Der
   Neuversuch braucht seinerseits ein Ereignis oder den Wakeup. Es gibt keine garantierte Frist.
 - **Prüfung:** Für den Abnahmetest vorab eine Frist festlegen; Überschreitung ist ein Fehlschlag.
@@ -122,7 +123,7 @@ Zusätzlich gefunden und behoben:
 - Die gepinnte Claude-Action lehnt Bot-Auslöser ab. Die Kette wäre deshalb beim ersten Lauf gescheitert.
   Zugelassen ist jetzt genau `github-actions[bot]`, nur im Job mit Leserechten.
 - Der Fehlschlag eines alten Versuchs verbrauchte sofort den nächsten.
-- Nach drei Versuchen blieb eine Verpflichtung für immer stehen.
+- Nach drei Versuchen blieb eine Verpflichtung für immer stehen; jetzt wachsende Abstände ohne Ende.
 - Alle Versuche teilten sich einen Branch, ein zweiter Commit wäre abgewiesen worden.
 
 ## 7. Abnahmetest

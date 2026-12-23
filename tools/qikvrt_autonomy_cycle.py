@@ -16,9 +16,10 @@ Finding (1) - intent before effect, reconcile, bounded retry
     into the durable checkpoint BEFORE the repository_dispatch POST. The key
     sha256(issue|id|body|head|tree) is the stable identity of the obligation at
     that trusted main state. Every later pass reconciles: a verified run ->
-    ACK; a failed/stale run, or no run receipt after RETRY_AFTER -> re-dispatch
-    with attempt+1 (a new HEAD gives a new key); at MAX_ATTEMPTS a typed HOLD.
-    The bound applies per main HEAD. A superseded attempt cannot publish.
+    ACK; a failed run, or no run receipt in time -> re-dispatch with attempt+1
+    (a new HEAD gives a new key) after a gap that doubles with every attempt.
+    The new intent is stored before the dispatch, i.e. the timer is rearmed
+    before the work. A superseded attempt cannot publish.
 
 Finding (2) - RECEIVE binds payload to HEAD, TREE, durable intent, work item.
 
@@ -85,8 +86,11 @@ TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 CLAUDE_WORKFLOW = ".github/workflows/claude.yml"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
-RETRY_AFTER = timedelta(minutes=45)
-MAX_ATTEMPTS = 3
+# Widening waits (docs/QIKVRT_WIDENING_WAIT_V1.md): attempt n waits base * 2^(n-1). There is
+# no last attempt, so no durable obligation is ever abandoned; n attempts span ~2^n * base.
+RETRY_AFTER = timedelta(minutes=45)      # no receipt; exceeds the think + publish timeouts
+FAILURE_RETRY_AFTER = timedelta(minutes=5)
+MAX_DOUBLINGS = 20                       # arithmetic guard only (45 min * 2^20 is ~90 years)
 MAX_ANSWER_BYTES = 60_000
 MAX_PATCH_BYTES = 1_000_000
 MAX_COMPARE_FILES = 300  # GitHub truncates the compare file list here
@@ -120,6 +124,11 @@ def load_bodies(api: store.Api, repository: str, issue: int, max_pages: int = rb
         if len(entries) < rb.PAGE_SIZE:
             return bodies
     raise CycleHold("COMMENT_LIST_BUDGET_EXCEEDED")
+
+
+def retry_due(record: Mapping[str, Any], base: timedelta, now: datetime) -> bool:
+    gap = base * 2 ** min(record["attempt"] - 1, MAX_DOUBLINGS)
+    return now - rb._time(record["intended_at"], "intended_at") >= gap
 
 
 def _body_sha(entry: Mapping[str, Any]) -> str:
@@ -314,8 +323,9 @@ def assess(api: store.Api, *, issue: int, identifier: int, record: Mapping[str, 
                     "effects": effects}
         return {"state": "VERIFIED", "evidence": evidence, "evidence_sha256": rb._sha256(rb._canonical(evidence))}
     if failures:
-        return {"state": "RETRY", "reason": failures[-1]}
-    if now - rb._time(record["intended_at"], "intended_at") >= RETRY_AFTER:
+        return {"state": "RETRY" if retry_due(record, FAILURE_RETRY_AFTER, now) else "BACKOFF",
+                "reason": failures[-1]}
+    if retry_due(record, RETRY_AFTER, now):
         return {"state": "RETRY", "reason": waiting or "NO_RUN_RECEIPT_IN_TIME"}
     return {"state": "WAIT", "reason": waiting or "AWAITING_RUN"}
 
@@ -350,15 +360,10 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
                          bodies=bodies, now=now)
         if outcome["state"] == "VERIFIED":
             verified.append({"id": int(key_id), "body_sha256": record["body_sha256"], **outcome})
-        elif outcome["state"] == "RETRY" and (record["attempt"] < MAX_ATTEMPTS or record["head"] != head):
-            # The bound holds per main state: a new HEAD admits one further attempt, so an
-            # exhausted obligation is not stranded for ever and never loops on one HEAD.
-            retry.add(key_id)
-            holds[key_id] = outcome["reason"]
-        elif outcome["state"] == "RETRY":
-            holds[key_id] = "DISPATCH_ATTEMPTS_EXHAUSTED:" + outcome["reason"]
         else:
             holds[key_id] = outcome["reason"]
+            if outcome["state"] == "RETRY":
+                retry.add(key_id)
     acked_now = {str(v["id"]) for v in verified}
     candidates = []
     for key_id, digest in sorted(checkpoint["pending"].items(), key=lambda item: int(item[0])):
