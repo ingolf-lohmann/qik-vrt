@@ -1,4 +1,5 @@
 name: claude
+run-name: ${{ github.event_name == 'repository_dispatch' && format('claude obligation {0} d{1}', github.event.client_payload.key, github.event.client_payload.attempt) || 'claude' }}
 # Hardened for the Generalprobe (QIKVRT_INTRINSIC_AUTONOMY_ACCEPTANCE_20261222_V1) and the
 # pre-merge review QIKVRT_GENERAL_REHEARSAL_PREMERGE_REVIEW_20261222_V1 (#765 7949193508):
 # - no workflow-wide permissions; each job declares its own

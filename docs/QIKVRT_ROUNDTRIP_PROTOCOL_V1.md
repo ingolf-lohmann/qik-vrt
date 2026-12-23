@@ -69,6 +69,11 @@ QIKVRT_EXPECT: digest
 | 6 VERIFY, ACK | Ende des `claude`-Laufs | `acked` samt Beleg, in einem CAS-Schritt |
 | 7 CONTINUE | gleicher Lauf | nächste Verpflichtung |
 
+Fortlaufender Betrieb: Solange eine Verpflichtung offen ist, schläft ein Wecker-Job genau bis zu ihrem nächsten
+Termin und startet die Kette dann erneut; wartet weitere Arbeit, geht es sofort weiter. Ist nichts offen, gibt es
+keinen Wecker und keinen Verbrauch. Ein Lauf ohne Beleg wird an seinem Namen erkannt (Schlüssel und Versuch),
+sodass nach 5 statt 45 Minuten neu versucht wird. Endet das Kontingent, wächst der Abstand, bis es wieder reicht.
+
 Verlorene Ereignisse und fällige Neuversuche holt der einzige Taktgeber des Repositorys nach: Jeder beendete
 Wakeup startet die Kette, auch wenn er selbst anhält, weil alte Watchdog-Läufe ungeklärt sind.
 **Befund vom 2026-12-23:** Versuch 2 des ersten Testauftrags war ab 09:44:09 UTC fällig und bis 09:52 UTC

@@ -126,9 +126,32 @@ def load_bodies(api: store.Api, repository: str, issue: int, max_pages: int = rb
     raise CycleHold("COMMENT_LIST_BUDGET_EXCEEDED")
 
 
+def due_at(record: Mapping[str, Any], base: timedelta) -> datetime:
+    return rb._time(record["intended_at"], "intended_at") + base * 2 ** min(record["attempt"] - 1, MAX_DOUBLINGS)
+
+
 def retry_due(record: Mapping[str, Any], base: timedelta, now: datetime) -> bool:
-    gap = base * 2 ** min(record["attempt"] - 1, MAX_DOUBLINGS)
-    return now - rb._time(record["intended_at"], "intended_at") >= gap
+    return now >= due_at(record, base)
+
+
+def run_title(key: str, attempt: int) -> str:
+    """Must equal ``run-name`` in claude.yml; it binds a run without receipt to its intent."""
+    return f"claude obligation {key} d{attempt}"
+
+
+def ended_without_receipt(api: store.Api, record: Mapping[str, Any]) -> bool:
+    """A native run for exactly this key and attempt has completed, yet no receipt exists.
+
+    Only shortens the wait. It is never evidence for an effect, and an unreadable
+    inventory simply leaves the longer no-receipt gap in force."""
+    try:
+        runs = api.call("GET", "actions/workflows/claude.yml/runs?event=repository_dispatch&per_page=50")["workflow_runs"]
+        mine = [run for run in runs if run.get("display_title") == run_title(record["key"], record["attempt"])
+                and _run_bound(run, record, {"run_attempt": run.get("run_attempt"),
+                                             "dispatch_attempt": record["attempt"]})]
+    except (store.ApiError, KeyError, TypeError, AttributeError):
+        return False
+    return bool(mine) and all(run.get("status") == "completed" for run in mine)
 
 
 def _body_sha(entry: Mapping[str, Any]) -> str:
@@ -322,6 +345,9 @@ def assess(api: store.Api, *, issue: int, identifier: int, record: Mapping[str, 
                     "run_receipt": {"id": receipt["id"], "body_sha256": receipt["body_sha256"]},
                     "effects": effects}
         return {"state": "VERIFIED", "evidence": evidence, "evidence_sha256": rb._sha256(rb._canonical(evidence))}
+    if not failures and waiting is None and not retry_due(record, RETRY_AFTER, now) \
+            and ended_without_receipt(api, record):
+        failures.append("RUN_ENDED_WITHOUT_RECEIPT")
     if failures:
         return {"state": "RETRY" if retry_due(record, FAILURE_RETRY_AFTER, now) else "BACKOFF",
                 "reason": failures[-1]}
@@ -348,7 +374,7 @@ def adoptable(api: store.Api, *, identifier: int, record: Mapping[str, Any], obl
 def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: Mapping[int, Mapping[str, Any]],
          head: str, tree: str, now: datetime, max_dispatches: int = 1) -> dict[str, Any]:
     """Decision step on a loaded checkpoint: acks, new intents, holds, successor."""
-    verified, holds, retry = [], {}, set()
+    verified, holds, retry, alarms = [], {}, set(), []
     for key_id, record in sorted(checkpoint["dispatched"].items(), key=lambda item: int(item[0])):
         if checkpoint["pending"].get(key_id) != record["body_sha256"]:
             continue
@@ -364,6 +390,8 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
             holds[key_id] = outcome["reason"]
             if outcome["state"] == "RETRY":
                 retry.add(key_id)
+            else:
+                alarms.append(due_at(record, FAILURE_RETRY_AFTER if outcome["state"] == "BACKOFF" else RETRY_AFTER))
     acked_now = {str(v["id"]) for v in verified}
     candidates = []
     for key_id, digest in sorted(checkpoint["pending"].items(), key=lambda item: int(item[0])):
@@ -387,8 +415,12 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
         "key": idempotency_key(issue, int(key_id), digest, head, tree), "body_sha256": digest,
         "head": head, "tree": tree, "attempt": attempt, "intended_at": rb._iso(now)}}
         for key_id, digest, attempt in candidates[:max_dispatches]]
+    alarms += [due_at(intent["record"], RETRY_AFTER) for intent in intents]
+    if len(candidates) > max_dispatches:
+        alarms.append(now)  # further work is ready: continue at once, not on a clock
     successor = int(candidates[max_dispatches][0]) if len(candidates) > max_dispatches else None
-    return {"verified": verified, "intents": intents, "holds": holds, "successor": successor}
+    return {"verified": verified, "intents": intents, "holds": holds, "successor": successor,
+            "wake_at": rb._iso(min(alarms)) if alarms else None}
 
 
 def cycle(api: store.Api, *, repository: str, issue: int, local: Path, head: str, tree: str,
@@ -425,7 +457,8 @@ def cycle(api: store.Api, *, repository: str, issue: int, local: Path, head: str
     return {"schema": "qikvrt_autonomy_cycle_receipt_v2", "state": "CYCLE_PERSISTED", "observed_at": rb._iso(now),
             "commit": persisted["commit"], "head": head, "tree": tree,
             "verified": [{"id": v["id"], "evidence_sha256": v["evidence_sha256"]} for v in decision["verified"]],
-            "dispatched": dispatched, "holds": holds, "successor": decision["successor"], "effect_ack_done": False}
+            "dispatched": dispatched, "holds": holds, "successor": decision["successor"],
+            "wake_at": decision["wake_at"], "effect_ack_done": False}
 
 
 def admitted_intent(api: store.Api, *, repository: str, issue: int, identifier: int, key: str,
