@@ -1,0 +1,78 @@
+{
+  "schema": "qikvrt_backlog_v1",
+  "owner": "Ingolf Lohmann",
+  "updated_at": "2026-12-23",
+  "legend": {
+    "actor": "assistant = in-bounds, may be executed autonomously in an authorized session; owner = requires the owner (credentialed/production/host or cross-client step).",
+    "gate": "none = no special gate; human_production = live production effect, human-gated; owner_host = needs authenticated host access.",
+    "status": "open | done"
+  },
+  "items": [
+    {
+      "id": "A1",
+      "title": "Backlog-Selektor in make integrieren (make backlog-next)",
+      "priority": 1,
+      "status": "done",
+      "actor": "assistant",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "Naechsten Punkt als ein Kommando verfuegbar machen."
+    },
+    {
+      "id": "A2",
+      "title": "Autonomie-Schleife dokumentieren und querverlinken",
+      "priority": 2,
+      "status": "done",
+      "actor": "assistant",
+      "gate": "none",
+      "blocked_by": [
+        "A1"
+      ],
+      "notes": "Loop-Doku + Verweis aus der Go-Live-Statusdoku."
+    },
+    {
+      "id": "O1",
+      "title": "Origin-TLS-Fehlerursache aus un-proxied Vantage lokalisieren",
+      "priority": 1,
+      "status": "open",
+      "actor": "owner",
+      "gate": "owner_host",
+      "blocked_by": [],
+      "notes": "Preflight mit --attest-unproxied-vantage vom Host; Listener/TLS/Reverse-Proxy/SNI ruecklesen."
+    },
+    {
+      "id": "O2",
+      "title": "Origin-TLS-Fehlkonfiguration beheben",
+      "priority": 2,
+      "status": "open",
+      "actor": "owner",
+      "gate": "owner_host",
+      "blocked_by": [
+        "O1"
+      ],
+      "notes": "Host-Eingriff; danach Assistant: Negativinvariante + Regressionstest."
+    },
+    {
+      "id": "O3",
+      "title": "DNS-Umschaltung raumzeitterminal.de (web-apply)",
+      "priority": 3,
+      "status": "open",
+      "actor": "owner",
+      "gate": "human_production",
+      "blocked_by": [
+        "O2"
+      ],
+      "notes": "IONOS-Produktions-Workflow; credentialierter Zuendungsschritt des Owners."
+    },
+    {
+      "id": "O4",
+      "title": "Cross-Client-Verifikation (GitHub-Leseoperation) etablieren",
+      "priority": 2,
+      "status": "open",
+      "actor": "owner",
+      "gate": "none",
+      "blocked_by": [],
+      "notes": "ChatGPT-Seite fand keinen GitHub-Lese-Adapter; Owner benennt verfuegbares Tool."
+    }
+  ]
+}

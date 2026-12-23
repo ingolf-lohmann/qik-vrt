@@ -2,6 +2,9 @@
 
 Owner: Ingolf Lohmann · etabliert 2026-12-22
 
+> Die offenen Schritte werden backlog-getrieben weitergeführt: siehe
+> `docs/QIKVRT_AUTONOMY_LOOP.md` und `make backlog-next`.
+
 ## Zweck
 
 Der virtuelle VPS (`deploy/universal-terminal/`) ist die Generalprobe des realen
