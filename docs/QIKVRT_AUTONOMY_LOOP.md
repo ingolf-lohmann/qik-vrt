@@ -14,25 +14,35 @@ und bearbeitet ihn — ohne dass der Mensch jeden Übergang anstößt.
 
 1. `make backlog-next` (bzw. der Selektor) liefert den nächsten **actionable**
    Punkt: offen, alle `blocked_by` erledigt.
-2. Ist er **assistant-eligible** (`actor: assistant`, `gate: none`), wird er in
-   der laufenden autorisierten Sitzung bearbeitet, verifiziert und im Backlog
-   auf `done` gesetzt.
-3. Danach fragt die Schleife erneut den Selektor — bis kein
-   assistant-eligible Punkt mehr actionable ist.
-4. Dann meldet der Selektor `requires_owner` und legt den nächsten
-   **owner-torgehaltenen** Punkt vor, statt ihn auszuführen.
+2. Ist er **auto-ausführbar** — alle drei Achsen frei: `authorization: granted`
+   **und** `capability: in_session` **und** `gate: none` — wird er in der
+   laufenden autorisierten Sitzung bearbeitet, verifiziert und auf `done`
+   gesetzt.
+3. Danach fragt die Schleife erneut — bis kein auto-ausführbarer Punkt bleibt.
+4. Jeder verbleibende Punkt wird mit **präziser Einzelbegründung** vorgelegt,
+   nicht als Sammeltopf: `human_production_gate` (Live-Mutation, menschliche
+   Freigabe zur Ausführungszeit), `requires_owner_decision` (noch offene
+   normative Entscheidung) oder `blocked_capability:<...>` (nur fehlender
+   technischer Zugang, keine Owner-Entscheidung).
 
 ## Invariante (nicht verhandelbar)
 
-Autonom ausgeführt werden ausschließlich Punkte mit `actor: assistant` und
-`gate: none`, und zwar **innerhalb einer autorisierten Sitzung**, in der ein
-Mensch mitlesen und eingreifen kann. Owner-torgehaltene Punkte —
-credentialierte, produktive, host- oder cross-client-gebundene Schritte, z. B.
-die DNS-Umschaltung oder der Origin-TLS-Fix — werden **nie** selbsttätig
-ausgeführt, sondern dem Owner vorgelegt. Es gibt keinen unbeaufsichtigten
-Schreiber außerhalb der Sitzung und keinen nicht-menschlichen Akteur mit
-Schreibrecht. Die bestehende stündliche Wiederanlaufautomatisierung ist kein
-solcher Schreiber und wird nicht zu einem gemacht.
+Normative Autorisierung, technische Ausführbarkeit und Ausführungs-Gate sind
+drei unabhängige Achsen und werden nicht vermischt. Auto-ausgeführt wird nur,
+was auf allen dreien frei ist, **innerhalb einer autorisierten Sitzung**, in der
+ein Mensch mitlesen und eingreifen kann.
+
+Ein `human_production`-Gate ist dabei nicht durch eine Vorab-Autorisierung
+erfüllbar: Eine credentialierte Live-Mutation (z. B. die DNS-Umschaltung)
+verlangt eine menschliche Freigabe **zum Ausführungszeitpunkt**. Das ist eine
+Sicherheitsinvariante über produktive Effekte, keine Eigenheit eines einzelnen
+Clients: Es gibt keinen unbeaufsichtigten, sitzungsübergreifenden Schreiber, der
+Produktionsschritte selbsttätig feuert, und keinen nicht-menschlichen Akteur mit
+Schreibrecht. Eine bestehende Wiederanlaufautomatisierung startet allenfalls eine
+neue autorisierte Sitzung; sie ist kein solcher Schreiber und wird nicht zu einem
+gemacht. Ein `blocked_capability`-Punkt wartet dagegen nur auf technischen Zugang
+(Vantage, Host, Zweitclient-Tool) — sobald der besteht, wird er regulär
+auto-ausführbar.
 
 ## Pflege des Backlogs
 

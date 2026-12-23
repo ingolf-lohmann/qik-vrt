@@ -48,8 +48,23 @@ def is_actionable(item, index):
     return True
 
 
-def is_assistant_eligible(item):
-    return item.get("actor") == "assistant" and item.get("gate", "none") == "none"
+def is_auto_executable(item):
+    """Three independent axes must ALL clear for autonomous in-session execution."""
+    return (item.get("authorization") == "granted"
+            and item.get("capability") == "in_session"
+            and item.get("gate", "none") == "none")
+
+
+def surface_reason(item):
+    """Why an actionable item is NOT auto-executable -- one precise axis, never a blunt bucket."""
+    if item.get("gate", "none") == "human_production":
+        return "human_production_gate"
+    if item.get("authorization") != "granted":
+        return "requires_owner_decision"
+    cap = item.get("capability", "in_session")
+    if cap != "in_session":
+        return "blocked_capability:" + cap
+    return "ready"
 
 
 def _rank(item):
@@ -59,28 +74,32 @@ def _rank(item):
 def select(items):
     index = _by_id(items)
     actionable = [it for it in items if is_actionable(it, index)]
-    assistant = sorted((it for it in actionable if is_assistant_eligible(it)), key=_rank)
-    owner = sorted((it for it in actionable if not is_assistant_eligible(it)), key=_rank)
-    next_assistant = assistant[0] if assistant else None
-    next_owner = owner[0] if owner else None
-    if next_assistant:
+    auto = sorted((it for it in actionable if is_auto_executable(it)), key=_rank)
+    surfaced = sorted((it for it in actionable if not is_auto_executable(it)), key=_rank)
+    next_auto = auto[0] if auto else None
+    next_surfaced = surfaced[0] if surfaced else None
+    if next_auto:
         dispatch = "assistant_may_proceed"
-    elif next_owner:
-        dispatch = "requires_owner"
+    elif next_surfaced:
+        dispatch = surface_reason(next_surfaced)
     else:
         dispatch = "backlog_complete"
     return {
-        "schema": "qikvrt_backlog_selection_v1",
+        "schema": "qikvrt_backlog_selection_v2",
         "dispatch": dispatch,
-        "next_assistant_item": next_assistant,
-        "next_owner_item": next_owner,
+        "next_auto_item": next_auto,
+        "next_surfaced_item": next_surfaced,
+        "next_surfaced_reason": surface_reason(next_surfaced) if next_surfaced else None,
+        "surfaced": [{"id": it["id"], "title": it.get("title"), "reason": surface_reason(it)} for it in surfaced],
         "counts": {
             "open": sum(1 for it in items if it.get("status") == "open"),
-            "actionable_assistant": len(assistant),
-            "actionable_owner": len(owner),
+            "actionable_auto": len(auto),
+            "actionable_surfaced": len(surfaced),
             "done": sum(1 for it in items if it.get("status") == "done"),
         },
-        "invariant": "Only assistant+gate:none items are auto-executable; owner-gated items are surfaced, never auto-run.",
+        "invariant": ("Auto-execution requires authorization=granted AND capability=in_session AND gate=none, "
+                      "in an authorized session. A human_production gate needs human authorization at execution "
+                      "time; prior authorization alone never satisfies it. No unattended out-of-session writer."),
     }
 
 
@@ -94,14 +113,16 @@ def main(argv):
         print(json.dumps(sel, indent=2, ensure_ascii=False))
         return 0
     print(f"dispatch: {sel['dispatch']}")
-    na = sel["next_assistant_item"]
-    no = sel["next_owner_item"]
+    na = sel["next_auto_item"]
+    ns = sel["next_surfaced_item"]
     if na:
         print(f"  next (autonomous): {na['id']} — {na['title']}")
     else:
         print("  next (autonomous): none")
-    if no:
-        print(f"  next (owner-gated): {no['id']} — {no['title']} [gate={no.get('gate')}]")
+    if ns:
+        print(f"  next (surfaced):   {ns['id']} — {ns['title']} [{sel['next_surfaced_reason']}]")
+    for s in sel["surfaced"]:
+        print(f"    - {s['id']}: {s['reason']}")
     print(f"  counts: {sel['counts']}")
     return 0
 
