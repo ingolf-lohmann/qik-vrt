@@ -119,24 +119,17 @@ python3 -B /opt/qikvrt/src/qikvrt_temdd_event_ledger.py serve \
 HTTP_PID=$!
 PIDS="$PIDS ${HTTP_PID}"
 
-# Widening readiness wait: doubling gaps, last probe after $1 seconds in total.
-widen() {
-  if [ $((waited + gap)) -gt "$1" ]; then gap=$(($1 - waited)); fi
-  sleep "$gap"
-  waited=$((waited + gap))
-  gap=$((gap * 2))
-}
-
 # Prove that the daemon is readable before unrelated GUI children are started.
 # This preserves the separate daemon failure boundary in its own log/receipt.
-waited=0 gap=1
+attempt=0
 until curl --max-time 2 -fsS "http://127.0.0.1:${HTTP_PORT}/.well-known/effect-ack" >/dev/null 2>&1; do
-  if ! kill -0 "$HTTP_PID" 2>/dev/null || [ "$waited" -ge 30 ]; then
+  attempt=$((attempt + 1))
+  if ! kill -0 "$HTTP_PID" 2>/dev/null || [ "$attempt" -ge 30 ]; then
     diagnostics
     echo "BLOCK: Effect-Ack daemon did not become readable" >&2
     exit 1
   fi
-  widen 30
+  sleep 1
 done
 
 Xvfb "$DISPLAY_VALUE" -screen 0 1440x900x24 -nolisten tcp \
@@ -145,14 +138,15 @@ XVFB_PID=$!
 PIDS="$PIDS ${XVFB_PID}"
 
 # A bounded readiness check, not a timing assumption about Xvfb startup.
-waited=0 gap=1
+attempt=0
 until xdpyinfo -display "$DISPLAY_VALUE" >/dev/null 2>&1; do
-  if ! kill -0 "$XVFB_PID" 2>/dev/null || [ "$waited" -ge 30 ]; then
+  attempt=$((attempt + 1))
+  if ! kill -0 "$XVFB_PID" 2>/dev/null || [ "$attempt" -ge 30 ]; then
     diagnostics
     echo "BLOCK: X display did not become ready" >&2
     exit 1
   fi
-  widen 30
+  sleep 1
 done
 VNC_ARGS="-display $DISPLAY_VALUE -forever -shared -localhost -rfbport 5900"
 if [ -n "${QIKVRT_VNC_PASSWORD_FILE:-}" ]; then
@@ -215,8 +209,9 @@ obj={
 open(path,'w',encoding='utf-8').write(json.dumps(obj,indent=2,sort_keys=True)+'\n')
 PY
 
-waited=0 gap=1
+attempt=0
 until /usr/local/bin/qikvrt-runtime-health >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
   for pid in $PIDS; do
     if ! kill -0 "$pid" 2>/dev/null; then
       diagnostics
@@ -224,12 +219,12 @@ until /usr/local/bin/qikvrt-runtime-health >/dev/null 2>&1; do
       exit 1
     fi
   done
-  if [ "$waited" -ge 30 ]; then
+  if [ "$attempt" -ge 30 ]; then
     diagnostics
     echo "BLOCK: terminal health contract did not become ready" >&2
     exit 1
   fi
-  widen 30
+  sleep 1
 done
 
 printf '%s\n' "QIKVRT universal terminal ready: runtime=${RUNTIME_ID} noVNC=0.0.0.0:${NOVNC_PORT} effect_ack=${HTTP_HOST}:${HTTP_PORT} profile=${PROFILE_DIR}"

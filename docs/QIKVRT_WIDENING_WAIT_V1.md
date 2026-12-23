@@ -44,7 +44,7 @@ was erst nach einer Woche eintritt, wird im ungünstigsten Fall eine weitere Woc
 | `dispatch-workflow.sh`, `qikvrt_sync_ci_admission.py` | alle 3 bzw. 10 s | verdoppelnd, gleiche Frist |
 | Live-Statusanzeige | alle 5 s | verdoppelnd, nach jeder Änderung wieder 5 s |
 | Zenodo-Rücklesung | alle 2 s | verdoppelnd, gleiches Zeitbudget |
-| Containerstart und Healthcheck | jede Sekunde | verdoppelnd, gleiche Frist |
+| Healthcheck beim Deployment | jede Sekunde | verdoppelnd, gleiche Frist |
 | Repository-Evidenz (`batch04`) | **ein** Blick nach 3 s | vier Blicke bis 45 s; spätere Läufe gingen vorher verloren |
 | Lokale Checkpoint-Sperre | alle 50 ms | ab 10 ms verdoppelnd, gleiche Frist |
 
@@ -56,6 +56,9 @@ nicht ändern, deshalb bleiben die kurzen Prüfläufe alle 15 Minuten bestehen.
 
 - **Prozessüberwachung in den Containern:** Sie wartet nicht auf ein Ergebnis, sondern bemerkt Ausfälle.
   Mit wachsendem Abstand bliebe ein Ausfall nach langer Laufzeit entsprechend lange unbemerkt.
+- **Startproben in den Containerskripten:** Die drei `*entrypoint.sh` sind wiederhergestellte Originale mit
+  festgeschriebenen Bytes (`evidence/self_host/SOURCE_RECOVERY_20261005.json`). Eine Änderung braucht einen
+  eigenen, vom Owner zugelassenen Nachfolgenachweis. Ihre Wartezeit ist auf 30 bis 60 s begrenzt.
 - **Anzeige:** Uhr, Heartbeat und Live-Stream des Terminals.
 - **Netzwerk-Timeouts** und lokale Startproben unter einer Sekunde.
 - **Historische Release-Workflows** und Evidenzkopien; sie werden nicht umgeschrieben.

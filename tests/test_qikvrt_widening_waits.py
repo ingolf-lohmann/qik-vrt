@@ -19,12 +19,12 @@ from tools import qikvrt_zenodo_actions as zenodo  # noqa: E402
 
 # Fixed-rate loops kept on purpose: file -> (count, reason).
 FIXED = {
-    "deploy/universal-terminal/entrypoint.sh": (1, "supervision of running children"),
-    "deploy/universal-terminal/cloud-entrypoint.sh": (1, "supervision of running children"),
+    "deploy/universal-terminal/entrypoint.sh": (4, "byte-pinned original source: start-up probes and supervision"),
+    "deploy/universal-terminal/cloud-entrypoint.sh": (2, "byte-pinned original source: start-up probes and supervision"),
     "deploy/universal-terminal/railway-capture-hook.sh": (1, "sub-second local capture probe"),
     ".github/workflows/qikvrt_effect_ack_finalize.yml": (1, "historical one-time release workflow"),
     ".github/workflows/qikvrt_status_report_finalize.yml": (1, "historical one-time release workflow"),
-    "deploy/universal-terminal/service-entrypoint.sh": (1, "idle keep-alive, waits for nothing"),
+    "deploy/universal-terminal/service-entrypoint.sh": (2, "byte-pinned original source: start-up probes and supervision"),
     "interfaces/devops_terminal_bridge.py": (1, "live display stream, 60 s per connection"),
     "tools/qikvrt_self_host.py": (2, "sub-second local start-up probes"),
 }

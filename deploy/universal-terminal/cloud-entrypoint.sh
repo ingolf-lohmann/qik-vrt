@@ -118,15 +118,7 @@ register_pid gateway "$GATEWAY_PID"
 
 emit_health STARTING
 
-# Widening readiness wait: doubling gaps, last probe after $1 seconds in total.
-widen() {
-  if [ $((waited + gap)) -gt "$1" ]; then gap=$(($1 - waited)); fi
-  sleep "$gap"
-  waited=$((waited + gap))
-  gap=$((gap * 2))
-}
-
-waited=0 gap=1
+attempt=0
 while :; do
   failed=""
   for item in $MANDATORY; do
@@ -147,11 +139,12 @@ while :; do
     curl -fsS http://127.0.0.1:8080/qik-vrt/mesh/v1/healthz >/dev/null
     break
   fi
-  if [ "$waited" -ge 60 ]; then
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 60 ]; then
     echo "BLOCK: cloud Transputer Mesh did not become ready" >&2
     exit 1
   fi
-  widen 60
+  sleep 1
 done
 
 printf '%s\n' "QIKVRT cloud Transputer Mesh ready: terminal+gateway+m68k+smtp+dns+snmp+live-sse"
