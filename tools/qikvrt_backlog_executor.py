@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: CC-BY-NC-ND-4.0
+# Copyright 2026 Ingolf Lohmann.
+"""QIK-VRT repository-native backlog executor (read-only).
+
+The repository fetches its next backlog item by itself: after one item is
+processed, the executor asks again and processes the next, until no item is
+executable by this vantage. It runs on a GitHub-hosted runner, which has two
+capabilities a proxied assistant session lacks: an un-proxied network vantage
+and an independent GitHub client.
+
+Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
+- Only items with authorization=granted, gate=none, a capability this runner
+  has, and an allowlisted ``runner_handler`` are executed. Handlers are code in
+  this file; the backlog JSON names a handler, it never supplies commands.
+- Every handler is read-only. The executor has no repository write right:
+  receipts are this workflow run's own artifact, carried forward by the next
+  run reading the previous successful run's artifact back.
+- A receipt is bound to the item's canonical digest; editing the item voids
+  its receipt. Only state DONE completes an item; ATTEMPTED never does.
+- human_production gates and owner decisions are surfaced, never executed.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import http.client
+import importlib.util
+import json
+import os
+import pathlib
+import socket
+import ssl
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from typing import Any, Callable, Mapping, Sequence
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
+selector = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(selector)
+
+RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool"})
+RECEIPT_SCHEMA = "qikvrt_backlog_receipt_v1"
+CARRY_SCHEMA = "qikvrt_backlog_receipts_v1"
+ARTIFACT_NAME = "qikvrt-backlog-receipts"
+MAX_ITEMS_PER_RUN = 10
+
+
+def item_digest(item: Mapping[str, Any]) -> str:
+    canonical = {k: v for k, v in item.items() if k != "status"}
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def valid_done(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str, Any]]) -> set[str]:
+    digests = {it["id"]: item_digest(it) for it in items}
+    return {r["item_id"] for r in receipts
+            if r.get("schema") == RECEIPT_SCHEMA and r.get("state") == "DONE"
+            and digests.get(r.get("item_id")) == r.get("item_digest")}
+
+
+def overlay(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    done = valid_done(items, receipts)
+    return [dict(it, status="done") if it["id"] in done else dict(it) for it in items]
+
+
+def runner_executable(item: Mapping[str, Any]) -> bool:
+    return (item.get("authorization") == "granted" and item.get("gate", "none") == "none"
+            and item.get("capability") in RUNNER_CAPABILITIES
+            and item.get("runner_handler") in HANDLERS)
+
+
+def next_item(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str, Any]],
+              skip: set[str]) -> dict[str, Any] | None:
+    view = overlay(items, receipts)
+    index = selector._by_id(view)
+    ready = [it for it in view if it["id"] not in skip and selector.is_actionable(it, index)
+             and runner_executable(it)]
+    return min(ready, key=selector._rank) if ready else None
+
+
+# ---------------------------------------------------------------- handlers
+
+def _now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _https_probe(host: str, path: str = "/", timeout: float = 20.0) -> dict[str, Any]:
+    out: dict[str, Any] = {"host": host}
+    try:
+        out["addresses"] = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
+    except OSError as exc:
+        out["dns_error"] = f"{type(exc).__name__}: {exc}"
+        return out
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((host, 443), timeout=timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                cert = tls.getpeercert()
+                out["edge_tls"] = {"version": tls.version(),
+                                   "issuer": dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                                   "not_after": cert.get("notAfter")}
+    except (OSError, ssl.SSLError) as exc:
+        out["edge_tls_error"] = f"{type(exc).__name__}: {exc}"
+    request = urllib.request.Request(f"https://{host}{path}", method="GET",
+                                     headers={"User-Agent": "qikvrt-backlog-executor"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status, headers = response.status, response.headers
+    except urllib.error.HTTPError as exc:
+        status, headers = exc.code, exc.headers
+    except (OSError, http.client.HTTPException) as exc:
+        out["http_error"] = f"{type(exc).__name__}: {exc}"
+        return out
+    out["http_status"] = status
+    out["server"] = headers.get("server")
+    out["cf_ray"] = headers.get("cf-ray")
+    return out
+
+
+def _dig(name: str, rtype: str) -> list[str] | None:
+    try:
+        done = subprocess.run(["dig", "+short", name, rtype], capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return sorted(line.strip() for line in done.stdout.splitlines() if line.strip()) if done.returncode == 0 else None
+
+
+def classify_origin(probes: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
+    """(state, cause) from un-proxied edge observations; DONE only if localized."""
+    statuses = {p.get("http_status") for p in probes if "http_status" in p}
+    cloudflare = any((p.get("server") or "").lower() == "cloudflare" for p in probes)
+    if statuses and statuses <= {200, 301, 302, 304}:
+        return "DONE", "NO_FAULT_ORIGIN_SERVES"
+    if 525 in statuses and cloudflare:
+        return "DONE", "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED"
+    if 526 in statuses and cloudflare:
+        return "DONE", "CLOUDFLARE_EDGE_REJECTS_ORIGIN_CERTIFICATE"
+    if statuses & {521, 522, 523} and cloudflare:
+        return "DONE", "CLOUDFLARE_EDGE_CANNOT_REACH_ORIGIN"
+    if 530 in statuses and cloudflare:
+        return "DONE", "CLOUDFLARE_ORIGIN_DNS_ERROR"
+    if any("dns_error" in p for p in probes) and not statuses:
+        return "DONE", "PUBLIC_DNS_DOES_NOT_RESOLVE"
+    return "ATTEMPTED", "NOT_LOCALIZED"
+
+
+def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    hosts = list((item.get("runner_args") or {}).get("hosts") or [])
+    if not hosts:
+        return {"state": "ATTEMPTED", "cause": "NO_HOSTS_DECLARED", "findings": {}}
+    probe: Callable[[str], dict[str, Any]] = ctx.get("probe", _https_probe)
+    dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    probes = [probe(h) for h in hosts]
+    dns = {h: {t: dig(h, t) for t in ("A", "AAAA", "CNAME")} for h in hosts}
+    zone = ".".join(hosts[0].split(".")[-2:])
+    dns["_zone_ns"] = {zone: dig(zone, "NS")}
+    state, cause = classify_origin(probes)
+    return {"state": state, "cause": cause, "findings": {"probes": probes, "dns": dns}}
+
+
+def _gh_json(path: str) -> Any:
+    done = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60, check=False)
+    if done.returncode != 0:
+        raise RuntimeError(f"gh api {path}: {done.stderr.strip()[:200]}")
+    return json.loads(done.stdout)
+
+
+def handle_independent_github_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    repo = ctx["repository"]
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    numbers = [int(n) for n in (item.get("runner_args") or {}).get("pull_requests") or []]
+    if not numbers:
+        return {"state": "ATTEMPTED", "cause": "NO_PULL_REQUESTS_DECLARED", "findings": {}}
+    results, ok = [], True
+    for n in numbers:
+        pr = api(f"repos/{repo}/pulls/{n}")
+        head, merge = pr["head"]["sha"], pr.get("merge_commit_sha")
+        entry = {"pull_request": n, "merged": pr.get("merged") is True, "head": head, "merge_commit": merge}
+        if entry["merged"] and merge:
+            mc, hc = api(f"repos/{repo}/git/commits/{merge}"), api(f"repos/{repo}/git/commits/{head}")
+            entry.update(merge_tree=mc["tree"]["sha"], head_tree=hc["tree"]["sha"],
+                         head_is_parent=head in [p["sha"] for p in mc.get("parents", [])])
+            entry["verified"] = entry["merge_tree"] == entry["head_tree"] and entry["head_is_parent"]
+        else:
+            entry["verified"] = False
+        ok = ok and entry["verified"]
+        results.append(entry)
+    return {"state": "DONE" if ok else "ATTEMPTED",
+            "cause": "ALL_MERGES_INDEPENDENTLY_VERIFIED" if ok else "MERGE_READBACK_MISMATCH",
+            "findings": {"client": "github-actions-runner/GITHUB_TOKEN", "pull_requests": results}}
+
+
+HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "origin_tls_diagnosis": handle_origin_tls_diagnosis,
+    "independent_github_readback": handle_independent_github_readback,
+}
+
+
+# ---------------------------------------------------------------- loop
+
+def run_loop(items: Sequence[Mapping[str, Any]], receipts: list[dict[str, Any]], ctx: Mapping[str, Any],
+             limit: int = MAX_ITEMS_PER_RUN) -> list[dict[str, Any]]:
+    """Process one item, then fetch the next, until none is executable here."""
+    new: list[dict[str, Any]] = []
+    tried: set[str] = set()
+    while len(new) < limit:
+        item = next_item(items, receipts + new, tried)
+        if item is None:
+            break
+        tried.add(item["id"])
+        try:
+            result = HANDLERS[item["runner_handler"]](item, ctx)
+        except Exception as exc:  # a handler fault is an ATTEMPTED receipt, never DONE
+            result = {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
+        new.append({"schema": RECEIPT_SCHEMA, "item_id": item["id"], "item_digest": item_digest(item),
+                    "handler": item["runner_handler"], "state": result["state"], "cause": result["cause"],
+                    "findings": result.get("findings", {}), "run_id": ctx.get("run_id"),
+                    "main_sha": ctx.get("main_sha"), "observed_at": _now()})
+    return new
+
+
+def load_carry(path: pathlib.Path | None) -> list[dict[str, Any]]:
+    if path is None or not path.is_file():
+        return []
+    data = json.loads(path.read_text())
+    if data.get("schema") != CARRY_SCHEMA or not isinstance(data.get("receipts"), list):
+        raise ValueError("malformed carried receipts")
+    return data["receipts"]
+
+
+def summarize(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str, Any]], new: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    view = overlay(items, receipts)
+    sel = selector.select(view)
+    return {"processed": [{"id": r["item_id"], "state": r["state"], "cause": r["cause"]} for r in new],
+            "done": sorted(valid_done(items, receipts)),
+            "dispatch_after": sel["dispatch"], "surfaced": sel["surfaced"], "counts": sel["counts"]}
+
+
+def main(argv: Sequence[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--backlog", type=pathlib.Path, default=pathlib.Path(selector.DEFAULT_BACKLOG))
+    ap.add_argument("--carry", type=pathlib.Path)
+    ap.add_argument("--output", type=pathlib.Path, required=True)
+    args = ap.parse_args(argv)
+    items = selector.load(str(args.backlog))
+    carried = load_carry(args.carry)
+    ctx = {"repository": os.environ.get("GITHUB_REPOSITORY", ""), "run_id": os.environ.get("GITHUB_RUN_ID"),
+           "main_sha": os.environ.get("GITHUB_SHA")}
+    new = run_loop(items, carried, ctx)
+    receipts = carried + new
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "receipts.json").write_text(json.dumps({"schema": CARRY_SCHEMA, "receipts": receipts},
+                                                         indent=2, ensure_ascii=False, sort_keys=True) + "\n")
+    summary = summarize(items, receipts, new)
+    (args.output / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

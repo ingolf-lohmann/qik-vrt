@@ -44,6 +44,27 @@ gemacht. Ein `blocked_capability`-Punkt wartet dagegen nur auf technischen Zugan
 (Vantage, Host, Zweitclient-Tool) — sobald der besteht, wird er regulär
 auto-ausführbar.
 
+## Repository-native Ausführung (Runner-Vantage)
+
+Die Schleife läuft auch ohne Sitzung im Repository selbst:
+`.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende Kette
+Uhr → Watchdog geweckt (keine eigene Uhr) und ruft
+`tools/qikvrt_backlog_executor.py` auf. Der Executor bearbeitet einen Punkt,
+holt sich danach selbst den nächsten und hört auf, sobald kein Punkt mehr für
+diese Vantage ausführbar ist (höchstens 10 pro Lauf).
+
+Ein GitHub-Runner hat zwei Fähigkeiten, die einer proxierten Sitzung fehlen:
+`needs_unproxied_vantage` und `needs_cross_client_tool`. Ausgeführt wird nur ein
+Punkt mit `authorization: granted`, `gate: none`, einer dieser Fähigkeiten und
+einem `runner_handler` aus der Allowlist im Code; das Backlog benennt den
+Handler, es liefert keine Befehle. Alle Handler sind read-only, und der
+Workflow hat kein Schreibrecht (`contents: read`). Die Quittung ist das
+Artefakt des eigenen Laufs; der nächste Lauf liest es zurück. Eine Quittung ist
+an den kanonischen Digest des Punkts gebunden: Wird der Punkt geändert,
+verfällt sie. Nur `DONE` erledigt einen Punkt, `ATTEMPTED` nie. Damit gilt die
+Invariante oben unverändert: Es entsteht kein Schreiber, und weder ein
+`human_production`-Gate noch eine Owner-Entscheidung wird je ausgeführt.
+
 ## Pflege des Backlogs
 
 Neue Arbeit wird als Eintrag in `docs/QIKVRT_BACKLOG.json` ergänzt (mit
