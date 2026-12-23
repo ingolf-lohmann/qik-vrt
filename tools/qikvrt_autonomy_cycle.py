@@ -91,6 +91,13 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 RETRY_AFTER = timedelta(minutes=45)      # no receipt; exceeds the think + publish timeouts
 FAILURE_RETRY_AFTER = timedelta(minutes=5)
 MAX_DOUBLINGS = 20                       # arithmetic guard only (45 min * 2^20 is ~90 years)
+# Missing model access is a precondition, not a fault of the obligation: identical calls cannot
+# succeed until it changes, and widening would delay the resumption after it does by days.
+# One preflight-only probe per hour (seconds, no model call) is the bounded resumption path
+# (docs/QIKVRT_STORM_NOOP_CREDENTIAL_HOLD_20261223.md).
+CREDENTIAL_PROBE_AFTER = timedelta(minutes=60)
+CREDENTIAL_STEP = "Model credential present"
+CREDENTIAL_HOLD = "HOLD_MODEL_CREDENTIAL_ABSENT"
 MAX_ANSWER_BYTES = 60_000
 MAX_PATCH_BYTES = 1_000_000
 MAX_COMPARE_FILES = 300  # GitHub truncates the compare file list here
@@ -139,19 +146,44 @@ def run_title(key: str, attempt: int) -> str:
     return f"claude obligation {key} d{attempt}"
 
 
-def ended_without_receipt(api: store.Api, record: Mapping[str, Any]) -> bool:
-    """A native run for exactly this key and attempt has completed, yet no receipt exists.
-
-    Only shortens the wait. It is never evidence for an effect, and an unreadable
-    inventory simply leaves the longer no-receipt gap in force."""
+def _completed_runs(api: store.Api, record: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Native runs for exactly this key and attempt, if all of them have completed; else []."""
     try:
         runs = api.call("GET", "actions/workflows/claude.yml/runs?event=repository_dispatch&per_page=50")["workflow_runs"]
         mine = [run for run in runs if run.get("display_title") == run_title(record["key"], record["attempt"])
                 and _run_bound(run, record, {"run_attempt": run.get("run_attempt"),
                                              "dispatch_attempt": record["attempt"]})]
     except (store.ApiError, KeyError, TypeError, AttributeError):
+        return []
+    return mine if mine and all(run.get("status") == "completed" for run in mine) else []
+
+
+def ended_without_receipt(api: store.Api, record: Mapping[str, Any]) -> bool:
+    """A native run for exactly this key and attempt has completed, yet no receipt exists.
+
+    Only shortens the wait. It is never evidence for an effect, and an unreadable
+    inventory simply leaves the longer no-receipt gap in force."""
+    return bool(_completed_runs(api, record))
+
+
+def credential_absent(api: store.Api, record: Mapping[str, Any]) -> bool:
+    """Every completed run of this attempt stopped at the credential preflight, before admission.
+
+    Unreadable jobs never classify a failure as missing access: the general path stays in force."""
+    runs = _completed_runs(api, record)
+    if not runs:
         return False
-    return bool(mine) and all(run.get("status") == "completed" for run in mine)
+    try:
+        for run in runs:
+            jobs = api.call("GET", f"actions/runs/{int(run['id'])}/attempts/{int(run['run_attempt'])}/jobs")["jobs"]
+            stopped = [job for job in jobs if any(
+                step.get("name") == CREDENTIAL_STEP and step.get("conclusion") == "failure"
+                for step in job.get("steps") or [])]
+            if not stopped:
+                return False
+    except (store.ApiError, KeyError, TypeError, ValueError, AttributeError):
+        return False
+    return True
 
 
 def _body_sha(entry: Mapping[str, Any]) -> str:
@@ -345,6 +377,9 @@ def assess(api: store.Api, *, issue: int, identifier: int, record: Mapping[str, 
                     "run_receipt": {"id": receipt["id"], "body_sha256": receipt["body_sha256"]},
                     "effects": effects}
         return {"state": "VERIFIED", "evidence": evidence, "evidence_sha256": rb._sha256(rb._canonical(evidence))}
+    if not failures and waiting is None and credential_absent(api, record):
+        due = rb._time(record["intended_at"], "intended_at") + CREDENTIAL_PROBE_AFTER
+        return {"state": "RETRY" if now >= due else "BACKOFF", "reason": CREDENTIAL_HOLD, "due_at": rb._iso(due)}
     if not failures and waiting is None and not retry_due(record, RETRY_AFTER, now) \
             and ended_without_receipt(api, record):
         failures.append("RUN_ENDED_WITHOUT_RECEIPT")
@@ -390,6 +425,8 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
             holds[key_id] = outcome["reason"]
             if outcome["state"] == "RETRY":
                 retry.add(key_id)
+            elif "due_at" in outcome:
+                alarms.append(rb._time(outcome["due_at"], "due_at"))
             else:
                 alarms.append(due_at(record, FAILURE_RETRY_AFTER if outcome["state"] == "BACKOFF" else RETRY_AFTER))
     acked_now = {str(v["id"]) for v in verified}
