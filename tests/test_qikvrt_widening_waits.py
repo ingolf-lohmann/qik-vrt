@@ -139,7 +139,7 @@ IDLE = ("github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\
 class WorkflowStormTests(unittest.TestCase):
     def test_consumers_ignore_displaced_runs_without_displacing_real_ones(self):
         for name, guards in (("qikvrt_autonomous_pr_continuation.yml", 2), ("qikvrt_expected_head_promotion.yml", 3),
-                             ("issue-agent-autofinish.yml", 1)):
+                             ("issue-agent-autofinish.yml", 2)):
             text = (WORKFLOWS / name).read_text(encoding="utf-8").replace('\\"', '"')
             group = re.search(r"(?m)^concurrency:\n  group: (.+)$", text)[1]
             self.assertTrue(group.endswith("${{ (" + IDLE + ") && format('-noop-{0}', github.run_id) || '' }}"), name)

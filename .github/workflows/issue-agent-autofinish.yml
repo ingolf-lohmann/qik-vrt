@@ -34,7 +34,11 @@ jobs:
 
   finish:
     needs: quota
-    if: needs.quota.outputs.admit == 'true'
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+    if: >-
+      needs.quota.outputs.admit == 'true' &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
