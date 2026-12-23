@@ -438,12 +438,18 @@ jobs:
           # Explicitly re-run those exact-successor workflow runs through the
           # Actions API so the bot-authored successor is actually executed.
           successor="$(git rev-parse --verify HEAD^{commit})"
-          sleep 3
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$successor&event=pull_request&per_page=100" \
-            --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id' |
-          while read -r run_id; do
-            test -n "$run_id" || continue
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/rerun"
-            echo "QIKVRT_SUCCESSOR_REENTRY requested run_id=$run_id head=$successor"
+          # Runs appear one by one. A single look after 3 s could lose late ones, so
+          # look after 3, 9, 21 and 45 s (widening wait); each run is requested once.
+          requested=" "
+          for gap in 3 6 12 24; do
+            sleep "$gap"
+            run_ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$successor&event=pull_request&per_page=100" \
+              --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id')"
+            for run_id in $run_ids; do
+              case "$requested" in *" $run_id "*) continue;; esac
+              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/rerun"
+              requested="$requested$run_id "
+              echo "QIKVRT_SUCCESSOR_REENTRY requested run_id=$run_id head=$successor"
+            done
           done
 

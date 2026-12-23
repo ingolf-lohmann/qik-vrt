@@ -1251,7 +1251,8 @@ def deploy(value, image, engine):
     require(live.get("State", {}).get("Running") is True, "CONTAINER_START_NOT_OBSERVED")
     if existing:
         existing_container(live, identifier, value, request)
-    for attempt in range(60):
+    waited, gap = 0, 1  # widening wait; last probe after 60 s
+    while True:
         live = engine.call("GET", "/v1.45/containers/" + identifier + "/json")
         if existing:
             existing_container(live, identifier, value, request)
@@ -1260,9 +1261,11 @@ def deploy(value, image, engine):
         if state.get("Health", {}).get("Status") == "healthy":
             break
         require(state.get("Health", {}).get("Status") != "unhealthy", "DEPLOYED_CONTAINER_UNHEALTHY")
-        time.sleep(1)
-    else:
-        raise ValueError("DEPLOYED_CONTAINER_HEALTH_NOT_OBSERVED")
+        if waited >= 60:
+            raise ValueError("DEPLOYED_CONTAINER_HEALTH_NOT_OBSERVED")
+        gap = min(gap, 60 - waited)
+        time.sleep(gap)
+        waited, gap = waited + gap, gap * 2
     result = "EXACT_EXISTING_CONTAINER_RESUMED_PENDING_PUBLIC_ACCEPTANCE" if existing else "CONTAINER_STARTED_PENDING_PUBLIC_ACCEPTANCE"
     return {"state": result, "container_id": identifier, **value, "terminal_profile": profile}
 
@@ -1395,7 +1398,8 @@ def smoke(image, output, terminal_profile="firefox"):
             "scope":"DISPOSABLE_CI_FIXTURE_ONLY", "public_production_verified":False})
         origin = smoke_origin(inspected, network)
         def ready():
-            for attempt in range(60):
+            waited, gap = 0, 1  # widening wait; last probe after 60 s
+            while True:
                 state = json.loads(command("docker", "inspect", name))[0]["State"]
                 require(state.get("Running"), "SMOKE_CONTAINER_EXITED")
                 try:
@@ -1404,8 +1408,11 @@ def smoke(image, output, terminal_profile="firefox"):
                         return terminal
                 except (OSError, ValueError):
                     pass
-                time.sleep(1)
-            raise ValueError("SMOKE_READINESS_TIMEOUT")
+                if waited >= 60:
+                    raise ValueError("SMOKE_READINESS_TIMEOUT")
+                gap = min(gap, 60 - waited)
+                time.sleep(gap)
+                waited, gap = waited + gap, gap * 2
         before = ready()
         observation = get(origin + "/api/activity")
         observed = json.loads(observation)

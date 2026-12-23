@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+#
+# Durable obligations of work unit #765
+# (QIKVRT_WATCHDOG_INTEGRATION_SECURITY_REVIEW_20261222_V1, comment 7948346375).
+#
+# Deliberately NOT a job inside qikvrt_reflexive_repository_watchdog.yml: that
+# workflow is the byte-pinned read-only watchdog (tools/ai_handoff.py
+# historical_readonly_watchdog_retry, sha256 e67dc768...) whose automated
+# re-run admission depends on it holding no write permission. This workflow
+# reuses the existing activation chain instead of a new scheduler:
+# periodic wakeup -> reflexive watchdog -> (workflow_run) -> this job.
+#
+# Event activation (docs/QIKVRT_ROUNDTRIP_PROTOCOL_V1.md): a trusted obligation comment
+# on the work item starts OBSERVE/CYCLE at once, and the completion of its own natively
+# dispatched claude.yml run starts VERIFY/ACK. No timer and no human carrier is needed
+# between the steps; the existing wakeup only recovers a lost event. The comment text is
+# never interpolated or executed here; it is read back from the Authority as data.
+#
+# Runs only trusted default-branch code, never for pull_request-triggered
+# watchdog runs, with a job-scoped write permission. Phase OBSERVE only:
+# OBSERVE  = PULL -> COMMENTS -> CAS-PUSH I into refs/qikvrt/watchdog-readback/765/checkpoint;
+# CYCLE    = VERIFY dispatched obligations against run, receipt and key-bound effect,
+#            ACK them (digest + evidence bound), DISPATCH the next eligible obligation
+#            to claude.yml via repository_dispatch, CAS-PUSH II, name the successor.
+# Eligible = contains the line "QIKVRT_DISPATCH: claude" and its author has write access.
+name: QIKVRT watchdog durable obligations
+
+on:
+  workflow_run:
+    workflows:
+      - "QIKVRT reflexive repository watchdog"
+      - "claude"
+    types: [completed]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  durable-obligation-observe:
+    if: >-
+      github.repository == 'ingolf-lohmann/qik-vrt' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'claude' &&
+        github.event.workflow_run.event != 'pull_request') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'claude' &&
+        github.event.workflow_run.event == 'repository_dispatch') ||
+       (github.event_name == 'issue_comment' && github.event.issue.number == 765 &&
+        contains(github.event.comment.body, 'QIKVRT_DISPATCH: claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    # Job level on purpose: a skipped run must not displace a waiting real one.
+    concurrency:
+      group: qikvrt-watchdog-checkpoint-765-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      issues: read
+    env:
+      WORK_ITEM: "765"
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # The runner's system python3 (3.12 on ubuntu-24.04) is used; no extra
+      # setup-python pin is added to the repository's audited action inventory.
+      - name: Require the runner's Python 3.10 or newer
+        shell: bash
+        run: python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'
+
+      - name: Bind the checkout to the current main head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --verify HEAD^{commit})" = \
+            "$(gh api "repos/$REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+
+      - name: Persist obligations before any processing (CAS-PUSH I)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.qikvrt/durable-obligations
+          mkdir -p "$root"
+          status=0
+          python3 -B tools/qikvrt_watchdog_checkpoint_ref.py observe \
+            --repository "$REPOSITORY" --issue "$WORK_ITEM" \
+            --local "$RUNNER_TEMP/qikvrt-checkpoint/checkpoint.json" \
+            --directory "$root/pages" > "$root/observe-receipt.json" || status=$?
+          cat "$root/observe-receipt.json"
+          exit "$status"
+
+      - name: Verify, acknowledge, dispatch and select the successor (CAS-PUSH II)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.qikvrt/durable-obligations
+          status=0
+          python3 -B tools/qikvrt_autonomy_cycle.py cycle \
+            --repository "$REPOSITORY" --issue "$WORK_ITEM" \
+            --local "$RUNNER_TEMP/qikvrt-checkpoint/checkpoint.json" \
+            --head "$(git rev-parse --verify HEAD^{commit})" \
+            --tree "$(git rev-parse --verify HEAD^{tree})" > "$root/cycle-receipt.json" || status=$?
+          cat "$root/cycle-receipt.json"
+          exit "$status"
+
+      - name: Preserve the durable-obligation receipt
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-durable-obligations-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: .qikvrt/durable-obligations

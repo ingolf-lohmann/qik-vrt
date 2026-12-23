@@ -1,4 +1,19 @@
 name: claude
+# Hardened for the Generalprobe (QIKVRT_INTRINSIC_AUTONOMY_ACCEPTANCE_20261222_V1) and the
+# pre-merge review QIKVRT_GENERAL_REHEARSAL_PREMERGE_REVIEW_20261222_V1 (#765 7949193508):
+# - no workflow-wide permissions; each job declares its own
+# - actions pinned to commits (claude-code-action v1 -> bbf0250c9672175517039bce8e01e0ec1dfc7b23)
+# - repository_dispatch is handled only by obligation-think (READ-ONLY token: the model
+#   cannot write to GitHub) and obligation-publish (deterministic scoped publisher with
+#   write access, no model). Admission re-derives the obligation from the Authority:
+#   trusted work item, current main HEAD and TREE, durable dispatch intent, stored body
+#   digest, eligible author (tools/qikvrt_autonomy_cycle.py receive).
+# - scope: the read-only property holds for repository_dispatch only. Job m (@claude in an
+#   issue or comment) keeps its previous write token unchanged.
+# - the dispatching actor is github-actions[bot]; the action refuses non-human actors unless
+#   they are listed, so obligation-think names exactly that one bot. This does not widen who
+#   can start it: repository_dispatch needs write access, and `receive` admits nothing without
+#   a durable intent. The tool list is explicit because listing a bot disables auto mode.
 on:
   workflow_dispatch:
   repository_dispatch:
@@ -7,19 +22,160 @@ on:
     types: [created]
   issues:
     types: [opened, reopened]
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+
+permissions: {}
+
 jobs:
   m:
-    if: contains(github.event.comment.body || github.event.issue.body || '@claude', '@claude')
+    if: >-
+      github.event_name != 'repository_dispatch' &&
+      contains(github.event.comment.body || github.event.issue.body || (github.event_name == 'workflow_dispatch' && '@claude') || '', '@claude')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: anthropics/claude-code-action@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: ${{ !startsWith(github.event_name, 'issue') && 'Bearbeite jedes offene Issue, dessen Text oder Kommentar @claude enthaelt und noch keine Antwort von dir hat, nach seinem Text. Ist nichts offen, beende sofort.' || '' }}
+
+  obligation-think:
+    if: >-
+      github.event_name == 'repository_dispatch' &&
+      github.repository == 'ingolf-lohmann/qik-vrt' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    concurrency:
+      group: qikvrt-obligation-${{ github.event.client_payload.key || github.run_id }}
+      cancel-in-progress: false
+    env:
+      WORK_ITEM: "765"
+    outputs:
+      state: ${{ steps.receive.outputs.state }}
+      key: ${{ steps.receive.outputs.key }}
+      attempt: ${{ steps.receive.outputs.attempt }}
+      obligation: ${{ steps.receive.outputs.obligation }}
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Re-derive and admit the obligation from the Authority
+        id: receive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$PAYLOAD" > "$RUNNER_TEMP/payload.json"
+          main_head="$(gh api "repos/$REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$(git rev-parse --verify HEAD^{commit})" = "$main_head"
+          python3 -B tools/qikvrt_autonomy_cycle.py receive --repository "$REPOSITORY" \
+            --payload-file "$RUNNER_TEMP/payload.json" --main-head "$main_head" \
+            --main-tree "$(git rev-parse --verify HEAD^{tree})" --work-item "$WORK_ITEM" > "$RUNNER_TEMP/receive.json"
+          python3 - "$RUNNER_TEMP/receive.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, sys
+          r = json.load(open(sys.argv[1]))
+          for field in ("state", "key", "effect", "attempt", "obligation"):
+              print(f"{field}={r.get(field, '')}")
+          if r["state"] == "ACCEPTED":
+              pathlib.Path("qikvrt-input").mkdir()
+              pathlib.Path("qikvrt-dispatch").mkdir()
+              pathlib.Path("qikvrt-input/obligation.txt").write_bytes(r["obligation_text"].encode("utf-8"))
+              delimiter = "QIKVRT_PROMPT_" + r["key"]
+              print(f"prompt<<{delimiter}\n{r['prompt']}\n{delimiter}")
+          PY
+
+      - name: Native cognitive call with a read-only token
+        if: steps.receive.outputs.state == 'ACCEPTED'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions[bot]
+          claude_args: --allowedTools "Read,Grep,Glob,Edit,Write,Bash(sha256sum:*)"
+          prompt: ${{ steps.receive.outputs.prompt }}
+
+      - name: Derive the patch from the worktree (commit obligations only)
+        if: steps.receive.outputs.state == 'ACCEPTED' && steps.receive.outputs.effect == 'commit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- . ':(exclude)qikvrt-dispatch' ':(exclude)qikvrt-input'
+          git diff --cached --binary --no-ext-diff --no-textconv HEAD > qikvrt-dispatch/effect.patch
+
+      - name: Hand the result to the publisher
+        if: steps.receive.outputs.state == 'ACCEPTED'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-dispatch-${{ steps.receive.outputs.key }}
+          if-no-files-found: error
+          retention-days: 7
+          path: qikvrt-dispatch
+
+  obligation-publish:
+    needs: obligation-think
+    if: >-
+      needs.obligation-think.result == 'success' &&
+      (needs.obligation-think.outputs.state == 'ACCEPTED' || needs.obligation-think.outputs.state == 'RECONCILE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    concurrency:
+      group: qikvrt-obligation-publish-${{ needs.obligation-think.outputs.key }}
+      cancel-in-progress: false
+    env:
+      WORK_ITEM: "765"
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Receive the model output (data only, never executed)
+        if: needs.obligation-think.outputs.state == 'ACCEPTED'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: qikvrt-dispatch-${{ needs.obligation-think.outputs.key }}
+          path: ${{ runner.temp }}/qikvrt-dispatch
+
+      - name: Deterministic scoped publication (answer, obligation branch, run receipt last)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          KEY: ${{ needs.obligation-think.outputs.key }}
+          STATE: ${{ needs.obligation-think.outputs.state }}
+          ATTEMPT: ${{ needs.obligation-think.outputs.attempt }}
+          OBLIGATION: ${{ needs.obligation-think.outputs.obligation }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          reconcile=()
+          if test "$STATE" = RECONCILE; then reconcile=(--reconcile); fi
+          python3 -B tools/qikvrt_autonomy_cycle.py publish --repository "$REPOSITORY" --issue "$WORK_ITEM" \
+            --obligation "$OBLIGATION" --attempt "$ATTEMPT" "${reconcile[@]}" \
+            --key "$KEY" --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
+            --answer "$RUNNER_TEMP/qikvrt-dispatch/answer.md" --patch "$RUNNER_TEMP/qikvrt-dispatch/effect.patch" \
+            --workdir "$GITHUB_WORKSPACE"
