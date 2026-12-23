@@ -50,7 +50,9 @@ was erst nach einer Woche eintritt, wird im ungünstigsten Fall eine weitere Woc
 
 Der Wakeup speichert nichts: Aus letzter Aktivität A und letzter erfolgreicher Beobachtung L folgt der nächste Termin
 A + 2(L − A) + b. GitHubs Cron ist der Wecker, der sich selbst neu stellt. Seinen Takt kann ein Workflow
-nicht ändern, deshalb bleiben die kurzen Prüfläufe alle 15 Minuten bestehen.
+nicht ändern, deshalb bleiben die kurzen Prüfläufe bestehen. Der Takt von 15 Minuten ist nur angefordert; beobachtet wurden
+am 2026-12-22 und 23 Abstände von etwa fünf bis sieben Stunden. Die Schranke 2e + b gilt für das Modell, hinzu
+kommt die Verspätung von GitHub.
 
 ## 4. Bewusst nicht umgestellt
 

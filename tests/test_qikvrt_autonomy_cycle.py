@@ -59,6 +59,8 @@ class Authority(FakeGitHub):
                 raise store.ApiError(None, "transport")
             self.dispatches.append(body)
             return None
+        if method == "GET" and path.startswith("actions/workflows/claude.yml/runs?"):
+            return {"workflow_runs": list(self.runs.values())}
         if method == "GET" and path.startswith("actions/runs/"):
             _, _, run_id, _, attempt = path.split("/")
             run = self.runs.get((int(run_id), int(attempt)))
@@ -102,11 +104,11 @@ class AutonomyCycleTests(unittest.TestCase):
                          now=at or self.api.clock)
 
     def run_record(self, run_id=77, attempt=1, conclusion="success", head=HEAD, actor="github-actions[bot]",
-                   status="completed"):
+                   status="completed", title="claude"):
         self.api.runs[run_id, attempt] = {
             "path": ".github/workflows/claude.yml", "event": "repository_dispatch", "status": status,
             "conclusion": conclusion, "head_sha": head, "run_attempt": attempt,
-            "triggering_actor": {"login": actor}, "created_at": iso(self.api.clock)}
+            "triggering_actor": {"login": actor}, "created_at": iso(self.api.clock), "display_title": title}
 
     def receive(self, payload):
         return cyc.receive(self.api, repository=REPO, payload=payload["client_payload"], main_head=HEAD,
@@ -359,6 +361,37 @@ class AutonomyCycleTests(unittest.TestCase):
         self.api.fail_dispatch = True                                    # dies while doing the work
         self.cycle()
         self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 2)
+
+    def test_run_without_receipt_is_recognised_early_and_sets_the_alarm(self):
+        ident = self.obligation()
+        first = self.cycle()
+        key, start = self.api.dispatches[0]["client_payload"]["key"], self.api.clock
+        self.assertEqual(first["wake_at"], iso(start + cyc.RETRY_AFTER))
+        self.run_record(conclusion="failure", title=cyc.run_title(key, 2))      # another attempt: not bound
+        self.assertEqual(self.cycle()["holds"][str(ident)], "AWAITING_RUN")
+        self.run_record(status="in_progress", title=cyc.run_title(key, 1))
+        self.assertEqual(self.cycle()["holds"][str(ident)], "AWAITING_RUN")
+        self.run_record(conclusion="failure", title=cyc.run_title(key, 1))
+        backoff = self.cycle()
+        self.assertEqual(backoff["holds"][str(ident)], "RUN_ENDED_WITHOUT_RECEIPT")
+        self.assertEqual(backoff["wake_at"], iso(start + cyc.FAILURE_RETRY_AFTER))
+        self.assertEqual(self.cycle(at=start + cyc.FAILURE_RETRY_AFTER)["dispatched"][0]["attempt"], 2)
+
+    def test_no_open_obligation_no_alarm_and_ready_work_continues_at_once(self):
+        self.assertIsNone(self.cycle()["wake_at"])
+        self.obligation(), self.obligation()
+        self.assertEqual(self.cycle()["wake_at"], iso(self.api.clock))
+        for payload, run in zip(list(self.api.dispatches), (77,)):
+            self.native(payload, run_id=run)
+        self.assertEqual(len(self.cycle()["dispatched"]), 1)
+        self.native(self.api.dispatches[1], run_id=78)
+        self.assertIsNone(self.cycle()["wake_at"])
+
+    def test_run_name_matches_the_bound_title(self):
+        text = (ROOT / ".github/workflows/claude.yml").read_text(encoding="utf-8")
+        self.assertIn("format('claude obligation {0} d{1}', github.event.client_payload.key, "
+                      "github.event.client_payload.attempt)", text)
+        self.assertEqual(cyc.run_title("K", 3), "claude obligation K d3")
 
     def observe_only(self):
         self.observe()
