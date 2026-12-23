@@ -24,6 +24,7 @@ on:
       - "QIK-VRT universal ontology finite-model verification"
       - "QIK-VRT measurement-independence boundary verification"
       - "QIK-VRT manuscript proof coverage"
+      - "QIKVRT watchdog periodic wakeup" # replay of throttled work
     types: [completed]
 
 permissions:
@@ -41,8 +42,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quota:
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 30
+
   native-conditional-closure:
-    if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    needs: quota
+    if: needs.quota.outputs.admit == 'true' && github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -155,7 +164,8 @@ jobs:
           retention-days: 90
 
   evaluate-and-promote:
-    if: "!(github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\",\"skipped\"]'), github.event.workflow_run.conclusion))"
+    needs: quota
+    if: "needs.quota.outputs.admit == 'true' && !(github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\",\"skipped\"]'), github.event.workflow_run.conclusion))"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
