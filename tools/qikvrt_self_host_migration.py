@@ -323,11 +323,16 @@ def inspect_sqlite(root, name, native, normalized=None):
             result = {"logical_sha256": logical, "wal": frames, "integrity": "ok"}
             if native is not None:
                 objects = db.execute("SELECT type,name FROM sqlite_master").fetchall()
+                # event_time is the HLC time side-channel (seq INTEGER PRIMARY KEY -> rowid,
+                # so no autoindex); it carries no event body and leaves the events rows and
+                # their frontier byte-identical. Admit it under the same strict exact-schema
+                # seal: any other table/index, or a shape drift, is still rejected.
                 if (set(objects) != {("table", "meta"), ("index", "sqlite_autoindex_meta_1"),
-                        ("table", "events"), ("table", "sqlite_sequence"),
+                        ("table", "events"), ("table", "sqlite_sequence"), ("table", "event_time"),
                         ("index", "sqlite_autoindex_events_1"), ("index", "events_binding")}
                         or [r[1] for r in db.execute("PRAGMA table_info(events)")] !=
-                        ["seq", "binding", "source", "native_id", "native_digest", "body", "body_digest"]):
+                        ["seq", "binding", "source", "native_id", "native_digest", "body", "body_digest"]
+                        or [r[1] for r in db.execute("PRAGMA table_info(event_time)")] != ["seq", "hlc"]):
                     raise ValueError("UNKNOWN_OR_EXECUTABLE_NATIVE_LEDGER_SCHEMA")
                 meta = dict(db.execute("SELECT key,value FROM meta"))
                 if (set(meta) != ({"schema", "epoch", "writer_seal"} if meta.get("schema") == "2" else {"schema", "epoch"}) or meta.get("schema") not in ("1", "2")) or not re.fullmatch(r"[a-f0-9]{32}", meta["epoch"]):
