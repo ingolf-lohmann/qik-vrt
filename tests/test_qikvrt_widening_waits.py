@@ -100,6 +100,22 @@ class WideningWaitTests(unittest.TestCase):
         self.assertNotIn("schedule:", triggers)              # one clock only
         self.assertNotIn("workflow_run.conclusion", jobs)    # a failed or holding wakeup counts too
 
+    def test_exhausted_api_quota_sets_the_alarm_to_its_release(self):
+        text = (ROOT / ".github/workflows/qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
+        step = text[text.index("        id: quota\n"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):step.index("\n      - name:")]
+        body = "".join(line[10:] for line in step.splitlines(True))
+        for answer, expected in (("0 1798024000", "wake_at=2026-12-23T11:06:40Z\n"), ("17 1798024000", ""), ("null null", "")):
+            with tempfile.TemporaryDirectory() as directory:
+                folder = pathlib.Path(directory)
+                (folder / "gh").write_text(f"#!/bin/bash\necho '{answer}'\n")
+                (folder / "gh").chmod(0o700)
+                (folder / "out").touch()
+                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_OUTPUT": str(folder / "out")}
+                subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
+                self.assertEqual((folder / "out").read_text(), expected)
+        self.assertIn("if: always() && needs.durable-obligation-observe.outputs.wake_at != ''", text)
+
     def test_no_new_fixed_rate_waits(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
                                  "scripts", "tools", "src", "runtime"], capture_output=True, text=True, check=True)
