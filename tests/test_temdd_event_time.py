@@ -227,6 +227,29 @@ class ReplayExperimentTests(unittest.TestCase):
                         "the relayed causal chain must be strictly increasing across nodes")
 
 
+class MonolithSchemaCouplingTests(unittest.TestCase):
+    """Guard the coupling that CI caught: the ledger's tables (now incl. event_time)
+    must all be admitted by the portable-monolith allowlist, else portable
+    export/restore fails MONOLITH_UNADMITTED_SCHEMA. Runnable without Node."""
+    def test_every_ledger_table_is_monolith_admitted(self):
+        import sqlite3
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import qikvrt_self_host as host
+        with tempfile.TemporaryDirectory() as tmp:
+            led = m.Ledger(Path(tmp), _subject())
+            try:
+                led.append(_event('e1'))  # ensures event_time exists and is populated
+                store = Path(tmp) / 'temdd' / 'events.sqlite3'
+                with sqlite3.connect(store) as db:
+                    tables = {r[0] for r in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'")}
+            finally:
+                led.close()
+        self.assertIn('event_time', tables)
+        self.assertTrue(tables <= set(host.MONOLITH_ALLOWED_TABLES),
+                        f"ledger tables not admitted by monolith: {tables - set(host.MONOLITH_ALLOWED_TABLES)}")
+
+
 class IngressRelayDecodeTests(unittest.TestCase):
     """A4 transport wiring: the real ingress path carries the inbound relay stamp."""
     def test_bare_event_is_local_append(self):
