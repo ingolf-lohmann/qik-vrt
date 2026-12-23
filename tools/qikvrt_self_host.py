@@ -1504,8 +1504,7 @@ def materialized_monolith(store, pin, *, check_runtime=True):
     for suffix in ("-wal", "-shm", "-journal"):
         sidecar = Path(str(store) + suffix)
         if sidecar.exists() or sidecar.is_symlink(): private_path(sidecar)
-    # event_time: ledger schema 2 HLC side table (#837); one stamp per existing event.
-    allowed_tables = {"carrier", "meta", "events", "sqlite_sequence", "repository_files", "event_time"}
+    allowed_tables = {"carrier", "meta", "events", "sqlite_sequence", "repository_files"}
     with contextlib.closing(sqlite3.connect(store.as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         if (db.execute("PRAGMA application_id").fetchone() != (MONOLITH_APPLICATION_ID,)
@@ -1712,11 +1711,6 @@ def inspect_stable_monolith(store, pin, *, check_runtime=True):
             sequence = db.execute("SELECT seq FROM sqlite_sequence WHERE name='events'").fetchone()
             if last and (sequence is None or type(sequence[0]) is not int or sequence[0] < last):
                 raise ValueError("MONOLITH_REPLAY_SEQUENCE_MISMATCH")
-            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_time'").fetchone():
-                if meta.get("schema") != "2" or db.execute(
-                        "SELECT COUNT(*) FROM event_time t LEFT JOIN events e ON e.seq=t.seq "
-                        "WHERE e.seq IS NULL OR typeof(t.hlc) != 'text'").fetchone() != (0,):
-                    raise ValueError("MONOLITH_EVENT_TIME_MISMATCH")
             full_tree = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='repository_files'").fetchone()
     if store.read_bytes() != raw: raise ValueError("MONOLITH_CHANGED_DURING_READ")
     return {"schema":"qikvrt-monolithic-store-receipt/v1", "file_sha256":digest(raw), "bytes":len(raw),
