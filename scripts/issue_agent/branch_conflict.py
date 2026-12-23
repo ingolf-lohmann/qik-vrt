@@ -11,6 +11,7 @@ one path per line. Exit 2: not decidable; the caller then behaves as before.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 
@@ -20,9 +21,10 @@ PROJECTIONS = {"REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.s
 def conflicts(branch: str, base: str, repository: str = ".") -> list[str]:
     result = subprocess.run(["git", "-C", repository, "merge-tree", "--write-tree", "--name-only", "--no-messages",
                              "-z", branch, base], capture_output=True, text=True, check=False)
-    if result.returncode not in (0, 1):
+    tree, *paths = result.stdout.split("\0")
+    # Git also exits 1 for an unknown revision; only a written tree proves a computed merge.
+    if result.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree.strip()):
         raise RuntimeError(result.stderr.strip() or "merge-tree failed")
-    paths = result.stdout.split("\0")[1:] if result.returncode else []
     return sorted({path for path in paths if path} - PROJECTIONS)
 
 
