@@ -1,0 +1,21 @@
+{
+  "schema": "qikvrt_backlog_v1",
+  "owner": "Ingolf Lohmann",
+  "updated_at": "2026-12-23",
+  "legend": {
+    "note": "Three independent axes, not one requires_owner bucket.",
+    "authorization": "granted = principal has authorized the obligation | owner_decision_required = a new normative decision is still needed.",
+    "capability": "in_session = technically executable here and now | needs_unproxied_vantage | needs_host | needs_production_credential | needs_cross_client_tool.",
+    "gate": "none | human_production = a live production effect that requires human authorization AT EXECUTION TIME (not satisfiable by prior authorization alone).",
+    "auto_executable": "status open AND unblocked AND authorization=granted AND capability=in_session AND gate=none.",
+    "status": "open | done"
+  },
+  "items": [
+    {"id": "A1", "title": "Backlog-Selektor in make integrieren (make backlog-next)", "priority": 1, "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none", "blocked_by": []},
+    {"id": "A2", "title": "Autonomie-Schleife dokumentieren und querverlinken", "priority": 2, "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none", "blocked_by": ["A1"]},
+    {"id": "O1", "title": "Origin-TLS-Fehlerursache aus un-proxied Vantage lokalisieren", "priority": 1, "status": "open", "authorization": "granted", "capability": "needs_unproxied_vantage", "gate": "none", "blocked_by": [], "notes": "Operative Diagnose, read-only; nicht owner-normativ, sondern capability-blockiert: braucht eine Vantage ohne Re-Signing-Proxy (Owner-Host oder un-proxied Runner)."},
+    {"id": "O2", "title": "Origin-TLS-Fehlkonfiguration beheben", "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_host", "gate": "none", "blocked_by": ["O1"], "notes": "Autorisierte technische Fehlerbehebung; credentialierter Host-Eingriff. Danach Assistant: Negativinvariante + Regressionstest (in_session)."},
+    {"id": "O3", "title": "DNS-Umschaltung raumzeitterminal.de (web-apply)", "priority": 3, "status": "open", "authorization": "granted", "capability": "needs_production_credential", "gate": "human_production", "blocked_by": ["O2"], "notes": "Autorisiert, aber human_production-Gate: credentialierte Live-Mutation verlangt menschliche Freigabe zum Ausfuehrungszeitpunkt, nicht nur Vorab-Autorisierung."},
+    {"id": "O4", "title": "Cross-Client-Verifikation (unabhaengige GitHub-Leseoperation)", "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_cross_client_tool", "gate": "none", "blocked_by": [], "notes": "Unabhaengige maschinelle Pruefverpflichtung; nicht owner-normativ, sondern capability-blockiert auf der Zweitclient-Seite. Claude-seitige Ruecklesung der Merges ist erfolgt, ersetzt aber keine unabhaengige Zweitclient-Pruefung."}
+  ]
+}

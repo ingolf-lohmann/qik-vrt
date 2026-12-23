@@ -170,6 +170,8 @@ class MemoryREST(controller.GitHubREST):
         self._reads = 0
         self.commits = {}
         self.atomic_calls = []
+        self.workflows = "5" * 40
+        self.trees = {}
 
     def ref(self, ref):
         with self.lock:
@@ -216,6 +218,14 @@ class MemoryREST(controller.GitHubREST):
             if method == "GET" and path.startswith("git/commits/"):
                 sha = path.split("/")[-1]
                 return copy.deepcopy(self.commits.get(sha, {"sha": sha, "tree": {"sha": "d" * 40}, "message": "", "parents": []}))
+            if method == "GET" and path.startswith("git/trees/"):
+                sha = path.split("/")[-1]
+                if sha in self.trees:
+                    return copy.deepcopy(self.trees[sha])
+                if sha == "6" * 40:
+                    return {"sha": sha, "truncated": False,
+                            "tree": [{"path": "workflows", "type": "tree", "sha": self.workflows}]}
+                return {"sha": sha, "truncated": False, "tree": [{"path": ".github", "type": "tree", "sha": "6" * 40}]}
             if method == "GET" and path.startswith("pulls/"):
                 return copy.deepcopy(next(p for p in self.prs if p['number'] == int(path.split('/')[1])))
             if method == "GET" and path.startswith("issues/comments/"):
@@ -1179,3 +1189,185 @@ class SuccessorCheckpointTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CauseBoundDeferralTests(unittest.TestCase):
+    """R01-R07: an unclaimable head must not starve other eligible PRs."""
+
+    def setUp(self):
+        fenced_fixture(self)
+        self.helper = controller._writer_fence()
+        self.real_acquire = self.helper.acquire
+        self.forbidden = {}          # pull request -> error type written to the journal
+        self.acquire_calls = []
+
+        def acquire(api, plan, run_id):
+            number = plan["selected"]["pull_request"]
+            self.acquire_calls.append(number)
+            if number in self.forbidden:
+                journal = pathlib.Path(os.environ["RUNNER_TEMP"], "qikvrt-writer-acquire",
+                                       f"acquire-{run_id}-1-1")
+                journal.mkdir(parents=True)
+                (journal / "response.json").write_text(json.dumps({"returncode": 1, "stdout": json.dumps(
+                    {"data": {"updateRefs": None}, "errors": [{"type": self.forbidden[number]}]})}))
+                (journal / "readback.json").write_text(json.dumps(
+                    {"state": "CLAIM_REJECTED", "automatic_retry": False}))
+                blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+                blocked.journal = journal
+                raise blocked
+            return self.real_acquire(api, plan, run_id)
+        patcher = mock.patch.object(self.helper, "acquire", side_effect=acquire)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.api = MemoryREST([pr(459), pr(552)])
+        self.seed_attempt(self.api)
+
+    @staticmethod
+    def seed_attempt(api):
+        # 459 was served before; fair rotation therefore selects 552 first.
+        name = controller.CONTINUATION_REFS + f"attempts/1-459-{459:040x}-{MAIN}-1"
+        api.refs[name] = {"ref": name, "object": {"sha": f"{459:040x}"}}
+
+    def run_once(self, run_id):
+        try:
+            return controller.claim_pr_plan(self.api, controller.observe_pr_plan(self.api), run_id)
+        except controller.SelfHealBlock as exc:
+            return {"blocked": str(exc)}
+
+    def deferrals(self):
+        return sorted(k for k in self.api.refs if "/deferrals/" in k)
+
+    def test_r01_r02_r03_forbidden_head_is_deferred_and_other_pr_progresses(self):
+        self.api.prs = [pr(552), pr(459)]
+        self.forbidden[552] = "FORBIDDEN"
+        first = self.run_once(10)
+        self.assertEqual(first, {"blocked": "CLAIM_REJECTED_FORBIDDEN_DEFERRED"})
+        self.assertEqual(self.deferrals(), [controller.CONTINUATION_REFS
+                                            + f"deferrals/552/{552:040x}-{'5' * 40}-{controller.revalidation_period()}"])
+        second = self.run_once(11)
+        self.assertEqual(second["state"], "SELECTION_CLAIMED")
+        self.assertEqual(second["selected"]["pull_request"], 459)
+        for run_id in range(12, 16):
+            self.assertEqual(self.run_once(run_id)["selected"]["pull_request"], 459)
+        self.assertEqual(self.acquire_calls.count(552), 1)
+
+    def test_r04_head_change_readmits_without_principal_impulse(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        self.run_once(20)
+        self.assertNotIn(552, [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]])
+        self.api.prs[0]["head"]["sha"] = "e" * 40
+        del self.forbidden[552]
+        ranked = [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]]
+        self.assertIn(552, ranked)
+
+    def test_r04_workflow_change_on_main_readmits(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552)]
+        self.run_once(30)
+        self.assertIsNone(controller.observe_pr_plan(self.api)["selected"])
+        self.api.workflows = "4" * 40
+        self.assertEqual(controller.observe_pr_plan(self.api)["selected"]["pull_request"], 552)
+
+    def test_r09_unrelated_main_changes_keep_deferral_and_459_progresses(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        self.run_once(80)
+        served = []
+        for run_id in range(81, 91):
+            # main moves before every run, but its workflow tree does not
+            self.api.refs["refs/heads/main"]["object"]["sha"] = f"{run_id:040x}"
+            for item in self.api.prs:
+                item["base"]["sha"] = f"{run_id:040x}"
+            result = self.run_once(run_id)
+            served.append(result.get("selected", {}).get("pull_request"))
+        self.assertEqual(served, [459] * 10)
+        self.assertEqual(self.acquire_calls.count(552), 1)
+
+    def test_r05_deferral_is_durable_state_not_process_memory(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        self.run_once(40)
+        fresh = MemoryREST([pr(552), pr(459)])
+        fresh.refs = copy.deepcopy(self.api.refs)
+        ranked = [c["pull_request"] for c in controller.observe_pr_plan(fresh)["ranked"]]
+        self.assertEqual(ranked, [459])
+
+    def test_non_forbidden_rejection_is_not_deferred(self):
+        self.forbidden[552] = "STALE_DATA"
+        self.api.prs = [pr(552), pr(459)]
+        self.assertEqual(self.run_once(50), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_missing_journal_is_not_deferred(self):
+        self.api.prs = [pr(552)]
+        with mock.patch.object(self.helper, "acquire", side_effect=self.helper.FenceBlocked("CLAIM_REJECTED")):
+            self.assertEqual(self.run_once(60), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_inconsistent_state_is_never_deferred(self):
+        self.api.prs = [pr(552)]
+        with mock.patch.object(self.helper, "acquire", side_effect=self.helper.FenceBlocked("CLAIM_STATE_INCONSISTENT")):
+            self.assertEqual(self.run_once(70), {"blocked": "CLAIM_STATE_INCONSISTENT"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_malformed_deferral_inventory_blocks(self):
+        name = controller.CONTINUATION_REFS + f"deferrals/552/{552:040x}-{'5' * 40}-{controller.revalidation_period()}"
+        self.api.refs[name] = {"ref": name, "object": {"sha": "not-a-sha"}}
+        with self.assertRaisesRegex(controller.SelfHealBlock, "malformed continuation deferral"):
+            controller.observe_pr_plan(self.api)
+
+    def test_r10_only_the_exact_attempt_journal_counts(self):
+        self.api.prs = [pr(552)]
+        # A FORBIDDEN journal of another attempt of the same run must not count.
+        other = pathlib.Path(os.environ["RUNNER_TEMP"], "qikvrt-writer-acquire", "acquire-90-9-9")
+        other.mkdir(parents=True)
+        (other / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "FORBIDDEN"}]})}))
+        (other / "readback.json").write_text(json.dumps({"state": "CLAIM_REJECTED", "automatic_retry": False}))
+        own = pathlib.Path(os.environ["RUNNER_TEMP"], "own")
+        own.mkdir()
+        (own / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "STALE"}]})}))
+        (own / "readback.json").write_text(json.dumps({"state": "CLAIM_REJECTED", "automatic_retry": False}))
+        blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+        blocked.journal = own
+        with mock.patch.object(self.helper, "acquire", side_effect=blocked):
+            self.assertEqual(self.run_once(90), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_r10_readback_must_confirm_effect_free_rejection(self):
+        self.api.prs = [pr(552)]
+        own = pathlib.Path(os.environ["RUNNER_TEMP"], "own2")
+        own.mkdir()
+        (own / "response.json").write_text(json.dumps({"stdout": json.dumps({"errors": [{"type": "FORBIDDEN"}]})}))
+        (own / "readback.json").write_text(json.dumps({"state": "CLAIM_STATE_INCONSISTENT", "automatic_retry": False}))
+        blocked = self.helper.FenceBlocked("CLAIM_REJECTED")
+        blocked.journal = own
+        with mock.patch.object(self.helper, "acquire", side_effect=blocked):
+            self.assertEqual(self.run_once(91), {"blocked": "CLAIM_REJECTED"})
+        self.assertEqual(self.deferrals(), [])
+
+    def test_r11_incomplete_tree_listing_fails_closed(self):
+        self.api.trees["d" * 40] = {"sha": "d" * 40, "truncated": True,
+                                    "tree": [{"path": "README", "type": "blob", "sha": "1" * 40}]}
+        with self.assertRaisesRegex(controller.SelfHealBlock, "listing incomplete"):
+            controller.observe_pr_plan(self.api)
+        self.api.trees["d" * 40] = {"sha": "d" * 40}
+        with self.assertRaisesRegex(controller.SelfHealBlock, "listing incomplete"):
+            controller.observe_pr_plan(self.api)
+
+    def test_r11_truly_absent_workflows_is_an_exact_state(self):
+        self.api.trees["d" * 40] = {"sha": "d" * 40, "truncated": False,
+                                    "tree": [{"path": "README", "type": "blob", "sha": "1" * 40}]}
+        self.assertEqual(controller.observe_pr_plan(self.api)["workflow_tree"], "0" * 40)
+
+    def test_r12_new_revalidation_period_readmits_once(self):
+        self.forbidden[552] = "FORBIDDEN"
+        self.api.prs = [pr(552), pr(459)]
+        week1 = datetime.datetime(2026, 12, 22, tzinfo=datetime.timezone.utc)
+        week2 = datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)
+        real = controller.revalidation_period
+        with mock.patch.object(controller, "revalidation_period", lambda now=None: real(week1)):
+            self.run_once(100)
+            self.assertEqual([c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]], [459])
+        with mock.patch.object(controller, "revalidation_period", lambda now=None: real(week2)):
+            self.assertIn(552, [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]])

@@ -11,6 +11,12 @@
 # reuses the existing activation chain instead of a new scheduler:
 # periodic wakeup -> reflexive watchdog -> (workflow_run) -> this job.
 #
+# Event activation (docs/QIKVRT_ROUNDTRIP_PROTOCOL_V1.md): a trusted obligation comment
+# on the work item starts OBSERVE/CYCLE at once, and the completion of its own natively
+# dispatched claude.yml run starts VERIFY/ACK. No timer and no human carrier is needed
+# between the steps; the existing wakeup only recovers a lost event. The comment text is
+# never interpolated or executed here; it is read back from the Authority as data.
+#
 # Runs only trusted default-branch code, never for pull_request-triggered
 # watchdog runs, with a job-scoped write permission. Phase OBSERVE only:
 # OBSERVE  = PULL -> COMMENTS -> CAS-PUSH I into refs/qikvrt/watchdog-readback/765/checkpoint;
@@ -24,14 +30,13 @@ on:
   workflow_run:
     workflows:
       - "QIKVRT reflexive repository watchdog"
+      - "claude"
     types: [completed]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
 
 permissions: {}
-
-concurrency:
-  group: qikvrt-watchdog-checkpoint-765-${{ github.repository }}
-  cancel-in-progress: false
 
 jobs:
   durable-obligation-observe:
@@ -39,7 +44,17 @@ jobs:
       github.repository == 'ingolf-lohmann/qik-vrt' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-       github.event.workflow_run.event != 'pull_request')
+       (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'claude' &&
+        github.event.workflow_run.event != 'pull_request') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'claude' &&
+        github.event.workflow_run.event == 'repository_dispatch') ||
+       (github.event_name == 'issue_comment' && github.event.issue.number == 765 &&
+        contains(github.event.comment.body, 'QIKVRT_DISPATCH: claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    # Job level on purpose: a skipped run must not displace a waiting real one.
+    concurrency:
+      group: qikvrt-watchdog-checkpoint-765-${{ github.repository }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
