@@ -130,53 +130,6 @@
       "gate": "none",
       "blocked_by": [],
       "notes": "Physische Uhrensynchronisation auf den Debian-Hosts; credentialgebunden. Logische Ordnung (HLC) ist unabhaengig davon bereits gegeben."
-    },
-    {
-      "id": "A4",
-      "title": "Knotenuebergreifende HLC-Receive-Semantik",
-      "priority": 3,
-      "status": "done",
-      "authorization": "granted",
-      "capability": "in_session",
-      "gate": "none",
-      "blocked_by": []
-    },
-    {
-      "id": "A5",
-      "title": "Kryptografische Versiegelung der zeitlichen Evidenz (time_frontier)",
-      "priority": 3,
-      "status": "done",
-      "authorization": "granted",
-      "capability": "in_session",
-      "gate": "none",
-      "blocked_by": []
-    },
-    {
-      "id": "A6",
-      "title": "Deterministische Replay-Experimente ueber mehrere Mesh-Knoten (Neustart, Uhrregression, Nachrichtenumordnung)",
-      "priority": 4,
-      "status": "done",
-      "authorization": "granted",
-      "capability": "in_session",
-      "gate": "none",
-      "blocked_by": [
-        "A4",
-        "A5"
-      ],
-      "notes": "Als reproduzierbare Testexperimente in-repo moeglich; Live-Mehrknoten braucht Hosts (siehe A7)."
-    },
-    {
-      "id": "A7",
-      "title": "Zeitarchitektur auf dem virtuellen Server qualifizieren (vor IONOS-Origin)",
-      "priority": 5,
-      "status": "open",
-      "authorization": "granted",
-      "capability": "needs_host",
-      "gate": "none",
-      "blocked_by": [
-        "A6",
-        "O6"
-      ]
     }
   ]
 }
