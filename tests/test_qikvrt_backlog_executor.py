@@ -137,6 +137,7 @@ class Wiring(unittest.TestCase):
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
         self.assertIn('workflows: ["QIKVRT reflexive repository watchdog"]', wf)
         self.assertIn("persist-credentials: false", wf)
+        self.assertIn("if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'", wf)
         for use in re.findall(r"uses: (\S+)", wf):
             self.assertRegex(use, r"@[0-9a-f]{40}$")
 
