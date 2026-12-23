@@ -1226,7 +1226,26 @@ def export_rest_successor(api: GitHubREST, root: pathlib.Path, plan: Mapping[str
         writer_fence.publish(api, plan, candidate, effect_ref=key)
     except RuntimeError as exc:
         raise SelfHealBlock(str(exc)) from exc
-    reobserve_selection(api, plan, candidate)
+    reobserve_published(api, plan, candidate, key)
+
+
+def reobserve_published(api: GitHubREST, plan: Mapping[str, Any], candidate: str, effect_ref: str) -> None:
+    """Post-publication readback from the refs themselves.
+
+    The pulls API reports a new head only eventually; right after the atomic
+    publication it may still show the source head, which turned a verified
+    effect into a false BLOCK (run 51236733657: branch and receipt both at the
+    successor). Authority is the branch ref and the receipt ref; the pull
+    request must still be the same opted-in PR on an unchanged main."""
+    selected = plan["selected"]
+    if ((api.ref("refs/heads/" + selected["head_ref"]) or {}).get("object", {}).get("sha") != candidate
+            or (api.ref(effect_ref) or {}).get("object", {}).get("sha") != candidate):
+        raise SelfHealBlock("published successor readback mismatch")
+    pr = api.call("GET", f"pulls/{selected['pull_request']}")
+    if (not eligible_pr(pr, api.repository) or pr["head"]["ref"] != selected["head_ref"]
+            or pr["head"]["sha"] not in (candidate, selected["head_sha"])
+            or api.ref("refs/heads/main")["object"]["sha"] != plan["base_sha"]):
+        raise SelfHealBlock("opt-in, exact head, branch or current main changed")
 
 
 def pr_cli(argv: Sequence[str]) -> int:
