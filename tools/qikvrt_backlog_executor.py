@@ -122,6 +122,25 @@ def _https_probe(host: str, path: str = "/", timeout: float = 20.0) -> dict[str,
     return out
 
 
+def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
+    """Plain-HTTP read on port 80: does the host serve the name at all?"""
+    request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            status, headers = response.status, response.headers
+    except urllib.error.HTTPError as exc:
+        status, headers = exc.code, exc.headers
+    except (OSError, http.client.HTTPException) as exc:
+        return {"host": host, "http80_error": f"{type(exc).__name__}: {exc}"[:200]}
+    return {"host": host, "http80_status": status, "server": headers.get("server"), "location": headers.get("location")}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def _dig(name: str, rtype: str) -> list[str] | None:
     try:
         done = subprocess.run(["dig", "+short", name, rtype], capture_output=True, text=True, timeout=20, check=False)
@@ -146,6 +165,16 @@ def classify_origin(probes: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
         return "DONE", "CLOUDFLARE_ORIGIN_DNS_ERROR"
     if any("dns_error" in p for p in probes) and not statuses:
         return "DONE", "PUBLIC_DNS_DOES_NOT_RESOLVE"
+    # Direct origin (no CDN edge): the host itself refuses the TLS handshake
+    # for the requested name with a TLS alert -- no certificate/SNI binding.
+    alerts = ("TLSV1_ALERT_INTERNAL_ERROR", "SSLV3_ALERT_HANDSHAKE_FAILURE", "TLSV1_UNRECOGNIZED_NAME",
+              "TLSV1_ALERT_UNRECOGNIZED_NAME")
+    if (not statuses and probes and all(p.get("addresses") for p in probes)
+            and all(any(a in (p.get("edge_tls_error") or "") for a in alerts) for p in probes)):
+        return "DONE", "ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME"
+    if (not statuses and probes and all(p.get("addresses") for p in probes)
+            and all("CERTIFICATE_VERIFY_FAILED" in (p.get("edge_tls_error") or "") for p in probes)):
+        return "DONE", "ORIGIN_HOST_PRESENTS_UNTRUSTED_CERTIFICATE"
     return "ATTEMPTED", "NOT_LOCALIZED"
 
 
@@ -159,8 +188,10 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
     dns = {h: {t: dig(h, t) for t in ("A", "AAAA", "CNAME")} for h in hosts}
     zone = ".".join(hosts[0].split(".")[-2:])
     dns["_zone_ns"] = {zone: dig(zone, "NS")}
+    plain: Callable[[str], dict[str, Any]] = ctx.get("http_probe", _http_probe)
+    http80 = [plain(h) for h in hosts]
     state, cause = classify_origin(probes)
-    return {"state": state, "cause": cause, "findings": {"probes": probes, "dns": dns}}
+    return {"state": state, "cause": cause, "findings": {"probes": probes, "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:

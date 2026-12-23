@@ -40,7 +40,7 @@ class FakeAPI:
 
 def ctx(api=None, probe=None):
     c = {"repository": "o/r", "run_id": "1", "main_sha": "s" * 40, "api": api or FakeAPI(),
-         "dig": lambda name, rtype: []}
+         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200}}
     if probe:
         c["probe"] = probe
     return c
@@ -103,6 +103,13 @@ class Origin(unittest.TestCase):
         self.assertEqual(X.classify_origin([dict(cf, http_status=530)])[1], "CLOUDFLARE_ORIGIN_DNS_ERROR")
         self.assertEqual(X.classify_origin([{"http_error": "timeout"}]), ("ATTEMPTED", "NOT_LOCALIZED"))
         self.assertEqual(X.classify_origin([{"server": "nginx", "http_status": 525}]), ("ATTEMPTED", "NOT_LOCALIZED"))
+        # Observed in run 51248618215 from the un-proxied runner (IONOS host, no CDN).
+        alert = {"addresses": ["217.160.0.52"], "edge_tls_error":
+                 "SSLError: [SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1000)"}
+        self.assertEqual(X.classify_origin([alert, dict(alert)]), ("DONE", "ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME"))
+        self.assertEqual(X.classify_origin([alert, {"addresses": ["x"], "edge_tls_error": "timeout"}]),
+                         ("ATTEMPTED", "NOT_LOCALIZED"))
+        self.assertEqual(X.classify_origin([{"edge_tls_error": alert["edge_tls_error"]}]), ("ATTEMPTED", "NOT_LOCALIZED"))
 
     def test_handler_uses_declared_hosts_only(self):
         seen = []
