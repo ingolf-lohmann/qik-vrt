@@ -1,0 +1,76 @@
+name: QIK-VRT backlog executor
+
+# Repository-native, read-only backlog loop: after one item is processed the
+# executor fetches the next itself (tools/qikvrt_backlog_executor.py). It is
+# woken by the existing clock -> watchdog chain; it has no schedule of its own
+# and no repository write right. Receipts are this run's artifact, carried
+# forward by the next run.
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["QIKVRT reflexive repository watchdog"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/qikvrt_backlog_executor.yml"
+      - "docs/QIKVRT_BACKLOG.json"
+      - "tools/qikvrt_backlog_executor.py"
+      - "tools/qikvrt_next_backlog_item.py"
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: qikvrt-backlog-executor-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  execute-next-backlog-items:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Read back the previous run's receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/carry"
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -z "$prev" ]; then echo "carry: no previous successful run"; exit 0; fi
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prev/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name == "qikvrt-backlog-receipts" and .expired == false)] | length')
+          if [ "$count" = 0 ]; then echo "carry: previous artifact absent or expired; starting empty"; exit 0; fi
+          test "$count" = 1
+          gh run download "$prev" -R "$GITHUB_REPOSITORY" -n qikvrt-backlog-receipts -D "$RUNNER_TEMP/carry"
+          echo "carry: run $prev"
+
+      - name: Process backlog items until none is executable here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 -I -B tools/qikvrt_backlog_executor.py \
+            --carry "$RUNNER_TEMP/carry/receipts.json" --output "$RUNNER_TEMP/out"
+          { echo '```json'; cat "$RUNNER_TEMP/out/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish receipts for the next run
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: qikvrt-backlog-receipts
+          path: |
+            ${{ runner.temp }}/out/receipts.json
+            ${{ runner.temp }}/out/summary.json
+          if-no-files-found: error
+          retention-days: 90
