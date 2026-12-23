@@ -73,6 +73,19 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      # Presence only, never the value. It fails before admission and before any model call,
+      # so the autonomy cycle can tell missing model access apart from every other failure and
+      # probe at a fixed interval instead of widening (docs/QIKVRT_STORM_NOOP_CREDENTIAL_HOLD_20261223.md).
+      - name: Model credential present
+        env:
+          MODEL_CREDENTIAL_PRESENT: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        shell: bash
+        run: |
+          if [ "$MODEL_CREDENTIAL_PRESENT" != true ]; then
+            echo "::error::HOLD_MODEL_CREDENTIAL_ABSENT"
+            exit 1
+          fi
+
       - name: Re-derive and admit the obligation from the Authority
         id: receive
         env:
