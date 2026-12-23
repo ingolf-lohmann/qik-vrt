@@ -980,6 +980,54 @@ class RESTTransportRegressionTests(unittest.TestCase):
         self.assertEqual(git_bytes(self.root, 'show', successor + ':main.txt'), b'main addition\n')
         self.assertEqual(git_bytes(self.root, 'show', successor + ':draft.txt'), b'draft addition\n')
 
+    def _successor_case(self):
+        (self.root / 'file.cmd').write_text('main\n'); main = self.commit('main change')
+        git_bytes(self.root, 'checkout', '-b', 'work', self.initial)
+        (self.root / 'new.txt').write_text('draft\n'); source = self.commit('draft change')
+        (self.root / 'file.cmd').write_text('main\n'); (self.root / 'nested/run.sh').unlink()
+        git_bytes(self.root, 'add', '.')
+        tree = git_bytes(self.root, 'write-tree').decode().strip()
+        candidate = git_bytes(self.root, 'commit-tree', tree, '-p', source, '-p', main,
+                              '-m', 'legitimate successor', env=self.env).decode().strip()
+        return main, source, candidate
+
+    def test_lagging_pull_request_head_after_verified_publication_is_not_a_block(self):
+        # Run 51236733657: branch and receipt were at the successor while
+        # GET pulls/N still reported the source head.
+        main, source, candidate = self._successor_case()
+        api = GitDataREST(self.root, main, source); plan = self.plan(api)
+        real_call = api.call
+        def lagging(method, path, payload=None):
+            value = real_call(method, path, payload)
+            if method == 'GET' and path == f"pulls/{plan['selected']['pull_request']}" and api.atomic_calls:
+                value = copy.deepcopy(value); value['head']['sha'] = source
+            return value
+        api.call = lagging
+        controller.export_rest_successor(api, self.root, plan, candidate)
+        self.assertEqual(api.ref('refs/heads/work/pr-437')['object']['sha'], candidate)
+
+    def test_post_publication_readback_still_blocks_on_foreign_head_or_moved_main(self):
+        main, source, candidate = self._successor_case()
+        for mutation in ('foreign_head', 'main_moved', 'receipt_missing'):
+            with self.subTest(mutation=mutation):
+                api = GitDataREST(self.root, main, source); plan = self.plan(api)
+                real_call, real_ref = api.call, api.ref
+                def call(method, path, payload=None, real_call=real_call, api=api, plan=plan):
+                    value = real_call(method, path, payload)
+                    if (mutation == 'foreign_head' and method == 'GET' and api.atomic_calls
+                            and path == f"pulls/{plan['selected']['pull_request']}"):
+                        value = copy.deepcopy(value); value['head']['sha'] = 'f' * 40
+                    return value
+                def ref(name, real_ref=real_ref, api=api):
+                    if api.atomic_calls and mutation == 'main_moved' and name == 'refs/heads/main':
+                        return {'ref': name, 'object': {'sha': 'e' * 40}}
+                    if api.atomic_calls and mutation == 'receipt_missing' and '/effects/' in name:
+                        return None
+                    return real_ref(name)
+                api.call, api.ref = call, ref
+                with self.assertRaises(controller.SelfHealBlock):
+                    controller.export_rest_successor(api, self.root, plan, candidate)
+
     def test_rest_successor_exports_exact_tree_commit_and_nonforce_ref(self):
         (self.root / 'file.cmd').write_text('main\n'); main = self.commit('main change')
         git_bytes(self.root, 'checkout', '-b', 'work', self.initial)
