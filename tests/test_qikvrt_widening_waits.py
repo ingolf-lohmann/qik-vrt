@@ -91,6 +91,12 @@ class WideningWaitTests(unittest.TestCase):
         sleeps = self.bridge("qikvrt_ruleset_authority_dispatch_bridge.yml", 100)
         self.assertEqual(sleeps[:6], [3, 6, 12, 24, 48, 7])
 
+    def test_chain_retry_does_not_depend_on_the_watchdog_wakeup(self):
+        text = (ROOT / ".github/workflows/qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
+        triggers, jobs = text.split("\njobs:\n", 1)
+        self.assertIn("\n  schedule:\n    - cron:", triggers)
+        self.assertIn("github.event_name == 'schedule'", jobs)
+
     def test_no_new_fixed_rate_waits(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
                                  "scripts", "tools", "src", "runtime"], capture_output=True, text=True, check=True)

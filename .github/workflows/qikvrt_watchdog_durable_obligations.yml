@@ -14,7 +14,9 @@
 # Event activation (docs/QIKVRT_ROUNDTRIP_PROTOCOL_V1.md): a trusted obligation comment
 # on the work item starts OBSERVE/CYCLE at once, and the completion of its own natively
 # dispatched claude.yml run starts VERIFY/ACK. No timer and no human carrier is needed
-# between the steps; the existing wakeup only recovers a lost event. The comment text is
+# between the steps. The schedule below only recovers lost events and due retries. It is
+# independent of the periodic watchdog wakeup, which holds on purpose while old watchdog runs
+# are unresolved and therefore must not be the only carrier of a retry. The comment text is
 # never interpolated or executed here; it is read back from the Authority as data.
 #
 # Runs only trusted default-branch code, never for pull_request-triggered
@@ -34,6 +36,8 @@ on:
     types: [completed]
   issue_comment:
     types: [created]
+  schedule:
+    - cron: '13,43 * * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -43,7 +47,7 @@ jobs:
     if: >-
       github.repository == 'ingolf-lohmann/qik-vrt' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'claude' &&
         github.event.workflow_run.event != 'pull_request') ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'claude' &&

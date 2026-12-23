@@ -69,7 +69,11 @@ QIKVRT_EXPECT: digest
 | 6 VERIFY, ACK | Ende des `claude`-Laufs | `acked` samt Beleg, in einem CAS-Schritt |
 | 7 CONTINUE | gleicher Lauf | nächste Verpflichtung |
 
-Der vorhandene periodische Wakeup startet die Kette nur dann, wenn ein Ereignis verloren ging.
+Ein eigener Zeitplan der Kette holt nur verlorene Ereignisse und fällige Neuversuche nach. Er ist vom
+Watchdog-Wakeup unabhängig, denn dieser hält absichtlich an, solange alte Watchdog-Läufe ungeklärt sind.
+**Befund vom 2026-12-23:** Versuch 2 des ersten Testauftrags war ab 09:44:09 UTC fällig und bis 09:52 UTC
+nicht gestartet. Der Wakeup lief real etwa alle fünf bis sieben Stunden und scheiterte viermal in Folge an
+sieben seit September und Oktober hängenden Läufen.
 
 ## 5. Die vier Annahmen und ihre Absicherung
 
@@ -104,7 +108,7 @@ Der vorhandene periodische Wakeup startet die Kette nur dann, wenn ein Ereignis 
   nach einem Fehlschlag nach 5; der Abstand verdoppelt sich jedes Mal. Aufgegeben wird nie. Der neue
   Versuch ist gespeichert, bevor er startet. Beweis: `docs/QIKVRT_WIDENING_WAIT_V1.md`.
 - **Offen:** API-Limits, fehlende oder abgelaufene Claude-Zugangsdaten und Ausfälle von GitHub. Der
-  Neuversuch braucht seinerseits ein Ereignis oder den Wakeup. Es gibt keine garantierte Frist.
+  Neuversuch braucht seinerseits ein Ereignis oder den Zeitplan; GitHub führt Zeitpläne oft Stunden verspätet aus. Es gibt keine garantierte Frist.
 - **Prüfung:** Für den Abnahmetest vorab eine Frist festlegen; Überschreitung ist ein Fehlschlag.
 
 ## 6. Befunde aus der Prüfung von PR #791
