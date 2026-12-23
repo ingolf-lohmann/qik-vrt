@@ -4,7 +4,7 @@ name: Issue agent auto-finish
 
 on:
   workflow_run:
-    workflows: ["QIKVRT CI", "QIKVRT requested review executor"]
+    workflows: ["QIKVRT CI", "QIKVRT requested review executor", "QIKVRT watchdog periodic wakeup"]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -19,12 +19,26 @@ permissions:
   issues: read
   pull-requests: read
 
+# A displaced or skipped run did nothing (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
 concurrency:
-  group: issue-agent-autofinish-${{ github.repository }}
+  group: issue-agent-autofinish-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
+  quota:
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 50
+
   finish:
+    needs: quota
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+    if: >-
+      needs.quota.outputs.admit == 'true' &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
