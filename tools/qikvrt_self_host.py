@@ -50,12 +50,6 @@ MESH_ROLE_POLICIES = ["policy/CANONICAL_UPSTREAM_REMOTE_V1.json",
 MONOLITH_APPLICATION_ID = 0x51495654
 MONOLITH_MAX_FILES = 4096
 MONOLITH_MAX_FILE_BYTES = 16 * 1024 * 1024
-# Every SQLite table admitted inside a portable monolith. The embedded TEMDD
-# ledger owns meta/events plus the event_time time side-channel; carrier and
-# repository_files carry the packaged source. Any ledger schema addition must be
-# admitted here too, or portable export/restore fails MONOLITH_UNADMITTED_SCHEMA.
-MONOLITH_ALLOWED_TABLES = frozenset(
-    {"carrier", "meta", "events", "event_time", "sqlite_sequence", "repository_files"})
 MESH_PORTABLE_FILES = ["docs/monitor/mesh-file-codec.js", "docs/monitor/mesh-file-client.js",
                        "docs/monitor/mesh-file-view.js", "docs/monitor/mesh-file-store.mjs"]
 MESH_COMPONENT_FILES = {
@@ -1510,7 +1504,7 @@ def materialized_monolith(store, pin, *, check_runtime=True):
     for suffix in ("-wal", "-shm", "-journal"):
         sidecar = Path(str(store) + suffix)
         if sidecar.exists() or sidecar.is_symlink(): private_path(sidecar)
-    allowed_tables = MONOLITH_ALLOWED_TABLES
+    allowed_tables = {"carrier", "meta", "events", "sqlite_sequence", "repository_files"}
     with contextlib.closing(sqlite3.connect(store.as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         if (db.execute("PRAGMA application_id").fetchone() != (MONOLITH_APPLICATION_ID,)
@@ -2560,11 +2554,11 @@ def native_carrier(package, pin, config, config_path, binding, token):
                 raise native.Hold(str(exc)) from exc
             return self.subject
 
-        def append(self, event, inbound_hlc=None):
+        def append(self, event):
             with self.ledger.condition:
                 self.ensure_subject()
                 if hasattr(self, "peer_rules"): self.peer_rules.enforce_event(event)
-                return self.ledger.append(event, inbound_hlc=inbound_hlc)
+                return self.ledger.append(event)
 
     runtime_instance = SealedRuntime()
     ingress = server = None
