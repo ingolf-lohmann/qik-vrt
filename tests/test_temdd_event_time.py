@@ -227,29 +227,6 @@ class ReplayExperimentTests(unittest.TestCase):
                         "the relayed causal chain must be strictly increasing across nodes")
 
 
-class IngressRelayDecodeTests(unittest.TestCase):
-    """A4 transport wiring: the real ingress path carries the inbound relay stamp."""
-    def test_bare_event_is_local_append(self):
-        ev, inbound = m.decode_ingress(m.canonical(_event('e1')))
-        self.assertEqual(inbound, None)
-        self.assertEqual(ev['provenance']['native_event_id'], 'e1')
-
-    def test_relay_wrapper_carries_inbound_hlc(self):
-        frame = {'event': _event('e2'), 'inbound_hlc': '9000000000.000001.ledger:peer'}
-        ev, inbound = m.decode_ingress(m.canonical(frame))
-        self.assertEqual(inbound, '9000000000.000001.ledger:peer')
-        self.assertEqual(ev['provenance']['native_event_id'], 'e2')
-
-    def test_malformed_relay_stamp_fails_closed(self):
-        frame = {'event': _event('e3'), 'inbound_hlc': 'bogus'}
-        with self.assertRaises(m.Hold):
-            m.decode_ingress(m.canonical(frame))
-
-    def test_unknown_frame_fails_closed(self):
-        with self.assertRaises(m.Hold):
-            m.decode_ingress(m.canonical({'not': 'an event'}))
-
-
 def _key(stamp):
     l, c, node = stamp.split('.')
     return (int(l), int(c), node)

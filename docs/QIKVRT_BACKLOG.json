@@ -167,40 +167,16 @@
     },
     {
       "id": "A7",
-      "title": "Zeitarchitektur auf dem virtuellen Server qualifizieren (read-only Readback)",
+      "title": "Zeitarchitektur auf dem virtuellen Server qualifizieren (vor IONOS-Origin)",
       "priority": 5,
-      "status": "open",
-      "authorization": "granted",
-      "capability": "needs_unproxied_vantage",
-      "gate": "none",
-      "blocked_by": [
-        "A6"
-      ],
-      "notes": "Read-only: HLC-Stempel, Zeit-Frontier und evidence_certificate vom laufenden virtuellen Server zuruecklesen. Nicht pauschal ein menschlicher Schritt."
-    },
-    {
-      "id": "O7",
-      "title": "Live-Redeploy des virtuellen Servers (Railway/Host) mit A4-A6-Stand",
-      "priority": 5,
-      "status": "open",
-      "authorization": "granted",
-      "capability": "needs_production_credential",
-      "gate": "human_production",
-      "blocked_by": [],
-      "notes": "Credentialierter Produktions-Deploy (Railway qikvrt-cloud-transputer / universal-terminal). Menschliche Freigabe zur Ausfuehrungszeit; nicht autonom gefeuert."
-    },
-    {
-      "id": "A5b",
-      "title": "Unabhaengiger kryptografischer Anker der Zeit-Evidenz (Signatur/externe Notarisierung)",
-      "priority": 4,
       "status": "open",
       "authorization": "granted",
       "capability": "needs_host",
       "gate": "none",
       "blocked_by": [
-        "A5"
-      ],
-      "notes": "time_frontier/evidence_certificate sind on-demand verifizierbar, aber ohne unabhaengigen Anker; echte Versiegelung braucht Schluesselobhut/externe Notarisierung (Owner-/Host-Domaene)."
+        "A6",
+        "O6"
+      ]
     }
   ]
 }
