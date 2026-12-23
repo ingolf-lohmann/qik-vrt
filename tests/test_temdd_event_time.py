@@ -250,6 +250,24 @@ class MonolithSchemaCouplingTests(unittest.TestCase):
                         f"ledger tables not admitted by monolith: {tables - set(host.MONOLITH_ALLOWED_TABLES)}")
 
 
+class RuntimeSignatureCouplingTests(unittest.TestCase):
+    """The ingress calls runtime.append(event, inbound_hlc=...). Every runtime must accept
+    AND forward it: a missing parameter killed the packaged ingress without a reply."""
+    def test_every_runtime_append_forwards_the_inbound_stamp(self):
+        import ast
+        found = 0
+        for name in ('src/qikvrt_temdd_event_ledger.py', 'tools/qikvrt_self_host.py'):
+            for cls in ast.walk(ast.parse((ROOT / name).read_text(encoding='utf-8'))):
+                if not isinstance(cls, ast.ClassDef) or not cls.name.endswith('Runtime'):
+                    continue
+                for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'append'):
+                    found += 1
+                    self.assertIn('inbound_hlc', [a.arg for a in fn.args.args], cls.name)
+                    self.assertIn('inbound_hlc', [k.arg for c in ast.walk(fn) if isinstance(c, ast.Call)
+                                                  for k in c.keywords], cls.name)
+        self.assertEqual(found, 2)
+
+
 class IngressRelayDecodeTests(unittest.TestCase):
     """A4 transport wiring: the real ingress path carries the inbound relay stamp."""
     def test_bare_event_is_local_append(self):

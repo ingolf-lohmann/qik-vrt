@@ -2560,11 +2560,11 @@ def native_carrier(package, pin, config, config_path, binding, token):
                 raise native.Hold(str(exc)) from exc
             return self.subject
 
-        def append(self, event):
+        def append(self, event, inbound_hlc=None):
             with self.ledger.condition:
                 self.ensure_subject()
                 if hasattr(self, "peer_rules"): self.peer_rules.enforce_event(event)
-                return self.ledger.append(event)
+                return self.ledger.append(event, inbound_hlc=inbound_hlc)
 
     runtime_instance = SealedRuntime()
     ingress = server = None
