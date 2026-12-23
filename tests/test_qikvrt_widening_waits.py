@@ -100,21 +100,28 @@ class WideningWaitTests(unittest.TestCase):
         self.assertNotIn("schedule:", triggers)              # one clock only
         self.assertNotIn("workflow_run.conclusion", jobs)    # a failed or holding wakeup counts too
 
-    def test_exhausted_api_quota_sets_the_alarm_to_its_release(self):
+    def test_every_failed_cycle_arms_an_alarm(self):
         text = (ROOT / ".github/workflows/qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
-        step = text[text.index("        id: quota\n"):]
+        step = text[text.index("        id: fallback\n"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):step.index("\n      - name:")]
         body = "".join(line[10:] for line in step.splitlines(True))
-        for answer, expected in (("0 1798024000", "wake_at=2026-12-23T11:06:40Z\n"), ("17 1798024000", ""), ("null null", "")):
+        now = 1_798_020_000
+        for answer, failed, wait, following in ((f"0 {now + 777}", "0", 777, "0"), (f"0 {now + 777}", "3", 777, "3"),
+                                                ("17 1", "0", 300, "1"), ("17 1", "3", 2400, "4"),
+                                                ("17 1", "9", 153600, "9"), ("null null", "1", 600, "2"),
+                                                ("", "x", 300, "1")):
             with tempfile.TemporaryDirectory() as directory:
                 folder = pathlib.Path(directory)
                 (folder / "gh").write_text(f"#!/bin/bash\necho '{answer}'\n")
-                (folder / "gh").chmod(0o700)
-                (folder / "out").touch()
-                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_OUTPUT": str(folder / "out")}
+                (folder / "date").write_text(f"#!/bin/bash\ncase \"$*\" in '-u +%s') echo {now};; *) shift 2; echo \"${{1#@}}\";; esac\n")
+                for name in ("gh", "date"):
+                    (folder / name).chmod(0o700)
+                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}",
+                       "GITHUB_OUTPUT": str(folder / "out"), "FAILED": failed}
                 subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
-                self.assertEqual((folder / "out").read_text(), expected)
+                self.assertEqual((folder / "out").read_text(), f"wake_at={now + wait}\nfailed_cycles={following}\n")
         self.assertIn("if: always() && needs.durable-obligation-observe.outputs.wake_at != ''", text)
+        self.assertIn('-f "inputs[failed_cycles]=$FAILED"', text)
 
     def test_no_new_fixed_rate_waits(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
