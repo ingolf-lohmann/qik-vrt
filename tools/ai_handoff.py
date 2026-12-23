@@ -259,7 +259,7 @@ def historical_readonly_watchdog_retry(action: dict[str, Any], subject: dict[str
             # REST metadata and archive reads. No fixture/cache-only substitute.
             pins = {".github/workflows/qikvrt_ci.yml": "e848529d8d4f938a7b7bcf502754579b82baf4493979ff90ac55a808e024feff",
                     "tools/qikvrt_self_host_container.py": "174e1858cd5ff35f0b01f5d6487e2f78d8054d33ea0f8b6bc50b6b714784d613",
-                    "tools/qikvrt_self_host.py": "f332bd157258cf29f3f574329874d1dba7644f13d730becfe6dec9c8e693fdd7"}
+                    "tools/qikvrt_self_host.py": "17a98392214f9dd9aeb1876da557632ee9c20f05d12d14fa6ca580bc1f0eb3d3"}
             for name, digest in pins.items():
                 source = ROOT / name
                 if source.is_symlink() or not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
