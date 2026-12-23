@@ -31,6 +31,12 @@ concurrency:
 
 jobs:
   execute-next-backlog-items:
+    # Event ingress dedup: a GitHub event can change a backlog item only through
+    # a push of the backlog or executor (push trigger). Items blocked on the
+    # outside world (host, DNS) are re-checked on the clock's replay ticks: the
+    # watchdog runs the clock dispatched. Other watchdog completions are
+    # no-ops here and were 95 idle runs in 6 h against the installation limit.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
