@@ -44,24 +44,10 @@ beim Empfang — die gemessene Empfangszeit mit Unsicherheitsangabe. Das entspri
 genau `MESH_ACTIVATION.simultaneous_receive` (logical_ping_id, gemessene
 Empfangszeiten, Uhrenunsicherheit, keine absolute Gleichzeitigkeit).
 
-## Integration in den Event-Ledger (umgesetzt)
+## Integrationspfad
 
-Jedes native Ereignis im TEMDD-Ledger wird jetzt mit einem HLC-Stempel versehen
-(`src/qikvrt_temdd_event_ledger.py`). Entscheidend und versiegelungstreu: Der
-Stempel liegt in einer **separaten Tabelle `event_time` (seq → hlc)**, die der
-Frontier-Hash (`SELECT * FROM events`) nicht liest. Der kanonische
-Ereigniskörper, seine Digests und die Effect-Ack-Kette bleiben **byte-identisch**
-— nachgewiesen durch die unveränderte, grüne Ledger-/Effect-Ack-Testsuite.
-Gelesen wird der Stempel über `Ledger.event_hlc(seq)`.
-
-### Deterministischer Modus (Eigenzeit / Superdeterminismus, opt-in)
-
-`Ledger(..., hlc_clock=<callable>)` ersetzt die Wall-Clock-Quelle durch eine
-deterministische Zeitfolge. Zwei unabhängige Stores mit demselben Subjekt und
-derselben Uhr erzeugen dieselbe Eigenzeit-Sequenz — reproduzierbare Experimente
-mit voller Kontrolle. Standard ist die Wall-Clock; der deterministische Modus ist
-ausschließlich explizit, verändert das native Journal nie und ist vom
-Produktionsbetrieb entkoppelt.
-
-Offen bleibt die physische Host-Uhrendisziplin (NTP/chrony/PTP), als
-`needs_host`-Punkt geführt; sie ist von der logischen Ordnung unabhängig.
+Der HLC ist als eigenständiger, getesteter Mechanismus vorhanden. Die Einbettung
+in `src/qikvrt_temdd_event_ledger.py` (HLC-Stempel neben der UTC-Zeit je Event)
+ist als Backlog-Punkt geführt und `in_session` — also regulär von der
+Autonomieschleife bearbeitbar, ohne Host-Zugang. Die Host-Uhrendisziplin ist als
+`needs_host`-Punkt geführt.
