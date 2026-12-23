@@ -1208,8 +1208,11 @@ def export_rest_successor(api: GitHubREST, root: pathlib.Path, plan: Mapping[str
         expected_tree = local_git(root, "rev-parse", sha + "^{tree}").decode().strip()
         tree = create_rest_tree(api, {"base_tree": parent_tree, "tree": entries}, expected_tree)
         if tree.get("sha") != expected_tree: raise SelfHealBlock("outgoing tree mismatch")
+        # GitHub stores the commit message verbatim (API-created commits carry no
+        # trailing newline). Send git's exact message bytes, so the remote commit
+        # hashes to the same id; stripping the newline made every successor mismatch.
         created = api.call("POST", "git/commits", {"tree": expected_tree, "parents": parents,
-                           "message": message.rstrip("\n"), **identities})
+                           "message": message, **identities})
         if created.get("sha") != sha: raise SelfHealBlock("outgoing commit mismatch")
         if api.call("GET", f"git/commits/{sha}").get("tree", {}).get("sha") != expected_tree:
             raise SelfHealBlock("outgoing commit independent readback mismatch")

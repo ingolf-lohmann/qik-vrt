@@ -874,7 +874,8 @@ class GitDataREST(MemoryREST):
                 date = datetime.datetime.fromisoformat(identity['date'])
                 zone = date.strftime('%z')
                 headers.append(f"{role} {identity['name']} <{identity['email']}> {int(date.timestamp())} {zone}")
-            raw = ('\n'.join(headers) + '\n\n' + payload['message'] + '\n').encode()
+            # Model GitHub faithfully: the message is stored verbatim, no newline added.
+            raw = ('\n'.join(headers) + '\n\n' + payload['message']).encode()
             result = {'sha': git_bytes(self.root, 'hash-object', '-w', '-t', 'commit', '--stdin', data=raw).decode().strip()}
         elif method == 'PATCH' and path.startswith('git/refs/heads/'):
             assert payload['force'] is False
