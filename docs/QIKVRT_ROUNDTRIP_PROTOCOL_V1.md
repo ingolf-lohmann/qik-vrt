@@ -72,7 +72,8 @@ QIKVRT_EXPECT: digest
 Fortlaufender Betrieb: Solange eine Verpflichtung offen ist, schläft ein Wecker-Job genau bis zu ihrem nächsten
 Termin und startet die Kette dann erneut; wartet weitere Arbeit, geht es sofort weiter. Ist nichts offen, gibt es
 keinen Wecker und keinen Verbrauch. Ein Lauf ohne Beleg wird an seinem Namen erkannt (Schlüssel und Versuch),
-sodass nach 5 statt 45 Minuten neu versucht wird. Endet das Kontingent, wächst der Abstand, bis es wieder reicht.
+sodass nach 5 statt 45 Minuten neu versucht wird. Reicht das Claude-Kontingent nicht, wächst der Abstand, bis es wieder reicht. Ist das API-Kontingent von GitHub
+erschöpft, steht der Wecker genau auf dem Zeitpunkt, an dem GitHub es wieder freigibt.
 
 Verlorene Ereignisse und fällige Neuversuche holt der einzige Taktgeber des Repositorys nach: Jeder beendete
 Wakeup startet die Kette, auch wenn er selbst anhält, weil alte Watchdog-Läufe ungeklärt sind.
