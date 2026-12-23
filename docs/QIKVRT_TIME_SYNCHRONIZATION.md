@@ -26,10 +26,14 @@ einen **Hybrid-Logical-Clock-Stempel** (HLC, Kulkarni et al. 2014): eine
 physische Komponente `l` (ms, nah an der Wall-Clock gehalten) plus einen
 logischen Zähler `c`, dazu die Knoten-ID. Daraus ergibt sich:
 
-- **Kausaltreue:** Wenn Ereignis a vor b passiert (lokal oder per Nachricht),
-  dann `hlc(a) < hlc(b)`.
-- **Gesamtordnung:** `(l, c, node)` ordnet alle Ereignisse des Mesh eindeutig;
-  die Knoten-ID bricht Gleichstände deterministisch.
+- **Gesamtordnung:** `(l, c, node)` ordnet alle Ereignisse eindeutig; die
+  Knoten-ID bricht Gleichstände deterministisch.
+- **Kausaltreue — mit Receive-Übernahme (A4):** `a → b ⇒ hlc(a) < hlc(b)` gilt
+  lokal immer und **knotenübergreifend genau dann**, wenn ein relayed Ereignis
+  mit seinem eingehenden HLC-Stempel übernommen wird (`append(event,
+  inbound_hlc=...)` → `_hlc_recv`). Reine lokale Append-Stempelung liefert nur
+  eine Totalordnung pro Store, **keine** knotenübergreifende Kausalität — die
+  Umkehrung `hlc(a) < hlc(b) ⇒ a → b` gilt ohnehin nie.
 - **Lesbarkeit:** `l` bleibt innerhalb eines beschränkten Versatzes zur echten
   Zeit, Stempel bleiben menschlich interpretierbar.
 - **Driftwarnung:** Liegt die physische Komponente eines Peers unplausibel weit
@@ -63,5 +67,29 @@ mit voller Kontrolle. Standard ist die Wall-Clock; der deterministische Modus is
 ausschließlich explizit, verändert das native Journal nie und ist vom
 Produktionsbetrieb entkoppelt.
 
-Offen bleibt die physische Host-Uhrendisziplin (NTP/chrony/PTP), als
-`needs_host`-Punkt geführt; sie ist von der logischen Ordnung unabhängig.
+### Versiegelung der zeitlichen Evidenz (A5)
+
+Die separate Tabelle erhält den Events-Frontier unverändert — schafft aber eine
+eigene Integritätspflicht. `Ledger.time_frontier()` bildet daher einen
+**separaten, manipulationssensitiven Zeit-Evidenz-Hash**, der je Ereignis
+`(seq, hlc, body_digest)` bindet: Eine nachträgliche Änderung an `event_time`
+bleibt für den Events-Frontier unsichtbar, wird aber vom Zeit-Frontier erkannt.
+`Ledger.evidence_certificate()` liefert beide Frontiers gemeinsam und bindet so
+Ereignisidentität und Zeitinformation, jede für sich prüfbar.
+
+### Drei Zeitebenen, nicht vermischt
+
+Physische Zeit (reale Uhren, NTP/chrony/PTP — Host/`needs_host`), logische Zeit
+(Ordnung verteilter Ereignisse — HLC, oben) und experimentelle Eigenzeit
+(kontrollierte, reproduzierbare Entwicklung — deterministischer Uhrmodus). Der
+deterministische Modus ist ein **Simulationsinstrument**; er ist für sich genommen
+**kein** physikalischer Eigenzeitnachweis und **kein** Nachweis eines
+quantenphysikalischen Superdeterminismus.
+
+### Offen / weiterführend
+
+Physische Host-Uhrendisziplin (NTP/chrony/PTP, `needs_host`, von der logischen
+Ordnung unabhängig); knotenübergreifende Replay-Experimente über mehrere
+Mesh-Knoten inkl. Neustart, Uhrregression und Nachrichtenumordnung (A6); und die
+Qualifikation der Zeitarchitektur auf dem virtuellen Server vor der Übertragung
+auf den IONOS-Origin (A7, `needs_host`).
