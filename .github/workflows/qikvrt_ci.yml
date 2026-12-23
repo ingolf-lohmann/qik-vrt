@@ -1573,6 +1573,25 @@ jobs:
           retention-days: 30
       # By the exact IDs the uploads returned: a name lookup right after upload
       # can miss a just-finalized artifact (observed on main 22bc34c5, aaec3ac6).
+      # Even an ID can briefly be unknown to the download service (PR #849 runs
+      # 51353364984, 51360755524), so wait until both IDs are served first.
+      - name: Wait until both uploaded artifacts are retrievable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTAINER_ARTIFACT_ID: ${{ steps.container-evidence-upload.outputs.artifact-id }}
+          CARRIER_ARTIFACT_ID: ${{ steps.original-carrier-upload.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          for id in "$CONTAINER_ARTIFACT_ID" "$CARRIER_ARTIFACT_ID"; do
+            case "$id" in ''|*[!0-9]*) echo "BLOCK: upload returned no artifact id" >&2; exit 1;; esac
+            for attempt in $(seq 1 24); do
+              if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" --jq '.expired == false' 2>/dev/null | grep -qx true; then
+                echo "QIKVRT_ARTIFACT_RETRIEVABLE id=$id attempt=$attempt"; continue 2
+              fi
+              sleep 5
+            done
+            echo "BLOCK: artifact $id not retrievable within 120 s" >&2; exit 1
+          done
       - name: Read the actual uploaded image artifact back
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

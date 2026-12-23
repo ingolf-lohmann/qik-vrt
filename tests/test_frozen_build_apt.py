@@ -121,6 +121,8 @@ class FrozenBuildAPT(unittest.TestCase):
         self.assertIn("id: original-carrier-upload", original)
         for step in ("container-evidence-upload", "original-carrier-upload"):
             self.assertIn("artifact-ids: ${{ steps." + step + ".outputs.artifact-id }}", result)
+        wait = result.index("- name: Wait until both uploaded artifacts are retrievable")
+        self.assertLess(wait, result.index("- name: Read the actual uploaded image artifact back"))
         self.assertIn("restore_artifact_package", result)
         self.assertIn("carrier_archive_check", result)
         readback = workflow.split("\n  container_public_readback:", 1)[1]
