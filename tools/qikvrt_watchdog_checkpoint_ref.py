@@ -216,6 +216,12 @@ def write_checkpoint(api: Api, *, repository: str, issue: int, expected: str | N
         raise RefStoreHold("CHECKPOINT_CAS_CONFLICT")
     check_monotony(previous, current)
     data = rb._canonical(current) + b"\n"
+    if expected is not None and previous is not None and rb._canonical(previous) + b"\n" == data:
+        # observe(s) = s: an unchanged checkpoint writes no object and moves no ref
+        # (docs/QIKVRT_STORM_NOOP_CREDENTIAL_HOLD_20261223.md). The CAS readback above already
+        # bound `expected` to the current ref, so the existing version is the persisted one.
+        return {"state": "CHECKPOINT_UNCHANGED", "ref": name, "commit": expected, "parent": expected,
+                "body_sha256": rb._sha256(data), "effect_ack_done": False}
     try:
         blob = api.call("POST", "git/blobs", {"content": base64.b64encode(data).decode("ascii"),
                                               "encoding": "base64"})
