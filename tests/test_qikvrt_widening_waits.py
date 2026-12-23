@@ -100,6 +100,22 @@ class WideningWaitTests(unittest.TestCase):
         self.assertNotIn("schedule:", triggers)              # one clock only
         self.assertNotIn("workflow_run.conclusion", jobs)    # a failed or holding wakeup counts too
 
+    def test_exhausted_api_quota_sets_the_alarm_to_its_release(self):
+        text = (ROOT / ".github/workflows/qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
+        step = text[text.index("        id: quota\n"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):step.index("\n      - name:")]
+        body = "".join(line[10:] for line in step.splitlines(True))
+        for answer, expected in (("0 1798024000", "wake_at=2026-12-23T11:06:40Z\n"), ("17 1798024000", ""), ("null null", "")):
+            with tempfile.TemporaryDirectory() as directory:
+                folder = pathlib.Path(directory)
+                (folder / "gh").write_text(f"#!/bin/bash\necho '{answer}'\n")
+                (folder / "gh").chmod(0o700)
+                (folder / "out").touch()
+                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_OUTPUT": str(folder / "out")}
+                subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
+                self.assertEqual((folder / "out").read_text(), expected)
+        self.assertIn("if: always() && needs.durable-obligation-observe.outputs.wake_at != ''", text)
+
     def test_no_new_fixed_rate_waits(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
                                  "scripts", "tools", "src", "runtime"], capture_output=True, text=True, check=True)
@@ -112,6 +128,28 @@ class WideningWaitTests(unittest.TestCase):
             if hits:
                 found[name] = len(hits)
         self.assertEqual(found, {name: count for name, (count, _reason) in FIXED.items()})
+
+
+# A displaced or skipped run did nothing and must not start work (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+WORKFLOWS = ROOT / ".github/workflows"
+IDLE = ("github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\",\"skipped\"]'), "
+        "github.event.workflow_run.conclusion)")
+
+
+class WorkflowStormTests(unittest.TestCase):
+    def test_consumers_ignore_displaced_runs_without_displacing_real_ones(self):
+        for name, guards in (("qikvrt_autonomous_pr_continuation.yml", 1), ("qikvrt_expected_head_promotion.yml", 2)):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8").replace('\\"', '"')
+            group = re.search(r"(?m)^concurrency:\n  group: (.+)$", text)[1]
+            self.assertTrue(group.endswith("${{ (" + IDLE + ") && format('-noop-{0}', github.run_id) || '' }}"), name)
+            self.assertEqual(text.count("!(" + IDLE + ")"), guards, name)
+
+    def test_chain_does_not_listen_to_the_watchdog(self):
+        text = (WORKFLOWS / "qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
+        triggers = text[text.index("\non:\n"):text.index("\npermissions:")]
+        self.assertNotIn("reflexive", triggers)
+        for source in ('"claude"', '"QIKVRT watchdog periodic wakeup"', "issue_comment", "workflow_dispatch"):
+            self.assertIn(source, triggers)
 
 
 if __name__ == "__main__":

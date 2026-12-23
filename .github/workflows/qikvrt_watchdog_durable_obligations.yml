@@ -8,8 +8,8 @@
 # workflow is the byte-pinned read-only watchdog (tools/ai_handoff.py
 # historical_readonly_watchdog_retry, sha256 e67dc768...) whose automated
 # re-run admission depends on it holding no write permission. This workflow
-# reuses the existing activation chain instead of a new scheduler:
-# periodic wakeup -> reflexive watchdog -> (workflow_run) -> this job.
+# adds no scheduler. It does not listen to the watchdog: since the alarm exists, every
+# watchdog completion (305 in one hour on 2026-12-23, mostly displaced runs) was a needless start.
 #
 # Event activation (docs/QIKVRT_ROUNDTRIP_PROTOCOL_V1.md): a trusted obligation comment
 # on the work item starts OBSERVE/CYCLE at once, and the completion of its own natively
@@ -35,7 +35,6 @@ name: QIKVRT watchdog durable obligations
 on:
   workflow_run:
     workflows:
-      - "QIKVRT reflexive repository watchdog"
       - "claude"
       - "QIKVRT watchdog periodic wakeup"
     types: [completed]
@@ -51,8 +50,7 @@ jobs:
       github.repository == 'ingolf-lohmann/qik-vrt' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'claude' &&
-        github.event.workflow_run.event != 'pull_request') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'claude') ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'claude' &&
         github.event.workflow_run.event == 'repository_dispatch') ||
        (github.event_name == 'issue_comment' && github.event.issue.number == 765 &&
@@ -65,7 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      wake_at: ${{ steps.cycle.outputs.wake_at }}
+      wake_at: ${{ steps.cycle.outputs.wake_at || steps.quota.outputs.wake_at }}
     permissions:
       actions: read
       contents: write
@@ -131,6 +129,25 @@ jobs:
           test "$status" -eq 0 || exit "$status"
           printf 'wake_at=%s\n' "$(jq -r '.wake_at // empty' "$root/cycle-receipt.json")" >> "$GITHUB_OUTPUT"
 
+      # Resource limit: if the API quota is exhausted, GitHub states when it is released.
+      # Continue exactly then instead of polling. Reading the quota costs no quota.
+      - name: Set the alarm to the quota release
+        id: quota
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          core="$(gh api rate_limit --jq '.resources.core | "\(.remaining) \(.reset)"')"
+          read -r remaining reset <<< "$core"
+          if [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]] && (( remaining == 0 )); then
+            printf 'wake_at=%s\n' "$(date -u -d "@$reset" +%FT%TZ)" >> "$GITHUB_OUTPUT"
+            echo "QUOTA_EXHAUSTED: chain continues at the release time"
+          else
+            echo "NOT_A_QUOTA_LIMIT: remaining=$remaining; no alarm set, an older one stays armed"
+          fi
+
       - name: Preserve the durable-obligation receipt
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -142,8 +159,9 @@ jobs:
 
   rearm:
     needs: durable-obligation-observe
-    if: needs.durable-obligation-observe.outputs.wake_at != ''
-    # The newest alarm replaces the older one. A failed cycle sets none and so keeps it.
+    if: always() && needs.durable-obligation-observe.outputs.wake_at != ''
+    # The newest alarm replaces the older one. A cycle that fails for another reason than the
+    # quota sets none and so keeps it.
     concurrency:
       group: qikvrt-chain-alarm-765-${{ github.repository }}
       cancel-in-progress: true
