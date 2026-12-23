@@ -66,8 +66,12 @@ QIKVRT_EXPECT: digest
 | 3 RECEIVE | `repository_dispatch` | unverändert; Auftrag wird aus der Authority neu hergeleitet |
 | 4 THINK | gleicher Lauf, nur Leserechte | unverändert |
 | 5 PUBLISH | gleicher Lauf, ohne Modell | Antwort, zuletzt Laufbeleg |
-| 6 VERIFY, ACK | Ende des `claude`-Laufs | `acked` samt Beleg, in einem CAS-Schritt |
+| 6 VERIFY, ACK | eigener Blick nach 1, 2, 4, 8 … Minuten | `acked` samt Beleg, in einem CAS-Schritt |
 | 7 CONTINUE | gleicher Lauf | nächste Verpflichtung |
+
+**Befund vom 2026-12-23, 17:28 UTC:** GitHub meldet das Ende eines mit dem Workflow-Token gestarteten Laufs nicht
+(0 von 500 Folgestarts). Der Wecker stand deshalb auf dem nächsten Tag; mit Zugang wäre auch eine Antwort liegen
+geblieben. Seitdem schaut die Kette nach jedem Start selbst nach.
 
 Fortlaufender Betrieb: Solange eine Verpflichtung offen ist, schläft ein Wecker-Job genau bis zu ihrem nächsten
 Termin und startet die Kette dann erneut; wartet weitere Arbeit, geht es sofort weiter. Ist nichts offen, gibt es

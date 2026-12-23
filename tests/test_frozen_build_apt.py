@@ -120,7 +120,9 @@ class FrozenBuildAPT(unittest.TestCase):
         self.assertIn("id: container-evidence-upload", workflow.split("- name: Preserve exact OCI image and non-secret original evidence\n", 1)[1][:80])
         self.assertIn("id: original-carrier-upload", original)
         for step in ("container-evidence-upload", "original-carrier-upload"):
-            self.assertIn("artifact-ids: ${{ steps." + step + ".outputs.artifact-id }}", result)
+            self.assertIn("${{ steps." + step + ".outputs.artifact-id }} ${{ steps." + step + ".outputs.artifact-digest }}", result)
+        self.assertIn("actions/artifacts/$id/zip", result)
+        self.assertIn("sha256sum --check --strict", result)
         self.assertIn("restore_artifact_package", result)
         self.assertIn("carrier_archive_check", result)
         readback = workflow.split("\n  container_public_readback:", 1)[1]

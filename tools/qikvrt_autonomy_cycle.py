@@ -90,6 +90,7 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 # no last attempt, so no durable obligation is ever abandoned; n attempts span ~2^n * base.
 RETRY_AFTER = timedelta(minutes=45)      # no receipt; exceeds the think + publish timeouts
 FAILURE_RETRY_AFTER = timedelta(minutes=5)
+FIRST_LOOK = timedelta(minutes=1)        # see next_look
 MAX_DOUBLINGS = 20                       # arithmetic guard only (45 min * 2^20 is ~90 years)
 # Missing model access is a precondition, not a fault of the obligation: identical calls cannot
 # succeed until it changes, and widening would delay the resumption after it does by days.
@@ -135,6 +136,16 @@ def load_bodies(api: store.Api, repository: str, issue: int, max_pages: int = rb
 
 def due_at(record: Mapping[str, Any], base: timedelta) -> datetime:
     return rb._time(record["intended_at"], "intended_at") + base * 2 ** min(record["attempt"] - 1, MAX_DOUBLINGS)
+
+
+def next_look(record: Mapping[str, Any], due: datetime, now: datetime) -> datetime:
+    """When to look at a dispatched run that has not been decided yet.
+
+    GitHub reports no completion for a run started with the workflow token (0 of 500 observed on
+    2026-12-23), so its end is never an event here. The run state is durable, hence a widening
+    look loses nothing: 1, 2, 4, 8 ... minutes after the dispatch, at the latest when due."""
+    elapsed = now - rb._time(record["intended_at"], "intended_at")
+    return min(due, now + max(FIRST_LOOK, elapsed)) if due > now else now
 
 
 def retry_due(record: Mapping[str, Any], base: timedelta, now: datetime) -> bool:
@@ -428,7 +439,8 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
             elif "due_at" in outcome:
                 alarms.append(rb._time(outcome["due_at"], "due_at"))
             else:
-                alarms.append(due_at(record, FAILURE_RETRY_AFTER if outcome["state"] == "BACKOFF" else RETRY_AFTER))
+                alarms.append(due_at(record, FAILURE_RETRY_AFTER) if outcome["state"] == "BACKOFF"
+                              else next_look(record, due_at(record, RETRY_AFTER), now))
     acked_now = {str(v["id"]) for v in verified}
     candidates = []
     for key_id, digest in sorted(checkpoint["pending"].items(), key=lambda item: int(item[0])):
@@ -452,7 +464,7 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
         "key": idempotency_key(issue, int(key_id), digest, head, tree), "body_sha256": digest,
         "head": head, "tree": tree, "attempt": attempt, "intended_at": rb._iso(now)}}
         for key_id, digest, attempt in candidates[:max_dispatches]]
-    alarms += [due_at(intent["record"], RETRY_AFTER) for intent in intents]
+    alarms += [next_look(intent["record"], due_at(intent["record"], RETRY_AFTER), now) for intent in intents]
     if len(candidates) > max_dispatches:
         alarms.append(now)  # further work is ready: continue at once, not on a clock
     successor = int(candidates[max_dispatches][0]) if len(candidates) > max_dispatches else None
