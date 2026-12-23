@@ -633,6 +633,27 @@ def make_handler(runtime):
     return Handler
 
 
+def decode_ingress(raw):
+    """Parse an ingress line into (event, inbound_hlc).
+
+    Backward compatible: a bare native event (has 'schema') is a local append;
+    a relay wrapper {'event': <native event>, 'inbound_hlc': 'l.c.node'} carries
+    the remote stamp so the real transport path invokes A4 receive-merge rather
+    than relying on a caller to remember an optional parameter.
+    """
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise Hold('INVALID_INGRESS_FRAME')
+    if 'schema' in data:
+        return data, None
+    if set(data) <= {'event', 'inbound_hlc'} and isinstance(data.get('event'), dict):
+        inbound = data.get('inbound_hlc')
+        if inbound is not None:
+            _parse_hlc(inbound)  # fail-closed on a malformed relay stamp
+        return data['event'], inbound
+    raise Hold('INVALID_INGRESS_FRAME')
+
+
 def make_ingress(runtime):
     class Ingress(socketserver.StreamRequestHandler):
         def handle(self):
@@ -641,7 +662,8 @@ def make_ingress(runtime):
                 raw = self.rfile.readline(MAX_EVENT + 2)
                 if len(raw) > MAX_EVENT + 1 or not raw.endswith(b'\n'):
                     raise Hold('BOUNDED_EVENT_LINE_REQUIRED')
-                event = runtime.append(json.loads(raw))
+                event_in, inbound_hlc = decode_ingress(raw)
+                event = runtime.append(event_in, inbound_hlc=inbound_hlc)
                 result = {'state': 'PERSISTED', 'event': event, 'authority_effect': False, 'dod': False}
             except (OSError, ValueError, sqlite3.Error, RecursionError) as exc:
                 result = {'state': 'HOLD', 'reason': str(exc), 'dod': False}
@@ -657,8 +679,9 @@ def make_ingress(runtime):
     return server
 
 
-def submit(state_dir, event):
-    raw = canonical(event)
+def submit(state_dir, event, inbound_hlc=None):
+    frame = {'event': event, 'inbound_hlc': inbound_hlc} if inbound_hlc is not None else event
+    raw = canonical(frame)
     if len(raw) > MAX_EVENT:
         raise Hold('EVENT_TOO_LARGE')
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:

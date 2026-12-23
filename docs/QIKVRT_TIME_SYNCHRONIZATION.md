@@ -77,6 +77,21 @@ bleibt für den Events-Frontier unsichtbar, wird aber vom Zeit-Frontier erkannt.
 `Ledger.evidence_certificate()` liefert beide Frontiers gemeinsam und bindet so
 Ereignisidentität und Zeitinformation, jede für sich prüfbar.
 
+**Grenze (ehrlich):** `time_frontier()` ist on-demand verifizierbar, aber ohne
+**unabhängigen** Anker — wer die Zeitdaten ändert, kann den abgeleiteten Hash neu
+berechnen. Vollständige kryptografische Versiegelung braucht einen unabhängigen
+Anker (Signatur oder externe Notarisierung, Schlüsselobhut = Owner-/Host-Domäne);
+als Backlog-Punkt **A5b** (`needs_host`) geführt.
+
+### Transportpfad (A4)
+
+Die Receive-Übernahme ist über das native Ingress aufrufbar: Ein Relay-Frame
+`{"event": <natives Ereignis>, "inbound_hlc": "l.c.node"}` löst die
+Receive-Merge aus (`decode_ingress` → `append(..., inbound_hlc=...)`), ein bloßes
+natives Ereignis bleibt ein lokaler Append. Durchgängige knotenübergreifende
+Kausaltreue verlangt, dass der Mesh-Transport bei jedem Relay den eingehenden
+Stempel mitführt — der Kernel-Pfad unterstützt das jetzt verbindlich.
+
 ### Drei Zeitebenen, nicht vermischt
 
 Physische Zeit (reale Uhren, NTP/chrony/PTP — Host/`needs_host`), logische Zeit
