@@ -64,6 +64,19 @@ def _wall_ms():
     return int(time.time() * 1000)
 
 
+_HLC_RE = re.compile(r'(\d{1,19})\.(\d{1,9})\.([^\x00-\x20\x7f]{1,64})\Z')
+
+
+def _parse_hlc(stamp):
+    """Parse an inbound 'l.cccccc.node' HLC stamp into (l, c). Fail-closed."""
+    if not isinstance(stamp, str):
+        raise Hold('INVALID_INBOUND_HLC')
+    match = _HLC_RE.fullmatch(stamp)
+    if not match:
+        raise Hold('INVALID_INBOUND_HLC')
+    return int(match[1]), int(match[2])
+
+
 def subject(root, repository, pr):
     """Observe one clean immutable checkout, without a floating tree lookup."""
     if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -170,6 +183,11 @@ class Ledger:
                 raise Hold('UNKNOWN_LEDGER_SCHEMA')
             self.epoch = meta['epoch']
             self._hlc_node = 'ledger:' + self.epoch[:8]
+            # Resume the HLC from the highest stored stamp so monotonicity holds
+            # across restart and even under a regressing clock (A6).
+            last = self.db.execute('SELECT hlc FROM event_time ORDER BY seq DESC LIMIT 1').fetchone()
+            if last:
+                self._hlc_l, self._hlc_c = _parse_hlc(last[0])
             if self.db.execute('PRAGMA quick_check').fetchone() != ('ok',):
                 raise Hold('CORRUPT_LEDGER')
         except BaseException:
@@ -208,11 +226,56 @@ class Ledger:
         self._hlc_l = l
         return f'{l}.{self._hlc_c:06d}.{self._hlc_node}'
 
+    def _hlc_recv(self, remote_l, remote_c):
+        """Merge an inbound remote HLC stamp (A4 cross-node receive semantics).
+
+        Guarantees cross-node causality: an event that follows a remote event
+        with stamp (remote_l, remote_c) gets a strictly greater stamp. Local-only
+        stamping cannot provide this; receive-merge is what lifts the per-store
+        total order to a mesh-wide causal order.
+        """
+        pt = int(self._hlc_clock())
+        l = max(self._hlc_l, remote_l, pt)
+        if l == self._hlc_l == remote_l:
+            self._hlc_c = max(self._hlc_c, remote_c) + 1
+        elif l == self._hlc_l:
+            self._hlc_c += 1
+        elif l == remote_l:
+            self._hlc_c = remote_c + 1
+        else:
+            self._hlc_c = 0
+        self._hlc_l = l
+        return f'{l}.{self._hlc_c:06d}.{self._hlc_node}'
+
     def event_hlc(self, seq):
         """Read back the HLC stamp for a stored event, or None if unstamped."""
         with self.condition:
             row = self.db.execute('SELECT hlc FROM event_time WHERE seq=?', (seq,)).fetchone()
             return row[0] if row else None
+
+    def time_frontier(self):
+        """A5: a separate tamper-evident certificate over the temporal evidence.
+
+        Streaming digest binding each event's identity (seq, body_digest) to its
+        HLC stamp. It never reads from, nor changes, the sealed events frontier;
+        it makes the time side-channel independently verifiable.
+        """
+        with self.condition, contextlib.closing(self.db.execute(
+                'SELECT e.seq, t.hlc, e.body_digest FROM events e '
+                'LEFT JOIN event_time t ON e.seq=t.seq ORDER BY e.seq')) as rows:
+            cert = hashlib.sha256(b'{"epoch":' + canonical(self.epoch) + b',"time":[')
+            separator = b''
+            for seq, hlc, body_digest in rows:
+                cert.update(separator)
+                cert.update(canonical([seq, hlc, body_digest]))
+                separator = b','
+            cert.update(b']}')
+            return cert.hexdigest()
+
+    def evidence_certificate(self):
+        """Joint certificate binding event identity and time, each independently."""
+        return {'epoch': self.epoch, 'events_frontier': self.history_frontier(),
+                'time_frontier': self.time_frontier()}
 
     def _check_writer(self):
         if self.read_only:
@@ -354,12 +417,15 @@ class Ledger:
             raise Hold('LEDGER_READBACK_MISMATCH')
         return dict(body, id=f'{self.epoch}:{seq}', ledger_digest=expected)
 
-    def append(self, event):
+    def append(self, event, inbound_hlc=None):
         # Freeze caller-owned objects before validation / hashing / persistence.
         event = json.loads(canonical(event))
         self._validate(event)
         native = digest(event)
         provenance = event['provenance']
+        # inbound_hlc is transport metadata, never part of the sealed event body;
+        # it only merges into the time side-channel (A4 cross-node receive).
+        remote = _parse_hlc(inbound_hlc) if inbound_hlc is not None else None
         with self.condition:
             if self.stopped:
                 raise Hold(self.reason or 'LEDGER_STOPPED')
@@ -379,9 +445,10 @@ class Ledger:
                     'VALUES (?,?,?,?,?,?)', (self.binding, provenance['source'], provenance['native_event_id'], native, text, digest(body)))
                 seq = result.lastrowid
                 # Same transaction, separate table: stamp without touching the
-                # sealed events row or the frontier.
-                self.db.execute('INSERT OR IGNORE INTO event_time(seq,hlc) VALUES (?,?)',
-                                (seq, self._hlc_stamp()))
+                # sealed events row or the frontier. Receive-merge when an
+                # inbound remote stamp accompanies the event, else local stamp.
+                stamp = self._hlc_recv(*remote) if remote is not None else self._hlc_stamp()
+                self.db.execute('INSERT OR IGNORE INTO event_time(seq,hlc) VALUES (?,?)', (seq, stamp))
             # No publish before COMMIT and exact durable readback.
             row = self.db.execute('SELECT seq,binding,body,body_digest FROM events WHERE seq=?', (seq,)).fetchone()
             readback = self._decode(row)
@@ -465,9 +532,9 @@ class Runtime:
             raise
         return self.subject
 
-    def append(self, event):
+    def append(self, event, inbound_hlc=None):
         self.ensure_subject()
-        return self.ledger.append(event)
+        return self.ledger.append(event, inbound_hlc=inbound_hlc)
 
 
 def make_handler(runtime):
