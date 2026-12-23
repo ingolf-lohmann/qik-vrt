@@ -25,6 +25,7 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
@@ -59,6 +60,10 @@ def utc():
     return datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
 
 
+def _wall_ms():
+    return int(time.time() * 1000)
+
+
 def subject(root, repository, pr):
     """Observe one clean immutable checkout, without a floating tree lookup."""
     if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -83,7 +88,7 @@ def subject(root, repository, pr):
 
 class Ledger:
     """One process owns the durable store; append is a finite transaction."""
-    def __init__(self, state_dir, exact_subject, *, read_only=False):
+    def __init__(self, state_dir, exact_subject, *, read_only=False, hlc_clock=None):
         self.subject = dict(exact_subject)
         self.binding = digest(self.subject)
         self.condition = threading.Condition(threading.RLock())
@@ -91,6 +96,15 @@ class Ledger:
         self.reason = ''
         self.listeners = set()
         self.read_only = read_only
+        # Hybrid Logical Clock side-channel: a monotone (l ms, c counter) stamp
+        # per event, stored in a SEPARATE table so the sealed events journal and
+        # its frontier are byte-for-byte unchanged. hlc_clock lets an experiment
+        # drive a deterministic ("superdeterminism") proper-time sequence; the
+        # default is wall-clock. Opt-in, bounded, never alters the native journal.
+        self._hlc_clock = hlc_clock or _wall_ms
+        self._hlc_l = 0
+        self._hlc_c = 0
+        self._hlc_node = None
         self.directory = Path(state_dir) / 'temdd'
         if self.directory.is_symlink():
             raise Hold('UNSAFE_LEDGER_DIRECTORY')
@@ -145,6 +159,9 @@ class Ledger:
                     'source TEXT NOT NULL, native_id TEXT NOT NULL, native_digest TEXT NOT NULL, '
                     'body TEXT NOT NULL, body_digest TEXT NOT NULL, UNIQUE(source,native_id))')
                 self.db.execute('CREATE INDEX IF NOT EXISTS events_binding ON events(binding,seq)')
+                # Non-canonical time side-channel; never read by history_frontier.
+                self.db.execute('CREATE TABLE IF NOT EXISTS event_time ('
+                    'seq INTEGER PRIMARY KEY REFERENCES events(seq), hlc TEXT NOT NULL)')
                 self.db.execute('INSERT OR IGNORE INTO meta VALUES (?,?)', ('schema', '2'))
                 self.db.execute('INSERT OR IGNORE INTO meta VALUES (?,?)', ('epoch', uuid.uuid4().hex))
                 self.db.execute('INSERT OR IGNORE INTO meta VALUES (?,?)', ('writer_seal', self._writer_seal()))
@@ -152,6 +169,7 @@ class Ledger:
             if meta.get('schema') != '2' or not re.fullmatch(r'[0-9a-f]{32}', meta.get('epoch', '')):
                 raise Hold('UNKNOWN_LEDGER_SCHEMA')
             self.epoch = meta['epoch']
+            self._hlc_node = 'ledger:' + self.epoch[:8]
             if self.db.execute('PRAGMA quick_check').fetchone() != ('ok',):
                 raise Hold('CORRUPT_LEDGER')
         except BaseException:
@@ -176,6 +194,25 @@ class Ledger:
         if identities[-1] != [lock.st_dev, lock.st_ino]:
             raise Hold('WRITER_LOCK_REPLACED')
         return digest({'boot': boot, 'objects': identities})
+
+    def _hlc_stamp(self):
+        """Monotone (l, c) Hybrid Logical Clock stamp for one appended event.
+
+        Single-writer causal/total order within this store: l tracks wall-clock
+        (or an injected deterministic clock) and never regresses; c breaks ties
+        when two events share the same l. Encoded as 'l.cccccc.node'.
+        """
+        pt = int(self._hlc_clock())
+        l = max(self._hlc_l, pt)
+        self._hlc_c = self._hlc_c + 1 if l == self._hlc_l else 0
+        self._hlc_l = l
+        return f'{l}.{self._hlc_c:06d}.{self._hlc_node}'
+
+    def event_hlc(self, seq):
+        """Read back the HLC stamp for a stored event, or None if unstamped."""
+        with self.condition:
+            row = self.db.execute('SELECT hlc FROM event_time WHERE seq=?', (seq,)).fetchone()
+            return row[0] if row else None
 
     def _check_writer(self):
         if self.read_only:
@@ -341,6 +378,10 @@ class Ledger:
                 result = self.db.execute('INSERT INTO events(binding,source,native_id,native_digest,body,body_digest) '
                     'VALUES (?,?,?,?,?,?)', (self.binding, provenance['source'], provenance['native_event_id'], native, text, digest(body)))
                 seq = result.lastrowid
+                # Same transaction, separate table: stamp without touching the
+                # sealed events row or the frontier.
+                self.db.execute('INSERT OR IGNORE INTO event_time(seq,hlc) VALUES (?,?)',
+                                (seq, self._hlc_stamp()))
             # No publish before COMMIT and exact durable readback.
             row = self.db.execute('SELECT seq,binding,body,body_digest FROM events WHERE seq=?', (seq,)).fetchone()
             readback = self._decode(row)
