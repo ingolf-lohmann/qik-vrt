@@ -45,7 +45,9 @@ jobs:
           case "$expected_head" in *[!0-9a-f]*) exit 2;; esac
           echo "RING_OBSERVE: checking existing watchdog activity and pending work"
           for state in queued in_progress waiting requested pending; do
-            activity="$(gh api "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/runs?status=${state}&per_page=1")"
+            # Only activity on the exact current main head can stand in for a dispatch. Platform phantom
+            # runs on old heads (queued since 2026-10-07, uncancellable: HTTP 409) blocked every tick.
+            activity="$(gh api "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/runs?status=${state}&head_sha=${expected_head}&per_page=1")"
             count="$(jq -er '.total_count | select(type == "number" and . >= 0 and . == floor)' <<< "$activity")" || { echo "INVALID_RUN_INVENTORY" >&2; exit 1; }
             case "$count" in ''|*[!0-9]*) echo "INVALID_RUN_INVENTORY" >&2; exit 1;; esac
             if [ "$count" -gt 0 ]; then
