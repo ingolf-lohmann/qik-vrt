@@ -46,19 +46,28 @@ jobs:
           printf 'DISPATCH_ACCEPTED http_status=204 workflow=%s ref=%s started_at=%s\n' "$WORKFLOW" "$REF" "$STARTED_AT"
           DEADLINE=$(( $(date +%s) + POLL_TIMEOUT_SECONDS ))
           RUN_ID=""
-          while (( $(date +%s) < DEADLINE )); do
+          gap=3
+          widen() { # widening wait: doubling gaps, last probe at the deadline
+            local left=$(( DEADLINE - $(date +%s) ))
+            if (( gap > left )); then gap=$left; fi
+            if (( gap > 0 )); then sleep "$gap"; fi
+            gap=$(( gap * 2 ))
+          }
+          while :; do
             if curl --silent --show-error --fail-with-body "${headers[@]}" "$API/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&branch=$REF&per_page=50" > "$TMP"; then
               RUN_ID="$(jq -r --arg started "$STARTED_AT" --arg ref "$REF" '[.workflow_runs[] | select(.event == "workflow_dispatch" and .head_branch == $ref and .created_at >= $started)] | sort_by(.created_at, .id) | last | .id // empty' "$TMP")"
               [[ -z "$RUN_ID" ]] || break
             fi
-            sleep 3
+            if (( $(date +%s) >= DEADLINE )); then break; fi
+            widen
           done
           if [[ -z "$RUN_ID" ]]; then
             printf 'RUN_NOT_OBSERVED timeout_seconds=%s workflow=%s ref=%s started_at=%s\n' "$POLL_TIMEOUT_SECONDS" "$WORKFLOW" "$REF" "$STARTED_AT" >&2
             exit 2
           fi
           printf 'RUN_OBSERVED id=%s\n' "$RUN_ID"
-          while (( $(date +%s) < DEADLINE )); do
+          gap=5
+          while :; do
             if curl --silent --show-error --fail-with-body "${headers[@]}" "$API/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$TMP"; then
               STATUS_NOW="$(jq -r '.status // "unknown"' "$TMP")"
               CONCLUSION="$(jq -r '.conclusion // "null"' "$TMP")"
@@ -73,7 +82,8 @@ jobs:
                 exit 0
               fi
             fi
-            sleep 5
+            if (( $(date +%s) >= DEADLINE )); then break; fi
+            widen
           done
           printf 'RUN_COMPLETION_TIMEOUT timeout_seconds=%s run_id=%s\n' "$POLL_TIMEOUT_SECONDS" "$RUN_ID" >&2
           exit 3

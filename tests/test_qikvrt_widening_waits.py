@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+"""Widening waits (docs/QIKVRT_WIDENING_WAIT_V1.md): schedule, budgets, no new fixed-rate waits."""
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts import qikvrt_sync_ci_admission as admission  # noqa: E402
+from tools import qikvrt_zenodo_actions as zenodo  # noqa: E402
+
+# Fixed-rate loops kept on purpose: file -> (count, reason).
+FIXED = {
+    "deploy/universal-terminal/entrypoint.sh": (4, "byte-pinned original source: start-up probes and supervision"),
+    "deploy/universal-terminal/cloud-entrypoint.sh": (2, "byte-pinned original source: start-up probes and supervision"),
+    "deploy/universal-terminal/railway-capture-hook.sh": (1, "sub-second local capture probe"),
+    ".github/workflows/qikvrt_effect_ack_finalize.yml": (1, "historical one-time release workflow"),
+    ".github/workflows/qikvrt_status_report_finalize.yml": (1, "historical one-time release workflow"),
+    "deploy/universal-terminal/service-entrypoint.sh": (2, "byte-pinned original source: start-up probes and supervision"),
+    "interfaces/devops_terminal_bridge.py": (1, "live display stream, 60 s per connection"),
+    "tools/qikvrt_self_host.py": (2, "sub-second local start-up probes"),
+}
+
+
+class WideningWaitTests(unittest.TestCase):
+    def test_zenodo_keeps_its_budget_with_logarithmic_probes(self):
+        sleeps = []
+        client = zenodo.ZenodoClient("t" * 32, "https://sandbox.zenodo.org/api", transport=object(),
+                                     sleeper=sleeps.append)
+        self.assertEqual(sum(1 for _ in client.probes()), 6)
+        self.assertEqual(sleeps, [2, 4, 8, 16, 28])          # 58 s as before, 6 probes instead of 30
+
+    def test_ci_admission_probes_at_the_deadline(self):
+        clock, seen = [0.0], []
+        sha = "a" * 40
+
+        def request(method, path, token, body=None):
+            if path.endswith("/commits/main"):
+                seen.append(clock[0])
+                return {"sha": sha}
+            return {"workflow_runs": []}
+        originals = admission.request, admission.time.monotonic, admission.time.sleep
+        admission.request = request
+        admission.time.monotonic = lambda: clock[0]
+        admission.time.sleep = lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+        try:
+            with self.assertRaisesRegex(admission.AdmissionError, "CI_TIMEOUT"):
+                admission.execute("o/r", "main", sha, "t", deadline_seconds=900, interval=10)
+        finally:
+            admission.request, admission.time.monotonic, admission.time.sleep = originals
+        self.assertEqual(seen[1:], [0, 10, 30, 70, 150, 310, 630, 900])
+
+    def bridge(self, workflow, timeout):
+        """Run a dispatch bridge against a stub API in which the run never appears."""
+        text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+        start = text.index("        run: |\n", text.index("POLL_TIMEOUT_SECONDS:")) + len("        run: |\n")
+        body = "".join(line[10:] if line.strip() else "\n" for line in text[start:].splitlines(True)
+                       if not line.strip() or line.startswith("          "))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = pathlib.Path(directory)
+            (folder / "now").write_text("1000000000")
+            stubs = {
+                "date": 'case "$*" in *%s*) cat "$F/now";; *) echo 2026-01-01T00:00:00Z;; esac',
+                "sleep": 'echo "$1" >> "$F/sleeps"; echo $(( $(cat "$F/now") + $1 )) > "$F/now"',
+                "curl": 'o=""; while [ $# -gt 0 ]; do [ "$1" = --output ] && o="$2"; shift; done\n'
+                        'if [ -n "$o" ]; then : > "$o"; printf 204; else echo "{\\"workflow_runs\\":[]}"; fi',
+            }
+            for name, script in stubs.items():
+                (folder / name).write_text("#!/bin/bash\n" + script + "\n")
+                (folder / name).chmod(0o700)
+            env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "F": str(folder),
+                   "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x", "POLL_TIMEOUT_SECONDS": str(timeout),
+                   "WORKFLOW": "w.yml"}
+            result = subprocess.run(["bash", "-c", body], env=env, capture_output=True, text=True, timeout=30)
+            self.assertIn("RUN_NOT_OBSERVED", result.stderr)
+            return [int(n) for n in (folder / "sleeps").read_text().split()]
+
+    def test_seed_bridge_widens_up_to_the_deadline(self):
+        self.assertEqual(self.bridge("qikvrt_seed_registry_acceptance_dispatch_bridge.yml", 100),
+                         [3, 6, 12, 24, 48, 7])
+
+    def test_ruleset_bridge_widens_up_to_the_deadline(self):
+        sleeps = self.bridge("qikvrt_ruleset_authority_dispatch_bridge.yml", 100)
+        self.assertEqual(sleeps[:6], [3, 6, 12, 24, 48, 7])
+
+    def test_no_new_fixed_rate_waits(self):
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
+                                 "scripts", "tools", "src", "runtime"], capture_output=True, text=True, check=True)
+        found = {}
+        for name in listed.stdout.splitlines():
+            if not name.endswith((".py", ".sh", ".yml")):
+                continue
+            text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
+            hits = re.findall(r"(?:\btime\.sleep\(\s*[0-9.]+\s*\)|\bsleep +[0-9]+\b)", text)
+            if hits:
+                found[name] = len(hits)
+        self.assertEqual(found, {name: count for name, (count, _reason) in FIXED.items()})
+
+
+if __name__ == "__main__":
+    unittest.main()

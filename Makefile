@@ -313,3 +313,9 @@ native-archive-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_native_archive
 
 test: native-archive-test
+
+.PHONY: roundtrip-chain-test
+roundtrip-chain-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_autonomy_cycle tests.test_qikvrt_watchdog_checkpoint_ref tests.test_qikvrt_watchdog_readback tests.test_qikvrt_widening_waits tests.test_qikvrt_devops_ring
+
+test: roundtrip-chain-test
