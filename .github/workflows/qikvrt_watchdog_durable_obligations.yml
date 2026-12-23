@@ -14,7 +14,13 @@
 # Event activation (docs/QIKVRT_ROUNDTRIP_PROTOCOL_V1.md): a trusted obligation comment
 # on the work item starts OBSERVE/CYCLE at once, and the completion of its own natively
 # dispatched claude.yml run starts VERIFY/ACK. No timer and no human carrier is needed
-# between the steps; the existing wakeup only recovers a lost event. The comment text is
+# between the steps. Lost events and due retries are recovered by the repository's single clock:
+# every COMPLETED periodic wakeup activates this job, whatever its conclusion. The wakeup holds
+# on purpose while old watchdog runs are unresolved; that hold must not silence the chain.
+#
+# Continuous operation: while an obligation is open, job `rearm` sleeps until exactly its next
+# due time (doubling gaps, stored intent) and then activates this workflow. With nothing open
+# there is no alarm and no cost. A lost alarm only delays; the clock above recovers it. The comment text is
 # never interpolated or executed here; it is read back from the Authority as data.
 #
 # Runs only trusted default-branch code, never for pull_request-triggered
@@ -31,6 +37,7 @@ on:
     workflows:
       - "QIKVRT reflexive repository watchdog"
       - "claude"
+      - "QIKVRT watchdog periodic wakeup"
     types: [completed]
   issue_comment:
     types: [created]
@@ -57,6 +64,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      wake_at: ${{ steps.cycle.outputs.wake_at }}
     permissions:
       actions: read
       contents: write
@@ -104,6 +113,7 @@ jobs:
           exit "$status"
 
       - name: Verify, acknowledge, dispatch and select the successor (CAS-PUSH II)
+        id: cycle
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -118,7 +128,8 @@ jobs:
             --head "$(git rev-parse --verify HEAD^{commit})" \
             --tree "$(git rev-parse --verify HEAD^{tree})" > "$root/cycle-receipt.json" || status=$?
           cat "$root/cycle-receipt.json"
-          exit "$status"
+          test "$status" -eq 0 || exit "$status"
+          printf 'wake_at=%s\n' "$(jq -r '.wake_at // empty' "$root/cycle-receipt.json")" >> "$GITHUB_OUTPUT"
 
       - name: Preserve the durable-obligation receipt
         if: always()
@@ -128,3 +139,28 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           path: .qikvrt/durable-obligations
+
+  rearm:
+    needs: durable-obligation-observe
+    if: needs.durable-obligation-observe.outputs.wake_at != ''
+    # The newest alarm replaces the older one. A failed cycle sets none and so keeps it.
+    concurrency:
+      group: qikvrt-chain-alarm-765-${{ github.repository }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      actions: write
+    steps:
+      - name: Sleep until the next due time, then continue the chain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          WAKE_AT: ${{ needs.durable-obligation-observe.outputs.wake_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wait=$(( $(date -u -d "$WAKE_AT" +%s) - $(date -u +%s) + 5 ))
+          if (( wait > 19800 )); then wait=19800; fi  # runner limit; the next cycle rearms
+          if (( wait > 0 )); then sleep "$wait"; fi
+          gh api --method POST "repos/$REPOSITORY/actions/workflows/qikvrt_watchdog_durable_obligations.yml/dispatches" -f ref=main
