@@ -44,26 +44,34 @@ gemacht. Ein `blocked_capability`-Punkt wartet dagegen nur auf technischen Zugan
 (Vantage, Host, Zweitclient-Tool) — sobald der besteht, wird er regulär
 auto-ausführbar.
 
-## Repository-native Ausführung (Runner-Vantage)
+## Repository-native Ausführung im virtuellen Mega ST
 
-Die Schleife läuft auch ohne Sitzung im Repository selbst:
-`.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende Kette
-Uhr → Watchdog geweckt (keine eigene Uhr) und ruft
-`tools/qikvrt_backlog_executor.py` auf. Der Executor bearbeitet einen Punkt,
-holt sich danach selbst den nächsten und hört auf, sobald kein Punkt mehr für
-diese Vantage ausführbar ist (höchstens 10 pro Lauf).
+Die Schleife läuft auch ohne Sitzung und ohne Host des Owners im Repository
+selbst. `.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende
+Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
+(`tools/qikvrt_megast_executor.py`):
 
-Ein GitHub-Runner hat zwei Fähigkeiten, die einer proxierten Sitzung fehlen:
-`needs_unproxied_vantage` und `needs_cross_client_tool`. Ausgeführt wird nur ein
-Punkt mit `authorization: granted`, `gate: none`, einer dieser Fähigkeiten und
-einem `runner_handler` aus der Allowlist im Code; das Backlog benennt den
-Handler, es liefert keine Befehle. Alle Handler sind read-only, und der
-Workflow hat kein Schreibrecht (`contents: read`). Die Quittung ist das
-Artefakt des eigenen Laufs; der nächste Lauf liest es zurück. Eine Quittung ist
-an den kanonischen Digest des Punkts gebunden: Wird der Punkt geändert,
-verfällt sie. Nur `DONE` erledigt einen Punkt, `ATTEMPTED` nie. Damit gilt die
-Invariante oben unverändert: Es entsteht kein Schreiber, und weder ein
-`human_production`-Gate noch eine Owner-Entscheidung wird je ausgeführt.
+1. **claim:** Images suchen, die ein erfolgreicher Lauf aus einem Commit von
+   `main` veröffentlicht hat. Einen Besitzer zulassen (Epoche, Lease).
+2. **execute:** Image per Digest starten. Je Punkt entscheidet MC68000-Code über
+   die Zulassung, danach läuft der Handler. Startet ein Image nicht, folgt das
+   nächstältere.
+3. **verify:** Ein getrennter Job rechnet die Entscheidung nativ nach, beobachtet
+   die Wirkung erneut und bindet das Ergebnis per EAP. Nur das ergibt `DONE`.
+4. **release:** Quittungen speichern, Lease zurückgeben, bei weiterer Arbeit
+   den Nachfolger starten.
+
+Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
+Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
+Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
+geschrieben. Erfolglose Versuche warten 1, 2, 4 … Stunden, höchstens eine Woche.
+
+Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
+Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,
+`needs_megast`) und einem `runner_handler` aus der Allowlist im Code. Handler
+sind read-only und laufen in Jobs ohne Schreibrecht; claim und release schreiben
+nur die genannte Referenz. Wird ein Punkt geändert, verfällt seine Quittung.
+Host-, Zugangsdaten- und `human_production`-Punkte werden nie ausgeführt.
 
 ## Pflege des Backlogs
 

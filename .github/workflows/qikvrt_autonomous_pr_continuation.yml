@@ -123,8 +123,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  continue-one-opted-in-draft:
+  quota:
     if: >-
+      (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 40
+
+  continue-one-opted-in-draft:
+    needs: quota
+    if: >-
+      needs.quota.outputs.admit == 'true' &&
       (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
       !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04

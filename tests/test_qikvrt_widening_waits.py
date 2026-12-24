@@ -100,21 +100,28 @@ class WideningWaitTests(unittest.TestCase):
         self.assertNotIn("schedule:", triggers)              # one clock only
         self.assertNotIn("workflow_run.conclusion", jobs)    # a failed or holding wakeup counts too
 
-    def test_exhausted_api_quota_sets_the_alarm_to_its_release(self):
+    def test_every_failed_cycle_arms_an_alarm(self):
         text = (ROOT / ".github/workflows/qikvrt_watchdog_durable_obligations.yml").read_text(encoding="utf-8")
-        step = text[text.index("        id: quota\n"):]
+        step = text[text.index("        id: fallback\n"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):step.index("\n      - name:")]
         body = "".join(line[10:] for line in step.splitlines(True))
-        for answer, expected in (("0 1798024000", "wake_at=2026-12-23T11:06:40Z\n"), ("17 1798024000", ""), ("null null", "")):
+        now = 1_798_020_000
+        for answer, failed, wait, following in ((f"0 {now + 777}", "0", 777, "0"), (f"0 {now + 777}", "3", 777, "3"),
+                                                ("17 1", "0", 300, "1"), ("17 1", "3", 2400, "4"),
+                                                ("17 1", "9", 153600, "9"), ("null null", "1", 600, "2"),
+                                                ("", "x", 300, "1")):
             with tempfile.TemporaryDirectory() as directory:
                 folder = pathlib.Path(directory)
                 (folder / "gh").write_text(f"#!/bin/bash\necho '{answer}'\n")
-                (folder / "gh").chmod(0o700)
-                (folder / "out").touch()
-                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_OUTPUT": str(folder / "out")}
+                (folder / "date").write_text(f"#!/bin/bash\ncase \"$*\" in '-u +%s') echo {now};; *) shift 2; echo \"${{1#@}}\";; esac\n")
+                for name in ("gh", "date"):
+                    (folder / name).chmod(0o700)
+                env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}",
+                       "GITHUB_OUTPUT": str(folder / "out"), "FAILED": failed}
                 subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
-                self.assertEqual((folder / "out").read_text(), expected)
+                self.assertEqual((folder / "out").read_text(), f"wake_at={now + wait}\nfailed_cycles={following}\n")
         self.assertIn("if: always() && needs.durable-obligation-observe.outputs.wake_at != ''", text)
+        self.assertIn('-f "inputs[failed_cycles]=$FAILED"', text)
 
     def test_no_new_fixed_rate_waits(self):
         listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".github/workflows", "deploy", "interfaces",
@@ -138,7 +145,8 @@ IDLE = ("github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\
 
 class WorkflowStormTests(unittest.TestCase):
     def test_consumers_ignore_displaced_runs_without_displacing_real_ones(self):
-        for name, guards in (("qikvrt_autonomous_pr_continuation.yml", 1), ("qikvrt_expected_head_promotion.yml", 2)):
+        for name, guards in (("qikvrt_autonomous_pr_continuation.yml", 2), ("qikvrt_expected_head_promotion.yml", 3),
+                             ("issue-agent-autofinish.yml", 2)):
             text = (WORKFLOWS / name).read_text(encoding="utf-8").replace('\\"', '"')
             group = re.search(r"(?m)^concurrency:\n  group: (.+)$", text)[1]
             self.assertTrue(group.endswith("${{ (" + IDLE + ") && format('-noop-{0}', github.run_id) || '' }}"), name)
@@ -150,6 +158,43 @@ class WorkflowStormTests(unittest.TestCase):
         self.assertNotIn("reflexive", triggers)
         for source in ('"claude"', '"QIKVRT watchdog periodic wakeup"', "issue_comment", "workflow_dispatch"):
             self.assertIn(source, triggers)
+
+
+class QuotaGovernorTests(unittest.TestCase):
+    """docs/QIKVRT_QUOTA_GOVERNOR_V1.md: the real controller step against a simulated quota."""
+
+    def decide(self, remaining, left, reserve=40, event="workflow_run", limit=1000, raw=None):
+        text = (WORKFLOWS / "qikvrt_quota_governor.yml").read_text(encoding="utf-8")
+        body = text[text.index("        run: |\n") + len("        run: |\n"):]
+        body = "".join(line[10:] if line.strip() else line for line in body.splitlines(True))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = pathlib.Path(directory)
+            answer = raw if raw is not None else f"{limit} {remaining} {1_000_000 + left}"
+            for name, script in (("gh", f"echo '{answer}'"), ("date", "echo 1000000")):
+                (folder / name).write_text("#!/bin/bash\n" + script + "\n")
+                (folder / name).chmod(0o700)
+            env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "RESERVE": str(reserve),
+                   "BURST": "35", "MARGIN": "100", "EVENT_NAME": event, "GITHUB_OUTPUT": str(folder / "out")}
+            subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
+            return (folder / "out").read_text() == "admit=true\n"
+
+    def test_reserve_pacing_release_and_unreadable_quota(self):
+        self.assertTrue(self.decide(1000, 3600))           # after the release
+        self.assertFalse(self.decide(700, 3500))           # too fast for the clock
+        self.assertTrue(self.decide(600, 1800))
+        self.assertFalse(self.decide(499, 60))             # the reserve is never touched
+        self.assertTrue(self.decide(499, 60, reserve=30))  # more important work still runs
+        self.assertFalse(self.decide(0, 0, raw="null null null"))
+        self.assertTrue(self.decide(0, 3000, event="workflow_dispatch"))
+
+    def test_every_governed_job_waits_for_admission_and_is_replayed_by_the_clock(self):
+        for name, jobs in (("qikvrt_autonomous_pr_continuation.yml", 1), ("qikvrt_expected_head_promotion.yml", 2),
+                           ("issue-agent-autofinish.yml", 1)):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            self.assertEqual(text.count("    needs: quota\n"), jobs, name)
+            self.assertEqual(text.count("needs.quota.outputs.admit == 'true'"), jobs, name)
+            clock = "QIKVRT reflexive repository watchdog" if "continuation" in name else "QIKVRT watchdog periodic wakeup"
+            self.assertIn(clock, text[:text.index("\njobs:")], name)
 
 
 if __name__ == "__main__":

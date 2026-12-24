@@ -38,23 +38,26 @@ permissions:
   contents: write
 
 concurrency:
-  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}
+  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   materialize:
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
     # A completed CI run is an independent repository-native admission carrier
     # for the same exact PR head when GitHub leaves the materializer check
     # pending with zero jobs. Ignore the materializer's own workflow_run events
     # by listening only to QIKVRT CI above.
     if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.event == 'pull_request' &&
        github.event.workflow_run.head_repository.full_name == github.repository) ||
       (github.event_name != 'workflow_run' &&
        (github.event_name != 'pull_request' ||
         (github.event.pull_request.head.repo.full_name == github.repository &&
-         github.actor != 'dependabot[bot]')))
+         github.actor != 'dependabot[bot]'))))
 
     # Bot-authored synchronize events are legitimate successors when this
     # materializer or another bounded repository writer advances the same PR.

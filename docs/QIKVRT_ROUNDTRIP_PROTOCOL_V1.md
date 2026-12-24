@@ -66,14 +66,19 @@ QIKVRT_EXPECT: digest
 | 3 RECEIVE | `repository_dispatch` | unverändert; Auftrag wird aus der Authority neu hergeleitet |
 | 4 THINK | gleicher Lauf, nur Leserechte | unverändert |
 | 5 PUBLISH | gleicher Lauf, ohne Modell | Antwort, zuletzt Laufbeleg |
-| 6 VERIFY, ACK | Ende des `claude`-Laufs | `acked` samt Beleg, in einem CAS-Schritt |
+| 6 VERIFY, ACK | eigener Blick nach 1, 2, 4, 8 … Minuten | `acked` samt Beleg, in einem CAS-Schritt |
 | 7 CONTINUE | gleicher Lauf | nächste Verpflichtung |
+
+**Befund vom 2026-12-23, 17:28 UTC:** GitHub meldet das Ende eines mit dem Workflow-Token gestarteten Laufs nicht
+(0 von 500 Folgestarts). Der Wecker stand deshalb auf dem nächsten Tag; mit Zugang wäre auch eine Antwort liegen
+geblieben. Seitdem schaut die Kette nach jedem Start selbst nach.
 
 Fortlaufender Betrieb: Solange eine Verpflichtung offen ist, schläft ein Wecker-Job genau bis zu ihrem nächsten
 Termin und startet die Kette dann erneut; wartet weitere Arbeit, geht es sofort weiter. Ist nichts offen, gibt es
 keinen Wecker und keinen Verbrauch. Ein Lauf ohne Beleg wird an seinem Namen erkannt (Schlüssel und Versuch),
 sodass nach 5 statt 45 Minuten neu versucht wird. Reicht das Claude-Kontingent nicht, wächst der Abstand, bis es wieder reicht. Ist das API-Kontingent von GitHub
-erschöpft, steht der Wecker genau auf dem Zeitpunkt, an dem GitHub es wieder freigibt.
+erschöpft, steht der Wecker genau auf dem Zeitpunkt, an dem GitHub es wieder freigibt. Scheitert ein Zyklus aus anderem Grund, folgt der nächste nach 5, 10, 20 … Minuten;
+ein geweckter Lauf ist selbst der letzte Wecker und muss deshalb immer einen neuen stellen (Befund 14:17:27 UTC).
 
 Verlorene Ereignisse und fällige Neuversuche holt der einzige Taktgeber des Repositorys nach: Jeder beendete
 Wakeup startet die Kette, auch wenn er selbst anhält, weil alte Watchdog-Läufe ungeklärt sind.

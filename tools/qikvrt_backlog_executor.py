@@ -5,17 +5,18 @@
 
 The repository fetches its next backlog item by itself: after one item is
 processed, the executor asks again and processes the next, until no item is
-executable by this vantage. It runs on a GitHub-hosted runner, which has two
-capabilities a proxied assistant session lacks: an un-proxied network vantage
-and an independent GitHub client.
+executable by this vantage. The handlers run inside the virtual Mega ST
+(tools/qikvrt_megast_executor.py), activated on a GitHub-hosted runner. That
+vantage has capabilities a proxied assistant session lacks: an un-proxied
+network, an independent GitHub client and the MC68000 machine itself.
 
 Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
 - Only items with authorization=granted, gate=none, a capability this runner
   has, and an allowlisted ``runner_handler`` are executed. Handlers are code in
   this file; the backlog JSON names a handler, it never supplies commands.
-- Every handler is read-only. The executor has no repository write right:
-  receipts are this workflow run's own artifact, carried forward by the next
-  run reading the previous successful run's artifact back.
+- Every handler is read-only and runs without any repository write right.
+  Receipts, epoch and lease are kept in one fenced state ref, written only by
+  the claim and release jobs, which run no handler.
 - A receipt is bound to the item's canonical digest; editing the item voids
   its receipt. Only state DONE completes an item; ATTEMPTED never does.
 - human_production gates and owner decisions are surfaced, never executed.
@@ -27,6 +28,7 @@ import datetime
 import hashlib
 import http.client
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -34,6 +36,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
@@ -43,7 +46,7 @@ _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT 
 selector = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(selector)
 
-RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool"})
+RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool", "needs_megast"})
 RECEIPT_SCHEMA = "qikvrt_backlog_receipt_v1"
 CARRY_SCHEMA = "qikvrt_backlog_receipts_v1"
 ARTIFACT_NAME = "qikvrt-backlog-receipts"
@@ -226,9 +229,52 @@ def handle_independent_github_readback(item: Mapping[str, Any], ctx: Mapping[str
             "findings": {"client": "github-actions-runner/GITHUB_TOKEN", "pull_requests": results}}
 
 
+def handle_m68k_program_conformance(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Run the repository's own MC68000 programs on the machine that is present.
+
+    Inside the Mega ST that is MC68000 code under qemu-m68k; the verifier runs the
+    same sources natively. DONE here means "ran"; equality is decided there.
+    """
+    from tools import qikvrt_megast_executor as megast
+    compiler = list(ctx.get("compiler", ["m68k-linux-gnu-gcc", "-m68000", "-static"]))
+    runner = list(ctx.get("runner", ["qemu-m68k"]))
+    root = pathlib.Path(ctx.get("root", ROOT))
+    with tempfile.TemporaryDirectory() as folder:
+        probe = megast.build(root / megast.PROBE, pathlib.Path(folder) / "probe", compiler)
+        ran = subprocess.run([*runner, str(probe)], capture_output=True, text=True, timeout=60)
+        kernel = megast.build(root / megast.KERNEL, pathlib.Path(folder) / "admission", compiler)
+        table = []
+        for bits in itertools.product((0, 1), repeat=6):
+            for fence in ((1, 1), (1, 2), (0, 0)):
+                decision = megast.decide([*runner, str(kernel)], [*bits, *fence])
+                table.append([*bits, *fence, decision["D0"], decision["D4"]])
+    lines = ran.stdout.splitlines()
+    return {"state": "DONE" if ran.returncode == 0 else "ATTEMPTED",
+            "cause": "MC68000_PROGRAMS_EXECUTED" if ran.returncode == 0 else "PROBE_EXIT_NONZERO",
+            "findings": {"arch": lines[0] if lines else None, "contract": lines[1:], "decisions": len(table),
+                         "decision_table_sha256": hashlib.sha256(json.dumps(table).encode()).hexdigest()}}
+
+
+def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Observe the same subject again, independently of the executor, and compare."""
+    name = item["runner_handler"]
+    if name == "m68k_program_conformance":
+        ctx = {**ctx, "compiler": ["gcc"], "runner": []}
+    try:
+        again = HANDLERS[name](item, ctx)
+    except Exception as exc:  # an unobservable effect is not a verified effect
+        return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
+    keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
+            "independent_github_readback": ("pull_requests",)}.get(name, ())
+    same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
+            and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
+    return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
+    "m68k_program_conformance": handle_m68k_program_conformance,
 }
 
 

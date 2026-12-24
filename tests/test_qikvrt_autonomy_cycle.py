@@ -366,7 +366,7 @@ class AutonomyCycleTests(unittest.TestCase):
         ident = self.obligation()
         first = self.cycle()
         key, start = self.api.dispatches[0]["client_payload"]["key"], self.api.clock
-        self.assertEqual(first["wake_at"], iso(start + cyc.RETRY_AFTER))
+        self.assertEqual(first["wake_at"], iso(start + cyc.FIRST_LOOK))
         self.run_record(conclusion="failure", title=cyc.run_title(key, 2))      # another attempt: not bound
         self.assertEqual(self.cycle()["holds"][str(ident)], "AWAITING_RUN")
         self.run_record(status="in_progress", title=cyc.run_title(key, 1))
@@ -376,6 +376,29 @@ class AutonomyCycleTests(unittest.TestCase):
         self.assertEqual(backoff["holds"][str(ident)], "RUN_ENDED_WITHOUT_RECEIPT")
         self.assertEqual(backoff["wake_at"], iso(start + cyc.FAILURE_RETRY_AFTER))
         self.assertEqual(self.cycle(at=start + cyc.FAILURE_RETRY_AFTER)["dispatched"][0]["attempt"], 2)
+
+    def test_an_undecided_run_is_looked_at_with_widening_gaps_without_any_event(self):
+        ident = self.obligation()
+        look, looks = self.cycle()["wake_at"], []
+        start = self.api.clock
+        self.run_record(status="in_progress", title=cyc.run_title(self.api.dispatches[0]["client_payload"]["key"], 1))
+        while len(looks) < 5:
+            at = datetime.fromisoformat(look.replace("Z", "+00:00"))
+            looks.append((at - start).total_seconds() / 60)
+            look = self.cycle(at=at)["wake_at"]
+        self.assertEqual(looks, [1, 2, 4, 8, 16])
+        self.assertEqual(self.durable()["dispatched"][str(ident)]["attempt"], 1)
+        self.assertEqual(look, iso(start + timedelta(minutes=32)))
+        late = self.cycle(at=start + timedelta(minutes=32))["wake_at"]
+        self.assertEqual(late, iso(start + cyc.RETRY_AFTER))              # never later than due
+
+    def test_success_is_acknowledged_at_the_first_look(self):
+        ident = self.obligation()
+        look = self.cycle()["wake_at"]
+        self.native(self.api.dispatches[0])
+        done = self.cycle(at=datetime.fromisoformat(look.replace("Z", "+00:00")))
+        self.assertEqual([v["id"] for v in done["verified"]], [ident])
+        self.assertIsNone(done["wake_at"])
 
     def test_no_open_obligation_no_alarm_and_ready_work_continues_at_once(self):
         self.assertIsNone(self.cycle()["wake_at"])

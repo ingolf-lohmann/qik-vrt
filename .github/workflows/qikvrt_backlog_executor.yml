@@ -1,10 +1,11 @@
 name: QIK-VRT backlog executor
 
-# Repository-native, read-only backlog loop: after one item is processed the
-# executor fetches the next itself (tools/qikvrt_backlog_executor.py). It is
-# woken by the existing clock -> watchdog chain; it has no schedule of its own
-# and no repository write right. Receipts are this run's artifact, carried
-# forward by the next run.
+# The virtual Mega ST executes the repository's host-independent obligations
+# (tools/qikvrt_megast_executor.py): claim -> execute -> verify -> release.
+# It needs no host of the Owner. It is woken by the existing clock -> watchdog
+# chain, has no schedule of its own, and continues itself while work is ready.
+# Handlers run read-only inside the published OCI image; only claim and release
+# may write, and only the fenced ref refs/qikvrt/megast-executor/control.
 
 on:
   workflow_dispatch:
@@ -17,20 +18,20 @@ on:
     paths:
       - ".github/workflows/qikvrt_backlog_executor.yml"
       - "docs/QIKVRT_BACKLOG.json"
+      - "src/cloud_transputer/**"
       - "tools/qikvrt_backlog_executor.py"
+      - "tools/qikvrt_megast_executor.py"
       - "tools/qikvrt_next_backlog_item.py"
 
 permissions:
-  actions: read
   contents: read
-  pull-requests: read
 
 concurrency:
   group: qikvrt-backlog-executor-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  execute-next-backlog-items:
+  claim:
     # Event ingress dedup: a GitHub event can change a backlog item only through
     # a push of the backlog or executor (push trigger). Items blocked on the
     # outside world (host, DNS) are re-checked on the clock's replay ticks.
@@ -43,45 +44,94 @@ jobs:
       || github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'
       || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write # the fenced state ref only
+    outputs:
+      work: ${{ steps.claim.outputs.work }}
+      main_head: ${{ steps.claim.outputs.main_head }}
+      plan: ${{ steps.claim.outputs.plan }}
     steps:
-      - name: Check out main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
-
-      - name: Read back the previous run's receipts
+      - name: Admit one owner, recover an abandoned unit, select obligations
+        id: claim
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/carry"
-          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/runs?status=success&per_page=1" \
-            --jq '.workflow_runs[0].id // empty')
-          if [ -z "$prev" ]; then echo "carry: no previous successful run"; exit 0; fi
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prev/artifacts?per_page=100" \
-            --jq '[.artifacts[] | select(.name == "qikvrt-backlog-receipts" and .expired == false)] | length')
-          if [ "$count" = 0 ]; then echo "carry: previous artifact absent or expired; starting empty"; exit 0; fi
-          test "$count" = 1
-          gh run download "$prev" -R "$GITHUB_REPOSITORY" -n qikvrt-backlog-receipts -D "$RUNNER_TEMP/carry"
-          echo "carry: run $prev"
+        run: python3 -B tools/qikvrt_megast_executor.py claim --directory "$RUNNER_TEMP/megast"
 
-      - name: Process backlog items until none is executable here
+  execute:
+    needs: claim
+    if: needs.claim.outputs.work == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      execution: ${{ steps.execute.outputs.execution }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.claim.outputs.main_head }}
+          persist-credentials: false
+      - name: Activate the virtual Mega ST and execute inside it
+        id: execute
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          PYTHONDONTWRITEBYTECODE=1 python3 -I -B tools/qikvrt_backlog_executor.py \
-            --carry "$RUNNER_TEMP/carry/receipts.json" --output "$RUNNER_TEMP/out"
-          { echo '```json'; cat "$RUNNER_TEMP/out/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish receipts for the next run
+          QIKVRT_PLAN: ${{ needs.claim.outputs.plan }}
+        run: python3 -B tools/qikvrt_megast_executor.py execute --directory "$RUNNER_TEMP/megast"
+      - name: Preserve the execution record
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: qikvrt-backlog-receipts
-          path: |
-            ${{ runner.temp }}/out/receipts.json
-            ${{ runner.temp }}/out/summary.json
-          if-no-files-found: error
+          name: qikvrt-megast-execution-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/megast
+          if-no-files-found: warn
           retention-days: 90
+
+  verify:
+    needs: [claim, execute]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verification: ${{ steps.verify.outputs.verification }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.claim.outputs.main_head }}
+          persist-credentials: false
+      - name: Observe the effects again on another machine and bind them by EAP
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QIKVRT_PLAN: ${{ needs.claim.outputs.plan }}
+          QIKVRT_EXECUTION: ${{ needs.execute.outputs.execution }}
+        run: python3 -B tools/qikvrt_megast_executor.py verify --directory "$RUNNER_TEMP/megast"
+
+  release:
+    # Also after a failure: the lease returns and a successor takes over.
+    needs: [claim, execute, verify]
+    if: always() && needs.claim.outputs.work == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # dispatches this workflow's successor
+      contents: write # the fenced state ref only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.claim.outputs.main_head }}
+          persist-credentials: false
+      - name: Persist receipts, return the lease, continue if work is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QIKVRT_PLAN: ${{ needs.claim.outputs.plan }}
+          QIKVRT_VERIFICATION: ${{ needs.verify.outputs.verification }}
+        run: python3 -B tools/qikvrt_megast_executor.py release --directory "$RUNNER_TEMP/megast"
