@@ -21,6 +21,12 @@ import stat
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+try:  # reuse the one existing asymmetric trust primitive; never build a new PKI
+    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
+except ModuleNotFoundError:  # pragma: no cover - path shim for tools/ invocation
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "state/autonomy/AUTONOMOUS_SELF_HEALING_CONTRACT_V1.json"
 DEPENDENCY_POLICY = ROOT / "policy/QIKVRT_FULL_NODE_RECOVERY_AND_DERIVATION_V1.json"
@@ -602,6 +608,13 @@ def execute(apply: bool) -> dict[str, Any]:
 
 PR_MARKER = "<!-- qikvrt-autonomous-self-heal:enabled -->"
 RECONCILE_MARKER = "<!-- qikvrt-autonomous-reconcile:enabled -->"
+# Identities under which THIS autonomous writer pushes. None of them may be the
+# delegate that admits a ready PR for reconcile (NO_SELF_GRANT).
+WRITER_IDENTITIES = frozenset({
+    "qik-vrt-autonomous-pr-continuation",
+    "qik-vrt-autonomous-pr-continuation[bot]",
+    "github-actions[bot]",
+})
 CONTINUATION_MARKER = "<!-- qikvrt-autonomous-pr-continuation -->"
 CONTINUATION_REFS = "refs/qikvrt/pr-continuation/"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
@@ -812,6 +825,104 @@ def review_requalification_required(reviews: Sequence[Mapping[str, Any]], head_s
     return any((r.get("state") == "APPROVED" and r.get("commit_id") != head_sha) for r in reviews)
 
 
+# ---------------------------------------------------------------------------
+# Authority-policy derivation for ready-PR reconcile admission.
+#
+# This EVALUATES an already-granted, independently verifiable authorization; it
+# never GRANTS one. The admission is valid only when a Principal-signed policy
+# (Ed25519) delegates the ready-reconcile obligation to a delegate key, and the
+# PR carries an authorization signed by THAT delegate key. The writer holds
+# neither the Principal key nor any delegate key, so it is cryptographically
+# incapable of self-granting (NO_SELF_GRANT holds by construction, not by trust
+# in a login). Absent policy, trust root or authorization => HOLD (fail closed).
+# ---------------------------------------------------------------------------
+READY_RECONCILE_OBLIGATION = "RECONCILE_READY_PR"
+AUTHORITY_POLICY_PATH = "state/autonomy/READY_RECONCILE_AUTHORITY_POLICY_V1.json"
+PRINCIPAL_TRUST_PATH = "state/autonomy/PRINCIPAL_TRUST_KEYS_V1.json"
+RECONCILE_AUTHORIZATION_RE = re.compile(
+    r"```qikvrt-reconcile-authorization\s+(\{.*?\})\s*```", re.DOTALL)
+
+
+def _signed_without(value: Mapping[str, Any], field: str = "signature") -> bytes:
+    return _canon({k: v for k, v in value.items() if k != field})
+
+
+def authority_admission(policy: Any, trust: Any, authorization: Any,
+                        request: Mapping[str, Any],
+                        now: datetime.datetime | None = None) -> tuple[bool, str, dict[str, bool]]:
+    """ADMISSION_VALID iff POLICY_AUTHENTIC & POLICY_CURRENT & DELEGATION_VALID &
+    SCOPE_MATCH & OBLIGATION_BOUND & NOT_REVOKED & NO_SELF_GRANT. Pure and
+    idempotent: a function only of its inputs. Returns (valid, verdict, gates)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    gates = {g: False for g in ("POLICY_AUTHENTIC", "POLICY_CURRENT", "DELEGATION_VALID",
+                                "SCOPE_MATCH", "OBLIGATION_BOUND", "NOT_REVOKED", "NO_SELF_GRANT")}
+    if not isinstance(policy, Mapping) or not isinstance(authorization, Mapping):
+        return False, "AUTHORITY_INPUTS_ABSENT", gates
+    pub = (trust or {}).get(policy.get("principal_key_id")) if isinstance(trust, Mapping) else None
+    if not pub or not _verify_sig(str(pub), _signed_without(policy), str(policy.get("signature"))):
+        return False, "POLICY_UNAUTHENTIC_OR_NO_TRUST_ROOT", gates
+    gates["POLICY_AUTHENTIC"] = True
+    pol_expiry = _parse_iso(policy.get("not_after"))
+    if (pol_expiry is None or now > pol_expiry
+            or int(policy.get("version", 0)) < int(request.get("min_version", 0))):
+        return False, "POLICY_STALE_OR_EXPIRED", gates
+    gates["POLICY_CURRENT"] = True
+    delegates = {d.get("id"): d for d in (policy.get("delegates") or []) if isinstance(d, Mapping)}
+    delegate = delegates.get(authorization.get("delegate_id"))
+    writers = set(policy.get("writer_identities") or []) | set(WRITER_IDENTITIES)
+    # NO_SELF_GRANT first on identity, independent of signature validity.
+    if authorization.get("delegate_id") in writers or request.get("writer_identity") in {authorization.get("delegate_id")}:
+        return False, "WRITER_SELF_GRANT_FORBIDDEN", gates
+    gates["NO_SELF_GRANT"] = True
+    d_exp = _parse_iso(delegate.get("not_after")) if isinstance(delegate, Mapping) else None
+    if (not isinstance(delegate, Mapping) or not delegate.get("pubkey_hex") or d_exp is None or now > d_exp
+            or not _verify_sig(str(delegate["pubkey_hex"]), _signed_without(authorization),
+                               str(authorization.get("signature")))):
+        return False, "DELEGATION_INVALID", gates
+    gates["DELEGATION_VALID"] = True
+    if (delegate.get("id") in set(policy.get("revoked_delegates") or []) or delegate.get("revoked") is True):
+        return False, "DELEGATION_REVOKED", gates
+    gates["NOT_REVOKED"] = True
+    if (policy.get("repository") != request.get("repository")
+            or READY_RECONCILE_OBLIGATION not in (delegate.get("obligations") or [])):
+        return False, "SCOPE_EXCEEDED", gates
+    gates["SCOPE_MATCH"] = True
+    # Obligation identity (not PR identity) is the bound subject; the PR number is
+    # only the current carrier and must still match the authorization's carrier.
+    if (authorization.get("obligation") != READY_RECONCILE_OBLIGATION
+            or authorization.get("repository") != request.get("repository")
+            or str(authorization.get("pr")) != str(request.get("pr"))):
+        return False, "OBLIGATION_BINDING_MISMATCH", gates
+    gates["OBLIGATION_BOUND"] = True
+    return True, "ADMISSION_VALID", gates
+
+
+def _parse_iso(value: Any) -> datetime.datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
+
+
+def extract_reconcile_authorization(pr: Mapping[str, Any],
+                                    comments: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """The Principal/delegate-signed authorization blob fenced on the PR. The
+    writer cannot forge its delegate signature, so its mere placement grants
+    nothing until authority_admission verifies it."""
+    sources = [pr.get("body") or ""] + [c.get("body") or "" for c in comments]
+    for text in sources:
+        match = RECONCILE_AUTHORIZATION_RE.search(text)
+        if match:
+            try:
+                return json.loads(match.group(1))
+            except ValueError:
+                return None
+    return None
+
+
 DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
                               + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})-([0-9]{4}w[0-9]{2})")
 
@@ -919,11 +1030,54 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
     deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"),
                               workflows, period)
     ranked = rank_prs(prs, api.repository, attempts, comments, deferred)
+    ranked, authority_verdicts = _apply_ready_reconcile_authority(api, ranked, prs, comments, main_sha)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
             "ranked": ranked, "selected": ranked[0] if ranked else None,
             "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows, "revalidation_period": period,
-            "state": "READ_ONLY_PLAN", "main_activation": False}
+            "authority_verdicts": authority_verdicts, "state": "READ_ONLY_PLAN", "main_activation": False}
+
+
+def load_authority_inputs(api: GitHubREST, ref: str) -> tuple[Any, Any]:
+    """Read the Principal-signed policy and trust store at `ref`; absent or
+    unreadable -> (None, None), which makes every ready-reconcile admission HOLD."""
+    def read_json(path: str) -> Any:
+        try:
+            blob = api.call("GET", f"contents/{path}?ref={ref}")
+            return json.loads(base64.b64decode(blob["content"]))
+        except Exception:  # fail closed on 404, malformed content or decode error
+            return None
+    return read_json(AUTHORITY_POLICY_PATH), read_json(PRINCIPAL_TRUST_PATH)
+
+
+def _apply_ready_reconcile_authority(api: GitHubREST, ranked: list[dict[str, Any]],
+                                     prs: Sequence[Mapping[str, Any]],
+                                     comments: Mapping[int, Sequence[Mapping[str, Any]]],
+                                     ref: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Intrinsic admission consumer (directive section 5): for every ranked
+    READY_RECONCILE PR, derive admission from the persistent Principal policy and
+    keep it only when ADMISSION_VALID; draft continuation is untouched (RC01).
+    The verdict is returned for persistence in the plan artifact."""
+    if not any(item.get("admission_mode") == "READY_RECONCILE" for item in ranked):
+        return ranked, {}
+    policy, trust = load_authority_inputs(api, ref)
+    pr_by_num = {int(p["number"]): p for p in prs}
+    now = datetime.datetime.now(datetime.timezone.utc)
+    kept: list[dict[str, Any]] = []
+    verdicts: dict[str, Any] = {}
+    for item in ranked:
+        if item.get("admission_mode") != "READY_RECONCILE":
+            kept.append(item)
+            continue
+        num = item["pull_request"]
+        authz = extract_reconcile_authorization(pr_by_num.get(num, {}), comments.get(num, []))
+        request = {"repository": api.repository, "pr": num, "min_version": 0,
+                   "writer_identity": "qik-vrt-autonomous-pr-continuation"}
+        admitted, verdict, gates = authority_admission(policy, trust, authz, request, now)
+        verdicts[str(num)] = {"admitted": admitted, "verdict": verdict, "gates": gates}
+        if admitted:
+            kept.append(item)
+    return kept, verdicts
 
 
 def reobserve_selection(api: GitHubREST, plan: Mapping[str, Any], head: str) -> dict[str, Any]:

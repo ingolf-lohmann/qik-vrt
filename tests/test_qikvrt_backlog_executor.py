@@ -134,14 +134,20 @@ class Origin(unittest.TestCase):
                          ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
         self.assertFalse(new[0]["findings"]["origin_identity_bound"])
 
-    KEY = "00112233445566778899aabbccddeeff"
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+        cls._sk = Ed25519PrivateKey.generate()
+        cls.PUB = cls._sk.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
 
     def _attest(self, **overrides):
         att = {"verified": True, "issuer": "ionos", "key_id": "k1", "resource": "vps-42",
                "addresses": ["203.0.113.9"], "host": "example.test", "obligation": "O1",
                "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z"}
         att.update(overrides)
-        att["signature"] = X._attest_signature(att, bytes.fromhex(self.KEY))
+        att["signature"] = self._sk.sign(X.attest_signing_payload(att)).hex()  # Ed25519 by the issuer's private key
         return att
 
     def _run_with_binding(self, binding):
@@ -151,7 +157,7 @@ class Origin(unittest.TestCase):
         c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
                                         "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
         c["origin_binding"] = binding
-        c["origin_trust"] = {"k1": self.KEY}
+        c["origin_trust"] = {"k1": self.PUB}
         c["now"] = __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc)
         return X.run_loop([item], [], c)[0]
 
@@ -190,7 +196,7 @@ class Origin(unittest.TestCase):
 
     def test_address_coverage_incomplete_fails_closed(self):
         ok, reason = X.verify_origin_binding(self._attest(), [{"addresses": ["203.0.113.9", "203.0.113.10"]}],
-                                             "example.test", "O1", {"k1": self.KEY},
+                                             "example.test", "O1", {"k1": self.PUB},
                                              __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc))
         self.assertEqual((ok, reason), (False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"))
 

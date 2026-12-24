@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
-import hmac
 import http.client
 import importlib.util
 import itertools
@@ -41,6 +40,12 @@ import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
+
+try:  # reuse the one existing asymmetric trust primitive; never build a new PKI
+    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
+except ModuleNotFoundError:  # pragma: no cover - path shim for tools/ invocation
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
@@ -170,11 +175,12 @@ def _parse_iso(value: Any) -> datetime.datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
 
 
-def _attest_signature(binding: Mapping[str, Any], key: bytes) -> str:
+def attest_signing_payload(binding: Mapping[str, Any]) -> bytes:
+    """Canonical bytes an issuer signs / a verifier checks (Ed25519). Shared so
+    the producer and the verifier bind exactly the same fields."""
     payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
                for field in _ATTEST_SIGNED_FIELDS}
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hmac.new(key, canonical, hashlib.sha256).hexdigest()
+    return _canon(payload)
 
 
 def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any]], host: str,
@@ -202,14 +208,13 @@ def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any
     resolved = {a for o in origin_direct for a in (o.get("addresses") or []) if isinstance(a, str)}
     if not resolved or not (resolved <= attested):
         return False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"
-    key_hex = (trusted or {}).get(binding.get("key_id")) if isinstance(trusted, Mapping) else None
-    if not key_hex:
+    pub_hex = (trusted or {}).get(binding.get("key_id")) if isinstance(trusted, Mapping) else None
+    if not pub_hex:
         return False, "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT"  # no reachable producer/trust root
-    try:
-        expected = _attest_signature(binding, bytes.fromhex(key_hex))
-    except (ValueError, TypeError):
-        return False, "ATTEST_TRUST_KEY_MALFORMED"
-    if not hmac.compare_digest(expected, str(binding.get("signature"))):
+    # Ed25519 (asymmetric): the trust store holds only the issuer's PUBLIC key,
+    # so a verifier cannot mint attestations -- producer and verifier are
+    # cryptographically separated (unlike a symmetric MAC).
+    if not _verify_sig(str(pub_hex), attest_signing_payload(binding), str(binding.get("signature"))):
         return False, "ATTEST_SIGNATURE_INVALID"
     return True, "ORIGIN_BINDING_VERIFIED"
 

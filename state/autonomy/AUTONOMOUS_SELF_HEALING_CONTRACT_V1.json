@@ -144,6 +144,17 @@
     "reconciliation_and_merge_admission_are_distinct": true,
     "review_requalification_required_after_head_change": true,
     "shared_single_writer_lease_with_continuation": true,
+    "admission_derivation": {
+      "predicate": "ADMISSION_VALID <=> POLICY_AUTHENTIC & POLICY_CURRENT & DELEGATION_VALID & SCOPE_MATCH & OBLIGATION_BOUND & NOT_REVOKED & NO_SELF_GRANT",
+      "evaluation_is_not_a_grant": true,
+      "writer_self_grant": "FORBIDDEN",
+      "trust_mechanism": "ED25519_REUSE_OF_qikvrt_crypto_core",
+      "authority_policy_path": "state/autonomy/READY_RECONCILE_AUTHORITY_POLICY_V1.json",
+      "principal_trust_path": "state/autonomy/PRINCIPAL_TRUST_KEYS_V1.json",
+      "absent_inputs_fail_closed_to": "HOLD",
+      "intrinsically_evaluated_by": "observe_pr_plan",
+      "verdict_persisted_in": "selection_plan.authority_verdicts"
+    },
     "maximum_pull_requests_per_run": 1,
     "selection_receipt_namespace": "refs/qikvrt/pr-continuation/",
     "github_route": "REST_API_ONLY",

@@ -1534,3 +1534,148 @@ class ReadyReconcileAdmission(unittest.TestCase):
 
 
 CONTROLLER_SRC = (ROOT / "tools/qikvrt_autonomous_self_heal.py").read_text(encoding="utf-8")
+
+
+class AuthorityPolicyDerivation(unittest.TestCase):
+    """AP01-AP12: evaluate an already-granted, Ed25519-verifiable Principal
+    authorization for ready-PR reconcile. Evaluation is never a grant; the
+    writer holds no key and cannot self-admit."""
+    RECON = controller.READY_RECONCILE_OBLIGATION
+    NOW = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
+
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+        cls._raw = lambda self, sk: sk.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+        cls.principal = Ed25519PrivateKey.generate()
+        cls.delegate = Ed25519PrivateKey.generate()
+
+    def _policy(self, **over):
+        core = {"schema": "qikvrt_ready_reconcile_authority_v1", "version": 3, "repository": REPOSITORY,
+                "principal_key_id": "principal-1", "not_after": "2027-01-01T00:00:00Z",
+                "delegates": [{"id": "maint-a", "pubkey_hex": self._raw(self.delegate),
+                               "obligations": [self.RECON], "not_after": "2027-01-01T00:00:00Z", "revoked": False}],
+                "writer_identities": ["qik-vrt-autonomous-pr-continuation"], "revoked_delegates": []}
+        core.update(over)
+        return {**core, "signature": self.principal.sign(controller._canon(core)).hex()}
+
+    def _trust(self):
+        return {"principal-1": self._raw(self.principal)}
+
+    def _authz(self, signer=None, **over):
+        core = {"schema": "qikvrt_ready_reconcile_authorization_v1", "repository": REPOSITORY,
+                "obligation": self.RECON, "pr": 901, "delegate_id": "maint-a"}
+        core.update(over)
+        return {**core, "signature": (signer or self.delegate).sign(controller._canon(core)).hex()}
+
+    def _req(self, **over):
+        r = {"repository": REPOSITORY, "pr": 901, "min_version": 0,
+             "writer_identity": "qik-vrt-autonomous-pr-continuation"}
+        r.update(over)
+        return r
+
+    def test_ap01_valid_authorization_recognized(self):
+        ok, verdict, gates = controller.authority_admission(self._policy(), self._trust(), self._authz(), self._req(), self.NOW)
+        self.assertTrue(ok)
+        self.assertEqual(verdict, "ADMISSION_VALID")
+        self.assertTrue(all(gates.values()))
+
+    def test_ap02_missing_authorization_holds(self):
+        ok, verdict, _ = controller.authority_admission(None, self._trust(), None, self._req(), self.NOW)
+        self.assertFalse(ok)
+        self.assertEqual(verdict, "AUTHORITY_INPUTS_ABSENT")
+
+    def test_ap03_tampered_policy_rejected(self):
+        tampered = self._policy()
+        tampered["version"] = 9  # mutated after signing
+        ok, verdict, _ = controller.authority_admission(tampered, self._trust(), self._authz(), self._req(), self.NOW)
+        self.assertEqual((ok, verdict), (False, "POLICY_UNAUTHENTIC_OR_NO_TRUST_ROOT"))
+
+    def test_ap04_writer_self_grant_rejected(self):
+        # identity-level: a writer identity as delegate
+        ok, verdict, _ = controller.authority_admission(
+            self._policy(), self._trust(),
+            self._authz(delegate_id="qik-vrt-autonomous-pr-continuation"), self._req(), self.NOW)
+        self.assertEqual((ok, verdict), (False, "WRITER_SELF_GRANT_FORBIDDEN"))
+        # cryptographic: writer forges a maint-a authorization with a wrong key
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        forged = self._authz(signer=Ed25519PrivateKey.generate())
+        ok2, verdict2, _ = controller.authority_admission(self._policy(), self._trust(), forged, self._req(), self.NOW)
+        self.assertEqual((ok2, verdict2), (False, "DELEGATION_INVALID"))
+
+    def test_ap05_revoked_delegation_rejected(self):
+        ok, verdict, _ = controller.authority_admission(
+            self._policy(revoked_delegates=["maint-a"]), self._trust(), self._authz(), self._req(), self.NOW)
+        self.assertEqual((ok, verdict), (False, "DELEGATION_REVOKED"))
+
+    def test_ap06_scope_exceeded_rejected(self):
+        narrow = self._policy(delegates=[{"id": "maint-a", "pubkey_hex": self._raw(self.delegate),
+                                          "obligations": ["SOMETHING_ELSE"],
+                                          "not_after": "2027-01-01T00:00:00Z", "revoked": False}])
+        ok, verdict, _ = controller.authority_admission(narrow, self._trust(), self._authz(), self._req(), self.NOW)
+        self.assertEqual((ok, verdict), (False, "SCOPE_EXCEEDED"))
+
+    def test_ap07_wrong_pr_binding_rejected(self):
+        ok, verdict, _ = controller.authority_admission(
+            self._policy(), self._trust(), self._authz(pr=901), self._req(pr=902), self.NOW)
+        self.assertEqual((ok, verdict), (False, "OBLIGATION_BINDING_MISMATCH"))
+
+    def test_ap08_stale_policy_version_rejected(self):
+        ok, verdict, _ = controller.authority_admission(
+            self._policy(), self._trust(), self._authz(), self._req(min_version=99), self.NOW)
+        self.assertEqual((ok, verdict), (False, "POLICY_STALE_OR_EXPIRED"))
+
+    def test_ap09_repeated_evaluation_is_idempotent(self):
+        args = (self._policy(), self._trust(), self._authz(), self._req(), self.NOW)
+        self.assertEqual(controller.authority_admission(*args), controller.authority_admission(*args))
+
+    def test_ap10_no_repeated_principal_approval_needed(self):
+        # the SAME persistent policy admits on every evaluation; no fresh signing
+        policy, trust, authz = self._policy(), self._trust(), self._authz()
+        for _ in range(3):
+            ok, verdict, _ = controller.authority_admission(policy, trust, authz, self._req(), self.NOW)
+            self.assertEqual((ok, verdict), (True, "ADMISSION_VALID"))
+
+    def test_ap11_independent_review_remains_mandatory(self):
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))["ready_pr_reconciliation"]
+        self.assertIs(contract["never_approves_review"], True)
+        self.assertIs(contract["reconciliation_and_merge_admission_are_distinct"], True)
+        self.assertIs(contract["review_requalification_required_after_head_change"], True)
+
+    def test_ap12_intrinsic_admission_without_external_cognition(self):
+        # the admission consumer runs inside plan observation, needs no human and
+        # fails closed to HOLD when the trust root / policy is unreachable.
+        class _NoPolicyAPI:
+            repository = REPOSITORY
+            def call(self, method, path):
+                raise controller.SelfHealBlock("not found")
+        ranked = [{"pull_request": 901, "admission_mode": "READY_RECONCILE", "head_ref": "work/pr-901",
+                   "head_sha": "b" * 40, "base_ref": "main", "rank": [0, 0, ""]}]
+        kept, verdicts = controller._apply_ready_reconcile_authority(
+            _NoPolicyAPI(), ranked, [ready_pr(901)], {901: []}, "main")
+        self.assertEqual(kept, [])
+        self.assertFalse(verdicts["901"]["admitted"])
+        self.assertEqual(verdicts["901"]["verdict"], "AUTHORITY_INPUTS_ABSENT")
+
+    def test_ap_intrinsic_admits_when_policy_present(self):
+        policy, trust, authz = self._policy(), self._trust(), self._authz()
+        body = (controller.RECONCILE_MARKER + "\n```qikvrt-reconcile-authorization\n"
+                + json.dumps(authz) + "\n```")
+        pull = ready_pr(901); pull["body"] = body
+        files = {controller.AUTHORITY_POLICY_PATH: policy, controller.PRINCIPAL_TRUST_PATH: trust}
+
+        class _PolicyAPI:
+            repository = REPOSITORY
+            def call(self, method, path):
+                for name, obj in files.items():
+                    if ("contents/" + name) in path:
+                        return {"content": base64.b64encode(json.dumps(obj).encode()).decode()}
+                raise controller.SelfHealBlock("not found")
+        ranked = [{"pull_request": 901, "admission_mode": "READY_RECONCILE", "head_ref": "work/pr-901",
+                   "head_sha": "b" * 40, "base_ref": "main", "rank": [0, 0, ""]}]
+        kept, verdicts = controller._apply_ready_reconcile_authority(
+            _PolicyAPI(), ranked, [pull], {901: []}, "main")  # real now is within validity window
+        self.assertEqual([i["pull_request"] for i in kept], [901])
+        self.assertTrue(verdicts["901"]["admitted"])
