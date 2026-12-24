@@ -71,6 +71,17 @@ class ContinuationFrontier(unittest.TestCase):
         self.assertTrue(cond["auto_resumable"])
         self.assertEqual([e["id"] for e in f["eligible"]], ["A1"])
 
+    def test_waiting_for_predecessors_never_hides_the_items_own_human_gate(self):
+        for own in ({"gate": "human_production"}, {"authorization": "owner_decision_required"},
+                    {"capability": "needs_production_credential"}):
+            with self.subTest(own):
+                f = cf.qualify([_item("A1"), _item("G", blocked_by=["A1"], **own)])
+                cond = f["holds"][0]["resumption_condition"]
+                self.assertEqual(cond["resumes_when"], "predecessors_done")
+                self.assertTrue(cond["human_gate_after_predecessors"])
+                self.assertEqual(f["liveness"]["human_gated_holds"], ["G"])
+                self.assertEqual(f["liveness"]["auto_resumable_holds"], [])
+
     def test_local_hold_is_never_global_termination(self):
         f = cf.qualify([_item("A"), _item("P", gate="human_production")])
         self.assertFalse(f["global_terminated"])

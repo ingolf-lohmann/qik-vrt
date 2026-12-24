@@ -57,8 +57,14 @@ def resumption_condition(item, index):
     unmet = [dep for dep in item.get("blocked_by", [])
              if (index.get(dep) or {}).get("status") != "done"]
     if unmet:
+        # Finished predecessors never replace the item's own human gate: a
+        # production change stays human-gated while it waits for them.
+        human_after = (item.get("gate") == "human_production"
+                       or item.get("authorization") != "granted"
+                       or item.get("capability") == "needs_production_credential")
         return {"reason": "blocked_by_predecessors", "resumes_when": "predecessors_done",
-                "predecessors": sorted(unmet), "auto_resumable": True}
+                "predecessors": sorted(unmet), "auto_resumable": not human_after,
+                "human_gate_after_predecessors": human_after}
     if reason == "human_production_gate":
         return {"reason": reason, "resumes_when": "human_production_release_at_execution_time",
                 "auto_resumable": False}
