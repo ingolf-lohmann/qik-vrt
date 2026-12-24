@@ -135,8 +135,10 @@ class Wiring(unittest.TestCase):
         perms = wf.split("permissions:", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("write", perms)
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
-        self.assertIn('workflows: ["QIKVRT reflexive repository watchdog"]', wf)
+        self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
         self.assertIn("persist-credentials: false", wf)
+        self.assertIn("|| github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'", wf)
+        self.assertIn('"QIKVRT watchdog periodic wakeup"]', wf)
         for use in re.findall(r"uses: (\S+)", wf):
             self.assertRegex(use, r"@[0-9a-f]{40}$")
 

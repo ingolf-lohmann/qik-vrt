@@ -9,7 +9,7 @@ name: QIK-VRT backlog executor
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ["QIKVRT reflexive repository watchdog"]
+    workflows: ["QIKVRT reflexive repository watchdog", "QIKVRT watchdog periodic wakeup"]
     types: [completed]
     branches: [main]
   push:
@@ -31,6 +31,17 @@ concurrency:
 
 jobs:
   execute-next-backlog-items:
+    # Event ingress dedup: a GitHub event can change a backlog item only through
+    # a push of the backlog or executor (push trigger). Items blocked on the
+    # outside world (host, DNS) are re-checked on the clock's replay ticks.
+    # The clock dispatches the watchdog with GITHUB_TOKEN, and the completion
+    # of such a run starts no workflow (observed 23.12.: watchdog 51351102663,
+    # no executor run), so the replay tick is the clock's own completion.
+    # Other watchdog completions are no-ops here (95 idle runs in 6 h).
+    if: >-
+      github.event_name != 'workflow_run'
+      || github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'
+      || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

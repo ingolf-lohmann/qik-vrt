@@ -90,7 +90,15 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 # no last attempt, so no durable obligation is ever abandoned; n attempts span ~2^n * base.
 RETRY_AFTER = timedelta(minutes=45)      # no receipt; exceeds the think + publish timeouts
 FAILURE_RETRY_AFTER = timedelta(minutes=5)
+FIRST_LOOK = timedelta(minutes=1)        # see next_look
 MAX_DOUBLINGS = 20                       # arithmetic guard only (45 min * 2^20 is ~90 years)
+# Missing model access is a precondition, not a fault of the obligation: identical calls cannot
+# succeed until it changes, and widening would delay the resumption after it does by days.
+# One preflight-only probe per hour (seconds, no model call) is the bounded resumption path
+# (docs/QIKVRT_STORM_NOOP_CREDENTIAL_HOLD_20261223.md).
+CREDENTIAL_PROBE_AFTER = timedelta(minutes=60)
+CREDENTIAL_STEP = "Model credential present"
+CREDENTIAL_HOLD = "HOLD_MODEL_CREDENTIAL_ABSENT"
 MAX_ANSWER_BYTES = 60_000
 MAX_PATCH_BYTES = 1_000_000
 MAX_COMPARE_FILES = 300  # GitHub truncates the compare file list here
@@ -130,6 +138,16 @@ def due_at(record: Mapping[str, Any], base: timedelta) -> datetime:
     return rb._time(record["intended_at"], "intended_at") + base * 2 ** min(record["attempt"] - 1, MAX_DOUBLINGS)
 
 
+def next_look(record: Mapping[str, Any], due: datetime, now: datetime) -> datetime:
+    """When to look at a dispatched run that has not been decided yet.
+
+    GitHub reports no completion for a run started with the workflow token (0 of 500 observed on
+    2026-12-23), so its end is never an event here. The run state is durable, hence a widening
+    look loses nothing: 1, 2, 4, 8 ... minutes after the dispatch, at the latest when due."""
+    elapsed = now - rb._time(record["intended_at"], "intended_at")
+    return min(due, now + max(FIRST_LOOK, elapsed)) if due > now else now
+
+
 def retry_due(record: Mapping[str, Any], base: timedelta, now: datetime) -> bool:
     return now >= due_at(record, base)
 
@@ -139,19 +157,44 @@ def run_title(key: str, attempt: int) -> str:
     return f"claude obligation {key} d{attempt}"
 
 
-def ended_without_receipt(api: store.Api, record: Mapping[str, Any]) -> bool:
-    """A native run for exactly this key and attempt has completed, yet no receipt exists.
-
-    Only shortens the wait. It is never evidence for an effect, and an unreadable
-    inventory simply leaves the longer no-receipt gap in force."""
+def _completed_runs(api: store.Api, record: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Native runs for exactly this key and attempt, if all of them have completed; else []."""
     try:
         runs = api.call("GET", "actions/workflows/claude.yml/runs?event=repository_dispatch&per_page=50")["workflow_runs"]
         mine = [run for run in runs if run.get("display_title") == run_title(record["key"], record["attempt"])
                 and _run_bound(run, record, {"run_attempt": run.get("run_attempt"),
                                              "dispatch_attempt": record["attempt"]})]
     except (store.ApiError, KeyError, TypeError, AttributeError):
+        return []
+    return mine if mine and all(run.get("status") == "completed" for run in mine) else []
+
+
+def ended_without_receipt(api: store.Api, record: Mapping[str, Any]) -> bool:
+    """A native run for exactly this key and attempt has completed, yet no receipt exists.
+
+    Only shortens the wait. It is never evidence for an effect, and an unreadable
+    inventory simply leaves the longer no-receipt gap in force."""
+    return bool(_completed_runs(api, record))
+
+
+def credential_absent(api: store.Api, record: Mapping[str, Any]) -> bool:
+    """Every completed run of this attempt stopped at the credential preflight, before admission.
+
+    Unreadable jobs never classify a failure as missing access: the general path stays in force."""
+    runs = _completed_runs(api, record)
+    if not runs:
         return False
-    return bool(mine) and all(run.get("status") == "completed" for run in mine)
+    try:
+        for run in runs:
+            jobs = api.call("GET", f"actions/runs/{int(run['id'])}/attempts/{int(run['run_attempt'])}/jobs")["jobs"]
+            stopped = [job for job in jobs if any(
+                step.get("name") == CREDENTIAL_STEP and step.get("conclusion") == "failure"
+                for step in job.get("steps") or [])]
+            if not stopped:
+                return False
+    except (store.ApiError, KeyError, TypeError, ValueError, AttributeError):
+        return False
+    return True
 
 
 def _body_sha(entry: Mapping[str, Any]) -> str:
@@ -345,6 +388,9 @@ def assess(api: store.Api, *, issue: int, identifier: int, record: Mapping[str, 
                     "run_receipt": {"id": receipt["id"], "body_sha256": receipt["body_sha256"]},
                     "effects": effects}
         return {"state": "VERIFIED", "evidence": evidence, "evidence_sha256": rb._sha256(rb._canonical(evidence))}
+    if not failures and waiting is None and credential_absent(api, record):
+        due = rb._time(record["intended_at"], "intended_at") + CREDENTIAL_PROBE_AFTER
+        return {"state": "RETRY" if now >= due else "BACKOFF", "reason": CREDENTIAL_HOLD, "due_at": rb._iso(due)}
     if not failures and waiting is None and not retry_due(record, RETRY_AFTER, now) \
             and ended_without_receipt(api, record):
         failures.append("RUN_ENDED_WITHOUT_RECEIPT")
@@ -390,8 +436,11 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
             holds[key_id] = outcome["reason"]
             if outcome["state"] == "RETRY":
                 retry.add(key_id)
+            elif "due_at" in outcome:
+                alarms.append(rb._time(outcome["due_at"], "due_at"))
             else:
-                alarms.append(due_at(record, FAILURE_RETRY_AFTER if outcome["state"] == "BACKOFF" else RETRY_AFTER))
+                alarms.append(due_at(record, FAILURE_RETRY_AFTER) if outcome["state"] == "BACKOFF"
+                              else next_look(record, due_at(record, RETRY_AFTER), now))
     acked_now = {str(v["id"]) for v in verified}
     candidates = []
     for key_id, digest in sorted(checkpoint["pending"].items(), key=lambda item: int(item[0])):
@@ -415,7 +464,7 @@ def plan(api: store.Api, *, issue: int, checkpoint: Mapping[str, Any], bodies: M
         "key": idempotency_key(issue, int(key_id), digest, head, tree), "body_sha256": digest,
         "head": head, "tree": tree, "attempt": attempt, "intended_at": rb._iso(now)}}
         for key_id, digest, attempt in candidates[:max_dispatches]]
-    alarms += [due_at(intent["record"], RETRY_AFTER) for intent in intents]
+    alarms += [next_look(intent["record"], due_at(intent["record"], RETRY_AFTER), now) for intent in intents]
     if len(candidates) > max_dispatches:
         alarms.append(now)  # further work is ready: continue at once, not on a clock
     successor = int(candidates[max_dispatches][0]) if len(candidates) > max_dispatches else None
