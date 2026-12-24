@@ -635,7 +635,11 @@ elif 'repos/' in args and '/runs?' not in args:
     print(os.environ.get('MOCK_BRANCH', 'main'))
 else:
     count = os.environ.get('MOCK_COUNT', '0')
-    if not count.isdecimal():
+    if os.environ.get('MOCK_PHANTOM') and 'head_sha=' + 'b' * 40 not in args:
+        # Uncancellable platform phantoms on an old head, visible only without the exact-head filter.
+        print(json.dumps({'total_count': 7, 'workflow_runs': [{'id': 9, 'head_sha': 'a' * 40,
+            'status': 'queued', 'created_at': '2026-10-07T16:55:15Z'}]}))
+    elif not count.isdecimal():
         print(json.dumps({'total_count': count, 'workflow_runs': []}))
     else:
         state = args.split('status=')[1].split('&')[0]
@@ -649,13 +653,14 @@ else:
                         WATCHDOG='qikvrt_reflexive_repository_watchdog.yml',
                         QUEUE_LEASE_SECONDS='600', PROGRESS_LEASE_SECONDS='900',
                         DISPATCH_LOG=str(log))
-            for count, branch, expected_rc, expected_dispatches in (
-                    ('0', 'main', 0, 1),
-                    ('1', 'main', 0, 0),
-                    ('invalid', 'main', 1, 0),
-                    ('0', 'wrong', 1, 0)):
+            for count, branch, expected_rc, expected_dispatches, phantom in (
+                    ('0', 'main', 0, 1, ''),
+                    ('1', 'main', 0, 0, ''),
+                    ('invalid', 'main', 1, 0, ''),
+                    ('0', 'wrong', 1, 0, ''),
+                    ('0', 'main', 0, 1, '1')):
                 log.unlink(missing_ok=True)
-                env = dict(base, MOCK_COUNT=count, MOCK_BRANCH=branch)
+                env = dict(base, MOCK_COUNT=count, MOCK_BRANCH=branch, MOCK_PHANTOM=phantom)
                 result = subprocess.run(['bash', '-c', script], env=env,
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, expected_rc, result.stderr)

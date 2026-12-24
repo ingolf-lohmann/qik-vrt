@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: CC-BY-NC-ND-4.0
+# Copyright 2026 Ingolf Lohmann.
+"""Tests for the repository-native read-only backlog executor."""
+import importlib.util
+import json
+import pathlib
+import re
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("qikvrt_backlog_executor", ROOT / "tools" / "qikvrt_backlog_executor.py")
+X = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(X)
+
+
+def I(id, capability="needs_cross_client_tool", handler="independent_github_readback", gate="none",
+      authorization="granted", status="open", prio=1, blocked_by=None, args=None):
+    item = {"id": id, "title": id, "priority": prio, "status": status, "authorization": authorization,
+            "capability": capability, "gate": gate, "blocked_by": blocked_by or []}
+    if handler:
+        item["runner_handler"] = handler
+    item["runner_args"] = args if args is not None else {"pull_requests": [1]}
+    return item
+
+
+class FakeAPI:
+    def __init__(self, ok=True):
+        self.ok, self.calls = ok, []
+
+    def __call__(self, path):
+        self.calls.append(path)
+        if "/pulls/" in path:
+            return {"merged": True, "merge_commit_sha": "m" * 40, "head": {"sha": "h" * 40}}
+        if path.endswith("m" * 40):
+            return {"tree": {"sha": "t" * 40}, "parents": [{"sha": "b" * 40}, {"sha": "h" * 40}]}
+        return {"tree": {"sha": ("t" if self.ok else "x") * 40}}
+
+
+def ctx(api=None, probe=None):
+    c = {"repository": "o/r", "run_id": "1", "main_sha": "s" * 40, "api": api or FakeAPI(),
+         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200}}
+    if probe:
+        c["probe"] = probe
+    return c
+
+
+class Loop(unittest.TestCase):
+    def test_after_one_item_the_next_is_fetched_by_itself(self):
+        items = [I("B", prio=2), I("A", prio=1), I("C", prio=3, blocked_by=["A"])]
+        new = X.run_loop(items, [], ctx())
+        self.assertEqual([r["item_id"] for r in new], ["A", "B", "C"])
+        self.assertTrue(all(r["state"] == "DONE" for r in new))
+
+    def test_carried_receipt_completes_item_and_unblocks_dependents(self):
+        items = [I("A"), I("C", blocked_by=["A"])]
+        first = X.run_loop(items[:1], [], ctx())
+        new = X.run_loop(items, first, ctx())
+        self.assertEqual([r["item_id"] for r in new], ["C"])
+
+    def test_edited_item_voids_its_receipt(self):
+        a = I("A"); first = X.run_loop([a], [], ctx())
+        edited = dict(a, runner_args={"pull_requests": [2]})
+        self.assertEqual(X.valid_done([edited], first), set())
+        self.assertEqual([r["item_id"] for r in X.run_loop([edited], first, ctx())], ["A"])
+
+    def test_attempted_never_completes_and_loop_moves_on(self):
+        items = [I("A", prio=1), I("B", prio=2), I("C", blocked_by=["A"])]
+        new = X.run_loop(items, [], ctx(api=FakeAPI(ok=False)))
+        self.assertEqual([(r["item_id"], r["state"]) for r in new], [("A", "ATTEMPTED"), ("B", "ATTEMPTED")])
+
+    def test_handler_fault_is_attempted_not_done(self):
+        def boom(path): raise RuntimeError("network")
+        new = X.run_loop([I("A")], [], ctx(api=boom))
+        self.assertEqual((new[0]["state"], new[0]["cause"]), ("ATTEMPTED", "HANDLER_FAULT"))
+
+    def test_gates_owner_decisions_session_items_and_unknown_handlers_are_never_run(self):
+        items = [I("G", gate="human_production"), I("D", authorization="owner_decision_required"),
+                 I("S", capability="in_session"), I("H", capability="needs_host"),
+                 I("U", handler="rm_rf"), I("N", handler=None)]
+        api = FakeAPI()
+        self.assertEqual(X.run_loop(items, [], ctx(api=api)), [])
+        self.assertEqual(api.calls, [])
+
+    def test_loop_is_bounded(self):
+        items = [I(f"A{i:02d}", prio=i) for i in range(30)]
+        self.assertEqual(len(X.run_loop(items, [], ctx())), X.MAX_ITEMS_PER_RUN)
+
+    def test_foreign_or_malformed_receipts_do_not_complete(self):
+        a = I("A")
+        forged = [{"schema": "other", "item_id": "A", "item_digest": X.item_digest(a), "state": "DONE"},
+                  {"schema": X.RECEIPT_SCHEMA, "item_id": "A", "item_digest": "0" * 64, "state": "DONE"}]
+        self.assertEqual(X.valid_done([a], forged), set())
+
+
+class Origin(unittest.TestCase):
+    def test_classification(self):
+        cf = {"server": "cloudflare"}
+        self.assertEqual(X.classify_origin([dict(cf, http_status=525)]),
+                         ("DONE", "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED"))
+        self.assertEqual(X.classify_origin([dict(cf, http_status=200)]), ("DONE", "NO_FAULT_ORIGIN_SERVES"))
+        self.assertEqual(X.classify_origin([dict(cf, http_status=530)])[1], "CLOUDFLARE_ORIGIN_DNS_ERROR")
+        self.assertEqual(X.classify_origin([{"http_error": "timeout"}]), ("ATTEMPTED", "NOT_LOCALIZED"))
+        self.assertEqual(X.classify_origin([{"server": "nginx", "http_status": 525}]), ("ATTEMPTED", "NOT_LOCALIZED"))
+        # Observed in run 51248618215 from the un-proxied runner (IONOS host, no CDN).
+        alert = {"addresses": ["217.160.0.52"], "edge_tls_error":
+                 "SSLError: [SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1000)"}
+        self.assertEqual(X.classify_origin([alert, dict(alert)]), ("DONE", "ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME"))
+        self.assertEqual(X.classify_origin([alert, {"addresses": ["x"], "edge_tls_error": "timeout"}]),
+                         ("ATTEMPTED", "NOT_LOCALIZED"))
+        self.assertEqual(X.classify_origin([{"edge_tls_error": alert["edge_tls_error"]}]), ("ATTEMPTED", "NOT_LOCALIZED"))
+
+    def test_handler_uses_declared_hosts_only(self):
+        seen = []
+        def probe(host):
+            seen.append(host); return {"host": host, "http_status": 525, "server": "cloudflare"}
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        new = X.run_loop([item], [], ctx(probe=probe))
+        self.assertEqual(seen, ["example.test"])
+        self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
+
+
+class Wiring(unittest.TestCase):
+    def test_real_backlog_binds_runner_items(self):
+        items = X.selector.load(str(ROOT / "docs" / "QIKVRT_BACKLOG.json"))
+        ix = {it["id"]: it for it in items}
+        self.assertTrue(X.runner_executable(ix["O1"]))
+        self.assertTrue(X.runner_executable(ix["O4"]))
+        self.assertFalse(X.runner_executable(ix["O3"]))
+
+    def test_workflow_is_read_only_unscheduled_and_woken_by_watchdog(self):
+        wf = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        perms = wf.split("permissions:", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("write", perms)
+        self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
+        self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
+        self.assertIn("persist-credentials: false", wf)
+        self.assertIn("|| github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'", wf)
+        self.assertIn('"QIKVRT watchdog periodic wakeup"]', wf)
+        for use in re.findall(r"uses: (\S+)", wf):
+            self.assertRegex(use, r"@[0-9a-f]{40}$")
+
+    def test_cli_writes_carry_and_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d)
+            (p / "b.json").write_text(json.dumps({"schema": "qikvrt_backlog_v1", "items": [I("A", handler=None)]}))
+            self.assertEqual(X.main(["--backlog", str(p / "b.json"), "--output", str(p / "out")]), 0)
+            carry = json.loads((p / "out/receipts.json").read_text())
+            self.assertEqual(carry, {"schema": X.CARRY_SCHEMA, "receipts": []})
+            self.assertEqual(X.load_carry(p / "out/receipts.json"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

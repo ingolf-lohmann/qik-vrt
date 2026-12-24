@@ -49,7 +49,9 @@
       "publication_source_ids": [
         "zenodo-23008704"
       ],
-      "article_ids": []
+      "article_ids": [
+        "generalprobe-beobachterdilemma"
+      ]
     },
     {
       "id": "physik",
@@ -71,6 +73,8 @@
         "zenodo-22283396"
       ],
       "article_ids": [
+        "superdeterminismus-virtuell-und-physisch",
+        "der-entscheidende-unterschied",
         "universaler-transputer",
         "physics-nobel-2026-decay-continuity"
       ]
@@ -93,7 +97,7 @@
     "rule": "Neue Beiträge benötigen Quellenprüfung und die für ihren Inhalt geltende Veröffentlichungsfreigabe. Die Ressortfestlegung allein belegt keine automatische Veröffentlichung."
   },
   "owner_topic_decision_on": "2026-09-30",
-  "updated_on": "2026-10-13",
+  "updated_on": "2026-12-22",
   "publication_index": {
     "html": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.html",
     "json": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/publications/index.json",
@@ -177,6 +181,54 @@
     }
   ],
   "articles": [
+    {
+      "id": "superdeterminismus-virtuell-und-physisch",
+      "href": "superdeterminismus-virtuell-und-physisch/",
+      "metadata_href": "superdeterminismus-virtuell-und-physisch/index.json",
+      "title": "Superdeterminismus — bewiesen, aber wo?",
+      "date": "2026-12-22",
+      "classification": "COMMENTARY_ANALYSIS_WITH_EVIDENCE_LABELS",
+      "canonical_url": "https://raumzeitterminal.de/news/superdeterminismus-virtuell-und-physisch/",
+      "languages": [
+        "de"
+      ],
+      "variants": [
+        "full"
+      ],
+      "metadata_sha256": "d1c2dddb2981d1e6894db9b86a10ca4455169b04c924d961dd30316d6906dec0"
+    },
+    {
+      "id": "der-entscheidende-unterschied",
+      "href": "der-entscheidende-unterschied/",
+      "metadata_href": "der-entscheidende-unterschied/index.json",
+      "title": "Der entscheidende Unterschied",
+      "date": "2026-12-22",
+      "classification": "COMMENTARY_ANALYSIS_WITH_EVIDENCE_LABELS",
+      "canonical_url": "https://raumzeitterminal.de/news/der-entscheidende-unterschied/",
+      "languages": [
+        "de"
+      ],
+      "variants": [
+        "full"
+      ],
+      "metadata_sha256": "238516659ca666706c4ae618b96aad0e75f2733657ff90796ca3485a6bd74c0b"
+    },
+    {
+      "id": "generalprobe-beobachterdilemma",
+      "href": "generalprobe-beobachterdilemma/",
+      "metadata_href": "generalprobe-beobachterdilemma/index.json",
+      "title": "Die Generalprobe und das Beobachterdilemma",
+      "date": "2026-12-22",
+      "classification": "COMMENTARY_ANALYSIS_WITH_OWNER_POSITION",
+      "canonical_url": "https://raumzeitterminal.de/news/generalprobe-beobachterdilemma/",
+      "languages": [
+        "de"
+      ],
+      "variants": [
+        "full"
+      ],
+      "metadata_sha256": "75ddad21d50a4e1e19d478eb72953650452e7d19b3ed9ed8edcbbe2007d28d94"
+    },
     {
       "id": "universaler-transputer",
       "href": "universaler-transputer/",

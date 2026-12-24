@@ -44,11 +44,13 @@ ck("cc_work_unit_reuse_rejected", CC.verify_completion(st,"other-unit",now=100) 
 sk2,pub2=mkkey()
 reg=H.VerifierRegistry(); reg.register_quorum("V1",pub2,authority="PROD",quorum_voters=["X","Y"],quorum_fn=qf_h)
 Bid="obj-rt"; Hh="sha256:"+"a"*64
+def signed(cert, sk, vid):
+    cert["evidence"]={p:{"verifier":vid,"at":100,"sig":sk.sign(H.attestation_message(p,cert,100)).hex()} for p in H.PREDICATES}
+    return cert
 def strong():
-    ev={p:{"verifier":"V1","sig":sk2.sign(H.predicate_message(p,Hh,Bid)).hex(),"at":100} for p in H.PREDICATES}
-    return {"B":Bid,"G":{"s":1},"H":Hh,"R":"r","T":"t","F":{"w":1},
-            "pi":{"policy_id":"P","version":"1","sha256":"c"*64},
-            "tau":{"from":0,"until":1000},"sigma":["V1"],"evidence":ev}
+    return signed({"B":Bid,"G":{"s":1},"H":Hh,"R":"r","T":"t","F":{"w":1},
+                   "pi":{"policy_id":"P","version":"1","sha256":"c"*64},
+                   "tau":{"from":0,"until":1000},"sigma":["V1"],"evidence":{}}, sk2, "V1")
 ck("h_valid_accepts", H.verify_effect_done_hardened(strong(),registry=reg,now=100,producer_id="PROD") is True)
 def raises(fn, token):
     try: fn(); return False
@@ -59,8 +61,7 @@ ck("h_self_attestation_rejected", raises(lambda:H.verify_effect_done_hardened(st
 ck("h_expired_window_rejected", raises(lambda:H.verify_effect_done_hardened(strong(),registry=reg,now=99999,producer_id="PROD"),"OUTSIDE_VALIDITY_PERIOD"))
 # non-quorum key cannot back a DONE even with a valid signature
 skx,pubx=mkkey(); reg.register("Vx",pubx)   # permissive, NOT quorum-approved
-evx={p:{"verifier":"Vx","sig":skx.sign(H.predicate_message(p,Hh,Bid)).hex(),"at":100} for p in H.PREDICATES}
-cx=strong(); cx["evidence"]=evx
+cx=strong(); cx["sigma"]=["V1","Vx"]; signed(cx, skx, "Vx")
 ck("h_non_quorum_key_rejected", raises(lambda:H.verify_effect_done_hardened(cx,registry=reg,now=100,producer_id="PROD"),"NOT_QUORUM_REGISTERED"))
 
 print("RUNTIME_ENFORCEMENT:", sum(res),"/",len(res),"passed  (gates held)")

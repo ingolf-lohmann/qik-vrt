@@ -161,8 +161,20 @@ def manifest_completion(state: dict, request: dict) -> tuple:
             "attributed_dims": attr_store, "conjuncts": conj_store}
     state["completion_certificate"] = cert
     state.setdefault("completed_work_units", {})[request["work_unit"]] = {
-        "epoch": state["epoch"], "generation": state.get("generation", 0)}
+        "epoch": state["epoch"], "generation": state.get("generation", 0),
+        "accepted_at": now, "certificate_sha256": certificate_digest(cert)}
     return state, {"done": True, "cei": cei, "reasons": []}
+
+def certificate_digest(cert: dict) -> str:
+    return hashlib.sha256(_canon(cert)).hexdigest()
+
+def _accepted_at(state: dict, cert: dict):
+    """The recorded acceptance time of exactly this certificate, or None. This record,
+    not a signer's own signed_at, dates a certificate: a revoked key can sign any time."""
+    record = state.get("completed_work_units", {}).get(cert["work_unit"])
+    if not isinstance(record, dict) or record.get("certificate_sha256") != certificate_digest(cert):
+        return None
+    return record.get("accepted_at")
 
 def is_historically_completed(state: dict, work_unit: str) -> bool:
     return work_unit in state.get("completed_work_units", {})
@@ -174,13 +186,16 @@ def _signatures_historically_valid(state: dict) -> bool:
     cert = state.get("completion_certificate")
     if not isinstance(cert, dict):
         return False
+    accepted = _accepted_at(state, cert)
+    if accepted is None:
+        return False
     B = cert.get("B", {})
     for d, cell in cert.get("independent", {}).items():
         vid = cell["verifier"]; pub = state.get("verifiers", {}).get(vid)
         if pub is None:
             return False
         eff = state.get("revoked_verifiers", {}).get(vid)
-        if eff is not None and cell["signed_at"] >= eff:   # already revoked when signed
+        if cell["signed_at"] > accepted or (eff is not None and accepted >= eff):   # already revoked when signed
             return False
         msg = _canon({"dim": d, "value": cell["value"], "B": B})
         if not _verify_sig(pub, msg, cell["sig"]):
@@ -190,7 +205,7 @@ def _signatures_historically_valid(state: dict) -> bool:
         if apub is None:
             return False
         eff = state.get("revoked_asserters", {}).get(aid)
-        if eff is not None and cell["at"] >= eff:        # asserter already revoked when signed
+        if cell["at"] > accepted or (eff is not None and accepted >= eff):        # asserter already revoked when signed
             return False
         if not _verify_sig(apub, conjunct_message(c, B), cell["sig"]):
             return False
@@ -199,7 +214,7 @@ def _signatures_historically_valid(state: dict) -> bool:
         if apub is None:
             return False
         eff = state.get("revoked_asserters", {}).get(aid)
-        if eff is not None and cell["signed_at"] >= eff:
+        if cell["signed_at"] > accepted or (eff is not None and accepted >= eff):
             return False
         if not _verify_sig(apub, _canon({"dim": d, "value": cell["value"], "B": B}), cell["sig"]):
             return False
