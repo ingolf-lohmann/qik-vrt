@@ -59,7 +59,7 @@ Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
 3. **verify:** Ein getrennter Job rechnet die Entscheidung nativ nach, beobachtet
    die Wirkung erneut und bindet das Ergebnis per EAP. Nur das ergibt `DONE`.
 4. **release:** Quittungen speichern, Lease zurückgeben, bei weiterer Arbeit
-   den Nachfolger starten.
+   den Nachfolger starten. Wer einen Lauf abbricht, stoppt ihn: dann startet keiner.
 
 Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
 Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer

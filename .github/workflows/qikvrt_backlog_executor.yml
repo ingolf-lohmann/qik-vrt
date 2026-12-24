@@ -26,8 +26,10 @@ on:
 permissions:
   contents: read
 
+# A completion without work here must not displace a waiting run that has some
+# (observed 24.12.: push run 51534075638 with a new obligation was cancelled).
 concurrency:
-  group: qikvrt-backlog-executor-${{ github.repository }}
+  group: qikvrt-backlog-executor-${{ github.repository }}${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -129,9 +131,16 @@ jobs:
         with:
           ref: ${{ needs.claim.outputs.main_head }}
           persist-credentials: false
-      - name: Persist receipts, return the lease, continue if work is ready
+      - name: Persist receipts and return the lease
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           QIKVRT_PLAN: ${{ needs.claim.outputs.plan }}
           QIKVRT_VERIFICATION: ${{ needs.verify.outputs.verification }}
         run: python3 -B tools/qikvrt_megast_executor.py release --directory "$RUNNER_TEMP/megast"
+      - name: Start the successor while work is ready
+        # Someone who cancels the run stops it: no successor then, the lease is returned.
+        if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main
