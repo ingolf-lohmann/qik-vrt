@@ -249,7 +249,9 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
             "refs_match": refs_ok, "refs": {key: created[key][0] for key in created},
         })
     if state != "CLAIMED":
-        raise FenceBlocked(state)
+        blocked = FenceBlocked(state)
+        blocked.journal = journal  # exact acquire attempt, for cause-bound callers
+        raise blocked
     return {"writer_claim": record, "control_sha": control_sha,
             "fencing_epoch": epoch, "attempt_ref": attempt_ref,
             "lease_expires_at": record["lease_expires_at"]}

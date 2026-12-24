@@ -24,6 +24,7 @@ on:
       - "QIK-VRT universal ontology finite-model verification"
       - "QIK-VRT measurement-independence boundary verification"
       - "QIK-VRT manuscript proof coverage"
+      - "QIKVRT watchdog periodic wakeup" # replay of throttled work
     types: [completed]
 
 permissions:
@@ -33,13 +34,24 @@ permissions:
   pull-requests: write
   statuses: read
 
+# A run displaced from its queue (cancelled) or skipped did nothing, yet GitHub reports it as
+# completed. Its newer replacement reports itself. Such events do no work here and use their own
+# group, so they can never displace a waiting real run (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
 concurrency:
-  group: qikvrt-expected-head-promotion-${{ github.repository }}
+  group: qikvrt-expected-head-promotion-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
+  quota:
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 30
+
   native-conditional-closure:
-    if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
+    needs: quota
+    if: needs.quota.outputs.admit == 'true' && github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -152,6 +164,8 @@ jobs:
           retention-days: 90
 
   evaluate-and-promote:
+    needs: quota
+    if: "needs.quota.outputs.admit == 'true' && !(github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\",\"skipped\"]'), github.event.workflow_run.conclusion))"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
