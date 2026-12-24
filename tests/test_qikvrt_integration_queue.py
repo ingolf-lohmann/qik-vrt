@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+"""Serialized integration queue (docs/QIKVRT_INTEGRATION_QUEUE.md)."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import inspect
+import json
+import pathlib
+import sys
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import qikvrt_integration_queue as q  # noqa: E402
+
+T0 = dt.datetime(2026, 12, 24, 15, 0, tzinfo=dt.timezone.utc)
+
+
+def sha(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()
+
+
+class FakeGitHub:
+    """Refs with fast-forward-only updates (real CAS), commits, PRs, compare and merge."""
+
+    def __init__(self):
+        self.commits = {sha("main0"): {"tree": sha("tree0"), "parents": [], "message": ""}}
+        self.refs = {"heads/main": sha("main0")}
+        self.prs = {n: {"state": "open", "merged": False} for n in (1, 2, 3)}
+        self.contains = {}            # (base, head) -> bool
+        self.calls, self.statuses, self.race = [], [], None
+
+    def _ancestors(self, commit):
+        seen, stack = set(), [commit]
+        while stack:
+            c = stack.pop()
+            if c in seen:
+                continue
+            seen.add(c)
+            stack.extend(self.commits[c]["parents"])
+        return seen
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path))
+        if method == "GET" and path.startswith("git/ref/"):
+            name = path[len("git/ref/"):]
+            if name not in self.refs:
+                raise q.ApiError(404, "missing")
+            return {"object": {"sha": self.refs[name]}}
+        if method == "GET" and path.startswith("git/commits/"):
+            c = self.commits[path.rsplit("/", 1)[1]]
+            return {"message": c["message"], "tree": {"sha": c["tree"]}}
+        if method == "POST" and path == "git/commits":
+            if self.race:                      # another writer publishes between read and write
+                race, self.race = self.race, None
+                race()
+            new = sha(json.dumps(body, sort_keys=True) + str(len(self.commits)))
+            self.commits[new] = {"tree": body["tree"], "parents": body["parents"], "message": body["message"]}
+            return {"sha": new}
+        if method == "POST" and path == "git/refs":
+            name = body["ref"][len("refs/"):]
+            if name in self.refs:
+                raise q.ApiError(422, "exists")
+            self.refs[name] = body["sha"]
+            return {}
+        if method == "PATCH" and path.startswith("git/refs/"):
+            name = path[len("git/refs/"):]
+            if self.refs[name] not in self._ancestors(body["sha"]):
+                raise q.ApiError(422, "not a fast forward")
+            self.refs[name] = body["sha"]
+            return {}
+        if method == "GET" and path.startswith("pulls/"):
+            return self.prs[int(path.split("/")[1])]
+        if method == "GET" and path.startswith("compare/"):
+            base, head = path[len("compare/"):].split("...")
+            ok = self.contains.get((base, head), False)
+            return {"status": "ahead" if ok else "diverged", "behind_by": 0 if ok else 3}
+        if method == "POST" and path.startswith("statuses/"):
+            self.statuses.append((path.split("/")[1], body["state"], body["description"]))
+            return {}
+        if method == "PUT" and path.endswith("/merge"):
+            pr = int(path.split("/")[1])
+            head = body["sha"]
+            merge = sha("merge" + head)
+            tree = self.commits[head]["tree"] if self.refs["heads/main"] in self._ancestors(head) else sha("mixed")
+            self.commits[merge] = {"tree": tree, "parents": [self.refs["heads/main"], head], "message": ""}
+            self.refs["heads/main"] = merge
+            self.prs[pr] = {"state": "closed", "merged": True}
+            return {"sha": merge, "merged": True}
+        raise AssertionError((method, path))
+
+    def head_on_main(self, name):
+        """A PR head that contains current main."""
+        head = sha(name)
+        self.commits[head] = {"tree": sha("tree-" + name), "parents": [self.refs["heads/main"]], "message": ""}
+        self.contains[(self.refs["heads/main"], head)] = True
+        return head
+
+
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self.api = FakeGitHub()
+        self.clock = T0
+        patcher = mock.patch.object(q, "_now", lambda: self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_cmd(self, fn):
+        return q.transact(self.api, fn)
+
+    def enqueue(self, pr):
+        return self.run_cmd(lambda s, now: q.enqueue(s, now, pr))
+
+    def admit(self):
+        main = q._main(self.api)
+        return self.run_cmd(lambda s, now: q.admit(s, now, main, lambda n: q._pr_open(self.api, n)))
+
+    def bind(self, pr, head):
+        main = q._main(self.api)
+        contains = q._contains(self.api, main, head)
+        return self.run_cmd(lambda s, now: q.bind(s, now, pr, head, main, contains))
+
+    def gate(self, pr, head):
+        _, state = q.read(self.api)
+        return q.gate(state, self.clock, pr, head, q._main(self.api))
+
+    def test_fifo_single_admission_and_others_refused(self):
+        for pr in (1, 2, 3):
+            self.enqueue(pr)
+        self.assertEqual(self.enqueue(2)["result"], "ALREADY_QUEUED")
+        self.assertEqual(self.admit()["lease"]["pr"], 1)
+        self.assertEqual(self.admit()["result"], "LEASE_HELD")
+        head1, head2 = self.api.head_on_main("pr1"), self.api.head_on_main("pr2")
+        self.bind(1, head1)
+        self.assertTrue(self.gate(1, head1)["admitted"])
+        self.assertEqual(self.gate(2, head2)["reason"], "LEASE_HELD_BY_PR_1")
+
+    def test_no_self_grant_admission_ignores_the_caller(self):
+        self.assertNotIn("caller", inspect.signature(q.admit).parameters)
+        self.enqueue(2)
+        self.enqueue(1)
+        self.assertEqual(self.admit()["lease"]["pr"], 2)     # order, not who asks
+        with self.assertRaises(q.QueueHold):
+            self.bind(1, self.api.head_on_main("pr1"))       # a non-holder cannot bind
+
+    def test_cas_lost_race_rederives_and_keeps_both_writes(self):
+        self.enqueue(1)
+        self.api.race = lambda: q.transact(self.api, lambda s, now: q.enqueue(s, now, 3))
+        self.enqueue(2)
+        _, state = q.read(self.api)
+        self.assertEqual([e["pr"] for e in state["queue"]], [1, 3, 2])
+        self.assertEqual(state["epoch"], 3)
+
+    def test_unchanged_state_writes_nothing(self):
+        self.enqueue(1)
+        before = len([c for c in self.api.calls if c[0] in ("POST", "PATCH")])
+        self.assertFalse(self.enqueue(1)["written"])
+        self.assertEqual(before, len([c for c in self.api.calls if c[0] in ("POST", "PATCH")]))
+
+    def test_expired_lease_passes_on_and_the_holder_requeues_at_the_back(self):
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.admit()
+        self.clock = T0 + dt.timedelta(seconds=q.LEASE_SECONDS + 1)
+        self.assertEqual(self.admit()["lease"]["pr"], 2)
+        _, state = q.read(self.api)
+        self.assertEqual([e["pr"] for e in state["queue"]], [1])
+
+    def test_closed_pull_requests_are_skipped_and_free_the_lease(self):
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.api.prs[1] = {"state": "closed", "merged": False}
+        self.assertEqual(self.admit()["lease"]["pr"], 2)
+        self.api.prs[2] = {"state": "closed", "merged": True}
+        self.assertEqual(self.admit()["result"], "QUEUE_EMPTY")
+
+    def test_bind_requires_the_head_to_contain_main(self):
+        self.enqueue(1)
+        self.admit()
+        stale = sha("stale")
+        self.api.commits[stale] = {"tree": sha("t"), "parents": [], "message": ""}
+        with self.assertRaises(q.QueueHold):
+            self.bind(1, stale)
+
+    def test_main_moving_after_binding_revokes_admission_until_rebound(self):
+        self.enqueue(1)
+        self.admit()
+        head = self.api.head_on_main("pr1")
+        self.bind(1, head)
+        moved = sha("bypass")
+        self.api.commits[moved] = {"tree": sha("t2"), "parents": [self.api.refs["heads/main"]], "message": ""}
+        self.api.refs["heads/main"] = moved
+        self.assertEqual(self.gate(1, head)["reason"], "MAIN_MOVED_SINCE_ADMISSION")
+        rebased = self.api.head_on_main("pr1-rebased")
+        self.bind(1, rebased)
+        self.assertTrue(self.gate(1, rebased)["admitted"])
+
+    def test_renew_once_for_a_running_qualification(self):
+        self.enqueue(1)
+        self.admit()
+        self.run_cmd(lambda s, now: q.renew(s, now, 1))
+        with self.assertRaises(q.QueueHold):
+            self.run_cmd(lambda s, now: q.renew(s, now, 1))
+
+    def test_promote_merges_exactly_the_head_and_proves_tree_equality(self):
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.admit()
+        head = self.api.head_on_main("pr1")
+        self.bind(1, head)
+        out = q.promote(self.api, 1, head)
+        self.assertEqual(out["result"], "PROMOTED")
+        self.assertEqual(out["tree"], self.api.commits[head]["tree"])
+        self.assertEqual(out["release"], "RELEASED")
+        self.assertEqual(self.admit()["lease"]["pr"], 2)        # the next PR is admitted
+
+    def test_promote_refuses_without_admission(self):
+        self.enqueue(1)
+        self.enqueue(2)
+        self.admit()
+        with self.assertRaises(q.QueueHold):
+            q.promote(self.api, 2, self.api.head_on_main("pr2"))
+        self.assertFalse(any(c == ("PUT", "pulls/2/merge") for c in self.api.calls))
+
+    def test_gate_status_is_pending_for_everyone_but_the_admitted_head(self):
+        self.enqueue(1)
+        self.admit()
+        head = self.api.head_on_main("pr1")
+        self.bind(1, head)
+        q.post_status(self.api, head, self.gate(1, head))
+        q.post_status(self.api, sha("other"), self.gate(2, sha("other")))
+        self.assertEqual([s[1] for s in self.api.statuses], ["success", "pending"])
+
+
+if __name__ == "__main__":
+    unittest.main()
