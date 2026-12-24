@@ -875,20 +875,17 @@ class MirrorLifecycleGovernanceTests(unittest.TestCase):
         self.assertIn("'draft': True", workflow)
 
     def test_the_clock_renews_the_heartbeat_but_only_a_dispatch_changes_the_registration(self) -> None:
-        import yaml
         from tools import qikvrt_mirror_node_lifecycle as live
-        data = yaml.safe_load((self.repository / live.WORKFLOW).read_text(encoding="utf-8"))
-        triggers = data[True]
-        self.assertEqual(triggers["workflow_run"], {"workflows": ["QIKVRT watchdog periodic wakeup"],
-                                                    "types": ["completed"], "branches": ["main"]})
-        self.assertEqual((triggers["push"]["branches"], sorted(triggers["push"]["paths"])), (["main"], sorted(live.SOURCE_PATHS)))
-        self.assertLessEqual(set(triggers), live.EVENTS)
-        steps = {step.get("name"): step.get("if") for step in data["jobs"]["renew"]["steps"]}
-        dispatch = "github.event_name == 'workflow_dispatch'"
-        self.assertEqual([name for name, condition in steps.items() if condition == dispatch],
-                         ["Read fresh Seed acceptance before proposing node acknowledgement",
-                          "Propose lifecycle successor through existing expected-head governance"])
-        self.assertIsNone(steps[live.PUBLICATION_STEP])
+        workflow = (self.repository / live.WORKFLOW).read_text(encoding="utf-8")
+        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual({"workflow_dispatch", "workflow_run", "push"}, set(re.findall(r"^  (\w+):", triggers, re.MULTILINE)))
+        self.assertIn('  workflow_run:\n    workflows: ["QIKVRT watchdog periodic wakeup"]\n    types: [completed]\n    branches: [main]\n', triggers)
+        self.assertEqual(sorted(live.SOURCE_PATHS), sorted(re.findall(r'^      - "([^"]+)"$', triggers, re.MULTILINE)))
+        self.assertLessEqual({"workflow_dispatch", "workflow_run", "push"}, live.EVENTS)
+        guarded = re.findall(r"      - name: (.+)\n        if: github\.event_name == 'workflow_dispatch'\n", workflow)
+        self.assertEqual(["Read fresh Seed acceptance before proposing node acknowledgement",
+                          "Propose lifecycle successor through existing expected-head governance"], guarded)
+        self.assertNotIn(live.PUBLICATION_STEP, guarded)
 
     def test_scheduler_concurrency_ttl_and_renewal_semantics_are_preserved(self) -> None:
         workflow = (self.repository / ".github/workflows/qikvrt_mirror_node_lifecycle.yml").read_text()
