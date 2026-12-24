@@ -78,9 +78,10 @@ def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep) -> Any:
+def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep,
+              patience: Sequence[float] = PATIENCE) -> Any:
     """Repeat an idempotent GitHub call while its refusal is only transient."""
-    for wait in (*PATIENCE, None):
+    for wait in (*patience, None):
         try:
             return action()
         except RuntimeError as exc:
@@ -116,14 +117,15 @@ class Control:
         self.repository = repository
 
     ref, message = CONTROL_REF, MESSAGE
+    patience: Sequence[float] = PATIENCE
     pause = staticmethod(time.sleep)
 
     def call(self, method: str, path: str, body: Any = None) -> Any:
         # Reads, and Git objects no ref points to yet: repeating them changes nothing.
-        return patiently(lambda: self.api.call(method, path, body))
+        return patiently(lambda: self.api.call(method, path, body), self.pause, self.patience)
 
     def head(self) -> str | None:
-        ref = patiently(lambda: self.api.ref(self.ref))
+        ref = patiently(lambda: self.api.ref(self.ref), self.pause, self.patience)
         return None if ref is None else ref["object"]["sha"]
 
     def parents(self, commit: str) -> list[str]:
