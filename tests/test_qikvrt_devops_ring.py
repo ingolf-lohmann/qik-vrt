@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from tools.qikvrt_devops_ring import plan, execute_roundtrip
 
 HEAD = "a" * 40
@@ -64,7 +64,7 @@ class DevOpsRingTests(unittest.TestCase):
 
 
 class WatchdogWakeupTests(unittest.TestCase):
-    def wakeup(self, runs):
+    def wakeup(self, runs, activity=None, observed=None, touched='2026-01-01T00:00:00Z'):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / '.github/workflows/qikvrt_watchdog_periodic_wakeup.yml').read_text()
         body = textwrap.dedent(workflow.split('        run: |\n', 1)[1])
@@ -81,6 +81,9 @@ if '--method' in sys.argv:
  print('DISPATCH_ACCEPTED')
 elif '/git/ref/' in endpoint:
  print('a'*40)
+elif 'branch=main&status=success' in endpoint: print({observed!r} or '')
+elif '/issues?' in endpoint: print({touched!r})
+elif '.pushed_at' in sys.argv: print({activity!r} or '2026-01-01T00:00:00Z')
 elif '/runs?' in endpoint:
  runs=json.loads((p/'runs.json').read_text())
  state=endpoint.split('status=')[1].split('&')[0]
@@ -93,7 +96,7 @@ else: print('main')
             env = {**os.environ, 'PATH':str(folder)+os.pathsep+os.environ['PATH'],
                    'FIXTURE_ROOT':str(folder),'REPOSITORY':'example/qik-vrt',
                    'WATCHDOG':'qikvrt_reflexive_repository_watchdog.yml',
-                   'QUEUE_LEASE_SECONDS':'600','PROGRESS_LEASE_SECONDS':'900',
+                   'QUEUE_LEASE_SECONDS':'600','PROGRESS_LEASE_SECONDS':'900','WIDENING_BASE_SECONDS':'900',
                    'GITHUB_STEP_SUMMARY':str(folder/'summary')}
             result=subprocess.run(['bash','-c',body],env=env,capture_output=True,text=True,timeout=10)
             calls=[json.loads(s) for s in (folder/'calls.jsonl').read_text().splitlines()]
@@ -122,6 +125,34 @@ else: print('main')
         result,calls=self.wakeup([])
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(sum('--method' in c for c in calls),1)
+
+    def dispatched(self, activity_age, observed_age):
+        def stamp(age): return (datetime.now(timezone.utc)-timedelta(seconds=age)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        result,calls=self.wakeup([],stamp(activity_age),stamp(observed_age))
+        self.assertEqual(result.returncode,0,result.stderr)
+        return any('--method' in c for c in calls)
+
+    def test_wakeup_widens_while_nothing_happens_and_narrows_on_activity(self):
+        self.assertTrue(self.dispatched(60,5000))        # activity after the last observation
+        # last observed 1000 s after the activity: next due 2*1000+900 = 2900 s after it
+        self.assertFalse(self.dispatched(2800,1800))
+        self.assertTrue(self.dispatched(3000,2000))
+
+    def test_unreadable_times_are_observed_never_skipped(self):
+        now=datetime.now(timezone.utc)
+        stamp=lambda age:(now-timedelta(seconds=age)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        for touched in ('null','','main'):
+            result,calls=self.wakeup([],stamp(2800),stamp(1800),touched)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(sum('--method' in c for c in calls),1,touched)
+
+    def test_wakeup_replay_meets_the_proved_bound_and_cost(self):
+        base, probes, last = 900, 0, None
+        for tick in range(0, 30*86400, base):            # 30 idle days of 15-minute ticks
+            if last is None or tick >= 2*last+base:
+                if last is not None: self.assertLessEqual(tick, 2*last+2*base)
+                last, probes = tick, probes+1
+        self.assertLessEqual(probes, 13)                 # instead of 2880
 
     def test_wakeup_leases_match_existing_watchdog_contract(self):
         root=Path(__file__).resolve().parents[1]

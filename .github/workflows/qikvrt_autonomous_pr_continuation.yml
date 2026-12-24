@@ -35,8 +35,11 @@ permissions:
   pull-requests: write
   statuses: write
 
+# A run displaced from its queue (cancelled) or skipped did nothing, yet GitHub reports it as
+# completed. Its newer replacement reports itself. Such events do no work here and use their own
+# group, so they can never displace a waiting real run (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
 concurrency:
-  group: qikvrt-autonomous-pr-continuation-${{ github.repository }}
+  group: qikvrt-autonomous-pr-continuation-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -120,8 +123,20 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  quota:
+    if: >-
+      (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 40
+
   continue-one-opted-in-draft:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118'
+    needs: quota
+    if: >-
+      needs.quota.outputs.admit == 'true' &&
+      (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

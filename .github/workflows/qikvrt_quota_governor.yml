@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+#
+# Closed-loop admission for follow-up executors (docs/QIKVRT_QUOTA_GOVERNOR_V1.md).
+# Sensor: GitHub's REST quota; reading it costs no quota. Controller: the line below.
+# Actuator: the calling executor runs only if admitted. A throttled run is not lost: the
+# executors derive their work from durable repository state and are replayed by the one clock.
+name: QIKVRT quota governor
+
+on:
+  workflow_call:
+    inputs:
+      reserve_percent:
+        description: Share of the quota this executor must leave to more important work
+        required: true
+        type: number
+    outputs:
+      admit:
+        description: "'true' if the executor may run now"
+        value: ${{ jobs.governor.outputs.admit }}
+
+jobs:
+  governor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    outputs:
+      admit: ${{ steps.decide.outputs.admit }}
+    steps:
+      - name: Admit only while the quota runs ahead of the clock
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESERVE: ${{ inputs.reserve_percent }}
+          BURST: "35"
+          MARGIN: "100" # calls for simultaneous admissions on one reading (m * c)
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          admit=false
+          reading="$(gh api rate_limit --jq '.resources.core | "\(.limit) \(.remaining) \(.reset)"' || true)"
+          read -r limit remaining reset <<< "$reading" || true
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            admit=true; reason=EXPLICIT_START
+          elif ! [[ "${limit:-}" =~ ^[1-9][0-9]*$ && "${remaining:-}" =~ ^[0-9]+$ && "${reset:-}" =~ ^[0-9]+$ ]]; then
+            reason=QUOTA_UNREADABLE
+          else
+            left=$(( reset - $(date -u +%s) ))
+            if (( left < 0 )); then left=0; fi
+            if (( left > 3600 )); then left=3600; fi
+            # Required share: never below the reserve, and early in the hour no faster than the clock.
+            line=$(( left * 100 / 3600 - BURST ))
+            need=$(( line > RESERVE ? line : RESERVE ))
+            share=$(( (remaining - MARGIN) * 100 / limit ))
+            if (( share >= need )); then admit=true; reason=ADMITTED; else reason=THROTTLED; fi
+            reason="$reason share=$share need=$need remaining=$remaining limit=$limit release_in=${left}s"
+          fi
+          echo "QUOTA_GOVERNOR $reason"
+          echo "admit=$admit" >> "$GITHUB_OUTPUT"

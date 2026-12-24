@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright 2026 Ingolf Lohmann.
 # Clock-only wakeup for the existing transition-driven, read-only watchdog.
+# The cron is the self-rearming timer; the widening rule below decides which ticks work
+# (docs/QIKVRT_WIDENING_WAIT_V1.md). Nothing is stored: with A = last repository activity
+# and L = last successful main observation (a cancelled or failed run saw nothing), the next one is due at A + 2(L - A) + BASE.
 name: QIKVRT watchdog periodic wakeup
 
 on:
@@ -29,6 +32,7 @@ jobs:
           WATCHDOG: qikvrt_reflexive_repository_watchdog.yml
           QUEUE_LEASE_SECONDS: '600'
           PROGRESS_LEASE_SECONDS: '900'
+          WIDENING_BASE_SECONDS: '900'
         shell: bash
         run: |
           set -euo pipefail
@@ -41,7 +45,9 @@ jobs:
           case "$expected_head" in *[!0-9a-f]*) exit 2;; esac
           echo "RING_OBSERVE: checking existing watchdog activity and pending work"
           for state in queued in_progress waiting requested pending; do
-            activity="$(gh api "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/runs?status=${state}&per_page=1")"
+            # Only activity on the exact current main head can stand in for a dispatch. Platform phantom
+            # runs on old heads (queued since 2026-10-07, uncancellable: HTTP 409) blocked every tick.
+            activity="$(gh api "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/runs?status=${state}&head_sha=${expected_head}&per_page=1")"
             count="$(jq -er '.total_count | select(type == "number" and . >= 0 and . == floor)' <<< "$activity")" || { echo "INVALID_RUN_INVENTORY" >&2; exit 1; }
             case "$count" in ''|*[!0-9]*) echo "INVALID_RUN_INVENTORY" >&2; exit 1;; esac
             if [ "$count" -gt 0 ]; then
@@ -65,6 +71,19 @@ jobs:
               exit 0
             fi
           done
+          # Any missing or unreadable time means "due": in doubt observe, never skip.
+          epoch() { [ -n "$1" ] && date -u -d "$1" +%s 2>/dev/null; }
+          pushed="$(gh api "repos/${REPOSITORY}" --jq '.pushed_at' || true)"
+          touched="$(gh api "repos/${REPOSITORY}/issues?state=all&sort=updated&direction=desc&per_page=1" --jq '.[0].updated_at' || true)"
+          observed="$(gh api "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].created_at' || true)"
+          if activity="$(epoch "$pushed")" && other="$(epoch "$touched")" && last="$(epoch "$observed")"; then
+            if [ "$other" -gt "$activity" ]; then activity="$other"; fi
+            due=$(( activity + 2 * (last - activity) + ${WIDENING_BASE_SECONDS:-900} ))
+            if [ "$last" -gt "$activity" ] && [ "$(date -u +%s)" -lt "$due" ]; then
+              echo "RING_WIDENED: no activity since the last observation; next due $(date -u -d "@$due" +%FT%TZ); no dispatch."
+              exit 0
+            fi
+          fi
           gh api --method POST "repos/${REPOSITORY}/actions/workflows/${WATCHDOG}/dispatches" -f ref=main
           echo "DISPATCHED: transition-only watchdog main readback; no promotion or effect implied."
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

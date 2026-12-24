@@ -23,10 +23,16 @@ PREDICATES = ("origin", "context", "semantics", "effect", "risk", "responsibilit
 _REQUIRED_CERT_FIELDS = ("H", "B", "G", "R", "T", "F", "pi", "tau", "sigma", "evidence")
 
 
-def predicate_message(predicate: str, H: str, B: str) -> bytes:
-    """Canonical message an independent verifier signs to attest predicate A_i
-    for object B at evidence root H. Deterministic -> reproducible verification."""
-    return _canon({"predicate": predicate, "H": H, "B": B})
+def attestation_message(predicate: str, cert: dict, at) -> bytes:
+    """Canonical message a verifier signs to attest predicate A_i at time 'at'. It covers
+    every certificate field except the evidence itself, so policy, validity period,
+    verifier set and signing time cannot be changed after signing."""
+    return _canon({"predicate": predicate, "at": at,
+                   "certificate": {k: v for k, v in cert.items() if k != "evidence"}})
+
+
+def certificate_digest(cert: dict) -> str:
+    return hashlib.sha256(_canon(cert)).hexdigest()
 
 
 def evidence_root(cert: dict) -> str:
@@ -42,6 +48,7 @@ class VerifierRegistry:
         self._pub = {}              # verifier_id -> raw ed25519 public key hex
         self._revoked = {}          # verifier_id -> effective_from (revocation time)
         self._quorum_approved = set()  # verifier_ids admitted via register_quorum only
+        self._accepted = {}         # certificate digest -> (first acceptance time, producer_id)
 
     def register(self, verifier_id: str, pub_hex: str):
         """Low-level/test registration ONLY. A key added here is NOT quorum-approved and
@@ -66,6 +73,16 @@ class VerifierRegistry:
         self._pub[verifier_id] = pub_hex
         self._quorum_approved.add(verifier_id)   # provenance: only these back a DONE
         return self
+
+    def record_acceptance(self, cert: dict, *, now, producer_id: str):
+        """Verify cert as of now and record its first acceptance. This record, not the
+        signer's own 'at', dates a certificate for historical validity. 'now' must come
+        from the registry operator's clock."""
+        verify_effect_done_hardened(cert, registry=self, now=now, producer_id=producer_id)
+        self._accepted.setdefault(certificate_digest(cert), (now, producer_id))
+
+    def accepted_at(self, cert: dict):
+        return self._accepted.get(certificate_digest(cert), (None, None))[0]
 
     def revoke(self, verifier_id: str, *, effective_from):
         self._revoked[verifier_id] = effective_from
@@ -108,7 +125,6 @@ def verify_effect_done_hardened(cert: dict, *, registry: VerifierRegistry, now, 
         raise ValueError("OUTSIDE_VALIDITY_PERIOD")
 
     ev = cert["evidence"]
-    H, B = cert["H"], cert["B"]
     for p in PREDICATES:
         # (1) evidence-binding: every A_i needs an evidence entry, not a bare boolean
         if p not in ev or not isinstance(ev[p], dict):
@@ -124,31 +140,23 @@ def verify_effect_done_hardened(cert: dict, *, registry: VerifierRegistry, now, 
         # permissive-register bypass). A key added via plain register() is not trusted here.
         if not registry.is_quorum_approved(vid):
             raise ValueError("NOT_QUORUM_REGISTERED:" + p)
+        if vid not in cert["sigma"]:
+            raise ValueError("VERIFIER_NOT_IN_SIGMA:" + p)
+        if entry["at"] > now:
+            raise ValueError("SIGNED_IN_FUTURE:" + p)
         # (2)+(4) signature by a registered, not-currently-revoked verifier (revocation ref = now)
-        msg = predicate_message(p, H, B)
+        msg = attestation_message(p, cert, entry["at"])
         if not registry.verify(vid, msg, entry["sig"], at_time=now):
             raise ValueError("INDEPENDENT_VERIFICATION_FAILED:" + p)
     return True
 
 
 def is_historically_valid(cert: dict, *, registry: VerifierRegistry) -> bool:
-    """Whether the certificate's attestations were valid AT THE TIME they were made,
-    ignoring later revocation. HistoricallyValid=True with CurrentlyApplicable=False
-    is the intended, representable state (e.g. a verifier later revoked)."""
+    """Whether this exact certificate was valid WHEN THE REGISTRY ACCEPTED IT, ignoring
+    later revocation. Without a recorded acceptance the claim is unproven -> False.
+    HistoricallyValid=True with CurrentlyApplicable=False is the intended split."""
     try:
-        _check_structure(cert)
-    except ValueError:
+        accepted_at, producer_id = registry._accepted[certificate_digest(cert)]
+        return verify_effect_done_hardened(cert, registry=registry, now=accepted_at, producer_id=producer_id)
+    except (AttributeError, KeyError, TypeError, ValueError):
         return False
-    ev = cert["evidence"]
-    H, B = cert["H"], cert["B"]
-    for p in PREDICATES:
-        entry = ev.get(p)
-        if not isinstance(entry, dict) or "sig" not in entry or "at" not in entry:
-            return False
-        if not registry.is_quorum_approved(entry.get("verifier")):   # same provenance rule
-            return False
-        msg = predicate_message(p, H, B)
-        # revocation reference = the time the signature was made (its own 'at')
-        if not registry.verify(entry["verifier"], msg, entry["sig"], at_time=entry["at"]):
-            return False
-    return True

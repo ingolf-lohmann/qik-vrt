@@ -776,9 +776,62 @@ def eligible_pr(pr: Mapping[str, Any], repository: str) -> bool:
             and SHA_PATTERN.fullmatch(head.get("sha") or "") is not None)
 
 
+DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
+                              + r"deferrals/([1-9][0-9]*)/([0-9a-f]{40})-([0-9a-f]{40})-([0-9]{4}w[0-9]{2})")
+
+
+def revalidation_period(now: datetime.datetime | None = None) -> str:
+    """UTC ISO week. FORBIDDEN is an error class, not a unique cause: a
+    permission change outside the repository (installation or Actions
+    settings) is not visible in any tree, so every deferral is re-validated
+    once per week by exactly one bounded attempt."""
+    year, week, _ = (now or datetime.datetime.now(datetime.timezone.utc)).isocalendar()
+    return f"{year:04d}w{week:02d}"
+
+
+def deferred_heads(refs: Sequence[Mapping[str, Any]], workflow_tree: str,
+                   period: str) -> set[tuple[int, str]]:
+    """Cause-bound deferrals: (pull request, exact head) rejected under this workflow tree.
+
+    A deferral is created only after an atomic, effect-free FORBIDDEN claim
+    rejection. GitHub refuses integration tokens refs whose workflow files
+    diverge, so the cause is the pair (exact head, main's .github/workflows
+    tree). Unrelated main changes keep the deferral (no starvation under a
+    moving main); a head change or a workflow change on main re-admits the
+    pull request automatically, without a principal impulse.
+    """
+    result = set()
+    for ref in refs:
+        match = DEFERRAL_PATTERN.fullmatch(ref.get("ref") or "")
+        if match is None or SHA_PATTERN.fullmatch(ref.get("object", {}).get("sha") or "") is None:
+            raise SelfHealBlock("malformed continuation deferral inventory")
+        if match.group(3) == workflow_tree and match.group(4) == period:
+            result.add((int(match.group(1)), match.group(2)))
+    return result
+
+
+def workflow_tree(api: GitHubREST, commit: str) -> str:
+    """Exact Git tree id of .github/workflows at commit; fail closed."""
+    tree = api.call("GET", f"git/commits/{commit}")["tree"]["sha"]
+    for name in (".github", "workflows"):
+        listing = api.call("GET", f"git/trees/{tree}")
+        entries = listing.get("tree") if isinstance(listing, dict) else None
+        # Absence counts only for a complete, well-formed listing (R11).
+        if not isinstance(entries, list) or listing.get("truncated") is not False:
+            raise SelfHealBlock("workflow tree listing incomplete; fail closed")
+        match = [entry for entry in entries if entry.get("path") == name and entry.get("type") == "tree"]
+        if not match and not any(entry.get("path") == name for entry in entries):
+            return "0" * 40  # no workflow tree is itself an exact, comparable state
+        if len(match) != 1 or SHA_PATTERN.fullmatch(match[0].get("sha") or "") is None:
+            raise SelfHealBlock("workflow tree of main is not observable")
+        tree = match[0]["sha"]
+    return tree
+
+
 def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
              attempts: Sequence[Mapping[str, Any]],
-             comments: Mapping[int, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
+             comments: Mapping[int, Sequence[Mapping[str, Any]]],
+             deferred: frozenset[tuple[int, str]] | set[tuple[int, str]] = frozenset()) -> list[dict[str, Any]]:
     """Least recently attempted, then PR number. Heads never reset service age.
 
     Native workflow concurrency serializes distinct runs. The run claim below
@@ -797,6 +850,8 @@ def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
         if not eligible_pr(pr, repository):
             continue
         number = int(pr["number"])
+        if (number, pr["head"]["sha"]) in deferred:
+            continue
         legacy = [str(comment.get("created_at") or "")
                   for comment in comments.get(number, [])
                   if (comment.get("user") or {}).get("login") == "github-actions[bot]"
@@ -822,11 +877,15 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
             raise SelfHealBlock("malformed continuation turn inventory")
         turn_numbers.append(int(match.group(1)))
     main_sha = api.ref("refs/heads/main")["object"]["sha"]
-    ranked = rank_prs(prs, api.repository, attempts, comments)
+    workflows = workflow_tree(api, main_sha)
+    period = revalidation_period()
+    deferred = deferred_heads(api.pages("git/matching-refs/qikvrt/pr-continuation/deferrals/"),
+                              workflows, period)
+    ranked = rank_prs(prs, api.repository, attempts, comments, deferred)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
             "ranked": ranked, "selected": ranked[0] if ranked else None,
-            "turn_number": max(turn_numbers, default=0) + 1,
+            "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows, "revalidation_period": period,
             "state": "READ_ONLY_PLAN", "main_activation": False}
 
 
@@ -838,6 +897,21 @@ def reobserve_selection(api: GitHubREST, plan: Mapping[str, Any], head: str) -> 
             or api.ref("refs/heads/main")["object"]["sha"] != plan["base_sha"]):
         raise SelfHealBlock("opt-in, exact head, branch or current main changed")
     return pr
+
+
+def _acquire_forbidden(journal: Any) -> bool:
+    """True only if exactly this acquire attempt's journal (R10) recorded a
+    GraphQL FORBIDDEN and its readback classified the attempt CLAIM_REJECTED."""
+    if not isinstance(journal, pathlib.Path) or not journal.is_absolute():
+        return False
+    try:
+        response = json.loads((journal / "response.json").read_text())
+        readback = json.loads((journal / "readback.json").read_text())
+        errors = json.loads(response.get("stdout") or "").get("errors") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return (readback.get("state") == "CLAIM_REJECTED" and readback.get("automatic_retry") is False
+            and bool(errors) and all((error or {}).get("type") == "FORBIDDEN" for error in errors))
 
 
 def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[str, Any]:
@@ -858,6 +932,14 @@ def claim_pr_plan(api: GitHubREST, plan: dict[str, Any], run_id: int) -> dict[st
     try:
         claim = writer_fence.acquire(api, plan, run_id)
     except RuntimeError as exc:
+        if str(exc) == "CLAIM_REJECTED" and _acquire_forbidden(getattr(exc, "journal", None)):
+            # Effect-free (readback-proven) and caused by missing integration
+            # permission for this exact head: defer it so other eligible
+            # pull requests are selected. Never retried on the same cause.
+            ref = (CONTINUATION_REFS + f"deferrals/{selected['pull_request']}/"
+                   f"{selected['head_sha']}-{plan['workflow_tree']}-{plan['revalidation_period']}")
+            api.create_once(ref, plan["base_sha"])
+            raise SelfHealBlock("CLAIM_REJECTED_FORBIDDEN_DEFERRED") from exc
         raise SelfHealBlock(str(exc)) from exc
     successors = api.pages(f"git/matching-refs/qikvrt/pr-continuation/effects/{selected['pull_request']}/")
     resume = []
@@ -1126,8 +1208,11 @@ def export_rest_successor(api: GitHubREST, root: pathlib.Path, plan: Mapping[str
         expected_tree = local_git(root, "rev-parse", sha + "^{tree}").decode().strip()
         tree = create_rest_tree(api, {"base_tree": parent_tree, "tree": entries}, expected_tree)
         if tree.get("sha") != expected_tree: raise SelfHealBlock("outgoing tree mismatch")
+        # GitHub stores the commit message verbatim (API-created commits carry no
+        # trailing newline). Send git's exact message bytes, so the remote commit
+        # hashes to the same id; stripping the newline made every successor mismatch.
         created = api.call("POST", "git/commits", {"tree": expected_tree, "parents": parents,
-                           "message": message.rstrip("\n"), **identities})
+                           "message": message, **identities})
         if created.get("sha") != sha: raise SelfHealBlock("outgoing commit mismatch")
         if api.call("GET", f"git/commits/{sha}").get("tree", {}).get("sha") != expected_tree:
             raise SelfHealBlock("outgoing commit independent readback mismatch")
@@ -1141,7 +1226,26 @@ def export_rest_successor(api: GitHubREST, root: pathlib.Path, plan: Mapping[str
         writer_fence.publish(api, plan, candidate, effect_ref=key)
     except RuntimeError as exc:
         raise SelfHealBlock(str(exc)) from exc
-    reobserve_selection(api, plan, candidate)
+    reobserve_published(api, plan, candidate, key)
+
+
+def reobserve_published(api: GitHubREST, plan: Mapping[str, Any], candidate: str, effect_ref: str) -> None:
+    """Post-publication readback from the refs themselves.
+
+    The pulls API reports a new head only eventually; right after the atomic
+    publication it may still show the source head, which turned a verified
+    effect into a false BLOCK (run 51236733657: branch and receipt both at the
+    successor). Authority is the branch ref and the receipt ref; the pull
+    request must still be the same opted-in PR on an unchanged main."""
+    selected = plan["selected"]
+    if ((api.ref("refs/heads/" + selected["head_ref"]) or {}).get("object", {}).get("sha") != candidate
+            or (api.ref(effect_ref) or {}).get("object", {}).get("sha") != candidate):
+        raise SelfHealBlock("published successor readback mismatch")
+    pr = api.call("GET", f"pulls/{selected['pull_request']}")
+    if (not eligible_pr(pr, api.repository) or pr["head"]["ref"] != selected["head_ref"]
+            or pr["head"]["sha"] not in (candidate, selected["head_sha"])
+            or api.ref("refs/heads/main")["object"]["sha"] != plan["base_sha"]):
+        raise SelfHealBlock("opt-in, exact head, branch or current main changed")
 
 
 def pr_cli(argv: Sequence[str]) -> int:
