@@ -255,6 +255,71 @@ def handle_m68k_program_conformance(item: Mapping[str, Any], ctx: Mapping[str, A
                          "decision_table_sha256": hashlib.sha256(json.dumps(table).encode()).hexdigest()}}
 
 
+def _http_json(path: str, token: bool) -> tuple[int, Any]:
+    """GitHub REST read returning (status, body); never raises on HTTP status."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "qikvrt-node-readback"}
+    if token and os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    request = urllib.request.Request("https://api.github.com/" + path, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as reply:
+            return reply.status, json.load(reply)
+    except urllib.error.HTTPError as exc:
+        return exc.code, None
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return 0, {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def registered_nodes(root: pathlib.Path) -> dict[str, str]:
+    """Dynamic node discovery from the normative role policy (role -> owner/name)."""
+    spec = importlib.util.spec_from_file_location("qikvrt_workflow_executor_roles", root / "tools" / "qikvrt_workflow_executor.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.load_repository_roles(root)
+
+
+def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Cross-node HEAD/TREE observation of every registered node (A08.1, part 1).
+
+    A node is identified by (host, owner/name, numeric repository id), never by a
+    local checkout directory, so equally named repositories cannot collide. Each
+    node is read twice: anonymously and with the vantage's own token, so that
+    "absent", "private" and "not granted" stay distinguishable.
+    """
+    root = pathlib.Path(ctx.get("root", ROOT))
+    http_get: Callable[[str, bool], tuple[int, Any]] = ctx.get("http", _http_json)
+    nodes = ctx.get("nodes") or registered_nodes(root)
+    observed, unreadable = {}, []
+    for role, repository in sorted(nodes.items()):
+        entry: dict[str, Any] = {"repository": repository, "clients": {}}
+        for client, token in (("anonymous", False), ("vantage_token", True)):
+            status, meta = http_get(f"repos/{repository}", token)
+            view: dict[str, Any] = {"repo_status": status}
+            if status == 200 and isinstance(meta, Mapping):
+                view.update(id=meta.get("id"), private=meta.get("private"), default_branch=meta.get("default_branch"))
+                branch = meta.get("default_branch") or "main"
+                ref_status, ref = http_get(f"repos/{repository}/git/ref/heads/{branch}", token)
+                view["ref_status"] = ref_status
+                head = (ref or {}).get("object", {}).get("sha") if ref_status == 200 else None
+                if head:
+                    commit_status, commit = http_get(f"repos/{repository}/git/commits/{head}", token)
+                    view.update(head=head, tree=(commit or {}).get("tree", {}).get("sha") if commit_status == 200 else None)
+            entry["clients"][client] = view
+        seen = [v for v in entry["clients"].values() if v.get("head") and v.get("tree")]
+        ids = {v.get("id") for v in seen}
+        if seen and len(ids) == 1:
+            entry.update(identity=["github.com", repository, ids.pop()], head=seen[0]["head"], tree=seen[0]["tree"])
+        else:
+            statuses = ",".join(f"{c}={v['repo_status']}" for c, v in entry["clients"].items())
+            unreadable.append(f"{role}:{statuses}")
+        observed[role] = entry
+    ok = not unreadable
+    return {"state": "DONE" if ok else "ATTEMPTED",
+            "cause": "ALL_REGISTERED_NODES_OBSERVED" if ok else "NODE_UNREADABLE " + " ".join(unreadable),
+            "findings": {"nodes": observed,
+                         "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
+
+
 def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Observe the same subject again, independently of the executor, and compare."""
     name = item["runner_handler"]
@@ -265,7 +330,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     except Exception as exc:  # an unobservable effect is not a verified effect
         return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
-            "independent_github_readback": ("pull_requests",)}.get(name, ())
+            "independent_github_readback": ("pull_requests",),
+            "node_readback": ("identities",)}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -275,6 +341,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
+    "node_readback": handle_node_readback,
 }
 
 
