@@ -320,6 +320,24 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
+def handle_falsification_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only, deterministic probe for the intrinsic-recovery falsification test.
+
+    It carries no production effect: it observes one stable repository invariant
+    -- the sorted list of backlog item ids at the pinned main commit -- and binds
+    it by digest. The value is a pure function of the repository at that commit,
+    so the independent re-observation (reobserve) on another machine reproduces it
+    bit for bit, which is what lets a recovered successor's effect be EAP-verified
+    against the interrupted owner's intended effect. Nothing is written.
+    """
+    root = pathlib.Path(ctx.get("root", ROOT))
+    backlog = selector.load(str(root / "docs" / "QIKVRT_BACKLOG.json"))
+    ids = sorted(str(it.get("id")) for it in backlog)
+    return {"state": "DONE", "cause": "FALSIFICATION_PROBE_OBSERVED",
+            "findings": {"item_count": len(ids),
+                         "probe_sha256": hashlib.sha256(json.dumps(ids).encode()).hexdigest()}}
+
+
 def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Observe the same subject again, independently of the executor, and compare."""
     name = item["runner_handler"]
@@ -331,7 +349,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
         return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
-            "node_readback": ("identities",)}.get(name, ())
+            "node_readback": ("identities",),
+            "falsification_probe": ("probe_sha256",)}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -342,6 +361,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
     "node_readback": handle_node_readback,
+    "falsification_probe": handle_falsification_probe,
 }
 
 
