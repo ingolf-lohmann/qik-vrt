@@ -13,18 +13,19 @@ At most one admitted writer per point in time: every update takes the single lea
 - the target is the head branch of exactly one open same-repository pull request into `main` (never `main` itself),
 - the branch head equals `expected_head` (compare-and-swap),
 - `candidate_head` is a strict fast-forward of that head, so no commit is lost,
-- `request_ref` under `refs/qikvrt/requests/` points at `candidate_head`.
+- `request_ref` points at `candidate_head`: a new branch under `qikvrt-request/` (for sessions whose proxy only allows branch pushes) or a ref under `refs/qikvrt/requests/`.
+- Request and `preserve/` branches are never targets.
 
 ## Requesting an update
 
 ```sh
-git push origin <candidate>:refs/qikvrt/requests/<branch>/<unique-id>
+git push origin <candidate>:refs/heads/qikvrt-request/<branch>/<unique-id>
 gh workflow run qikvrt_fenced_branch_request.yml --ref main \
   -f target_branch=<branch> -f expected_head=<current head> \
-  -f candidate_head=<candidate> -f request_ref=refs/qikvrt/requests/<branch>/<unique-id>
+  -f candidate_head=<candidate> -f request_ref=refs/heads/qikvrt-request/<branch>/<unique-id>
 ```
 
-The run summary reports `FENCED_BRANCH_PUBLISHED` or `HOLD` with the reason.
+The run summary reports `FENCED_BRANCH_PUBLISHED`, or `HOLD` with the reason; a `HOLD` fails the run.
 
 ## Limits
 
