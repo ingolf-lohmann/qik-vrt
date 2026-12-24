@@ -246,7 +246,15 @@ class Wiring(unittest.TestCase):
         self.assertEqual(steps[-1]["if"], "steps.claim.outputs.work == 'true'")
         self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
-                           S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(S.PATIENCE))  # looks, slowest retry, one refusal
+                           S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal
+
+    def test_a_clock_tick_outwaits_an_exhausted_hour(self):
+        self.assertGreaterEqual(sum(M.OUTWAIT), 3600)
+        executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
+        self.assertGreater(executor["jobs"]["claim"]["timeout-minutes"] * 60, sum(M.OUTWAIT) + 600)
+        source = (M.ROOT / "tools/qikvrt_megast_executor.py").read_text()
+        self.assertLess(source.index("control.patience = OUTWAIT"), source.index("control.head()  # waits here"))
+        self.assertLess(source.index("control.head()  # waits here"), source.index("result = claim(control, items"))
 
     def test_both_rehearsals_are_isolated_and_read_only(self):
         items = {it["id"]: it for it in B.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))}
