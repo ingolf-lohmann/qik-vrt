@@ -9,7 +9,7 @@
 
 | Teil | Hier |
 |---|---|
-| Regelgröße | verbleibendes API-Kontingent; das Ablesen kostet keines |
+| Regelgröße | verbleibendes API-Kontingent, abgelesen an der Antwort auf einen echten Aufruf; ein abgelehnter Aufruf drosselt immer |
 | Störgröße | Pushes, Pull Requests, Kommentare |
 | Regler | gemeinsamer Baustein `qikvrt_quota_governor.yml` |
 | Stellglied | Zulassung der Folge-Workflows |
@@ -35,6 +35,9 @@ mindestens so groß ist wie
 | Backlog-Executor | folgt nach PR #833 |
 
 Ein ausdrücklicher Start von Hand wird immer zugelassen. Ist das Kontingent nicht lesbar, wird gedrosselt.
+
+**Befund vom 2026-12-24:** Der kostenlose Endpunkt `rate_limit` meldete 2900 freie Aufrufe, während GitHub dreieinhalb
+Minuten lang ablehnte. Der Regler ließ deshalb weiter zu. Seitdem misst er an einem echten Aufruf.
 
 ## 3. Warum nichts verloren geht
 
