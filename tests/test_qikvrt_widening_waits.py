@@ -141,6 +141,9 @@ class WideningWaitTests(unittest.TestCase):
 WORKFLOWS = ROOT / ".github/workflows"
 IDLE = ("github.event_name == 'workflow_run' && contains(fromJSON('[\"cancelled\",\"skipped\"]'), "
         "github.event.workflow_run.conclusion)")
+DEPTH = ("(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || "
+         "(github.event.workflow_run.conclusion == 'success' && contains(fromJSON('[\"QIKVRT requested review executor\","
+         "\"QIKVRT required code-owner review\"]'), github.event.workflow_run.name)))")
 
 
 class WorkflowStormTests(unittest.TestCase):
@@ -149,7 +152,8 @@ class WorkflowStormTests(unittest.TestCase):
                              ("issue-agent-autofinish.yml", 2)):
             text = (WORKFLOWS / name).read_text(encoding="utf-8").replace('\\"', '"')
             group = re.search(r"(?m)^concurrency:\n  group: (.+)$", text)[1]
-            self.assertTrue(group.endswith("${{ (" + IDLE + ") && format('-noop-{0}', github.run_id) || '' }}"), name)
+            # Fan-out depth guard (docs/QIKVRT_FANOUT_DEPTH_GUARD_20261224.md): runs it holds back are idle too.
+            self.assertTrue(group.endswith("${{ ((" + IDLE + ") || !" + DEPTH + ") && format('-noop-{0}', github.run_id) || '' }}"), name)
             self.assertEqual(text.count("!(" + IDLE + ")"), guards, name)
 
     def test_chain_does_not_listen_to_the_watchdog(self):

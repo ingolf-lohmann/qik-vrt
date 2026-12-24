@@ -38,7 +38,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +50,7 @@ jobs:
     # pending with zero jobs. Ignore the materializer's own workflow_run events
     # by listening only to QIKVRT CI above.
     if: >-
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name))) && (
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.event == 'pull_request' &&
        github.event.workflow_run.head_repository.full_name == github.repository) ||

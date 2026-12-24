@@ -189,7 +189,7 @@ def historical_readonly_watchdog_retry(action: dict[str, Any], subject: dict[str
     prerequisite, not acceptance of the failed observer or productive runtime.
     """
     path = ".github/workflows/qikvrt_reflexive_repository_watchdog.yml"
-    workflow_pin = "5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049"
+    workflow_pin = "11ad356af63a2e5da4c183a7350f7a0797ee8a29c3c083a8739cfca6b759b0b2"
     try:
         proof = action["verification_retry"]
         run, after, failure = proof["run"], proof["current_budget"], proof["failure_receipt"]

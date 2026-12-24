@@ -39,7 +39,7 @@ permissions:
 # completed. Its newer replacement reports itself. Such events do no work here and use their own
 # group, so they can never displace a waiting real run (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
 concurrency:
-  group: qikvrt-autonomous-pr-continuation-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-autonomous-pr-continuation-${{ github.repository }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -126,7 +126,7 @@ jobs:
   quota:
     if: >-
       (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))
     uses: ./.github/workflows/qikvrt_quota_governor.yml
     with:
       reserve_percent: 40
@@ -136,7 +136,7 @@ jobs:
     if: >-
       needs.quota.outputs.admit == 'true' &&
       (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

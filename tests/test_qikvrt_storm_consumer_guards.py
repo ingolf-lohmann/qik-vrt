@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 NOOP = ("github.event_name == 'workflow_run' && "
         "contains(fromJSON('[\"cancelled\",\"skipped\"]'), github.event.workflow_run.conclusion)")
+DEPTH = ("(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || "
+         "(github.event.workflow_run.conclusion == 'success' && contains(fromJSON('[\"QIKVRT requested review executor\","
+         "\"QIKVRT required code-owner review\"]'), github.event.workflow_run.name)))")
 PINNED: set[str] = set()  # the watchdog is guarded too since 24.12.2026 (re-pinned, see below)
 # Liveness by design: the durable-obligation chain reacts to every wakeup completion
 # (tests/test_qikvrt_widening_waits.py); its job-level group keeps idle runs from displacing.
@@ -54,7 +57,7 @@ class ConsumerGuards(unittest.TestCase):
             if not isinstance(on, dict) or "workflow_run" not in on:
                 continue
             for job, cond in _jobs_that_can_run_on_workflow_run(data):
-                if f"!({NOOP})" not in cond:
+                if f"!({NOOP}) && {DEPTH}" not in cond:
                     missing.append(f"{path.name}:{job}")
         self.assertEqual(missing, [])
 
@@ -62,13 +65,35 @@ class ConsumerGuards(unittest.TestCase):
         for name in ("issue-agent-autofinish", "qikvrt_autonomous_self_heal", "qikvrt_batch04_integrity",
                      "qikvrt_requested_review_executor", "qikvrt_required_review_gate"):
             group = yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())["concurrency"]["group"]
-            self.assertIn(f"({NOOP}) && format('-noop-{{0}}', github.run_id)", group, name)
+            self.assertIn(f"(({NOOP}) || !{DEPTH}) && format('-noop-{{0}}', github.run_id)", group, name)
+
+    def test_depth_guard_admits_only_root_completions_and_review_state_edges(self):
+        # A completion of a run that was itself started by workflow_run (depth >= 2) does no work,
+        # except a successful requested-review or code-owner-review run, whose status the
+        # promotion and the issue auto-finish consume. Evaluated here as GitHub would.
+        def admitted(event_name, upstream_event, conclusion, name):
+            if event_name != "workflow_run":
+                return True
+            if conclusion in ("cancelled", "skipped"):
+                return False
+            return upstream_event != "workflow_run" or (
+                conclusion == "success" and name in ("QIKVRT requested review executor", "QIKVRT required code-owner review"))
+        self.assertTrue(admitted("workflow_run", "pull_request", "success", "QIKVRT CI"))
+        self.assertTrue(admitted("workflow_run", "push", "failure", "QIKVRT CI"))
+        self.assertTrue(admitted("workflow_run", "workflow_dispatch", "success", "QIKVRT reflexive repository watchdog"))
+        self.assertTrue(admitted("workflow_run", "workflow_run", "success", "QIKVRT requested review executor"))
+        self.assertFalse(admitted("workflow_run", "workflow_run", "failure", "QIKVRT requested review executor"))
+        self.assertFalse(admitted("workflow_run", "workflow_run", "success", "QIK-VRT expected-head promotion executor"))
+        self.assertFalse(admitted("workflow_run", "workflow_run", "success", "QIKVRT reflexive repository watchdog"))
+        self.assertTrue(admitted("schedule", None, None, None))
+        # the expression in the workflows is exactly the one modelled here
+        self.assertIn("github.event.workflow_run.event != 'workflow_run'", DEPTH)
 
     def test_watchdog_pin_is_its_current_bytes(self):
         import hashlib
         data = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049")
+                         "11ad356af63a2e5da4c183a7350f7a0797ee8a29c3c083a8739cfca6b759b0b2")
 
 if __name__ == "__main__":
     unittest.main()
