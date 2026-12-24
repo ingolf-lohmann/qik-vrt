@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+"""The virtual Mega ST as an operative executor of repository obligations.
+
+Four steps, one per job of .github/workflows/qikvrt_backlog_executor.yml:
+
+claim    DISCOVERY of qualified images and ADMISSION of one owner. The control
+         ref holds epoch, lease, unit and receipts; it moves only by an atomic
+         updateRefs with exact predecessor. A crashed owner (lease expired or
+         its run finished) is succeeded with a higher epoch: RECOVERY.
+execute  ACTIVATION of the published OCI image and EXECUTION inside it. The
+         decision per obligation is computed by MC68000 code under qemu-m68k
+         (src/cloud_transputer/m68k_executor_admission.c). If an image cannot be
+         activated, the next older qualified one is tried: SUCCESSION.
+verify   Independent job on the native architecture: recomputes the decision,
+         re-reads the image digest from the registry, observes the effect again
+         and binds the result in an EAP protocol. Only this makes a receipt DONE.
+release  PERSISTENCE of receipts and return of the lease, fenced by the epoch.
+
+No host is needed: neither the IONOS VPS nor any other machine of the Owner.
+Items needing a host, a production credential or a human gate are never
+selected; the MC68000 decision refuses them a second time.
+Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Mapping, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import qikvrt_backlog_executor as backlog  # noqa: E402
+
+SCHEMA = "qikvrt_megast_executor_state_v1"
+CONTROL_REF = "refs/qikvrt/megast-executor/control"
+MESSAGE = "qikvrt megast executor state"
+IMAGE_PATH = "ingolf-lohmann/qik-vrt/universal-terminal"
+IMAGE = "ghcr.io/" + IMAGE_PATH
+PUBLISH_WORKFLOW = "qikvrt_universal_terminal_image_publish.yml"
+EXECUTOR_WORKFLOW = "qikvrt_backlog_executor.yml"
+KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
+PROBE = "src/cloud_transputer/m68k_contract_probe.c"
+POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
+LEASE = dt.timedelta(minutes=45)          # exceeds the sum of the job timeouts
+RETRY = dt.timedelta(hours=1)             # doubles per unsuccessful attempt, at most a week
+RETRY_MAX = dt.timedelta(days=7)
+MAX_IMAGES = 3
+MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
+ZERO = "0" * 40
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
+CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
+ADMITTED = {"D0": 0, "D4": 1}
+
+
+class Hold(RuntimeError):
+    """Typed, non-terminal stop: nothing was executed or persisted beyond it."""
+
+
+def canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def sha256(raw: bytes) -> str:
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def now_utc() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso(value: dt.datetime) -> str:
+    return value.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def parse_time(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+# ------------------------------------------------------------ durable state
+
+class Control:
+    """The state ref: a chain of commits, each holding exactly one state.json."""
+
+    def __init__(self, repository: str):
+        from tools import qikvrt_autonomous_self_heal as rest
+        self.api = rest.GitHubREST(repository)
+        self.repository = repository
+
+    def call(self, method: str, path: str, body: Any = None) -> Any:
+        return self.api.call(method, path, body)
+
+    def head(self) -> str | None:
+        ref = self.api.ref(CONTROL_REF)
+        return None if ref is None else ref["object"]["sha"]
+
+    def load(self, commit: str) -> Any:
+        record = self.call("GET", f"git/commits/{commit}")
+        entries = self.call("GET", f"git/trees/{record['tree']['sha']}")["tree"]
+        if not record["message"].startswith(MESSAGE) or [e["path"] for e in entries] != ["state.json"]:
+            raise Hold("CONTROL_COMMIT_INVALID")
+        return json.loads(base64.b64decode(self.call("GET", f"git/blobs/{entries[0]['sha']}")["content"]))
+
+    def store(self, state: Mapping[str, Any], parent: str | None) -> str:
+        blob = self.call("POST", "git/blobs", {"content": base64.b64encode(canonical(state)).decode(), "encoding": "base64"})
+        tree = self.call("POST", "git/trees", {"tree": [{"path": "state.json", "mode": "100644", "type": "blob", "sha": blob["sha"]}]})
+        return self.call("POST", "git/commits", {"message": f"{MESSAGE}\n\nepoch {state['epoch']} {state['phase']}\n",
+                                                 "tree": tree["sha"], "parents": [parent] if parent else []})["sha"]
+
+    def swap(self, before: str | None, after: str) -> None:
+        try:
+            self.api.atomic_refs([{"name": CONTROL_REF, "beforeOid": before or ZERO, "afterOid": after}],
+                                 operation_id=f"megast-{after[:16]}")
+        except RuntimeError:
+            pass  # the readback in write() is the only decision
+
+
+def valid_state(state: Any) -> dict[str, Any]:
+    if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
+            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "IDLE")
+            or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
+        raise Hold("CONTROL_STATE_INVALID")
+    if state["phase"] == "CLAIMED":
+        holder, unit = state.get("holder"), state.get("unit")
+        if not (isinstance(holder, dict) and isinstance(unit, dict) and isinstance(state.get("lease_expires_at"), str)):
+            raise Hold("CONTROL_STATE_INVALID")
+    return state
+
+
+def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
+    commit = control.head()
+    return (None, None) if commit is None else (commit, valid_state(control.load(commit)))
+
+
+def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
+    commit = control.store(valid_state(dict(state)), before)
+    control.swap(before, commit)
+    if control.head() != commit:
+        raise Hold("CONTROL_CAS_LOST")  # another owner moved the state; its version stands
+    return commit
+
+
+# ------------------------------------------------------------ claim
+
+def qualified_images(control: Any, main_head: str) -> list[str]:
+    """Newest images published by a successful run from a commit contained in main."""
+    runs = control.call("GET", f"actions/workflows/{PUBLISH_WORKFLOW}/runs?branch=main&status=success&per_page=20")
+    found: list[str] = []
+    for run in runs.get("workflow_runs", []):
+        commit = run.get("head_sha") or ""
+        if (run.get("conclusion") != "success" or run.get("head_branch") != "main" or not SHA.fullmatch(commit)
+                or commit in found):
+            continue
+        if control.call("GET", f"compare/{commit}...{main_head}").get("status") in ("ahead", "identical"):
+            found.append(commit)
+        if len(found) == MAX_IMAGES:
+            break
+    return found
+
+
+def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> bool:
+    if receipt is None or receipt["item_digest"] != digest:
+        return True
+    if receipt["state"] == "DONE":
+        return False
+    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 10), RETRY_MAX)
+    return now >= parse_time(receipt["observed_at"]) + wait
+
+
+def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime) -> list[dict[str, Any]]:
+    view = backlog.overlay(items, list(receipts.values()))
+    index = backlog.selector._by_id(view)
+    ready = [it for it in view if backlog.selector.is_actionable(it, index) and backlog.runner_executable(it)
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now)]
+    return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
+
+
+def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
+    if holder["run_id"] == run_id:
+        return holder["run_attempt"] < attempt  # an older attempt of this very run is over
+    try:
+        return control.call("GET", f"actions/runs/{holder['run_id']}").get("status") == "completed"
+    except (RuntimeError, ValueError, OSError):
+        return False
+
+
+def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
+          now: dt.datetime) -> dict[str, Any]:
+    before, state = read(control)
+    state = state or {"schema": SCHEMA, "epoch": 0, "phase": "IDLE", "failures": 0, "receipts": {}}
+    recovered = state["phase"] == "CLAIMED"
+    if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
+        return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
+    ready = ready_items(items, state["receipts"], now)
+    if not ready and not recovered:
+        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
+    images = qualified_images(control, main_head) if ready else []
+    failures = state["failures"] + (1 if recovered else 0)
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    if ready:
+        if not images:
+            raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
+        following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
+                               "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
+    else:
+        following["phase"] = "IDLE"
+    commit = write(control, before, following)
+    return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
+            "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
+            "holder": following.get("holder"), **following.get("unit", {})}
+
+
+# ------------------------------------------------------------ admission decision
+
+def admission_inputs(item: Mapping[str, Any], *, identity: bool, lease: bool, presented: int, current: int) -> list[int]:
+    return [int(item.get("status") == "open"), int(item.get("authorization") == "granted"),
+            int(item.get("gate", "none") == "none"),
+            int(item.get("capability") in backlog.RUNNER_CAPABILITIES and item.get("runner_handler") in backlog.HANDLERS),
+            int(identity), int(lease), presented, current]
+
+
+def build(source: Path, output: Path, compiler: Sequence[str]) -> Path:
+    done = subprocess.run([*compiler, *CFLAGS, str(source), "-o", str(output)], capture_output=True, text=True, timeout=180)
+    if done.returncode:
+        raise Hold("PROGRAM_BUILD_FAILED: " + done.stderr[-300:])
+    return output
+
+
+def decide(command: Sequence[str], inputs: Sequence[int]) -> dict[str, Any]:
+    done = subprocess.run([*command, *map(str, inputs)], capture_output=True, text=True, timeout=60)
+    match = re.fullmatch(r"ARCH=(\w+)\nD0=([0-3]) D4=([0-4])\n", done.stdout)
+    if done.returncode or match is None:
+        raise Hold("ADMISSION_PROGRAM_FAILED")
+    return {"arch": match[1], "D0": int(match[2]), "D4": int(match[3])}
+
+
+# ------------------------------------------------------------ inside the Mega ST
+
+def machine_identity(root: Path, image_root: Path = Path("/opt/qikvrt"), runner: str = "qemu-m68k",
+                     selftest: Path = Path("/usr/local/bin/qikvrt-m68k-selftest")) -> dict[str, Any]:
+    """The running image is the qualified machine and speaks main's current contract."""
+    recorded = (image_root / "runtime/m68k/qikvrt-m68k-selftest.sha256").read_text().split()[0]
+    observed = hashlib.sha256(selftest.read_bytes()).hexdigest()
+    done = subprocess.run([runner, str(selftest)], capture_output=True, text=True, timeout=60)
+    same = {path: (image_root / path).read_bytes() == (root / path).read_bytes() for path in (POLICY, PROBE)}
+    ok = (recorded == observed and done.returncode == 0 and done.stdout.startswith("ARCH=MC68000_FAMILY\n")
+          and all(same.values()))
+    return {"ok": ok, "selftest_sha256": observed, "contract_sources_current": same}
+
+
+def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
+    identity = machine_identity(root)
+    result: dict[str, Any] = {"schema": "qikvrt_megast_execution_v1", "epoch": plan["epoch"], "identity": identity,
+                              "receipts": []}
+    if not identity["ok"]:
+        raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
+    items = {it["id"]: it for it in backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))}
+    context = {"repository": plan["repository"], "api": public_api, "root": root}
+    with tempfile.TemporaryDirectory() as folder:
+        program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
+        result["admission_program_sha256"] = sha256(program.read_bytes())
+        for name, digest in plan["items"].items():
+            item = items.get(name, {})
+            inputs = admission_inputs(item, identity=identity["ok"] and bool(item) and backlog.item_digest(item) == digest,
+                                      lease=now_utc() < parse_time(plan["lease_expires_at"]),
+                                      presented=plan["epoch"], current=plan["epoch"])
+            decision = decide(["qemu-m68k", str(program)], inputs)
+            receipt = {"item_id": name, "item_digest": digest, "inputs": inputs, "decision": decision}
+            if {k: decision[k] for k in ADMITTED} != ADMITTED:
+                receipt.update(state="REFUSED", cause="ADMISSION_REFUSED", findings={})
+            else:
+                try:
+                    outcome = backlog.HANDLERS[item["runner_handler"]](item, context)
+                except Exception as exc:  # a handler fault is an attempt, never a result
+                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
+                receipt.update(state=outcome["state"], cause=outcome["cause"], findings=outcome.get("findings", {}))
+            receipt["observed_at"] = iso(now_utc())
+            result["receipts"].append(receipt)
+            partial = output.with_suffix(".tmp")
+            partial.write_bytes(canonical(result) + b"\n")
+            partial.replace(output)
+    return result
+
+
+def public_api(path: str) -> Any:
+    """GitHub read without the gh client, which the image does not contain."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "qikvrt-megast"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + path, headers=headers), timeout=60) as reply:
+        return json.load(reply)
+
+
+# ------------------------------------------------------------ activation on the runner
+
+def docker(*arguments: str, timeout: int = 900) -> str:
+    done = subprocess.run(["docker", *arguments], capture_output=True, text=True, timeout=timeout)
+    if done.returncode:
+        raise Hold("DOCKER_FAILED: " + (done.stderr or done.stdout).strip()[-400:])
+    return done.stdout
+
+
+def container_command(reference: str, root: Path, exchange: Path) -> list[str]:
+    return ["run", "--rm", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--pids-limit=256", "--memory=2g", "--tmpfs=/tmp:size=256m,mode=1777",
+            f"--user={os.getuid()}:{os.getgid()}", "--env=GH_TOKEN", "--env=PYTHONDONTWRITEBYTECODE=1", "--env=HOME=/tmp",
+            f"--volume={root}:/work:ro", f"--volume={exchange}:/exchange", "--workdir=/work", "--entrypoint=python3",
+            reference, "-B", "tools/qikvrt_megast_executor.py", "inside"]
+
+
+def execute(plan: Mapping[str, Any], root: Path, exchange: Path, run: Callable[..., str] = docker) -> dict[str, Any]:
+    exchange.mkdir(parents=True, exist_ok=True)
+    (exchange / "plan.json").write_bytes(canonical(plan))
+    output, rejected = exchange / "execution.json", []
+    for commit in plan["images"]:
+        output.unlink(missing_ok=True)
+        try:
+            run("pull", "--quiet", f"{IMAGE}:{commit}")
+            digests = [d.partition("@")[2] for d in json.loads(run("image", "inspect", "--format={{json .RepoDigests}}", f"{IMAGE}:{commit}"))
+                       if d.startswith(IMAGE + "@")]
+            if len(digests) != 1 or not DIGEST.fullmatch(digests[0]):
+                raise Hold("IMAGE_DIGEST_AMBIGUOUS")
+            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange))
+            result = json.loads(output.read_bytes())
+        except (Hold, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
+            continue
+        result["image"] = {"commit": commit, "digest": digests[0], "rejected_predecessors": rejected}
+        output.write_bytes(canonical(result) + b"\n")
+        return result
+    raise Hold("NO_MEGAST_ACTIVATED: " + json.dumps(rejected))
+
+
+# ------------------------------------------------------------ independent verification
+
+def registry_digest(commit: str) -> str:
+    with urllib.request.urlopen(f"https://ghcr.io/token?scope=repository:{IMAGE_PATH}:pull", timeout=60) as reply:
+        token = json.load(reply)["token"]
+    request = urllib.request.Request(f"https://ghcr.io/v2/{IMAGE_PATH}/manifests/{commit}", headers={
+        "Authorization": "Bearer " + token, "Accept": "application/vnd.oci.image.index.v1+json, "
+        "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return sha256(reply.read())
+
+
+def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], subject: str) -> dict[str, Any]:
+    """EAP for exactly this obligation; its state is the engine's, never set here."""
+    from src import qikvrt_effect_ack as eap
+    payload, reference = canonical(receipt), sha256(canonical(evidence))
+    verified = evidence["verified"]
+    result = eap.effect_ack_sync(eap.EffectAckRequest(
+        protocol_root_id=subject, input_id=subject + ":" + receipt["item_id"], payload=payload, transport_ack=True,
+        declared_input_hash=sha256(payload), origin_checked=evidence["origin"], context_checked=evidence["context"],
+        semantics_reconstructed=evidence["decision"], effect_anticipated=evidence["decision"],
+        risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
+        responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
+        connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
+        reasons=("READ_ONLY_OBLIGATION_REOBSERVED",) if verified else ("REOBSERVATION_INCOMPLETE",),
+        evidence_refs=(reference,), required_evidence_refs=(reference,)))
+    eap.verify_protocol(result.protocol)
+    return result.to_dict()
+
+
+def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], root: Path, *,
+           digest_of: Callable[[str], str] = registry_digest, context: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    head, state = read(control)
+    if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
+        raise Hold("STALE_FENCING_EPOCH")
+    if execution.get("epoch") != state["epoch"]:
+        raise Hold("EXECUTION_NOT_OF_THIS_EPOCH")
+    image = execution["image"]
+    origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
+    items = {it["id"]: it for it in backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))}
+    context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
+    executed = {r["item_id"]: r for r in execution["receipts"]}
+    results = {}
+    with tempfile.TemporaryDirectory() as folder:
+        program = build(root / KERNEL, Path(folder) / "admission", ["gcc"])
+        for name, digest in state["unit"]["items"].items():
+            receipt = executed.get(name)
+            if receipt is None:
+                continue
+            item = items.get(name, {})
+            bound = bool(item) and backlog.item_digest(item) == digest == receipt["item_digest"]
+            inputs = admission_inputs(item, identity=bound, lease=True, presented=plan["epoch"], current=state["epoch"])
+            native = decide([str(program)], inputs)
+            decision = (receipt["inputs"] == inputs and receipt["decision"]["arch"] == "MC68000_FAMILY"
+                        and all(receipt["decision"][k] == native[k] == ADMITTED[k] for k in ADMITTED))
+            effect: dict[str, Any] = {"same": False}
+            if origin and bound and decision and receipt["state"] == "DONE":
+                effect = backlog.reobserve(item, receipt, context)
+            evidence = {"origin": origin, "context": bound, "decision": decision, "effect": effect,
+                        "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
+            protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
+            done = evidence["verified"] and protocol["ordinary_release"]
+            results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
+                             "state": "DONE" if done else "ATTEMPTED"}
+    return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
+            "results": results, "general_effect_ack_done": False}
+
+
+# ------------------------------------------------------------ release
+
+def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any] | None,
+            items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
+    head, state = read(control)
+    if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
+        raise Hold("STALE_FENCING_EPOCH")
+    receipts = dict(state["receipts"])
+    complete = False
+    if verification is not None:
+        if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
+            raise Hold("VERIFICATION_NOT_OF_THIS_EPOCH")
+        complete = set(verification["results"]) == set(state["unit"]["items"])
+        for name, result in verification["results"].items():
+            digest = state["unit"]["items"][name]
+            prior = receipts.get(name)
+            attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
+            receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
+                              "state": result["state"], "cause": result["receipt"]["cause"], "attempts": attempts + 1,
+                              "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],
+                              "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
+                              "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
+                              "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
+    failures = 0 if complete else state["failures"] + 1
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE", "failures": failures,
+                                   "receipts": receipts})
+    more = bool(ready_items(items, receipts, now))
+    return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
+            "done": sorted(backlog.valid_done(items, list(receipts.values()))),
+            "successor": more and failures < MAX_DIRECT_SUCCESSORS}
+
+
+# ------------------------------------------------------------ command line
+
+MAX_HANDOFF = 90_000  # one environment variable; jobs hand over by job outputs
+
+
+def receive(folder: Path, name: str) -> Any:
+    raw = os.environ.get("QIKVRT_" + name.upper(), "")
+    if not raw:
+        return None
+    value = json.loads(base64.b64decode(raw, validate=True))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    return value
+
+
+def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    raw = base64.b64encode(canonical(value)).decode()
+    if len(raw) > MAX_HANDOFF:
+        raise Hold("HANDOFF_TOO_LARGE")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+        for key, text in {name: raw, **more}.items():
+            print(f"{key}={text}", file=stream)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release"))
+    parser.add_argument("--directory", type=Path, default=Path("/exchange"))
+    args = parser.parse_args(argv)
+    folder: Path = args.directory
+    try:
+        if args.step == "inside":
+            plan = json.loads((folder / "plan.json").read_bytes())
+            result: dict[str, Any] = inside(plan, ROOT, folder / "execution.json")
+        elif args.step == "execute":
+            result = execute(receive(folder, "plan"), ROOT, folder)
+            hand_over(folder, "execution", result)
+        else:
+            repository = os.environ["GITHUB_REPOSITORY"]
+            control = Control(repository)
+            items = backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
+            if args.step == "claim":
+                head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
+                               attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc())
+                result["repository"] = repository
+                hand_over(folder, "plan", result, work=str(result["work"]).lower(), main_head=head)
+            elif args.step == "verify":
+                result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
+                hand_over(folder, "verification", result)
+            else:
+                result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
+                if result["successor"]:
+                    control.call("POST", f"actions/workflows/{EXECUTOR_WORKFLOW}/dispatches", {"ref": "main"})
+    except Hold as exc:
+        print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
