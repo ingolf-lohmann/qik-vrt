@@ -132,5 +132,32 @@ class ContinuationFrontier(unittest.TestCase):
         self.assertTrue(f["continuation_required"])
 
 
+class DurableReceipts(unittest.TestCase):
+    """The frontier and the selector must never disagree about a fulfilled item."""
+
+    def run_main(self, *arguments, receipts):
+        import contextlib, io, json, tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "backlog.json"
+            path.write_text(json.dumps({"items": [_item("D", capability="needs_megast"), _item("H", capability="needs_host")]}))
+            out = io.StringIO()
+            with mock.patch.object(cf.backlog, "load", lambda p: json.loads(Path(p).read_text())["items"]), \
+                    mock.patch.object(cf.backlog, "durable_receipts", lambda: receipts), \
+                    mock.patch.object(cf.backlog, "with_receipts",
+                                      lambda items, r: ([dict(i, status="done") if i["id"] in r else i for i in items], sorted(r))), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(cf.main(["x", "--backlog", str(path), "--json", *arguments]), 0)
+            return json.loads(out.getvalue())
+
+    def test_item_done_by_receipt_is_no_hold(self):
+        f = self.run_main(receipts=(["D"], "ref@c"))
+        self.assertEqual(([h["id"] for h in f["holds"]], f["done_by_durable_receipt"], f["receipts_source"]), (["H"], ["D"], "ref@c"))
+
+    def test_unreadable_receipts_are_named(self):
+        f = self.run_main(receipts=(None, "CONTROL_REF_UNREADABLE"))
+        self.assertEqual((sorted(h["id"] for h in f["holds"]), f["receipts_source"]), (["D", "H"], "CONTROL_REF_UNREADABLE"))
+
+
 if __name__ == "__main__":
     unittest.main()

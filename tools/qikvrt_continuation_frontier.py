@@ -141,13 +141,21 @@ def main(argv):
     ap = argparse.ArgumentParser(description="QIK-VRT continuation frontier (read-only).")
     ap.add_argument("--backlog", default=backlog.DEFAULT_BACKLOG)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--no-receipts", action="store_true",
+                    help="ignore the executor's durable receipts (JSON status only)")
     args = ap.parse_args(argv[1:])
-    frontier = qualify(backlog.load(args.backlog))
+    items, source, done = backlog.load(args.backlog), "DISABLED", []
+    if not args.no_receipts:   # the selector's one source: a fulfilled item is never shown as a hold
+        receipts, source = backlog.durable_receipts()
+        if receipts is not None:
+            items, done = backlog.with_receipts(items, receipts)
+    frontier = dict(qualify(items), receipts_source=source, done_by_durable_receipt=done)
     if args.json:
         print(json.dumps(frontier, indent=2, ensure_ascii=False))
         return 0
     print(f"dispatch: {frontier['dispatch']}  "
           f"global_terminated: {frontier['global_terminated']}")
+    print(f"  receipts: {source} done={done}")
     print(f"  eligible ({len(frontier['eligible'])}):")
     for e in frontier["eligible"]:
         print(f"    - {e['id']}: {e['title']}")
