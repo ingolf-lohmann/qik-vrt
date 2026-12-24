@@ -99,6 +99,26 @@ class Lifecycle(unittest.TestCase):
             M.release(self.control, old, self.verification(old), [item()], T0)
         self.assertEqual(M.release(self.control, new, self.verification(new), [item()], T0)["done"], ["E1"])
 
+    def test_the_successor_continues_the_interrupted_unit_not_a_replacement(self):
+        old = self.claim(run=1)
+        self.control.runs[1] = "completed"
+        # Between crash and recovery main moved on: a replanning successor would bind a new unit.
+        new = M.claim(self.control, [item()], run_id=2, attempt=1, main_head="f" * 40, now=T0)
+        self.assertEqual((new["reason"], new["recovered_from_epoch"]), ("RESUMED", old["epoch"]))
+        self.assertEqual((new["items"], new["main_head"], new["images"]), (old["items"], old["main_head"], old["images"]))
+        with self.assertRaisesRegex(M.Hold, "STALE_FENCING_EPOCH"):
+            M.release(self.control, old, self.verification(old), [item()], T0)
+
+    def test_a_unit_that_keeps_crashing_is_resumed_a_bounded_number_of_times(self):
+        reasons = []
+        for run in range(1, 8):
+            plan = M.claim(self.control, [item()], run_id=run, attempt=1, main_head=MAIN, now=T0)
+            self.control.runs[run] = "completed"
+            reasons.append(plan["reason"])
+        self.assertEqual(reasons[0], "CLAIMED")
+        self.assertEqual(reasons[1:1 + M.MAX_DIRECT_SUCCESSORS], ["RESUMED"] * M.MAX_DIRECT_SUCCESSORS)
+        self.assertNotIn("RESUMED", reasons[1 + M.MAX_DIRECT_SUCCESSORS:2 + M.MAX_DIRECT_SUCCESSORS])
+
     def test_an_unreachable_owner_is_succeeded_when_its_lease_expires(self):
         self.claim(run=1)
         self.assertFalse(self.claim(run=2, now=T0 + M.LEASE - dt.timedelta(seconds=1))["work"])
@@ -263,48 +283,6 @@ class DecisionAndVerification(unittest.TestCase):
         M.claim(control, [item()], run_id=2, attempt=1, main_head=MAIN, now=T0)
         with self.assertRaisesRegex(M.Hold, "STALE_FENCING_EPOCH"):
             M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
-
-
-class QuotaWait(unittest.TestCase):
-    """QUOTA_WAIT is non-terminal: the execute evidence is persisted and verify
-    resumes next cycle without re-executing (N_Execute stays 1)."""
-    def setUp(self):
-        self.control = Memory()
-
-    def claim(self, run=1, now=T0):
-        return {**M.claim(self.control, [item()], run_id=run, attempt=1, main_head=MAIN, now=now), "repository": "o/r"}
-
-    def _results(self, plan, state):
-        return {"control": plan["control"], "epoch": plan["epoch"], "image": {"digest": DIGEST},
-                "results": {name: {"receipt": {"item_id": name, "item_digest": plan["items"][name], "inputs": [1] * 8,
-                                               "decision": {"arch": "MC68000_FAMILY", "D0": 0, "D4": 1},
-                                               "state": "DONE", "cause": "C", "findings": {}},
-                                   "evidence": {}, "effect_ack": {}, "state": state} for name in plan["items"]}}
-
-    def test_quota_is_non_terminal_persists_evidence_and_continues(self):
-        plan = self.claim()
-        out = M.release(self.control, plan, self._results(plan, "QUOTA_WAIT"), [item()], T0)
-        self.assertEqual(out["quota_pending"], ["E1"])
-        self.assertEqual(out["failures"], 0)          # a quota wait is not a failure
-        self.assertTrue(out["successor"])             # work remains -> continue
-        state = M.read(self.control)[1]
-        self.assertIn("E1", state.get("pending", {}))
-        self.assertNotIn("E1", state["receipts"])     # no receipt yet
-
-    def test_next_claim_resumes_with_the_persisted_execute_receipt(self):
-        plan = self.claim()
-        M.release(self.control, plan, self._results(plan, "QUOTA_WAIT"), [item()], T0)
-        resumed = self.claim(run=2)
-        self.assertIn("E1", resumed.get("resume", {}))
-        self.assertEqual(resumed["resume"]["E1"]["state"], "DONE")  # reused -> no re-execute
-
-    def test_quota_then_success_completes_and_clears_pending(self):
-        plan = self.claim()
-        M.release(self.control, plan, self._results(plan, "QUOTA_WAIT"), [item()], T0)
-        plan2 = self.claim(run=2)
-        done = M.release(self.control, plan2, self._results(plan2, "DONE"), [item()], T0)
-        self.assertEqual(done["done"], ["E1"])
-        self.assertEqual(M.read(self.control)[1].get("pending", {}), {})
 
 
 if __name__ == "__main__":

@@ -89,12 +89,6 @@ def parse_time(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def _is_quota(effect: Any) -> bool:
-    """A GitHub API quota / rate-limit signal surfaced by the re-observation."""
-    error = str((effect or {}).get("error", "")).lower() if isinstance(effect, Mapping) else ""
-    return "403" in error or "429" in error or "rate limit" in error
-
-
 # ------------------------------------------------------------ durable state
 
 class Control:
@@ -137,11 +131,6 @@ def valid_state(state: Any) -> dict[str, Any]:
     if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
             or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "IDLE")
             or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
-        raise Hold("CONTROL_STATE_INVALID")
-    # Optional phase side-channel: execute evidence awaiting verify after a
-    # QUOTA_WAIT (API 403) or a crash. Non-terminal; it lets verify resume
-    # without re-executing (N_Execute stays 1).
-    if "pending" in state and not isinstance(state["pending"], dict):
         raise Hold("CONTROL_STATE_INVALID")
     if state["phase"] == "CLAIMED":
         holder, unit = state.get("holder"), state.get("unit")
@@ -214,31 +203,34 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     recovered = state["phase"] == "CLAIMED"
     if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
+    failures = state["failures"] + (1 if recovered else 0)
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    interrupted = state.get("unit") if recovered else None
+    if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
+        # Continuation, not replacement: the successor takes over the interrupted
+        # work unit itself -- the same items with their digests, the same anchor
+        # head and the same qualified images -- so obligation identity and state
+        # continuity hold across the crash. A unit that keeps crashing is resumed
+        # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
+                               "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
+                               "resumed": True})
+        commit = write(control, before, following)
+        return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
+                "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     ready = ready_items(items, state["receipts"], now)
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
     images = qualified_images(control, main_head) if ready else []
-    failures = state["failures"] + (1 if recovered else 0)
-    pending = {k: v for k, v in (state.get("pending") or {}).items()}
-    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
-    if pending:
-        following["pending"] = pending
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
-        unit_items = {it["id"]: backlog.item_digest(it) for it in ready}
-        # Items whose execute already succeeded and is awaiting verify (after a
-        # QUOTA_WAIT) resume at verify: the persisted execute receipt is carried
-        # so the handler is NOT run again (N_Execute stays 1).
-        resume = {rid: pending[rid]["receipt"] for rid, digest in unit_items.items()
-                  if rid in pending and pending[rid].get("item_digest") == digest
-                  and isinstance(pending[rid].get("receipt"), dict) and pending[rid]["receipt"].get("state") == "DONE"}
-        unit = {"items": unit_items, "main_head": main_head, "images": images,
-                "recovered_from_epoch": state["epoch"] if recovered else None}
-        if resume:
-            unit["resume"] = resume
         following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
-                         lease_expires_at=iso(now + LEASE), unit=unit)
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
+                               "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
         following["phase"] = "IDLE"
     commit = write(control, before, following)
@@ -296,17 +288,7 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
         result["admission_program_sha256"] = sha256(program.read_bytes())
-        resume = plan.get("resume") or {}
         for name, digest in plan["items"].items():
-            prior = resume.get(name)
-            if isinstance(prior, dict) and prior.get("item_digest") == digest and prior.get("state") == "DONE":
-                # Resume at verify: reuse the persisted execute evidence; the
-                # handler is NOT run again, so the obligation keeps N_Execute = 1.
-                result["receipts"].append({**prior, "reused": True})
-                partial = output.with_suffix(".tmp")
-                partial.write_bytes(canonical(result) + b"\n")
-                partial.replace(output)
-                continue
             item = items.get(name, {})
             inputs = admission_inputs(item, identity=identity["ok"] and bool(item) and backlog.item_digest(item) == digest,
                                       lease=now_utc() < parse_time(plan["lease_expires_at"]),
@@ -440,12 +422,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
                         "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
             protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
             done = evidence["verified"] and protocol["ordinary_release"]
-            # A GitHub API quota (403/429/rate limit) hit while re-observing is
-            # NOT a verification failure: it is QUOTA_WAIT (non-terminal). The
-            # execute evidence is carried so the next cycle resumes at verify.
-            state_name = "DONE" if done else ("QUOTA_WAIT" if (not done and _is_quota(effect)) else "ATTEMPTED")
             results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
-                             "state": state_name}
+                             "state": "DONE" if done else "ATTEMPTED"}
     return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
             "results": results, "general_effect_ack_done": False}
 
@@ -458,19 +436,13 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
     if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
         raise Hold("STALE_FENCING_EPOCH")
     receipts = dict(state["receipts"])
-    pending = {k: v for k, v in (state.get("pending") or {}).items()}
-    all_done = genuine_attempt = False
+    complete = False
     if verification is not None:
         if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
             raise Hold("VERIFICATION_NOT_OF_THIS_EPOCH")
+        complete = set(verification["results"]) == set(state["unit"]["items"])
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
-            if result["state"] == "QUOTA_WAIT":
-                # Non-terminal: carry the execute evidence; verify resumes next
-                # cycle without re-executing. No receipt, no failure.
-                pending[name] = {"item_digest": digest, "receipt": result["receipt"],
-                                 "main_head": state["unit"]["main_head"], "epoch": state["epoch"]}
-                continue
             prior = receipts.get(name)
             attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
@@ -479,23 +451,13 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
-            pending.pop(name, None)
-            if result["state"] == "ATTEMPTED":
-                genuine_attempt = True
-        all_done = (set(verification["results"]) == set(state["unit"]["items"])
-                    and all(r["state"] == "DONE" for r in verification["results"].values()))
-    # A quota wait is non-terminal: it neither resets progress nor counts as a
-    # failure. Only a genuine attempt or a crash (no verification) advances it.
-    failures = 0 if all_done else (state["failures"] + 1 if (genuine_attempt or verification is None) else state["failures"])
-    new_state: dict[str, Any] = {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE",
-                                 "failures": failures, "receipts": receipts}
-    if pending:
-        new_state["pending"] = pending
-    commit = write(control, head, new_state)
-    more = bool(ready_items(items, receipts, now)) or bool(pending)
+    failures = 0 if complete else state["failures"] + 1
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE", "failures": failures,
+                                   "receipts": receipts})
+    more = bool(ready_items(items, receipts, now))
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
-            "quota_pending": sorted(pending), "successor": more and failures < MAX_DIRECT_SUCCESSORS}
+            "successor": more and failures < MAX_DIRECT_SUCCESSORS}
 
 
 # ------------------------------------------------------------ command line
@@ -547,7 +509,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
                                attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc())
                 result["repository"] = repository
-                hand_over(folder, "plan", result, work=str(result["work"]).lower(), main_head=head)
+                # A resumed unit runs at its own anchor head, not at the current main.
+                hand_over(folder, "plan", result, work=str(result["work"]).lower(),
+                          main_head=result.get("main_head") or head)
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)
