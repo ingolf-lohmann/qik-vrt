@@ -7,19 +7,20 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import qikvrt_continuation_frontier as F  # noqa: E402
 
-# The real catalogue (docs/QIKVRT_BACKLOG.json), order-preserving.
+# The real catalogue (docs/QIKVRT_BACKLOG.json), order-preserving, incl. the
+# authored status/authorization axes.
 ITEMS = [
-    {"id": "A1", "capability": "in_session", "gate": "none"},
-    {"id": "A2", "capability": "in_session", "gate": "none"},
-    {"id": "O1", "capability": "needs_unproxied_vantage", "gate": "none"},
-    {"id": "O2", "capability": "needs_host", "gate": "none"},
-    {"id": "O3", "capability": "needs_production_credential", "gate": "human_production"},
-    {"id": "O4", "capability": "needs_cross_client_tool", "gate": "none"},
-    {"id": "O5", "capability": "needs_host", "gate": "human_production"},
-    {"id": "A3", "capability": "in_session", "gate": "none"},
-    {"id": "E1", "capability": "needs_megast", "gate": "none"},
-    {"id": "O6", "capability": "needs_host", "gate": "none"},
-    {"id": "O7", "capability": "needs_unproxied_vantage", "gate": "none"},
+    {"id": "A1", "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none"},
+    {"id": "A2", "status": "done", "authorization": "granted", "capability": "in_session", "gate": "none"},
+    {"id": "O1", "status": "open", "authorization": "granted", "capability": "needs_unproxied_vantage", "gate": "none"},
+    {"id": "O2", "status": "open", "authorization": "granted", "capability": "needs_host", "gate": "none"},
+    {"id": "O3", "status": "open", "authorization": "granted", "capability": "needs_production_credential", "gate": "human_production"},
+    {"id": "O4", "status": "open", "authorization": "granted", "capability": "needs_cross_client_tool", "gate": "none"},
+    {"id": "O5", "status": "open", "authorization": "granted", "capability": "needs_host", "gate": "human_production"},
+    {"id": "A3", "status": "open", "authorization": "granted", "capability": "in_session", "gate": "none"},
+    {"id": "E1", "status": "open", "authorization": "granted", "capability": "needs_megast", "gate": "none"},
+    {"id": "O6", "status": "open", "authorization": "granted", "capability": "needs_host", "gate": "none"},
+    {"id": "O7", "status": "open", "authorization": "granted", "capability": "needs_unproxied_vantage", "gate": "none"},
 ]
 # The durable receipts actually read back from the fenced control ref (epoch 5).
 RECEIPTS = {"E1": "DONE", "O1": "DONE", "O4": "DONE", "O7": "ATTEMPTED"}
@@ -66,17 +67,40 @@ class FrontierReconciliation(unittest.TestCase):
             self.assertTrue(detail["billing"]["authorized"])
             self.assertFalse(detail["billing"]["gates_passed"])
 
-    def test_native_pending_without_receipt_is_executable_frontier(self):
-        # A1/A2 are in_session, gate none, no receipt -> genuinely pending and
-        # intrinsically executable; the frontier is non-empty and excludes DONE.
+    def test_catalog_status_done_is_honoured_not_re_offered(self):
+        # A1/A2 are status=done in the catalogue (no receipt): a receipt-only view
+        # would wrongly re-offer them. They must be DONE and never executable.
         r = F.reconcile(ITEMS, RECEIPTS)
-        self.assertIn("A1", r["intrinsically_executable_frontier"])
+        for d in ("A1", "A2"):
+            self.assertIn(d, r["done"])
+            self.assertNotIn(d, r["intrinsically_executable_frontier"])
+
+    def test_real_catalogue_leaves_no_in_session_executable_frontier(self):
+        # Union of catalog status + receipts + merged: everything still open needs
+        # a host, an unproxied vantage, or human production -> executable is empty.
+        r = F.reconcile(ITEMS, RECEIPTS, merged_obligations=["A3"])
+        self.assertEqual(sorted(r["done"]), ["A1", "A2", "A3", "E1", "O1", "O4"])
+        self.assertEqual(r["intrinsically_executable_frontier"], [])
+        self.assertEqual(sorted(r["pending"]), ["O2", "O3", "O5", "O6", "O7"])
+
+    def test_open_in_session_item_is_executable(self):
+        synthetic = ITEMS + [{"id": "AX", "status": "open", "authorization": "granted",
+                              "capability": "in_session", "gate": "none"}]
+        r = F.reconcile(synthetic, RECEIPTS)
+        self.assertIn("AX", r["intrinsically_executable_frontier"])
         self.assertTrue(set(r["intrinsically_executable_frontier"]).isdisjoint(r["done"]))
 
-    def test_no_receipts_means_nothing_marked_done_from_receipts(self):
+    def test_owner_decision_required_billed_separately(self):
+        items = [{"id": "Z1", "status": "open", "authorization": "owner_decision_required",
+                  "capability": "in_session", "gate": "none"}]
+        r = F.reconcile(items, {})
+        self.assertEqual(r["intrinsically_executable_frontier"], [])
+        self.assertIn({"id": "Z1", "reason": "OWNER_DECISION_REQUIRED"}, r["blocked_pending"])
+
+    def test_no_receipts_still_honours_catalog_status(self):
         r = F.reconcile(ITEMS, {})
-        self.assertEqual(r["done"], [])
-        self.assertEqual(len(r["pending"]), len(ITEMS))
+        self.assertEqual(sorted(r["done"]), ["A1", "A2"])  # catalog-done only
+        self.assertEqual(len(r["pending"]), len(ITEMS) - 2)
 
 
 if __name__ == "__main__":

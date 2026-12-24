@@ -52,24 +52,32 @@ def reconcile(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, str],
     for item in items:
         oid = item.get("id")
         receipt = receipts.get(oid)
-        if receipt == "DONE" or oid in merged:
+        # Done is the UNION of both truth sources, each of which can be stale on
+        # its own: the authored catalog status, a DONE durable receipt, or a
+        # merged-PR effect. Honouring only one re-offers fulfilled obligations.
+        if item.get("status") == "done" or receipt == "DONE" or oid in merged:
             done.append(oid)
             continue
         capability, gate = item.get("capability"), item.get("gate")
-        pending.append({
-            "id": oid, "capability": capability, "gate": gate, "receipt": receipt,
-            "billing": {
-                "authorized": True,                       # standing repo-internal delegation; billed separately
-                "gates_passed": gate != HUMAN_PRODUCTION_GATE,
-                "capable_in_session": capability in NATIVE_CAPABILITIES,
-                "pending": True,
-            },
-        })
-    executable = [p["id"] for p in pending
-                  if p["billing"]["gates_passed"] and p["billing"]["capable_in_session"]]
-    blocked = [{"id": p["id"], "reason": ("HUMAN_PRODUCTION_GATE" if not p["billing"]["gates_passed"]
-                                          else "CAPABILITY_GAP_" + str(p["capability"]).upper())}
-               for p in pending if p["id"] not in executable]
+        billing = {
+            "authorized": item.get("authorization", "granted") == "granted",
+            "gates_passed": gate != HUMAN_PRODUCTION_GATE,
+            "capable_in_session": capability in NATIVE_CAPABILITIES,
+            "pending": True,
+        }
+        pending.append({"id": oid, "capability": capability, "gate": gate,
+                        "receipt": receipt, "billing": billing})
+    executable = [p["id"] for p in pending if p["billing"]["authorized"]
+                  and p["billing"]["gates_passed"] and p["billing"]["capable_in_session"]]
+
+    def _reason(p: Mapping[str, Any]) -> str:
+        if not p["billing"]["authorized"]:
+            return "OWNER_DECISION_REQUIRED"
+        if not p["billing"]["gates_passed"]:
+            return "HUMAN_PRODUCTION_GATE"
+        return "CAPABILITY_GAP_" + str(p["capability"]).upper()
+
+    blocked = [{"id": p["id"], "reason": _reason(p)} for p in pending if p["id"] not in executable]
     return {"done": done, "pending": [p["id"] for p in pending],
             "intrinsically_executable_frontier": executable,
             "blocked_pending": blocked, "detail": pending}
