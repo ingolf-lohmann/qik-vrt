@@ -35,6 +35,8 @@ FILES = ("NODE_HEALTH.json", "NODE_REGISTRATION_RENEWAL.json", "LIFECYCLE.json")
 SOURCE_PATHS = (WORKFLOW, "tools/qikvrt_mirror_node_lifecycle.sh",
                 "tools/qikvrt_mirror_node_lifecycle.py",
                 "qikvrt/runtime/onboarding/NODE_HANDSHAKE_CONFIG.tsv")
+# Started by a person, the repository clock, or a change of the publisher on Main.
+EVENTS = {"schedule", "workflow_dispatch", "workflow_run", "push"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 # GitHub's comparison syntax is the one legitimate path with consecutive dots.
 COMPARE = re.compile(r"compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40}\Z")
@@ -279,7 +281,7 @@ def read_public(node, api, now):
     if (run.get("id") != run_id or run.get("run_attempt") != attempt
             or run.get("repository", {}).get("full_name") != node.source_repository
             or run.get("head_sha") != source or run.get("head_branch") != "main"
-            or run.get("path") != WORKFLOW or run.get("event") not in {"schedule", "workflow_dispatch"}):
+            or run.get("path") != WORKFLOW or run.get("event") not in EVENTS):
         raise Block("LIFECYCLE_RUN_PROVENANCE_INVALID")
     jobs = api("GET", f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     if jobs.get("total_count") != len(jobs.get("jobs", [])) or not any(
