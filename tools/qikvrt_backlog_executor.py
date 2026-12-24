@@ -155,6 +155,20 @@ def _origin_direct(host: str, timeout: float = 20.0) -> dict[str, Any]:
     return out
 
 
+def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, Any]]) -> bool:
+    """True only when a provider-verified origin-binding attestation covers every
+    resolved address. The attestation (resolved IP <-> provider resource) is
+    produced by a credentialed provider step performed OUTSIDE this read-only
+    handler; here it is only consumed. Absent or partial -> unbound (fail closed)."""
+    if not isinstance(binding, Mapping) or binding.get("verified") is not True:
+        return False
+    attested = {a for a in (binding.get("addresses") or []) if isinstance(a, str)}
+    if not attested:
+        return False
+    resolved = {a for o in origin_direct for a in (o.get("addresses") or []) if isinstance(a, str)}
+    return bool(resolved) and resolved <= attested
+
+
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
     """Plain-HTTP read on port 80: does the host serve the name at all?"""
     request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
@@ -226,13 +240,24 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
     plain: Callable[[str], dict[str, Any]] = ctx.get("http_probe", _http_probe)
     http80 = [plain(h) for h in hosts]
     state, cause = classify_origin(probes)
-    # Verification contract: once the origin itself serves a valid,
-    # hostname-matching certificate on every resolved address, the fault is
-    # resolved -- this is the machine-checkable confirmation of an O2 fix.
-    if origin_direct and all(o.get("all_valid") for o in origin_direct):
-        state, cause = "DONE", "ORIGIN_DIRECT_TLS_VALID"
+    # A publicly resolved address serving a valid, hostname-matching certificate
+    # proves only that THIS endpoint serves the name -- not that it is the
+    # genuine origin VPS rather than a proxy or load balancer in front of it.
+    # Origin IDENTITY requires a provider-side binding (resolved IP <-> IONOS
+    # resource) that only a credentialed provider step can attest. This
+    # read-only handler consumes such an attestation when one is supplied, but
+    # never performs that credentialed step itself, so cert validity alone is
+    # reported as UNBOUND and never as an O2 completion proof.
+    endpoint_valid = bool(origin_direct) and all(o.get("all_valid") for o in origin_direct)
+    binding = ctx.get("origin_binding")
+    bound = _origin_binding_confirms(binding, origin_direct) if endpoint_valid else False
+    if endpoint_valid:
+        state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
+                        else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
     return {"state": state, "cause": cause,
-            "findings": {"probes": probes, "origin_direct": origin_direct, "http80": http80, "dns": dns}}
+            "findings": {"probes": probes, "origin_direct": origin_direct,
+                         "origin_binding": binding, "origin_identity_bound": bound,
+                         "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:

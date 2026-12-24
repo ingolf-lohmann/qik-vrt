@@ -121,6 +121,35 @@
     "unchanged_tree": "NO_COMMIT",
     "admission_bypass": false
   },
+  "ready_pr_reconciliation": {
+    "workflow_path": ".github/workflows/qikvrt_autonomous_pr_continuation.yml",
+    "controller_path": "tools/qikvrt_autonomous_self_heal.py",
+    "opt_in_marker": "<!-- qikvrt-autonomous-reconcile:enabled -->",
+    "purpose": "COGNITION_INDEPENDENT_DETERMINISTIC_BRANCH_RECONCILIATION_OF_REVIEW_READY_PRS",
+    "same_repository_only": true,
+    "draft_only": false,
+    "reconcile_only": true,
+    "never_merges_to_main": true,
+    "never_approves_review": true,
+    "history_rewrite": "FORBIDDEN",
+    "force_push": "FORBIDDEN",
+    "admission_predicate": [
+      "OPTED_IN",
+      "WRITER_EXCLUSIVE",
+      "EXACT_HEAD_CAS",
+      "EXACT_MAIN_CAS",
+      "MUTATION_ALLOWLISTED",
+      "QUOTA_ADMITTED"
+    ],
+    "reconciliation_and_merge_admission_are_distinct": true,
+    "review_requalification_required_after_head_change": true,
+    "shared_single_writer_lease_with_continuation": true,
+    "maximum_pull_requests_per_run": 1,
+    "selection_receipt_namespace": "refs/qikvrt/pr-continuation/",
+    "github_route": "REST_API_ONLY",
+    "safety_gate_relaxation": "FORBIDDEN",
+    "admission_bypass": false
+  },
   "workflow_executor_mesh_continuity": {
     "contract_path": "state/autonomy/WORKFLOW_EXECUTOR_MESH_CONTRACT_V1.json",
     "controller_path": "tools/qikvrt_workflow_executor.py",

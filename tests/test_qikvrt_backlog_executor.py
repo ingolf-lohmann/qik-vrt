@@ -122,15 +122,34 @@ class Origin(unittest.TestCase):
         self.assertEqual(seen, ["example.test"])
         self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
 
-    def test_origin_direct_valid_confirms_the_fix(self):
+    def test_endpoint_cert_valid_but_origin_unbound_is_not_done(self):
         item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
                  args={"hosts": ["example.test"]})
         c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
         c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
                                         "results": [{"address": "203.0.113.9", "valid": True, "not_after": "Jan 1 2027"}],
                                         "all_valid": True}
+        new = X.run_loop([item], [], c)  # valid cert, no provider binding attestation
+        self.assertEqual((new[0]["state"], new[0]["cause"]),
+                         ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+        self.assertFalse(new[0]["findings"]["origin_identity_bound"])
+
+    def test_origin_bound_attestation_promotes_to_done(self):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
+        c["origin_binding"] = {"verified": True, "resource": "ionos-vps-1", "addresses": ["203.0.113.9"]}
         new = X.run_loop([item], [], c)
-        self.assertEqual((new[0]["state"], new[0]["cause"]), ("DONE", "ORIGIN_DIRECT_TLS_VALID"))
+        self.assertEqual((new[0]["state"], new[0]["cause"]), ("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND"))
+        self.assertTrue(new[0]["findings"]["origin_identity_bound"])
+
+    def test_partial_binding_fails_closed(self):
+        self.assertFalse(X._origin_binding_confirms({"verified": True, "addresses": ["203.0.113.9"]},
+                                                    [{"addresses": ["203.0.113.9", "203.0.113.10"]}]))
+        self.assertFalse(X._origin_binding_confirms({"verified": False, "addresses": ["203.0.113.9"]},
+                                                    [{"addresses": ["203.0.113.9"]}]))
 
 
 class NodeReadback(unittest.TestCase):

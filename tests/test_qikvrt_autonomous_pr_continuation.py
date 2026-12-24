@@ -1420,3 +1420,117 @@ class CauseBoundDeferralTests(unittest.TestCase):
             self.assertEqual([c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]], [459])
         with mock.patch.object(controller, "revalidation_period", lambda now=None: real(week2)):
             self.assertIn(552, [c["pull_request"] for c in controller.observe_pr_plan(self.api)["ranked"]])
+
+
+def ready_pr(number: int, head: str | None = None, *, marker: str | None = None) -> dict:
+    """A review-ready (non-draft) PR carrying the reconcile opt-in by default."""
+    value = pr(number, head)
+    value["draft"] = False
+    value["body"] = controller.RECONCILE_MARKER if marker is None else marker
+    return value
+
+
+class _ReobserveStub:
+    def __init__(self, pull, main_sha):
+        self._pull, self._main, self.repository = pull, main_sha, REPOSITORY
+
+    def call(self, method, path):
+        return self._pull
+
+    def ref(self, name):
+        return {"object": {"sha": self._main}}
+
+
+class ReadyReconcileAdmission(unittest.TestCase):
+    """RC01-RC10: extend the existing control plane to admit review-ready PRs
+    for deterministic reconciliation only, without touching the draft path."""
+
+    def test_rc01_draft_processing_unchanged(self):
+        self.assertEqual(controller.admission_mode(pr(437), REPOSITORY), "DRAFT_CONTINUATION")
+        self.assertTrue(controller.eligible_pr(pr(437), REPOSITORY))
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        self.assertIs(contract["pull_request_continuation"]["draft_only"], True)
+        self.assertEqual(contract["pull_request_continuation"]["opt_in_marker"], controller.PR_MARKER)
+
+    def test_rc02_ready_pr_with_optin_admitted_for_reconcile(self):
+        self.assertEqual(controller.admission_mode(ready_pr(901), REPOSITORY), "READY_RECONCILE")
+        self.assertTrue(controller.eligible_pr(ready_pr(901), REPOSITORY))
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        block = contract["ready_pr_reconciliation"]
+        self.assertEqual(block["opt_in_marker"], controller.RECONCILE_MARKER)
+        self.assertIs(block["reconcile_only"], True)
+        self.assertIs(block["never_merges_to_main"], True)
+        self.assertIs(block["reconciliation_and_merge_admission_are_distinct"], True)
+        self.assertEqual(block["safety_gate_relaxation"], "FORBIDDEN")
+
+    def test_rc03_pr_without_optin_is_not_mutated(self):
+        self.assertIsNone(controller.admission_mode(ready_pr(902, marker="no marker"), REPOSITORY))
+        draft_no_marker = pr(903); draft_no_marker["body"] = "no marker"
+        self.assertIsNone(controller.admission_mode(draft_no_marker, REPOSITORY))
+        # a draft carrying only the reconcile marker, or a ready PR carrying only
+        # the self-heal marker, is admitted for neither (markers are mode-bound).
+        draft_reconcile = pr(904); draft_reconcile["body"] = controller.RECONCILE_MARKER
+        self.assertIsNone(controller.admission_mode(draft_reconcile, REPOSITORY))
+        ready_selfheal = ready_pr(905, marker=controller.PR_MARKER)
+        self.assertIsNone(controller.admission_mode(ready_selfheal, REPOSITORY))
+
+    def test_rc04_stale_head_rejected_by_cas(self):
+        selected = {"pull_request": 901, "head_ref": "work/pr-901", "head_sha": "b" * 40}
+        plan = {"selected": selected, "base_sha": MAIN}
+        api = _ReobserveStub(ready_pr(901, head="c" * 40), MAIN)  # live head moved
+        with self.assertRaises(controller.SelfHealBlock):
+            controller.reobserve_selection(api, plan, "b" * 40)
+
+    def test_rc05_stale_main_rejected_by_cas(self):
+        head = "b" * 40
+        selected = {"pull_request": 901, "head_ref": "work/pr-901", "head_sha": head}
+        plan = {"selected": selected, "base_sha": MAIN}
+        api = _ReobserveStub(ready_pr(901, head=head), "d" * 40)  # live main moved
+        with self.assertRaises(controller.SelfHealBlock):
+            controller.reobserve_selection(api, plan, head)
+
+    def test_rc06_only_allowlisted_conflicts_resolved(self):
+        source = CONTINUATION.read_text(encoding="utf-8")
+        self.assertIn(".allowlisted_handlers[].mutable_paths[]", source)
+        self.assertIn("BLOCK: non-allowlisted merge conflicts", source)
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        allowlisted = {p for h in contract["allowlisted_handlers"] for p in h["mutable_paths"]}
+        for manifest in ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt"):
+            self.assertIn(manifest, allowlisted)
+
+    def test_rc07_single_writer_and_one_pr_per_run(self):
+        source = CONTINUATION.read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: false", source)
+        self.assertIn("ATOMIC_REF_CAS_NOT_CONFIRMED", CONTROLLER_SRC)
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        self.assertEqual(contract["ready_pr_reconciliation"]["maximum_pull_requests_per_run"], 1)
+        self.assertIs(contract["ready_pr_reconciliation"]["shared_single_writer_lease_with_continuation"], True)
+
+    def test_rc08_review_requalifies_after_head_change(self):
+        head = "e" * 40
+        stale = [{"state": "APPROVED", "commit_id": "f" * 40}]
+        fresh = [{"state": "APPROVED", "commit_id": head}]
+        self.assertTrue(controller.review_requalification_required(stale, head))
+        self.assertFalse(controller.review_requalification_required(fresh, head))
+        self.assertFalse(controller.review_requalification_required([], head))
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        self.assertIs(contract["ready_pr_reconciliation"]["review_requalification_required_after_head_change"], True)
+        self.assertIs(contract["ready_pr_reconciliation"]["never_approves_review"], True)
+
+    def test_rc09_quota_interruption_is_resumable(self):
+        source = CONTINUATION.read_text(encoding="utf-8")
+        self.assertIn("qikvrt_quota_governor.yml", source)
+        self.assertIn("pr-resume", source)
+        self.assertIn("needs.quota.outputs.admit == 'true'", source)
+
+    def test_rc10_resume_without_external_cognition(self):
+        source = CONTINUATION.read_text(encoding="utf-8")
+        self.assertIn("workflow_run:", source)  # driven by GitHub's own events
+        self.assertNotIn("git push", source)    # never force; never merges to main
+        self.assertNotIn("gh pr merge", source)
+        # admission is a pure function of observed PR state -- no network, no human.
+        self.assertEqual(controller.admission_mode(ready_pr(906), REPOSITORY), "READY_RECONCILE")
+        self.assertIs(json.loads(CONTRACT.read_text())["ready_pr_reconciliation"]["never_merges_to_main"], True)
+
+
+CONTROLLER_SRC = (ROOT / "tools/qikvrt_autonomous_self_heal.py").read_text(encoding="utf-8")

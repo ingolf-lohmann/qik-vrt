@@ -601,6 +601,7 @@ def execute(apply: bool) -> dict[str, Any]:
 
 
 PR_MARKER = "<!-- qikvrt-autonomous-self-heal:enabled -->"
+RECONCILE_MARKER = "<!-- qikvrt-autonomous-reconcile:enabled -->"
 CONTINUATION_MARKER = "<!-- qikvrt-autonomous-pr-continuation -->"
 CONTINUATION_REFS = "refs/qikvrt/pr-continuation/"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
@@ -766,14 +767,49 @@ def _writer_fence():
     return module
 
 
-def eligible_pr(pr: Mapping[str, Any], repository: str) -> bool:
+def _structural_pr_ok(pr: Mapping[str, Any], repository: str) -> bool:
     head, base = pr.get("head") or {}, pr.get("base") or {}
-    return (pr.get("state") == "open" and pr.get("draft") is True
+    return (pr.get("state") == "open"
             and (head.get("repo") or {}).get("full_name") == repository
             and (base.get("repo") or {}).get("full_name") == repository
             and base.get("ref") == "main" and head.get("ref") != "main"
-            and PR_MARKER in (pr.get("body") or "")
             and SHA_PATTERN.fullmatch(head.get("sha") or "") is not None)
+
+
+def admission_mode(pr: Mapping[str, Any], repository: str) -> str | None:
+    """The one bounded operation this PR is admitted for, or None.
+
+    DRAFT_CONTINUATION: a draft PR opted into self-heal continuation (unchanged
+    legacy path). READY_RECONCILE: a review-ready PR opted into deterministic
+    branch RECONCILIATION only. Reconciliation integrates current main and
+    regenerates allowlisted derived artifacts on the PR branch; it is a DISTINCT
+    operation from merge admission -- it never merges to main, never approves,
+    and never carries a review across a head change (an approval bound to a
+    superseded head does not qualify the reconciled head; see
+    review_requalification_required). Both modes share the same single-writer
+    lease, exact-head/exact-main CAS, allowlisted-mutation fence and quota gate.
+    """
+    if not _structural_pr_ok(pr, repository):
+        return None
+    body = pr.get("body") or ""
+    if pr.get("draft") is True and PR_MARKER in body:
+        return "DRAFT_CONTINUATION"
+    if pr.get("draft") is False and RECONCILE_MARKER in body:
+        return "READY_RECONCILE"
+    return None
+
+
+def eligible_pr(pr: Mapping[str, Any], repository: str) -> bool:
+    return admission_mode(pr, repository) is not None
+
+
+def review_requalification_required(reviews: Sequence[Mapping[str, Any]], head_sha: str) -> bool:
+    """RC08: a review decision bound to any commit other than the current head
+    must not be treated as valid for a reconciled head. True when an APPROVED
+    review references a commit different from head_sha. The plane never acts on
+    this to merge -- it only refuses to represent a superseded approval as
+    current -- because reconciliation and merge admission stay separate."""
+    return any((r.get("state") == "APPROVED" and r.get("commit_id") != head_sha) for r in reviews)
 
 
 DEFERRAL_PATTERN = re.compile(re.escape(CONTINUATION_REFS)
@@ -859,7 +895,8 @@ def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
         # Old native comments bootstrap the rotation without changing old PRs.
         rank = (2, last[number], "") if number in last else ((1, 0, max(legacy)) if legacy else (0, 0, ""))
         result.append({"pull_request": number, "head_ref": pr["head"]["ref"],
-                       "head_sha": pr["head"]["sha"], "base_ref": "main", "rank": list(rank)})
+                       "head_sha": pr["head"]["sha"], "base_ref": "main", "rank": list(rank),
+                       "admission_mode": admission_mode(pr, repository)})
     return sorted(result, key=lambda item: (tuple(item["rank"]), item["pull_request"]))
 
 
