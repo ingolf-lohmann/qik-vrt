@@ -6,13 +6,15 @@ name: QIKVRT falsification verify
 # Read-only -- it never writes a ref, a branch or a comment; the verdict is a
 # job summary and an artifact.
 
+# No schedule: the single native clock is qikvrt_watchdog_periodic_wakeup.yml.
+# This verifier is driven by the executor's own completion (workflow_run), so it
+# adds no second clock -- consistent with the single-clock invariant and with
+# intrinsic (not externally timed) continuation.
 on:
   workflow_run:
     workflows: ["QIK-VRT backlog executor"]
     types: [completed]
     branches: [main]
-  schedule:
-    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
