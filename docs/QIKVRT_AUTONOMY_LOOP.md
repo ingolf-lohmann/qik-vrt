@@ -73,45 +73,6 @@ sind read-only und laufen in Jobs ohne Schreibrecht; claim und release schreiben
 nur die genannte Referenz. Wird ein Punkt geändert, verfällt seine Quittung.
 Host-, Zugangsdaten- und `human_production`-Punkte werden nie ausgeführt.
 
-## Kontinuierliche Fortsetzung (intrinsische Aktivierung)
-
-`tools/qikvrt_continuation_frontier.py` qualifiziert den Auslösegraphen für die
-intrinsische Fortsetzung. Es trennt zwei unabhängige Eigenschaften, die nicht
-auseinander folgen: autonome **Aktivierung** (wann eine Verpflichtung
-bearbeitet wird) und autonome **Mutationsberechtigung** (was zulässig ist).
-
-Liveness-Vertrag:
-
-    (¬A_Principal) ∧ P_pending ∧ Eligible(P)  ⟹  ◇E_verified
-    Eligible(P) = Authorized(P) ∧ Capable(P) ∧ GatesPassed(P)
-
-Für jede offene Verpflichtung liefert der Frontier eine maschinenprüfbare
-**Wiederaufnahmebedingung** und markiert, ob sie autonom klärt oder einen
-Menschen braucht:
-
-- `auto_resumable` (Capability kehrt zurück, Vorgänger erledigt): eine
-  selbstgetaktete Aktivierung darf sie bei erfüllter Bedingung fortsetzen, ohne
-  erneuten menschlichen Taktimpuls.
-- `needs_human` (`human_production`, Owner-Entscheidung, auch eine zurückkehrende
-  `needs_production_credential`-Fähigkeit): wird nie selbsttätig geklärt; wartet
-  auf eine menschliche/unabhängige Freigabe **zum Ausführungszeitpunkt**.
-
-**Lokaler HOLD ist nie globale Terminierung.** `global_terminated` ist nur wahr,
-wenn keine offene Verpflichtung mehr existiert; ein HOLD setzt
-`continuation_required = true`.
-
-Native Modellanbindung und automatischer Rücklauf werden **wiederverwendet**,
-nicht neu gebaut: `tools/qikvrt_autonomy_cycle.py` checkpointet einen durablen
-Dispatch-Intent VOR der Wirkung, verifiziert die Wirkung über die native
-Lauf-Quittung und reconciled mit beschränktem Retry.
-
-Die Aktivierungsgrenze ist eine **vom Owner freigegebene, sichtbare, stoppbare**
-geplante Aufgabe (jede Zündung = eigene, nachvollziehbare Sitzung), kein
-selbstverdrahteter, unsichtbarer Agent-zu-Agent-Bus. Der Dispatcher kennt in
-seinem Handlungsvokabular keinen Merge und keine credentialierte/produktive
-Mutation; diese bleiben strukturell außerhalb und damit unerreichbar für eine
-unbeaufsichtigte Zündung.
-
 ## Pflege des Backlogs
 
 Neue Arbeit wird als Eintrag in `docs/QIKVRT_BACKLOG.json` ergänzt (mit
