@@ -848,6 +848,31 @@ AUTHORITY_DELEGATION_PIN = {
     "delegation_id": "OWNER-AUTONOMOUS-REPOSITORY-CONTINUATION-V2",
     "owner_name": "Ingolf Lohmann",
 }
+# Pinned digest of the delegation's NORMATIVE CONTENT (its authorizing clauses),
+# not merely its identity: a writer that extends allowed_without_reinteraction or
+# edits not_authorized without touching id/schema/owner still fails this bind
+# (AP21/AP22). Raising this bar does not by itself prove VERIFIER_INTEGRITY --
+# that still rests on governance over the verifier and authorization paths, which
+# is why admission also fails closed when governance is not enforced (AP23/AP25).
+AUTHORITY_DELEGATION_CONTENT_DIGEST = "8ad1f6336340118c3a60fcedf00272e26dfcd7c2a11abd4bc86e3f7225fe4e85"
+
+
+def _delegation_content_digest(delegation: Mapping[str, Any]) -> str:
+    content = {"allowed_without_reinteraction": sorted(delegation.get("allowed_without_reinteraction") or []),
+               "not_authorized": sorted(delegation.get("not_authorized") or []),
+               "authorization_scope": delegation.get("authorization_scope") or {}}
+    return hashlib.sha256(_canon(content)).hexdigest()
+
+
+def latest_revocation_state(revocations: Sequence[Mapping[str, Any]], delegation_id: str) -> str | None:
+    """AP24: the MOST RECENT decision naming the delegation wins, so an older
+    ACTIVE record cannot overwrite a newer REVOCATION. Ordered by (sequence,
+    effective_date)."""
+    decisions = [r for r in (revocations or [])
+                 if isinstance(r, Mapping) and r.get("delegation_id") == delegation_id and r.get("state")]
+    if not decisions:
+        return None
+    return max(decisions, key=lambda r: (r.get("sequence", 0), str(r.get("effective_date", "")))).get("state")
 # The reconcile operation must ALREADY be covered without reinteraction; it may
 # never be stretched beyond what the standing delegation grants.
 RECONCILE_REQUIRED_ALLOWANCES = ("repository_native_integrity_regeneration",)
@@ -871,6 +896,10 @@ def derive_ready_reconcile_authorization(delegation: Any, revocations: Sequence[
             or delegation.get("delegation_id") != AUTHORITY_DELEGATION_PIN["delegation_id"]
             or (delegation.get("owner") or {}).get("name") != AUTHORITY_DELEGATION_PIN["owner_name"]):
         return False, "AUTHORITY_TRUST_ROOT_NOT_PINNED", gates
+    # Bind the NORMATIVE CONTENT, not just the contract identity (AP21/AP22):
+    # an extended scope or edited not_authorized with unchanged id is rejected.
+    if _delegation_content_digest(delegation) != AUTHORITY_DELEGATION_CONTENT_DIGEST:
+        return False, "AUTHORITY_CONTENT_NOT_BOUND", gates
     if request.get("authorization_source") != "VERIFIED_MAIN":
         return False, "AUTHORITY_SOURCE_NOT_VERIFIED_MAIN", gates
     gates["POLICY_AUTHENTIC"] = True
@@ -883,11 +912,10 @@ def derive_ready_reconcile_authorization(delegation: Any, revocations: Sequence[
     if not allowances:
         return False, "DELEGATION_EMPTY", gates
     gates["DELEGATION_VALID"] = True
-    # REVOCATION_ENFORCED (AP15): a later decision naming this id REVOKED, or the
-    # record's own revoked state, closes the gate even on replay of the record.
-    if (scope.get("state") == "REVOKED"
-            or any(isinstance(r, Mapping) and r.get("delegation_id") == delegation.get("delegation_id")
-                   and r.get("state") == "REVOKED" for r in (revocations or []))):
+    # REVOCATION_ENFORCED (AP15/AP24): the record's own revoked state, or the
+    # MOST RECENT decision naming this id, closes the gate. A stale ACTIVE record
+    # cannot override a newer revocation, and a replayed record cannot reopen it.
+    if scope.get("state") == "REVOKED" or latest_revocation_state(revocations, delegation.get("delegation_id")) == "REVOKED":
         return False, "DELEGATION_REVOKED", gates
     gates["NOT_REVOKED"] = True
     # SCOPE_MATCH: the reconcile allowance is already present and repository
@@ -898,16 +926,23 @@ def derive_ready_reconcile_authorization(delegation: Any, revocations: Sequence[
     if request.get("operation") != READY_RECONCILE_OBLIGATION:
         return False, "OBLIGATION_BINDING_MISMATCH", gates
     gates["OBLIGATION_BOUND"] = True
-    # NO_SELF_GRANT (KEY_SEPARATION): the writer touches only the PR branch, never
-    # the authorization path, and the delegation itself forbids weakening branch
-    # protection -- so the writer cannot change main's authorization without the
-    # independent-review merge gate. Authorization was read from main (above).
-    if (request.get("reconcile_writes_pr_branch_only") is True
+    # NO_SELF_GRANT: "no admissible operation sequence enables self-authorization"
+    # requires MORE than confining the writer to the PR branch. It also requires
+    # that governance over the authorization AND verifier paths is actually
+    # enforced (so the writer cannot, with its execution identity, edit the
+    # delegation, the not_authorized set, or the verifier itself without
+    # independent review), and that the writer identity is technically separated
+    # from the authorization identity. These rest on real governance, not on this
+    # program's self-restraint, so they fail closed to HOLD when unproven.
+    if not (request.get("reconcile_writes_pr_branch_only") is True
             and request.get("mutates_authorization_path") is not True
             and PROTECTION_FORBIDDEN_TOKEN in not_auth):
-        gates["NO_SELF_GRANT"] = True
-    else:
         return False, "WRITER_SELF_GRANT_FORBIDDEN", gates
+    if request.get("governance_enforced") is not True:
+        return False, "GOVERNANCE_NOT_ENFORCED", gates  # AP23/AP25/AP27 -- main/verifier path not review-gated
+    if request.get("key_separation_enforced") is not True:
+        return False, "KEY_SEPARATION_NOT_ENFORCED", gates  # AP26 -- writer == authority identity
+    gates["NO_SELF_GRANT"] = True
     return True, "ADMISSION_VALID", gates
 
 
@@ -1048,6 +1083,30 @@ def load_authority_delegation(api: GitHubREST, ref: str) -> tuple[Any, list[Mapp
     return delegation, revocations
 
 
+def governance_enforced(api: GitHubREST) -> bool:
+    """Live check that main's authorization and verifier paths are actually
+    protected by an independent-review gate. The whole NO_SELF_GRANT guarantee
+    rests on this (directive #440); it is read fresh and fails closed. An
+    unprotected main (as currently observed) returns False, so every ready
+    reconcile HOLDs rather than trusting an unenforced invariant."""
+    try:
+        branch = api.call("GET", "branches/main")
+        if branch.get("protected") is True:
+            prot = api.call("GET", "branches/main/protection")
+            reviews = prot.get("required_pull_request_reviews") or {}
+            if int(reviews.get("required_approving_review_count", 0)) >= 1:
+                return True
+    except Exception:
+        pass
+    try:
+        rulesets = api.call("GET", "rulesets")
+        if isinstance(rulesets, list) and any(r.get("enforcement") == "active" for r in rulesets):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _apply_ready_reconcile_authority(api: GitHubREST, ranked: list[dict[str, Any]],
                                      prs: Sequence[Mapping[str, Any]],
                                      comments: Mapping[int, Sequence[Mapping[str, Any]]],
@@ -1061,6 +1120,7 @@ def _apply_ready_reconcile_authority(api: GitHubREST, ranked: list[dict[str, Any
     if not any(item.get("admission_mode") == "READY_RECONCILE" for item in ranked):
         return ranked, {}
     delegation, revocations = load_authority_delegation(api, ref)
+    enforced = governance_enforced(api)
     kept: list[dict[str, Any]] = []
     verdicts: dict[str, Any] = {}
     for item in ranked:
@@ -1070,7 +1130,11 @@ def _apply_ready_reconcile_authority(api: GitHubREST, ranked: list[dict[str, Any
         num = item["pull_request"]
         request = {"repository": api.repository, "pr": num, "operation": READY_RECONCILE_OBLIGATION,
                    "authorization_source": "VERIFIED_MAIN", "reconcile_writes_pr_branch_only": True,
-                   "mutates_authorization_path": False}
+                   "mutates_authorization_path": False,
+                   # KEY_SEPARATION cannot exceed what governance actually enforces:
+                   # without a review-gated authorization/verifier path the single
+                   # execution identity is not technically separated.
+                   "governance_enforced": enforced, "key_separation_enforced": enforced}
         admitted, verdict, gates = derive_ready_reconcile_authorization(delegation, revocations, request)
         verdicts[str(num)] = {"admitted": admitted, "verdict": verdict, "gates": gates}
         if admitted:

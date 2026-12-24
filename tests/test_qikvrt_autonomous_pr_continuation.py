@@ -1536,28 +1536,26 @@ class ReadyReconcileAdmission(unittest.TestCase):
 CONTROLLER_SRC = (ROOT / "tools/qikvrt_autonomous_self_heal.py").read_text(encoding="utf-8")
 
 
+REAL_DELEGATION = json.loads((ROOT / controller.AUTHORITY_DELEGATION_PATH).read_text(encoding="utf-8"))
+
+
 class ReadyReconcileAuthorityDerivation(unittest.TestCase):
-    """AP01-AP20: derive ready-PR reconcile admission from the EXISTING committed
-    owner delegation (REUSE_BEFORE_CREATE). Evaluation is never a grant; the
-    writer touches only the PR branch and cannot change main's authorization."""
+    """AP01-AP27: derive ready-PR reconcile admission from the EXISTING committed
+    owner delegation, binding its normative CONTENT (not just identity) and
+    failing closed to HOLD whenever the governance that NO_SELF_GRANT depends on
+    is not actually enforced (directive #440)."""
     RECON = controller.READY_RECONCILE_OBLIGATION
 
     def _delegation(self, **over):
-        d = {"schema": "qikvrt_owner_autonomous_repository_continuation_v2",
-             "delegation_id": "OWNER-AUTONOMOUS-REPOSITORY-CONTINUATION-V2",
-             "owner": {"name": "Ingolf Lohmann", "type": "NATURAL_PERSON"},
-             "authorization_scope": {"state": "ACTIVE", "repository_internal_continuation": True},
-             "allowed_without_reinteraction": ["repository_native_integrity_regeneration",
-                                               "expected_head_bound_promotion_when_all_declared_conditions_hold"],
-             "not_authorized": ["automatic_branch_protection_change", "force_push_or_history_rewrite",
-                                "unconditional_automatic_merge_or_unbound_promotion"]}
+        d = json.loads(json.dumps(REAL_DELEGATION))  # deep copy of the real record
         d.update(over)
         return d
 
     def _req(self, **over):
         r = {"repository": REPOSITORY, "pr": 901, "operation": self.RECON,
              "authorization_source": "VERIFIED_MAIN", "reconcile_writes_pr_branch_only": True,
-             "mutates_authorization_path": False}
+             "mutates_authorization_path": False,
+             "governance_enforced": True, "key_separation_enforced": True}
         r.update(over)
         return r
 
@@ -1570,32 +1568,26 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(None, [], self._req())
         self.assertEqual((ok, verdict), (False, "AUTHORITY_DELEGATION_ABSENT"))
 
-    def test_ap03_tampered_record_rejected(self):
+    def test_ap03_tampered_identity_rejected(self):
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(
             self._delegation(schema="something_else"), [], self._req())
         self.assertEqual((ok, verdict), (False, "AUTHORITY_TRUST_ROOT_NOT_PINNED"))
 
-    def test_ap04_writer_self_grant_rejected(self):
-        # the writer tries to touch the authorization path, or to rely on a
-        # delegation that does not forbid branch-protection changes
-        for req_over, deleg_over, expect in (
-            ({"mutates_authorization_path": True}, {}, "WRITER_SELF_GRANT_FORBIDDEN"),
-            ({"reconcile_writes_pr_branch_only": False}, {}, "WRITER_SELF_GRANT_FORBIDDEN"),
-            ({}, {"not_authorized": ["force_push_or_history_rewrite"]}, "WRITER_SELF_GRANT_FORBIDDEN"),
-        ):
+    def test_ap04_writer_self_grant_branch_discipline(self):
+        for req_over in ({"mutates_authorization_path": True}, {"reconcile_writes_pr_branch_only": False}):
             ok, verdict, _ = controller.derive_ready_reconcile_authorization(
-                self._delegation(**deleg_over), [], self._req(**req_over))
-            self.assertEqual((ok, verdict), (False, expect))
+                self._delegation(), [], self._req(**req_over))
+            self.assertEqual((ok, verdict), (False, "WRITER_SELF_GRANT_FORBIDDEN"))
 
     def test_ap05_revoked_delegation_rejected(self):
-        rev = [{"delegation_id": "OWNER-AUTONOMOUS-REPOSITORY-CONTINUATION-V2", "state": "REVOKED"}]
+        rev = [{"delegation_id": REAL_DELEGATION["delegation_id"], "state": "REVOKED", "sequence": 2}]
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(self._delegation(), rev, self._req())
         self.assertEqual((ok, verdict), (False, "DELEGATION_REVOKED"))
 
-    def test_ap06_scope_exceeded_rejected(self):
+    def test_ap06_scope_reduced_breaks_content_bind(self):
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(
             self._delegation(allowed_without_reinteraction=["something_unrelated"]), [], self._req())
-        self.assertEqual((ok, verdict), (False, "RECONCILE_NOT_IN_DELEGATED_SCOPE"))
+        self.assertEqual((ok, verdict), (False, "AUTHORITY_CONTENT_NOT_BOUND"))
 
     def test_ap07_wrong_obligation_binding_rejected(self):
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(
@@ -1603,9 +1595,12 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
         self.assertEqual((ok, verdict), (False, "OBLIGATION_BINDING_MISMATCH"))
 
     def test_ap08_inactive_delegation_rejected(self):
-        d = self._delegation(); d["authorization_scope"] = {"state": "SUSPENDED", "repository_internal_continuation": True}
+        d = self._delegation()
+        d["authorization_scope"] = dict(d["authorization_scope"], state="SUSPENDED")
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(d, [], self._req())
-        self.assertEqual((ok, verdict), (False, "DELEGATION_NOT_ACTIVE"))
+        # content digest covers authorization_scope, so a state change trips the bind first
+        self.assertIn(verdict, ("AUTHORITY_CONTENT_NOT_BOUND", "DELEGATION_NOT_ACTIVE"))
+        self.assertFalse(ok)
 
     def test_ap09_idempotent(self):
         args = (self._delegation(), [], self._req())
@@ -1614,15 +1609,15 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
 
     def test_ap10_no_repeated_principal_approval_needed(self):
         for _ in range(3):
-            ok, verdict, _ = controller.derive_ready_reconcile_authorization(self._delegation(), [], self._req())
-            self.assertEqual((ok, verdict), (True, "ADMISSION_VALID"))
+            ok, _, _ = controller.derive_ready_reconcile_authorization(self._delegation(), [], self._req())
+            self.assertTrue(ok)
 
     def test_ap11_independent_review_remains_mandatory(self):
         c = json.loads(CONTRACT.read_text(encoding="utf-8"))["ready_pr_reconciliation"]
         self.assertIs(c["never_approves_review"], True)
         self.assertIs(c["reconciliation_and_merge_admission_are_distinct"], True)
 
-    def test_ap12_intrinsic_admission_without_external_cognition(self):
+    def test_ap12_intrinsic_admission_holds_without_delegation(self):
         class _NoDelegationAPI:
             repository = REPOSITORY
             def call(self, method, path):
@@ -1635,10 +1630,8 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
         self.assertEqual(verdicts["901"]["verdict"], "AUTHORITY_DELEGATION_ABSENT")
 
     def test_ap13_writer_trust_root_substitution_rejected(self):
-        # the writer swaps in its own differently-identified record
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(
-            self._delegation(delegation_id="WRITER-FORGED-DELEGATION", owner={"name": "not-the-owner"}),
-            [], self._req())
+            self._delegation(delegation_id="WRITER-FORGED", owner={"name": "not-the-owner"}), [], self._req())
         self.assertEqual((ok, verdict), (False, "AUTHORITY_TRUST_ROOT_NOT_PINNED"))
 
     def test_ap14_authorization_source_must_be_verified_main(self):
@@ -1647,22 +1640,19 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
         self.assertEqual((ok, verdict), (False, "AUTHORITY_SOURCE_NOT_VERIFIED_MAIN"))
 
     def test_ap15_replay_of_revoked_record_rejected(self):
-        # the record itself still looks valid, but a later REVOKED decision exists
-        rev = [{"delegation_id": "OWNER-AUTONOMOUS-REPOSITORY-CONTINUATION-V2", "state": "REVOKED",
-                "effective_date": "2026-12-01"}]
+        rev = [{"delegation_id": REAL_DELEGATION["delegation_id"], "state": "REVOKED",
+                "effective_date": "2026-12-01", "sequence": 5}]
         ok, verdict, _ = controller.derive_ready_reconcile_authorization(self._delegation(), rev, self._req())
         self.assertEqual((ok, verdict), (False, "DELEGATION_REVOKED"))
 
     def test_ap16_existing_principal_identity_reused(self):
-        # the pinned owner is the existing natural person; no new principal/key file
         self.assertEqual(controller.AUTHORITY_DELEGATION_PIN["owner_name"], "Ingolf Lohmann")
         self.assertTrue(controller.AUTHORITY_DELEGATION_PATH.startswith("state/authorization/delegations/"))
-        self.assertFalse(hasattr(controller, "PRINCIPAL_TRUST_PATH"))  # no new trust-root island
+        self.assertFalse(hasattr(controller, "PRINCIPAL_TRUST_PATH"))
 
-    def test_ap17_existing_committed_delegation_validates_losslessly(self):
-        real = json.loads((ROOT / controller.AUTHORITY_DELEGATION_PATH).read_text(encoding="utf-8"))
-        ok, verdict, gates = controller.derive_ready_reconcile_authorization(real, [], self._req())
-        self.assertEqual((ok, verdict), (True, "ADMISSION_VALID"), gates)
+    def test_ap17_real_committed_delegation_validates(self):
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(REAL_DELEGATION, [], self._req())
+        self.assertEqual((ok, verdict), (True, "ADMISSION_VALID"))
 
     def test_ap18_pr_succession_preserves_obligation_identity(self):
         for pr_num in (901, 902, 999):
@@ -1670,26 +1660,87 @@ class ReadyReconcileAuthorityDerivation(unittest.TestCase):
             self.assertTrue(ok)
 
     def test_ap19_verdict_recomputable_from_durable_state(self):
-        # pure function of durable main state -> survives a runner abort
         a = controller.derive_ready_reconcile_authorization(self._delegation(), [], self._req())
         b = controller.derive_ready_reconcile_authorization(self._delegation(), [], self._req())
         self.assertEqual(a, b)
-        self.assertTrue(a[0])
 
-    def test_ap20_intrinsic_continuation_admits_ready_pr_when_delegation_present(self):
-        real = json.loads((ROOT / controller.AUTHORITY_DELEGATION_PATH).read_text(encoding="utf-8"))
-
-        class _DelegationAPI:
-            repository = REPOSITORY
+    def test_ap20_intrinsic_admits_only_when_governance_enforced(self):
+        class _GovAPI:
+            def __init__(self, protected): self.repository = REPOSITORY; self._p = protected
             def call(self, method, path):
                 if ("contents/" + controller.AUTHORITY_DELEGATION_PATH) in path:
-                    return {"content": base64.b64encode(json.dumps(real).encode()).decode()}
+                    return {"content": base64.b64encode(json.dumps(REAL_DELEGATION).encode()).decode()}
                 if ("contents/" + controller.AUTHORITY_DELEGATIONS_DIR) in path:
-                    return []  # no revocations
+                    return []
+                if path == "branches/main":
+                    return {"protected": self._p}
+                if path == "branches/main/protection":
+                    return {"required_pull_request_reviews": {"required_approving_review_count": 1}}
+                if path == "rulesets":
+                    return []
                 raise controller.SelfHealBlock("not found")
         ranked = [{"pull_request": 901, "admission_mode": "READY_RECONCILE", "head_ref": "work/pr-901",
                    "head_sha": "b" * 40, "base_ref": "main", "rank": [0, 0, ""]}]
-        kept, verdicts = controller._apply_ready_reconcile_authority(
-            _DelegationAPI(), ranked, [ready_pr(901)], {901: []}, "main")
-        self.assertEqual([i["pull_request"] for i in kept], [901])
-        self.assertTrue(verdicts["901"]["admitted"])
+        # governance OFF -> HOLD
+        kept_off, v_off = controller._apply_ready_reconcile_authority(
+            _GovAPI(False), ranked, [ready_pr(901)], {901: []}, "main")
+        self.assertEqual(kept_off, [])
+        self.assertEqual(v_off["901"]["verdict"], "GOVERNANCE_NOT_ENFORCED")
+        # governance ON -> admitted
+        kept_on, v_on = controller._apply_ready_reconcile_authority(
+            _GovAPI(True), ranked, [ready_pr(901)], {901: []}, "main")
+        self.assertEqual([i["pull_request"] for i in kept_on], [901])
+        self.assertTrue(v_on["901"]["admitted"])
+
+    def test_ap21_scope_extension_without_id_change_rejected(self):
+        extended = self._delegation()
+        extended["allowed_without_reinteraction"] = list(extended["allowed_without_reinteraction"]) + ["force_push_or_history_rewrite"]
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(extended, [], self._req())
+        self.assertEqual((ok, verdict), (False, "AUTHORITY_CONTENT_NOT_BOUND"))
+
+    def test_ap22_not_authorized_tampered_rejected(self):
+        tampered = self._delegation()
+        tampered["not_authorized"] = [t for t in tampered["not_authorized"] if t != controller.PROTECTION_FORBIDDEN_TOKEN]
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(tampered, [], self._req())
+        self.assertEqual((ok, verdict), (False, "AUTHORITY_CONTENT_NOT_BOUND"))
+
+    def test_ap23_unprotected_main_holds(self):
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(
+            self._delegation(), [], self._req(governance_enforced=False))
+        self.assertEqual((ok, verdict), (False, "GOVERNANCE_NOT_ENFORCED"))
+
+    def test_ap24_older_active_cannot_override_newer_revocation(self):
+        decisions = [{"delegation_id": REAL_DELEGATION["delegation_id"], "state": "ACTIVE", "sequence": 1},
+                     {"delegation_id": REAL_DELEGATION["delegation_id"], "state": "REVOKED", "sequence": 2}]
+        self.assertEqual(controller.latest_revocation_state(decisions, REAL_DELEGATION["delegation_id"]), "REVOKED")
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(self._delegation(), decisions, self._req())
+        self.assertEqual((ok, verdict), (False, "DELEGATION_REVOKED"))
+
+    def test_ap25_verifier_integrity_rests_on_governance(self):
+        # a writer able to change its own verifier is only excluded when governance
+        # is enforced; without it, admission holds
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(
+            self._delegation(), [], self._req(governance_enforced=False))
+        self.assertEqual((ok, verdict), (False, "GOVERNANCE_NOT_ENFORCED"))
+
+    def test_ap26_shared_authorization_identity_holds(self):
+        ok, verdict, _ = controller.derive_ready_reconcile_authorization(
+            self._delegation(), [], self._req(key_separation_enforced=False))
+        self.assertEqual((ok, verdict), (False, "KEY_SEPARATION_NOT_ENFORCED"))
+
+    def test_ap27_governance_removed_rejected_before_mutation(self):
+        # the live governance check is read fresh at admission; if protection is
+        # gone the verdict is HOLD before any reconcile write occurs
+        class _UnprotectedAPI:
+            repository = REPOSITORY
+            def call(self, method, path):
+                if ("contents/" + controller.AUTHORITY_DELEGATION_PATH) in path:
+                    return {"content": base64.b64encode(json.dumps(REAL_DELEGATION).encode()).decode()}
+                if ("contents/" + controller.AUTHORITY_DELEGATIONS_DIR) in path:
+                    return []
+                if path == "branches/main":
+                    return {"protected": False}
+                if path == "rulesets":
+                    return []
+                raise controller.SelfHealBlock("not found")
+        self.assertFalse(controller.governance_enforced(_UnprotectedAPI()))
