@@ -41,11 +41,32 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
 
-try:  # reuse the one existing asymmetric trust primitive; never build a new PKI
-    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
-except ModuleNotFoundError:  # pragma: no cover - path shim for tools/ invocation
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
+def _load_verify_sig():
+    """Lazily load the Ed25519 verifier ONLY where a signature is actually
+    checked, so this module (and every minimal node that copies it) loads even
+    without qikvrt_crypto_core or the cryptography package. Absent -> None, and
+    the caller fails closed (HOLD)."""
+    try:
+        from qikvrt_crypto_core import verify_sig
+    except Exception:  # pragma: no cover - minimal node without the signature library
+        src = str(pathlib.Path(__file__).resolve().parents[1] / "src")
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        try:
+            from qikvrt_crypto_core import verify_sig
+        except Exception:
+            return None
+    return verify_sig
+
+
+def attest_signing_payload(binding: Mapping[str, Any]) -> bytes:
+    """Canonical bytes an issuer signs / a verifier checks. Deterministic JSON
+    (sorted keys, no insignificant whitespace), identical to the shared canon but
+    needing no signature library, so building the payload never fails at import."""
+    payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
+               for field in _ATTEST_SIGNED_FIELDS}
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
@@ -175,14 +196,6 @@ def _parse_iso(value: Any) -> datetime.datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
 
 
-def attest_signing_payload(binding: Mapping[str, Any]) -> bytes:
-    """Canonical bytes an issuer signs / a verifier checks (Ed25519). Shared so
-    the producer and the verifier bind exactly the same fields."""
-    payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
-               for field in _ATTEST_SIGNED_FIELDS}
-    return _canon(payload)
-
-
 def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any]], host: str,
                           obligation: Any, trusted: Any, now: datetime.datetime | None = None
                           ) -> tuple[bool, str]:
@@ -213,8 +226,13 @@ def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any
         return False, "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT"  # no reachable producer/trust root
     # Ed25519 (asymmetric): the trust store holds only the issuer's PUBLIC key,
     # so a verifier cannot mint attestations -- producer and verifier are
-    # cryptographically separated (unlike a symmetric MAC).
-    if not _verify_sig(str(pub_hex), attest_signing_payload(binding), str(binding.get("signature"))):
+    # cryptographically separated (unlike a symmetric MAC). The verifier is
+    # loaded lazily here; if the signature library is unavailable the attest
+    # cannot be checked, so we fail closed rather than trust it.
+    verify_sig = _load_verify_sig()
+    if verify_sig is None:
+        return False, "ATTEST_VERIFIER_UNAVAILABLE"
+    if not verify_sig(str(pub_hex), attest_signing_payload(binding), str(binding.get("signature"))):
         return False, "ATTEST_SIGNATURE_INVALID"
     return True, "ORIGIN_BINDING_VERIFIED"
 

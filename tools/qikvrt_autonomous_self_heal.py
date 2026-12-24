@@ -21,12 +21,6 @@ import stat
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-try:  # reuse the one existing asymmetric trust primitive; never build a new PKI
-    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
-except ModuleNotFoundError:  # pragma: no cover - path shim for tools/ invocation
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-    from qikvrt_crypto_core import canon as _canon, verify_sig as _verify_sig
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "state/autonomy/AUTONOMOUS_SELF_HEALING_CONTRACT_V1.json"
 DEPENDENCY_POLICY = ROOT / "policy/QIKVRT_FULL_NODE_RECOVERY_AND_DERIVATION_V1.json"
@@ -858,10 +852,16 @@ AUTHORITY_DELEGATION_CONTENT_DIGEST = "8ad1f6336340118c3a60fcedf00272e26dfcd7c2a
 
 
 def _delegation_content_digest(delegation: Mapping[str, Any]) -> str:
+    # Deterministic canonical JSON (sorted keys, no insignificant whitespace) --
+    # identical bytes to qikvrt_crypto_core.canon, but with NO cryptography
+    # dependency, so this module loads on a minimal node that has neither
+    # qikvrt_crypto_core nor the cryptography package. Hashing needs no signature
+    # library; only the origin-attest verifier (elsewhere) checks signatures.
     content = {"allowed_without_reinteraction": sorted(delegation.get("allowed_without_reinteraction") or []),
                "not_authorized": sorted(delegation.get("not_authorized") or []),
                "authorization_scope": delegation.get("authorization_scope") or {}}
-    return hashlib.sha256(_canon(content)).hexdigest()
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def latest_revocation_state(revocations: Sequence[Mapping[str, Any]], delegation_id: str) -> str | None:
