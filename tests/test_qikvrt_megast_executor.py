@@ -27,7 +27,8 @@ class Memory:
 
     def __init__(self):
         self.commits, self.ref, self.runs, self.images, self.unrelated = {}, None, {}, list(IMAGES), set()
-        self.race = None
+        self.race, self.refuse, self.paused = None, 0, []
+        self.pause = self.paused.append
 
     def head(self):
         return self.ref
@@ -43,7 +44,8 @@ class Memory:
     def swap(self, before, after):
         if self.race:
             self.ref, self.race = self.race, None
-        if self.ref == before:
+        self.refuse -= 1
+        if self.ref == before and self.refuse < 0:
             self.ref = after
 
     def call(self, method, path, body=None):
@@ -159,6 +161,37 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaisesRegex(M.Hold, "NO_QUALIFIED_MEGAST_IMAGE"):
             self.claim()
         self.assertIsNone(self.control.ref)
+
+    def test_a_transient_refusal_neither_loses_nor_duplicates_the_state(self):
+        self.control.refuse = 2
+        self.assertTrue(self.claim()["work"])
+        self.assertEqual(self.control.paused, [5, 30])
+        self.control = Memory()
+        self.control.refuse = 9
+        with self.assertRaisesRegex(M.Hold, "CONTROL_CAS_LOST"):
+            self.claim()
+
+    def test_only_transient_github_errors_are_repeated(self):
+        def failing(message, times):
+            left = [times]
+
+            def action():
+                left[0] -= 1
+                if left[0] >= 0:
+                    raise RuntimeError(message)
+                return "ok"
+            return action
+        for code in ("403", "429", "502", "AMBIGUOUS_TRANSPORT"):
+            waits = []
+            self.assertEqual(M.patiently(failing(f"REST GET x: {code}; no automatic retry", 3), waits.append), "ok")
+            self.assertEqual(waits, [5, 30, 60])
+        waits = []
+        with self.assertRaisesRegex(M.Hold, "GITHUB_UNAVAILABLE"):
+            M.patiently(failing("REST GET x: 422; no automatic retry", 1), waits.append)
+        self.assertEqual(waits, [])
+        with self.assertRaises(M.Hold):
+            M.patiently(failing("REST GET x: 403; no automatic retry", 99), waits.append)
+        self.assertGreater(sum(waits), 217)  # the refusal observed on 24.12. lasted 216 s
 
     def test_malformed_durable_state_fails_closed(self):
         self.control.ref = self.control.store({"schema": "x"}, None)
