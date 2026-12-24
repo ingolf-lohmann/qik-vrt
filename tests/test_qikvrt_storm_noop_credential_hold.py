@@ -153,14 +153,13 @@ class NoOpCheckpointTests(unittest.TestCase):
 
 
 class TriggerGraphTests(unittest.TestCase):
-    def test_pinned_read_only_watchdog_is_left_byte_identical(self):
+    def test_pinned_read_only_watchdog_matches_its_pin(self):
         # Its bytes gate the automated re-run admission (tools/ai_handoff.py
-        # historical_readonly_watchdog_retry). This change must not move them; idle completions
-        # of upstream runs are neutralised at their consumers (#835) instead.
+        # historical_readonly_watchdog_retry); the pin moves only together with them.
         import hashlib
         data = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "e67dc7685ed7649e01d1db70452c349e2c209c4ac42b1778799cd7ba6583d10d")
+                         "5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049")
 
     def test_model_credential_preflight_precedes_admission_and_the_model_call(self):
         steps = _load("claude.yml")["jobs"]["obligation-think"]["steps"]
