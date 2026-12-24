@@ -78,9 +78,10 @@ def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep) -> Any:
+def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep,
+              patience: Sequence[float] = PATIENCE) -> Any:
     """Repeat an idempotent GitHub call while its refusal is only transient."""
-    for wait in (*PATIENCE, None):
+    for wait in (*patience, None):
         try:
             return action()
         except RuntimeError as exc:
@@ -115,32 +116,37 @@ class Control:
         self.api = rest.GitHubREST(repository)
         self.repository = repository
 
+    ref, message = CONTROL_REF, MESSAGE
+    patience: Sequence[float] = PATIENCE
     pause = staticmethod(time.sleep)
 
     def call(self, method: str, path: str, body: Any = None) -> Any:
         # Reads, and Git objects no ref points to yet: repeating them changes nothing.
-        return patiently(lambda: self.api.call(method, path, body))
+        return patiently(lambda: self.api.call(method, path, body), self.pause, self.patience)
 
     def head(self) -> str | None:
-        ref = patiently(lambda: self.api.ref(CONTROL_REF))
+        ref = patiently(lambda: self.api.ref(self.ref), self.pause, self.patience)
         return None if ref is None else ref["object"]["sha"]
+
+    def parents(self, commit: str) -> list[str]:
+        return [p["sha"] for p in self.call("GET", f"git/commits/{commit}")["parents"]]
 
     def load(self, commit: str) -> Any:
         record = self.call("GET", f"git/commits/{commit}")
         entries = self.call("GET", f"git/trees/{record['tree']['sha']}")["tree"]
-        if not record["message"].startswith(MESSAGE) or [e["path"] for e in entries] != ["state.json"]:
+        if not record["message"].startswith(self.message) or [e["path"] for e in entries] != ["state.json"]:
             raise Hold("CONTROL_COMMIT_INVALID")
         return json.loads(base64.b64decode(self.call("GET", f"git/blobs/{entries[0]['sha']}")["content"]))
 
     def store(self, state: Mapping[str, Any], parent: str | None) -> str:
         blob = self.call("POST", "git/blobs", {"content": base64.b64encode(canonical(state)).decode(), "encoding": "base64"})
         tree = self.call("POST", "git/trees", {"tree": [{"path": "state.json", "mode": "100644", "type": "blob", "sha": blob["sha"]}]})
-        return self.call("POST", "git/commits", {"message": f"{MESSAGE}\n\nepoch {state['epoch']} {state['phase']}\n",
+        return self.call("POST", "git/commits", {"message": f"{self.message}\n\nepoch {state['epoch']} {state.get('phase', '')}".rstrip() + "\n",
                                                  "tree": tree["sha"], "parents": [parent] if parent else []})["sha"]
 
     def swap(self, before: str | None, after: str) -> None:
         try:
-            self.api.atomic_refs([{"name": CONTROL_REF, "beforeOid": before or ZERO, "afterOid": after}],
+            self.api.atomic_refs([{"name": self.ref, "beforeOid": before or ZERO, "afterOid": after}],
                                  operation_id=f"megast-{after[:16]}")
         except RuntimeError:
             pass  # the readback in write() is the only decision
@@ -203,11 +209,13 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
     return now >= parse_time(receipt["observed_at"]) + wait
 
 
-def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime) -> list[dict[str, Any]]:
+def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                *, clock: bool = False) -> list[dict[str, Any]]:
+    """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and backlog.runner_executable(it)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now)]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
 
 
@@ -221,7 +229,8 @@ def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt
 
 
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
-          now: dt.datetime) -> dict[str, Any]:
+          now: dt.datetime, origin: int | None = None, clock: bool = False) -> dict[str, Any]:
+    owner = {"run_id": run_id, "run_attempt": attempt, "origin": origin, "claimed_at": iso(now)}
     before, state = read(control)
     state = state or {"schema": SCHEMA, "epoch": 0, "phase": "IDLE", "failures": 0, "receipts": {}}
     recovered = state["phase"] == "CLAIMED"
@@ -236,7 +245,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         # head and the same qualified images -- so obligation identity and state
         # continuity hold across the crash. A unit that keeps crashing is resumed
         # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
-        following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
+        following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
                                "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
@@ -244,14 +253,14 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now)
+    ready = ready_items(items, state["receipts"], now, clock=clock)
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
     images = qualified_images(control, main_head) if ready else []
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
-        following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
+        following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
@@ -531,7 +540,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
-                               attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc())
+                               attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc(),
+                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
+                               clock=os.environ.get("QIKVRT_ROOT_EVENT") == "schedule")
                 result["repository"] = repository
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),

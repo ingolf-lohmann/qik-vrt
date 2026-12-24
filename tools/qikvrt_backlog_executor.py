@@ -461,21 +461,15 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
 
 
 def handle_falsification_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
-    """Read-only, deterministic probe for the intrinsic-recovery falsification test.
+    """Read-only rehearsal obligation (handler taken over from #864).
 
-    It carries no production effect: it observes one stable repository invariant
-    -- the sorted list of backlog item ids at the pinned main commit -- and binds
-    it by digest. The value is a pure function of the repository at that commit,
-    so the independent re-observation (reobserve) on another machine reproduces it
-    bit for bit, which is what lets a recovered successor's effect be EAP-verified
-    against the interrupted owner's intended effect. Nothing is written.
+    A pure function of the pinned commit: the sorted backlog ids, bound by digest.
+    Whoever continues an interrupted unit at the same commit must find the same.
     """
     root = pathlib.Path(ctx.get("root", ROOT))
-    backlog = selector.load(str(root / "docs" / "QIKVRT_BACKLOG.json"))
-    ids = sorted(str(it.get("id")) for it in backlog)
+    ids = sorted(str(it.get("id")) for it in selector.load(str(root / "docs" / "QIKVRT_BACKLOG.json")))
     return {"state": "DONE", "cause": "FALSIFICATION_PROBE_OBSERVED",
-            "findings": {"item_count": len(ids),
-                         "probe_sha256": hashlib.sha256(json.dumps(ids).encode()).hexdigest()}}
+            "findings": {"item_count": len(ids), "probe_sha256": hashlib.sha256(json.dumps(ids).encode()).hexdigest()}}
 
 
 def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:

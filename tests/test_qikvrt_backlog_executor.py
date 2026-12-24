@@ -253,7 +253,7 @@ class Wiring(unittest.TestCase):
         perms = wf.split("permissions:", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("write", perms)
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
-        self.assertEqual(list(jobs), ["claim", "execute", "verify", "release"])
+        self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
         self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
                       "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
@@ -261,7 +261,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
-        self.assertEqual(wf.count("/dispatches"), 1)
+        self.assertEqual(wf.count("/dispatches"), 2)  # the sentinel and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")

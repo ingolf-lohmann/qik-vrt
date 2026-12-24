@@ -33,15 +33,16 @@ class FalsificationProbe(unittest.TestCase):
     def test_probe_is_registered_in_handlers_and_reobserve_keys(self):
         self.assertIn("falsification_probe", X.HANDLERS)
 
-    def test_F0_is_a_runner_executable_read_only_obligation(self):
+    def test_falsification_probe_obligation_is_runner_executable_read_only(self):
+        # The obligation that carries runner_handler falsification_probe (the
+        # canonical rehearsal items R1/R2 that took it over from #864's F0).
         backlog = X.selector.load(str(ROOT / "docs" / "QIKVRT_BACKLOG.json"))
-        f0 = next((it for it in backlog if it.get("id") == "F0"), None)
-        self.assertIsNotNone(f0, "F0 obligation missing from backlog")
-        self.assertEqual(f0["gate"], "none")
-        self.assertEqual(f0["authorization"], "granted")
-        self.assertIn(f0["capability"], X.RUNNER_CAPABILITIES)
-        self.assertEqual(f0["runner_handler"], "falsification_probe")
-        self.assertTrue(X.runner_executable(f0))
+        obligation = next((it for it in backlog if it.get("runner_handler") == "falsification_probe"), None)
+        self.assertIsNotNone(obligation, "no falsification_probe obligation in backlog")
+        self.assertEqual(obligation["gate"], "none")
+        self.assertEqual(obligation["authorization"], "granted")
+        self.assertIn(obligation["capability"], X.RUNNER_CAPABILITIES)
+        self.assertTrue(X.runner_executable(obligation))
 
 
 if __name__ == "__main__":
