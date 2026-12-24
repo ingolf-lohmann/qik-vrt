@@ -262,7 +262,7 @@ peer adoption and EFFECT_ACK remain separate, independently observed effects.
 
 A budget-HOLD can itself stall the verifier. Preserve the failed run/attempt and
 its failure receipt. The existing client preflight permits only the frozen
-read-only repository-watchdog recipe (SHA-256 e67dc7685ed7649e01d1db70452c349e2c209c4ac42b1778799cd7ba6583d10d)
+read-only repository-watchdog recipe (SHA-256 5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049; re-pinned on 24.12.2026 from e67dc768… for the idle-event guard, docs/QIKVRT_WATCHDOG_IDLE_GUARD_REPIN_20261224.md)
 to resume through the existing failed-jobs REST operation after a complete new
 job plan demonstrably falls from above 20 requests to at most 20. The same
 head/tree, original failure stage, run ID and attempt are required. A changed
