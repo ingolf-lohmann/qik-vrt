@@ -26,8 +26,10 @@ on:
 permissions:
   contents: read
 
+# A completion without work here must not displace a waiting run that has some
+# (observed 24.12.: push run 51534075638 with a new obligation was cancelled).
 concurrency:
-  group: qikvrt-backlog-executor-${{ github.repository }}
+  group: qikvrt-backlog-executor-${{ github.repository }}${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:

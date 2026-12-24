@@ -122,6 +122,45 @@ class Origin(unittest.TestCase):
         self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
 
 
+class NodeReadback(unittest.TestCase):
+    NODES = {"AUTHORITY": "a/qik-vrt", "MIRROR": "b/qik-vrt"}
+
+    def http(self, table):
+        def get(path, token):
+            repo = "/".join(path.split("/")[1:3])
+            mode = table[repo][1 if token else 0]
+            if mode != 200:
+                return mode, None
+            rid = 1 if repo.startswith("a/") else 2
+            if path == f"repos/{repo}":
+                return 200, {"id": rid, "private": False, "default_branch": "main"}
+            if "/git/ref/" in path:
+                return 200, {"object": {"sha": f"{rid}" * 40}}
+            return 200, {"tree": {"sha": f"{rid}" * 40}}
+        return get
+
+    def run_with(self, table):
+        item = I("O7", capability="needs_unproxied_vantage", handler="node_readback", args={})
+        return X.run_loop([item], [], dict(ctx(), nodes=self.NODES, http=self.http(table)))[0]
+
+    def test_equally_named_nodes_are_bound_by_owner_and_id(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (200, 200)})
+        self.assertEqual((r["state"], r["cause"]), ("DONE", "ALL_REGISTERED_NODES_OBSERVED"))
+        self.assertEqual(r["findings"]["identities"], [["github.com", "a/qik-vrt", 1], ["github.com", "b/qik-vrt", 2]])
+
+    def test_unreadable_mirror_is_attempted_with_both_client_statuses(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (404, 404)})
+        self.assertEqual(r["state"], "ATTEMPTED")
+        self.assertEqual(r["cause"], "NODE_UNREADABLE MIRROR:anonymous=404,vantage_token=404")
+
+    def test_private_node_readable_only_with_token_counts(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (404, 200)})
+        self.assertEqual(r["state"], "DONE")
+
+    def test_real_registry_is_discovered(self):
+        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY", "MIRROR"})
+
+
 class Wiring(unittest.TestCase):
     def test_real_backlog_binds_runner_items(self):
         items = X.selector.load(str(ROOT / "docs" / "QIKVRT_BACKLOG.json"))
@@ -136,6 +175,11 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("write", perms)
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release"])
+        # The no-op group is exactly the complement of the job condition.
+        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
+                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
         self.assertEqual(wf.count("/dispatches"), 1)
