@@ -27,7 +27,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: qikvrt-backlog-executor-${{ github.repository }}
+  # Events the claim job skips get their own queue: in one queue they displaced
+  # real runs (24.12.: push run 51534075638 cancelled by eight such events).
+  group: >-
+    qikvrt-backlog-executor-${{ github.repository }}${{
+    (github.event_name == 'workflow_run'
+     && github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup'
+     && github.event.workflow_run.event != 'workflow_dispatch')
+    && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:

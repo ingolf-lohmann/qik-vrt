@@ -9,6 +9,8 @@ import re
 import tempfile
 import unittest
 
+import yaml
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_backlog_executor", ROOT / "tools" / "qikvrt_backlog_executor.py")
 X = importlib.util.module_from_spec(_spec)
@@ -181,6 +183,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
         self.assertIn("persist-credentials: false", wf)
         self.assertIn("|| github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'", wf)
+        group = yaml.safe_load(wf)["concurrency"]["group"]
+        self.assertIn("&& github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup'", group)
+        self.assertIn("&& github.event.workflow_run.event != 'workflow_dispatch')", group)
+        self.assertIn("format('-noop-{0}', github.run_id)", group)
         self.assertIn('"QIKVRT watchdog periodic wakeup"]', wf)
         for use in re.findall(r"uses: (\S+)", wf):
             self.assertRegex(use, r"@[0-9a-f]{40}$")
