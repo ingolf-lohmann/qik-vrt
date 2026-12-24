@@ -1571,41 +1571,31 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
-      # By the exact IDs the uploads returned: a name lookup right after upload
-      # can miss a just-finalized artifact (observed on main 22bc34c5, aaec3ac6).
-      # Even an ID can briefly be unknown to the download service (PR #849 runs
-      # 51353364984, 51360755524), so wait until both IDs are served first.
-      - name: Wait until both uploaded artifacts are retrievable
+      # By the exact IDs the uploads returned. Name and ID listings can lag behind a finished
+      # upload (main 22bc34c5, aaec3ac6; four runs on 2026-12-23), so each ID is fetched directly
+      # with widening gaps, 126 s in total, and compared with the digest its upload returned.
+      - name: Read the actual uploaded image and original carrier back
         env:
           GH_TOKEN: ${{ github.token }}
-          CONTAINER_ARTIFACT_ID: ${{ steps.container-evidence-upload.outputs.artifact-id }}
-          CARRIER_ARTIFACT_ID: ${{ steps.original-carrier-upload.outputs.artifact-id }}
+          IMAGE: ${{ steps.container-evidence-upload.outputs.artifact-id }} ${{ steps.container-evidence-upload.outputs.artifact-digest }}
+          CARRIER: ${{ steps.original-carrier-upload.outputs.artifact-id }} ${{ steps.original-carrier-upload.outputs.artifact-digest }}
+        shell: bash
         run: |
           set -euo pipefail
-          for id in "$CONTAINER_ARTIFACT_ID" "$CARRIER_ARTIFACT_ID"; do
-            case "$id" in ''|*[!0-9]*) echo "BLOCK: upload returned no artifact id" >&2; exit 1;; esac
-            # Widening waits (docs/QIKVRT_WIDENING_WAIT_V1.md): 1+2+...+64 = 127 s at most.
-            delay=1
-            for attempt in 1 2 3 4 5 6 7 8; do
-              if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" --jq '.expired == false' 2>/dev/null | grep -qx true; then
-                echo "QIKVRT_ARTIFACT_RETRIEVABLE id=$id attempt=$attempt"; continue 2
-              fi
-              [ "$attempt" = 8 ] || { sleep "$delay"; delay=$((delay * 2)); }
+          target="$RUNNER_TEMP/container-artifact-readback"; mkdir -p "$target"
+          for entry in "$IMAGE" "$CARRIER"; do
+            read -r id digest <<< "$entry"
+            [[ "$id" =~ ^[0-9]+$ && "${digest#sha256:}" =~ ^[0-9a-f]{64}$ ]] || { echo "UPLOAD_IDENTITY_MISSING" >&2; exit 1; }
+            fetched=false
+            for gap in 0 2 4 8 16 32 64; do
+              sleep "$gap"
+              if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/readback.zip"; then fetched=true; break; fi
             done
-            echo "BLOCK: artifact $id not retrievable within 127 s" >&2; exit 1
+            [ "$fetched" = true ] || { echo "ARTIFACT_NOT_READABLE id=$id" >&2; exit 1; }
+            echo "${digest#sha256:}  $RUNNER_TEMP/readback.zip" | sha256sum --check --strict
+            unzip -q -o "$RUNNER_TEMP/readback.zip" -d "$target"
+            rm -f "$RUNNER_TEMP/readback.zip"
           done
-      - name: Read the actual uploaded image artifact back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          artifact-ids: ${{ steps.container-evidence-upload.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/container-artifact-readback
-      - name: Read the actual uploaded original carrier back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          artifact-ids: ${{ steps.original-carrier-upload.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/container-artifact-readback
       - name: Verify the restored consumer inputs after the real archive round trip
         run: |
           python3 -B - <<'PYROUNDTRIP'
