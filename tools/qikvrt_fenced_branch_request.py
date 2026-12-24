@@ -2,7 +2,9 @@
 # Copyright 2026 Ingolf Lohmann.
 """Fenced publication of a requested branch update: the only admitted writer path.
 
-A requester (any session) pushes its candidate commit to refs/qikvrt/requests/...
+A requester (any session) pushes its candidate commit to a new request branch
+refs/heads/qikvrt-request/... (sessions behind a branch-only proxy) or to
+refs/qikvrt/requests/...
 and dispatches .github/workflows/qikvrt_fenced_branch_request.yml. This module
 admits the request only if
 
@@ -27,7 +29,8 @@ from typing import Any, Mapping
 REQUEST_PREFIX = "refs/qikvrt/requests/"
 EFFECT_PREFIX = "refs/qikvrt/pr-continuation/effects/fenced-request/"
 BRANCH = re.compile(r"(?!main\Z)(?!.*\.\.)(?!.*//)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
-REQUEST = re.compile(r"refs/qikvrt/requests/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
+REQUEST = re.compile(r"refs/(?:qikvrt/requests|heads/qikvrt-request)/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
+RESERVED_TARGETS = ("qikvrt-request/", "preserve/")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 
@@ -48,7 +51,7 @@ def _load(name: str):
 def validate_inputs(request: Mapping[str, Any]) -> dict[str, str]:
     branch, expected = request.get("target_branch"), request.get("expected_head")
     candidate, request_ref = request.get("candidate_head"), request.get("request_ref")
-    if not isinstance(branch, str) or not BRANCH.fullmatch(branch):
+    if not isinstance(branch, str) or not BRANCH.fullmatch(branch) or branch.startswith(RESERVED_TARGETS):
         raise RequestBlocked("TARGET_BRANCH_INVALID")
     for name, value in (("EXPECTED_HEAD", expected), ("CANDIDATE_HEAD", candidate)):
         if not isinstance(value, str) or not SHA.fullmatch(value):
