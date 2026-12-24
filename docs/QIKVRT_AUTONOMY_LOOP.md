@@ -61,6 +61,22 @@ Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
 4. **release:** Quittungen speichern, Lease zurückgeben, bei weiterer Arbeit
    den Nachfolger starten. Wer einen Lauf abbricht, stoppt ihn: dann startet keiner.
 
+5. **manage (EMP):** Die ganze Historie der Zustandsreferenz wird in ein Register
+   offener und erfüllter Verpflichtungen gefaltet
+   (`refs/qikvrt/megast-effect-management/ledger`). Jede EAP-Quittung wird dabei
+   erneut geprüft. Doppelte Erfüllung oder Ausführung nach Erfüllung ist ein Fehler.
+
+`claim` startet zu jedem Besitzer einen eigenen Wächterlauf
+(`tools/qikvrt_megast_sentinel.py`). Endet der Besitzer, ohne die Lease
+zurückzugeben, startet der Wächter den Nachfolger. Fällt auch der Wächter aus,
+übernimmt die Uhr. Ein normaler Abbruch durch einen Menschen gibt die Lease
+zurück und bleibt ein Stopp.
+
+R1 und R2 sind Generalproben: Der Wächter schießt den ersten Besitzer selbst ab.
+R2 wird nur durch die Uhr zugelassen. Erst deren Erfolg heißt
+`INTRINSIC_CONTINUATION_VERIFIED`; eine durch Merge gestartete Probe belegt nur
+die Wiederaufnahme ohne Eingriff.
+
 Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
 Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
 Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
