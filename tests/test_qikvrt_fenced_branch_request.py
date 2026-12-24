@@ -114,6 +114,21 @@ class FencedBranchRequestTests(unittest.TestCase):
         self.blocked("CANDIDATE_HEAD_INVALID", request(candidate_head="xyz"))
         self.blocked("REQUEST_REF_INVALID", request(request_ref="refs/heads/pathb/x"))
 
+    def test_request_branch_channel_for_branch_only_proxies(self):
+        ref = "refs/heads/qikvrt-request/pathb/x/1"
+        self.api.refs[ref] = NEW
+        self.assertEqual(F.run(self.api, request(request_ref=ref), 9002, fence=self.fence)["head"], NEW)
+
+    def test_request_and_preserve_branches_are_never_targets(self):
+        for branch in ("qikvrt-request/pathb/x/1", "preserve/x"):
+            with self.subTest(branch):
+                self.blocked("TARGET_BRANCH_INVALID", request(target_branch=branch))
+
+    def test_hold_fails_the_workflow_run(self):
+        text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
+        step = text.split("- name: Admit and publish\n", 1)[1]
+        self.assertLess(step.index("set -euo pipefail"), step.index("| tee"))
+
     def test_reuses_the_existing_fence_interface(self):
         import inspect
         fence = F._load("qikvrt_writer_fence")
