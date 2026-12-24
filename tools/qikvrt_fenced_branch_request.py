@@ -16,6 +16,16 @@ and then publishes it through the existing writer fence: acquire() takes the one
 repository-wide lease, publish() advances control ref, branch and effect receipt
 in one atomic updateRefs. A concurrent or stale request fails closed; nothing is
 retried automatically. Branch rulesets reject every other update path.
+
+Resumption (``--resume``, run on every push to main): a request branch under
+refs/heads/qikvrt-request/ is a persistent continuation ANCHOR, never a standing
+write permission. On each event the oldest pending request is re-admitted from
+scratch against the state observed NOW -- exactly one open PR, current head,
+strict fast-forward, the one writer lease -- so a request whose writer was
+unavailable (e.g. the writer itself crashed) is published once the writer is
+repaired, without a new message from anyone. Anchors older than
+MAX_REQUEST_AGE_DAYS, already contained in their target, or no longer a
+fast-forward are skipped with their reason and never published.
 """
 from __future__ import annotations
 
@@ -32,6 +42,8 @@ BRANCH = re.compile(r"(?!main\Z)(?!.*\.\.)(?!.*//)[A-Za-z0-9][A-Za-z0-9._/-]{0,1
 REQUEST = re.compile(r"refs/(?:qikvrt/requests|heads/qikvrt-request)/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
 RESERVED_TARGETS = ("qikvrt-request/", "preserve/")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+REQUEST_BRANCH_PREFIX = "refs/heads/qikvrt-request/"
+MAX_REQUEST_AGE_DAYS = 14
 
 
 class RequestBlocked(RuntimeError):
@@ -129,15 +141,77 @@ def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) ->
             "effect_ack_done": False}
 
 
+def pending_requests(api: Any, now: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Request anchors that are still worth admitting, oldest first. Read-only."""
+    import datetime
+    pending, skipped = [], []
+    for entry in api.call("GET", "git/matching-refs/heads/qikvrt-request/") or []:
+        name, sha = entry.get("ref", ""), (entry.get("object") or {}).get("sha", "")
+        rest = name[len(REQUEST_BRANCH_PREFIX):] if name.startswith(REQUEST_BRANCH_PREFIX) else ""
+        if not REQUEST.fullmatch(name) or not SHA.fullmatch(sha) or "/" not in rest:
+            skipped.append({"request_ref": name, "reason": "REQUEST_REF_MALFORMED"})
+            continue
+        target = rest.rsplit("/", 1)[0]
+        if not BRANCH.fullmatch(target) or target.startswith(RESERVED_TARGETS):
+            skipped.append({"request_ref": name, "reason": "TARGET_BRANCH_INVALID"})
+            continue
+        committed = ((api.call("GET", f"git/commits/{sha}") or {}).get("committer") or {}).get("date", "")
+        try:
+            moment = datetime.datetime.fromisoformat(committed.replace("Z", "+00:00"))
+        except ValueError:
+            skipped.append({"request_ref": name, "reason": "CANDIDATE_DATE_UNREADABLE"})
+            continue
+        if now - moment > datetime.timedelta(days=MAX_REQUEST_AGE_DAYS):
+            skipped.append({"request_ref": name, "reason": "ANCHOR_EXPIRED"})
+            continue
+        current = (api.ref("refs/heads/" + target) or {}).get("object", {}).get("sha")
+        if not current:
+            skipped.append({"request_ref": name, "reason": "TARGET_BRANCH_ABSENT"})
+            continue
+        if current == sha:
+            skipped.append({"request_ref": name, "reason": "ALREADY_PUBLISHED"})
+            continue
+        status = (api.call("GET", f"compare/{current}...{sha}") or {}).get("status")
+        if status != "ahead":
+            reason = "ALREADY_PUBLISHED" if status in ("behind", "identical") else "NOT_A_FAST_FORWARD_OF_CURRENT_HEAD"
+            skipped.append({"request_ref": name, "reason": reason})
+            continue
+        pending.append({"requested_at": moment.isoformat(), "request": {
+            "target_branch": target, "expected_head": current, "candidate_head": sha, "request_ref": name}})
+    pending.sort(key=lambda p: (p["requested_at"], p["request"]["request_ref"]))
+    return pending, skipped
+
+
+def resume(api: Any, run_id: int, fence: Any = None, now: Any = None) -> dict[str, Any]:
+    """Re-admit the oldest pending anchor against the state observed now."""
+    import datetime
+    pending, skipped = pending_requests(api, now or datetime.datetime.now(datetime.timezone.utc))
+    for position, entry in enumerate(pending):
+        try:
+            admit(api, entry["request"])  # read-only; a refused anchor must not block newer ones
+        except RequestBlocked as exc:
+            skipped.append({"request_ref": entry["request"]["request_ref"], "reason": str(exc)})
+            continue
+        # Lease or publication failures are not skipped: they fail the run closed.
+        result = run(api, entry["request"], run_id, fence=fence)
+        result.update(resumed_from=entry["request"]["request_ref"],
+                      still_pending=len(pending) - position - 1, skipped=skipped)
+        return result
+    return {"state": "NO_PENDING_REQUEST", "skipped": skipped}
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        print("usage: qikvrt_fenced_branch_request.py <repository> <request.json>", file=sys.stderr)
+        print("usage: qikvrt_fenced_branch_request.py <repository> <request.json>|--resume", file=sys.stderr)
         return 2
     import os
     rest = _load("qikvrt_autonomous_self_heal").GitHubREST(argv[1])
-    request = json.loads(pathlib.Path(argv[2]).read_text(encoding="utf-8"))
     try:
-        result = run(rest, request, int(os.environ["GITHUB_RUN_ID"]))
+        if argv[2] == "--resume":
+            result = resume(rest, int(os.environ["GITHUB_RUN_ID"]))
+        else:
+            request = json.loads(pathlib.Path(argv[2]).read_text(encoding="utf-8"))
+            result = run(rest, request, int(os.environ["GITHUB_RUN_ID"]))
     except (RequestBlocked, RuntimeError, KeyError, ValueError) as exc:
         print(json.dumps({"state": "HOLD", "reason": str(exc)}, sort_keys=True))
         return 1

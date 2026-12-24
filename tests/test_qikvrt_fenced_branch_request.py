@@ -154,3 +154,78 @@ class FencedBranchRequestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResumeAPI(FakeAPI):
+    """Adds the read-only endpoints the resumption consumer uses."""
+
+    def __init__(self):
+        super().__init__()
+        self.request_refs = {"refs/heads/qikvrt-request/" + BRANCH + "/mirror-1": NEW}
+        self.refs.update(self.request_refs)
+        self.dates = {NEW: "2026-12-24T08:18:00Z"}
+        self.comparisons = {}
+
+    def call(self, method, path, payload=None):
+        assert method == "GET", "resumption is read-only until the fence"
+        if path == "git/matching-refs/heads/qikvrt-request/":
+            return [{"ref": name, "object": {"sha": sha}} for name, sha in self.request_refs.items()]
+        if path.startswith("git/commits/"):
+            return {"committer": {"date": self.dates[path.rsplit("/", 1)[1]]}}
+        if path.startswith("compare/") and path in self.comparisons:
+            return self.comparisons[path]
+        return super().call(method, path, payload)
+
+
+class ResumeTests(unittest.TestCase):
+    import datetime as _dt
+    NOW = _dt.datetime(2026, 12, 24, 9, 0, tzinfo=_dt.timezone.utc)
+
+    def setUp(self):
+        self.api = ResumeAPI()
+        self.fence = FakeFence(self.api)
+
+    def test_pending_anchor_is_published_once_the_writer_works_again(self):
+        result = F.resume(self.api, 9002, fence=self.fence, now=self.NOW)
+        self.assertEqual(result["state"], "FENCED_BRANCH_PUBLISHED")
+        self.assertEqual(result["head"], NEW)
+        self.assertEqual(result["resumed_from"], "refs/heads/qikvrt-request/" + BRANCH + "/mirror-1")
+        self.assertEqual(self.fence.calls, ["acquire", "publish"])
+
+    def test_a_published_anchor_is_never_published_again(self):
+        F.resume(self.api, 9002, fence=self.fence, now=self.NOW)
+        again = F.resume(self.api, 9003, fence=self.fence, now=self.NOW)
+        self.assertEqual(again["state"], "NO_PENDING_REQUEST")
+        self.assertEqual(again["skipped"][0]["reason"], "ALREADY_PUBLISHED")
+        self.assertEqual(self.fence.calls, ["acquire", "publish"])
+
+    def test_expired_anchor_is_no_standing_permission(self):
+        self.api.dates[NEW] = "2026-12-01T00:00:00Z"
+        result = F.resume(self.api, 9002, fence=self.fence, now=self.NOW)
+        self.assertEqual((result["state"], result["skipped"][0]["reason"]), ("NO_PENDING_REQUEST", "ANCHOR_EXPIRED"))
+        self.assertEqual(self.fence.calls, [])
+
+    def test_anchor_behind_a_moved_head_is_not_published(self):
+        self.api.refs["refs/heads/" + BRANCH] = OTHER
+        self.api.pulls[0]["head"]["sha"] = OTHER
+        self.api.comparisons[f"compare/{OTHER}...{NEW}"] = {"status": "diverged", "ahead_by": 1, "behind_by": 1}
+        result = F.resume(self.api, 9002, fence=self.fence, now=self.NOW)
+        self.assertEqual(result["skipped"][0]["reason"], "NOT_A_FAST_FORWARD_OF_CURRENT_HEAD")
+        self.assertEqual(self.fence.calls, [])
+
+    def test_refused_anchor_does_not_block_newer_ones(self):
+        self.api.pulls = []  # its PR was closed: admission refuses it
+        result = F.resume(self.api, 9002, fence=self.fence, now=self.NOW)
+        self.assertEqual(result["state"], "NO_PENDING_REQUEST")
+        self.assertEqual(result["skipped"][0]["reason"], "TARGET_REQUIRES_EXACTLY_ONE_OPEN_PR")
+        self.assertEqual(self.fence.calls, [])
+
+    def test_lease_refusal_fails_closed_instead_of_skipping(self):
+        fence = FakeFence(self.api, refuse="acquire")
+        with self.assertRaisesRegex(F.RequestBlocked, "WRITER_ADMISSION_REFUSED"):
+            F.resume(self.api, 9002, fence=fence, now=self.NOW)
+
+    def test_workflow_resumes_on_every_push_to_main(self):
+        text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
+        self.assertIn("push:\n    branches: [main]", text)
+        self.assertIn('qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" --resume', text)
