@@ -42,8 +42,9 @@ class ContinuationFrontier(unittest.TestCase):
     def test_owner_decision_is_held_for_a_human(self):
         f = cf.qualify([_item("D", authorization="owner_decision_required")])
         self.assertTrue(f["holds"][0]["needs_human"])
-        self.assertEqual(f["holds"][0]["resumption_condition"]["resumes_when"],
-                         "owner_normative_decision")
+        cond = f["holds"][0]["resumption_condition"]
+        self.assertEqual(cond["conditions"], ["AUTHORIZATION_REQUIRED"])
+        self.assertEqual(cond["resumes_when"], ["authorization_granted"])
 
     def test_capability_block_is_auto_resumable_when_the_capability_returns(self):
         f = cf.qualify([_item("H", capability="needs_host")])
@@ -53,12 +54,14 @@ class ContinuationFrontier(unittest.TestCase):
         self.assertFalse(f["holds"][0]["needs_human"])
         self.assertIn("H", f["liveness"]["auto_resumable_holds"])
 
-    def test_production_credential_capability_still_faces_a_human_gate(self):
+    def test_missing_capability_is_never_turned_into_a_human_duty(self):
+        # A missing production credential is an EXECUTION_CAPABILITY_UNAVAILABLE
+        # fact, not a human decision: it must not be derived into one.
         f = cf.qualify([_item("C", capability="needs_production_credential")])
         cond = f["holds"][0]["resumption_condition"]
-        self.assertTrue(cond["human_gate_after_capability"])
-        self.assertFalse(cond["auto_resumable"])
-        self.assertTrue(f["holds"][0]["needs_human"])
+        self.assertEqual(cond["conditions"], ["EXECUTION_CAPABILITY_UNAVAILABLE"])
+        self.assertTrue(cond["auto_resumable"])
+        self.assertFalse(f["holds"][0]["needs_human"])
 
     def test_dependency_block_resumes_autonomously_when_predecessors_finish(self):
         items = [_item("A1", status="open"), _item("A2", blocked_by=["A1"])]
@@ -66,24 +69,44 @@ class ContinuationFrontier(unittest.TestCase):
         holds = {h["id"]: h for h in f["holds"]}
         self.assertIn("A2", holds)
         cond = holds["A2"]["resumption_condition"]
-        self.assertEqual(cond["resumes_when"], "predecessors_done")
+        self.assertEqual(cond["resumes_when"], ["predecessors_done"])
+        self.assertEqual(cond["conditions"], ["PREDECESSOR_PENDING"])
         self.assertEqual(cond["predecessors"], ["A1"])
         self.assertTrue(cond["auto_resumable"])
         self.assertEqual([e["id"] for e in f["eligible"]], ["A1"])
 
-    def test_open_predecessors_never_hide_a_human_gate(self):
-        # Shape of O2 -> O3 in the real backlog: the successor is human_production.
+    def test_open_predecessors_never_hide_another_axis(self):
+        # Shape of O2 -> O3 in the real backlog.
         items = [_item("O2", capability="needs_host"),
                  _item("O3", gate="human_production", blocked_by=["O2"]),
                  _item("O8", authorization="pending", blocked_by=["O2"]),
                  _item("O9", capability="needs_production_credential", blocked_by=["O2"])]
-        holds = {h["id"]: h for h in cf.qualify(items)["holds"]}
-        for gated in ("O3", "O8", "O9"):
-            cond = holds[gated]["resumption_condition"]
-            self.assertEqual(cond["resumes_when"], "predecessors_done")
-            self.assertFalse(cond["auto_resumable"], gated)
-            self.assertTrue(holds[gated]["needs_human"], gated)
-        self.assertEqual(holds["O3"]["resumption_condition"]["then"]["reason"], "human_production_gate")
+        holds = {h["id"]: h["resumption_condition"] for h in cf.qualify(items)["holds"]}
+        self.assertEqual(holds["O3"]["conditions"], ["PREDECESSOR_PENDING", "HUMAN_DECISION_REQUIRED"])
+        self.assertEqual(holds["O8"]["conditions"], ["AUTHORIZATION_REQUIRED", "PREDECESSOR_PENDING"])
+        self.assertEqual(holds["O9"]["conditions"], ["PREDECESSOR_PENDING", "EXECUTION_CAPABILITY_UNAVAILABLE"])
+        self.assertFalse(holds["O3"]["auto_resumable"])
+        self.assertFalse(holds["O8"]["auto_resumable"])
+        self.assertTrue(holds["O9"]["auto_resumable"])
+
+    def test_the_four_axes_are_independent(self):
+        import itertools
+        for auth, pred, cap, human in itertools.product((False, True), repeat=4):
+            items = [_item("Z", capability="needs_host")] if pred else []
+            items.append(_item("X", authorization="pending" if auth else "granted",
+                               blocked_by=["Z"] if pred else None,
+                               capability="needs_host" if cap else "in_session",
+                               gate="human_production" if human else "none"))
+            f = cf.qualify(items)
+            held = {h["id"]: h for h in f["holds"]}
+            if not (auth or pred or cap or human):
+                self.assertIn("X", [e["id"] for e in f["eligible"]])
+                continue
+            axes = held["X"]["resumption_condition"]["axes"]
+            self.assertEqual(axes, {"AUTHORIZATION_REQUIRED": auth, "PREDECESSOR_PENDING": pred,
+                                    "EXECUTION_CAPABILITY_UNAVAILABLE": cap,
+                                    "HUMAN_DECISION_REQUIRED": human})
+            self.assertEqual(held["X"]["needs_human"], auth or human)
 
     def test_local_hold_is_never_global_termination(self):
         f = cf.qualify([_item("A"), _item("P", gate="human_production")])

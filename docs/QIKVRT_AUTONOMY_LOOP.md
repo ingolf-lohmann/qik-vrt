@@ -86,15 +86,24 @@ Liveness-Vertrag:
     Eligible(P) = Authorized(P) ∧ Capable(P) ∧ GatesPassed(P)
 
 Für jede offene Verpflichtung liefert der Frontier eine maschinenprüfbare
-**Wiederaufnahmebedingung** und markiert, ob sie autonom klärt oder einen
-Menschen braucht:
+**Wiederaufnahmebedingung** über vier **voneinander unabhängige** Achsen. Jede
+Achse wird nur aus ihrem eigenen Backlog-Feld gelesen; keine überdeckt eine
+andere oder wird aus ihr abgeleitet:
 
-- `auto_resumable` (Capability kehrt zurück, Vorgänger erledigt): eine
-  selbstgetaktete Aktivierung darf sie bei erfüllter Bedingung fortsetzen, ohne
-  erneuten menschlichen Taktimpuls.
-- `needs_human` (`human_production`, Owner-Entscheidung, auch eine zurückkehrende
-  `needs_production_credential`-Fähigkeit): wird nie selbsttätig geklärt; wartet
-  auf eine menschliche/unabhängige Freigabe **zum Ausführungszeitpunkt**.
+- `AUTHORIZATION_REQUIRED` — `authorization` ist nicht `granted`.
+- `PREDECESSOR_PENDING` — ein `blocked_by`-Vorgänger ist nicht erledigt.
+- `EXECUTION_CAPABILITY_UNAVAILABLE` — `capability` ist nicht `in_session`
+  (auch `needs_production_credential` ist nur eine fehlende technische
+  Ausführungsmöglichkeit, keine menschliche Pflicht).
+- `HUMAN_DECISION_REQUIRED` — der Eintrag selbst deklariert
+  `gate=human_production`.
+
+`auto_resumable` ist wahr, solange weder Autorisierung fehlt noch eine
+menschliche Entscheidung deklariert ist: Vorgänger und Capabilities klären
+sich selbsttätig, ohne erneuten menschlichen Taktimpuls. Ob ein deklariertes
+`human_production`-Gate tatsächlich eine nicht delegierte Entscheidung ist
+oder nur eine fehlende technische Bindung vertritt, ist eine Eigenschaft des
+Backlog-Eintrags und wird hier nicht gefolgert.
 
 **Lokaler HOLD ist nie globale Terminierung.** `global_terminated` ist nur wahr,
 wenn keine offene Verpflichtung mehr existiert; ein HOLD setzt

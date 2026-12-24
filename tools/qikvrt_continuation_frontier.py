@@ -42,43 +42,53 @@ import qikvrt_next_backlog_item as backlog
 
 SCHEMA = "qikvrt_continuation_frontier_v1"
 
-# Mandatory human / independent gates: an autonomous activation may SELECT and
-# PREPARE these, but never clear them itself -- they wait for a human or an
-# independent party at execution time. Prior authorization never satisfies them.
-_HUMAN_GATED = frozenset({"human_production_gate", "requires_owner_decision"})
-
 
 def resumption_condition(item, index):
-    """A machine-checkable condition under which this obligation becomes eligible
-    again, and whether reaching it needs a human or clears autonomously."""
-    reason = backlog.surface_reason(item)
-    # Dependencies first: an item blocked by predecessors is not actionable yet.
-    # Finishing the predecessors only makes it reach its own gate; whether it
-    # then resumes autonomously is decided by that gate, never by the
-    # predecessors (a human_production item stays human-gated).
-    unmet = [dep for dep in item.get("blocked_by", [])
-             if (index.get(dep) or {}).get("status") != "done"]
+    """Machine-checkable resumption condition with four INDEPENDENT axes.
+
+    Each axis is read from its own backlog field only; none is derived from or
+    hidden by another:
+
+    * AUTHORIZATION_REQUIRED           -- authorization != granted
+    * PREDECESSOR_PENDING              -- a blocked_by predecessor is not done
+    * EXECUTION_CAPABILITY_UNAVAILABLE -- capability != in_session
+    * HUMAN_DECISION_REQUIRED          -- the item itself declares
+                                          gate=human_production
+
+    A missing capability (even needs_production_credential) is never turned
+    into a human duty here, and an open predecessor never hides a declared
+    human gate. Whether a declared human_production gate is a genuine,
+    non-delegated decision or only stands in for a missing technical binding
+    is a property of the backlog entry, not something this frontier infers.
+    """
+    unmet = sorted(dep for dep in item.get("blocked_by", [])
+                   if (index.get(dep) or {}).get("status") != "done")
+    capability = item.get("capability", "in_session")
+    axes = {
+        "AUTHORIZATION_REQUIRED": item.get("authorization") != "granted",
+        "PREDECESSOR_PENDING": bool(unmet),
+        "EXECUTION_CAPABILITY_UNAVAILABLE": capability != "in_session",
+        "HUMAN_DECISION_REQUIRED": item.get("gate", "none") == "human_production",
+    }
+    resumes_when = []
+    if axes["PREDECESSOR_PENDING"]:
+        resumes_when.append("predecessors_done")
+    if axes["EXECUTION_CAPABILITY_UNAVAILABLE"]:
+        resumes_when.append("capability_available")
+    if axes["AUTHORIZATION_REQUIRED"]:
+        resumes_when.append("authorization_granted")
+    if axes["HUMAN_DECISION_REQUIRED"]:
+        resumes_when.append("declared_human_decision_at_execution_time")
+    # Predecessors and capabilities clear by themselves; a missing authorization
+    # or a declared human decision does not.
+    auto = not (axes["AUTHORIZATION_REQUIRED"] or axes["HUMAN_DECISION_REQUIRED"])
+    cond = {"axes": axes, "conditions": [k for k, v in axes.items() if v],
+            "resumes_when": resumes_when or ["immediately"], "auto_resumable": auto}
     if unmet:
-        after = resumption_condition({**item, "blocked_by": []}, index)
-        return {"reason": "blocked_by_predecessors", "resumes_when": "predecessors_done",
-                "predecessors": sorted(unmet), "auto_resumable": after["auto_resumable"],
-                "then": after}
-    if reason == "human_production_gate":
-        return {"reason": reason, "resumes_when": "human_production_release_at_execution_time",
-                "auto_resumable": False}
-    if reason == "requires_owner_decision":
-        return {"reason": reason, "resumes_when": "owner_normative_decision",
-                "auto_resumable": False}
-    if reason.startswith("blocked_capability:"):
-        capability = reason.split(":", 1)[1]
-        # A needs_production_credential capability, even once technically present,
-        # still faces the human_production gate at execution time; flag it so a
-        # self-timed resumption cannot mistake capability for authority.
-        human_after = capability == "needs_production_credential"
-        return {"reason": reason, "resumes_when": "capability_available",
-                "capability": capability, "auto_resumable": not human_after,
-                "human_gate_after_capability": human_after}
-    return {"reason": reason, "resumes_when": "immediately", "auto_resumable": True}
+        cond["predecessors"] = unmet
+    if axes["EXECUTION_CAPABILITY_UNAVAILABLE"]:
+        cond["capability"] = capability
+    return cond
 
 
 def qualify(items):
@@ -144,7 +154,7 @@ def main(argv):
     print(f"  holds ({len(frontier['holds'])}):")
     for h in frontier["holds"]:
         human = " [needs human]" if h["needs_human"] else ""
-        print(f"    - {h['id']}: resumes_when={h['resumption_condition']['resumes_when']}{human}")
+        print(f"    - {h['id']}: resumes_when={','.join(h['resumption_condition']['resumes_when'])}{human}")
     return 0
 
 
