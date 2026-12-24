@@ -1,0 +1,15 @@
+{
+  "effect_ack_done": false,
+  "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
+  "main_persisted": false,
+  "repository": "ingolf-lohmann/qik-vrt",
+  "review_state": "UNREVIEWED_TELEMETRY",
+  "run_id": "51617623219-1",
+  "schema": "qikvrt_public_lifecycle_snapshot_v1",
+  "sha256": {
+    "NODE_HEALTH.json": "4b1a569242f5fc95dd55812a2c2d96cc122977ff4109ca555347609706671abe",
+    "NODE_REGISTRATION_RENEWAL.json": "098e11c9753dfa4f168c8eb3f80fa5be5b8374200a6199ee11d720b5841bbc9a"
+  },
+  "source_head": "c5961307c1094a73179a1927845cb2ec7feaae2b",
+  "workflow": ".github/workflows/qikvrt_mirror_node_lifecycle.yml"
+}
