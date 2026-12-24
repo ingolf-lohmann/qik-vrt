@@ -124,7 +124,18 @@ class Rehearsal(unittest.TestCase):
     def test_a_successor_started_by_a_user_account_is_not_accepted(self):
         verdict = next(iter(self.crash_and_recover(successor="ingolf-lohmann")["rehearsals"].values()))
         self.assertEqual(verdict["verdict"], "NOT_VERIFIED")
-        self.assertFalse(verdict["gates"]["successor_started_by_repository"])
+        self.assertFalse(verdict["gates"]["succeeded_by_repository"])
+
+    def test_the_clock_may_succeed_instead_of_a_lost_sentinel_but_a_merge_may_not(self):
+        for event, expected in (("schedule", "INTRINSIC_CONTINUATION_VERIFIED"), ("workflow_dispatch", "NOT_VERIFIED")):
+            self.setUp()
+            self.github.run(CLOCK, "schedule", "ingolf-lohmann")
+            self.github.run(OWNER, "workflow_run", "ingolf-lohmann", status="completed", conclusion="cancelled")
+            self.claim(OWNER, origin=CLOCK, clock=True)
+            self.github.run(200, event, "ingolf-lohmann")
+            self.github.run(SUCCESSOR, "workflow_run", "ingolf-lohmann")
+            self.finish(self.claim(SUCCESSOR, origin=200))
+            self.assertEqual(next(iter(self.manage()["rehearsals"].values()))["verdict"], expected)
 
     def test_completion_without_a_crash_proves_no_recovery(self):
         self.github.run(OWNER, "push", "ingolf-lohmann")
@@ -235,7 +246,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(steps[-1]["if"], "steps.claim.outputs.work == 'true'")
         self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
-                           S.LONGEST_OWNER + S.LOOKS[-1] + 3600)  # looks plus the slowest retry
+                           S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(S.PATIENCE))  # looks, slowest retry, one refusal
 
     def test_both_rehearsals_are_isolated_and_read_only(self):
         items = {it["id"]: it for it in B.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))}
