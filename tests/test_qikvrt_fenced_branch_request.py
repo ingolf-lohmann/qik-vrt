@@ -136,6 +136,13 @@ class FencedBranchRequestTests(unittest.TestCase):
         self.assertEqual(list(inspect.signature(fence.publish).parameters), ["api", "plan", "candidate", "effect_ref"])
         self.assertTrue(F.EFFECT_PREFIX.startswith("refs/qikvrt/pr-continuation/effects/"))
 
+    def test_loads_every_helper_the_workflow_uses(self):
+        # main() loads the REST helper; it defines dataclasses, which need the
+        # module registered in sys.modules while it executes.
+        rest = F._load("qikvrt_autonomous_self_heal")
+        self.assertTrue(callable(rest.GitHubREST))
+        self.assertTrue(callable(F._load("qikvrt_writer_fence").acquire))
+
     def test_workflow_runs_only_trusted_main_code_serially(self):
         text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
         for required in ("if: github.ref == 'refs/heads/main'", "cancel-in-progress: false",
