@@ -52,13 +52,17 @@ def resumption_condition(item, index):
     """A machine-checkable condition under which this obligation becomes eligible
     again, and whether reaching it needs a human or clears autonomously."""
     reason = backlog.surface_reason(item)
-    # Dependencies first: an item blocked only by predecessors is not actionable
-    # yet; it resumes autonomously once they are done.
+    # Dependencies first: an item blocked by predecessors is not actionable yet.
+    # Finishing the predecessors only makes it reach its own gate; whether it
+    # then resumes autonomously is decided by that gate, never by the
+    # predecessors (a human_production item stays human-gated).
     unmet = [dep for dep in item.get("blocked_by", [])
              if (index.get(dep) or {}).get("status") != "done"]
     if unmet:
+        after = resumption_condition({**item, "blocked_by": []}, index)
         return {"reason": "blocked_by_predecessors", "resumes_when": "predecessors_done",
-                "predecessors": sorted(unmet), "auto_resumable": True}
+                "predecessors": sorted(unmet), "auto_resumable": after["auto_resumable"],
+                "then": after}
     if reason == "human_production_gate":
         return {"reason": reason, "resumes_when": "human_production_release_at_execution_time",
                 "auto_resumable": False}
