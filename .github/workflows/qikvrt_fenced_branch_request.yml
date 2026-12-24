@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # The only admitted writer path for existing branches. A requester pushes its
-# candidate to refs/qikvrt/requests/... and dispatches this workflow; the
+# candidate to a new qikvrt-request/... branch and dispatches this workflow; the
 # trusted code from main admits it and publishes it through the existing writer
 # fence (one lease, atomic updateRefs CAS). Branch rulesets reject direct pushes.
 name: QIKVRT fenced branch request
@@ -18,7 +18,7 @@ on:
         description: Strict fast-forward successor to publish
         required: true
       request_ref:
-        description: refs/qikvrt/requests/... pointing at candidate_head
+        description: refs/heads/qikvrt-request/... or refs/qikvrt/requests/... pointing at candidate_head
         required: true
 
 permissions:
@@ -56,5 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail  # a HOLD must fail the run, never pass through tee
           python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" "$RUNNER_TEMP/request.json" | tee "$RUNNER_TEMP/result.json"
           { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
