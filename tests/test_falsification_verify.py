@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC-BY-NC-ND-4.0
 # Copyright 2026 Ingolf Lohmann.
-"""The falsification completion predicate: a DONE probe is not a recovery proof."""
+"""The falsification completion predicate (R11-R18): a DONE probe is not a
+recovery proof, and cognition-independent reactivation must be proven, not
+assumed."""
 import importlib.util
 import pathlib
 import unittest
@@ -12,66 +14,111 @@ V = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(V)
 
 HEAD = "a" * 40
+UNIT = {"items": {"F0": "d0"}, "main_head": HEAD}
 DONE = {"state": "DONE", "cause": "FALSIFICATION_PROBE_OBSERVED",
-        "findings": {"bound_main_head": HEAD}, "observed_at": "t2"}
+        "findings": {"bound_main_head": HEAD}, "eap_verified": True, "observed_at": "t"}
+INTRINSIC = {"origin_chain": [{"actor": "github", "event": "schedule"}], "manual": False, "hai": 0, "hci": 0}
 
 
-def _full_recovery_history():
+def _stage_b_history():
     return [
-        {"epoch": 1, "phase": "CLAIMED", "unit_items": ["F0"], "recovered_from_epoch": None, "receipts": {}},
-        # owner at epoch 1 crashes before release -> no DONE at epoch 1
-        {"epoch": 2, "phase": "CLAIMED", "unit_items": ["F0"], "recovered_from_epoch": 1, "receipts": {}},
-        {"epoch": 2, "phase": "IDLE", "unit_items": [], "recovered_from_epoch": 1, "receipts": {"F0": DONE}},
+        {"epoch": 1, "phase": "CLAIMED", "unit": {**UNIT, "recovered_from_epoch": None}, "receipts": {}},
+        {"epoch": 2, "phase": "CLAIMED", "unit": {**UNIT, "recovered_from_epoch": 1}, "receipts": {}},
+        {"epoch": 2, "phase": "IDLE", "unit": {**UNIT, "recovered_from_epoch": 1}, "receipts": {"F0": DONE}},
     ]
 
 
-class CompletionPredicate(unittest.TestCase):
-    def test_full_chain_is_recovery_proven(self):
-        out = V.evaluate("F0", HEAD, _full_recovery_history(),
-                         stale_rejections=[{"epoch": 1, "error": "Hold: STALE_FENCING_EPOCH"}],
-                         reactivation={"source": "schedule", "actor": "github"})
-        self.assertEqual(out["verdict"], "RECOVERY_PROVEN")
-        self.assertTrue(out["recovery_proven"])
-        self.assertEqual(out["stage"], "B")
+def _ev(history, stale=({"epoch": 1, "error": "Hold: STALE_FENCING_EPOCH"},), act=None):
+    return V.evaluate("F0", HEAD, history, stale, act if act is not None else {2: INTRINSIC})
 
-    def test_done_without_interruption_is_not_recovery(self):
-        # The central anti-conflation case: F0 completes in the first regular cycle.
+
+class StageBPredicate(unittest.TestCase):
+    def test_full_cognition_independent_chain_is_stage_b_proven(self):
+        out = _ev(_stage_b_history())
+        self.assertEqual(out["verdict"], "STAGE_B_PROVEN")
+        self.assertTrue(out["stage_b_proven"])
+        self.assertTrue(all(out["gates"].values()), out["gates"])
+
+    def test_done_in_first_cycle_is_completion_without_recovery(self):
         history = [
-            {"epoch": 1, "phase": "CLAIMED", "unit_items": ["F0"], "recovered_from_epoch": None, "receipts": {}},
-            {"epoch": 1, "phase": "IDLE", "unit_items": [], "recovered_from_epoch": None, "receipts": {"F0": DONE}},
+            {"epoch": 1, "phase": "CLAIMED", "unit": {**UNIT, "recovered_from_epoch": None}, "receipts": {}},
+            {"epoch": 1, "phase": "IDLE", "unit": {**UNIT, "recovered_from_epoch": None}, "receipts": {"F0": DONE}},
         ]
-        out = V.evaluate("F0", HEAD, history)
+        out = _ev(history, stale=())
         self.assertEqual(out["verdict"], "COMPLETION_WITHOUT_RECOVERY")
-        self.assertFalse(out["recovery_proven"])
-        self.assertFalse(out["criteria"]["F03_interrupted"])
+        self.assertFalse(out["stage_b_proven"])
+        self.assertFalse(out["gates"]["R14_FENCED_SUCCESSION"])
 
-    def test_succession_without_stale_rejection_is_not_proven(self):
-        out = V.evaluate("F0", HEAD, _full_recovery_history(), stale_rejections=[])
-        self.assertFalse(out["recovery_proven"])
-        self.assertFalse(out["criteria"]["F07_stale_writer_rejected"])
+    def test_cognition_driven_reactivation_is_only_stage_a(self):
+        claude = {"origin_chain": [{"actor": "claude", "event": "workflow_dispatch"}], "manual": False, "hai": 0, "hci": 1}
+        out = _ev(_stage_b_history(), act={2: claude})
+        self.assertEqual(out["verdict"], "RECOVERY_PROVEN_STAGE_A")
+        self.assertFalse(out["gates"]["R11_INTRINSIC_TRIGGER"])
+        self.assertFalse(out["stage_b_proven"])
 
-    def test_continuation_must_bind_the_original_head(self):
-        drifted = {"state": "DONE", "cause": "x", "findings": {"bound_main_head": "b" * 40}, "observed_at": "t2"}
-        history = _full_recovery_history()
-        history[-1] = {**history[-1], "receipts": {"F0": drifted}}
-        out = V.evaluate("F0", HEAD, history,
-                         stale_rejections=[{"epoch": 1, "error": "STALE_FENCING_EPOCH"}])
-        self.assertFalse(out["criteria"]["F08_continuation_same_subject"])
-        self.assertFalse(out["recovery_proven"])
+    def test_indirect_cognition_in_origin_chain_is_not_intrinsic(self):
+        indirect = {"origin_chain": [{"actor": "github", "event": "workflow_run"},
+                                     {"actor": "chatgpt", "event": "workflow_dispatch"}], "manual": False, "hai": 0, "hci": 0}
+        out = _ev(_stage_b_history(), act={2: indirect})
+        self.assertFalse(out["gates"]["R11_INTRINSIC_TRIGGER"])
 
-    def test_claude_reactivation_is_stage_a_not_cognition_independent(self):
-        out = V.evaluate("F0", HEAD, _full_recovery_history(),
-                         stale_rejections=[{"epoch": 1, "error": "STALE_FENCING_EPOCH"}],
-                         reactivation={"source": "workflow_dispatch", "actor": "claude"})
-        self.assertTrue(out["recovery_proven"])
-        self.assertFalse(out["criteria"]["F11_cognition_independent"])
-        self.assertEqual(out["stage"], "A")
+    def test_different_work_unit_id_breaks_obligation_identity(self):
+        history = _stage_b_history()
+        history[1] = {**history[1], "unit": {"items": {"F0": "DIFFERENT"}, "main_head": HEAD, "recovered_from_epoch": 1}}
+        out = _ev(history)
+        self.assertFalse(out["gates"]["R12_OBLIGATION_IDENTITY"])
+        self.assertFalse(out["stage_b_proven"])
 
-    def test_pending_when_nothing_done_yet(self):
-        history = [{"epoch": 1, "phase": "CLAIMED", "unit_items": ["F0"], "recovered_from_epoch": None, "receipts": {}}]
-        out = V.evaluate("F0", HEAD, history)
+    def test_missing_stale_rejection_is_not_proven(self):
+        out = _ev(_stage_b_history(), stale=())
+        self.assertFalse(out["gates"]["R15_STALE_WRITER_REJECTED"])
+        self.assertFalse(out["stage_b_proven"])
+
+    def test_unverified_effect_blocks_proof(self):
+        history = _stage_b_history()
+        history[-1] = {**history[-1], "receipts": {"F0": {**DONE, "eap_verified": False}}}
+        out = _ev(history)
+        self.assertFalse(out["gates"]["R17_EAP_VERIFIED"])
+        self.assertFalse(out["stage_b_proven"])
+
+    def test_manual_reactivation_fails_non_intervention(self):
+        manual = {"origin_chain": [{"actor": "github", "event": "workflow_dispatch"}], "manual": True, "hai": 0, "hci": 0}
+        out = _ev(_stage_b_history(), act={2: manual})
+        self.assertFalse(out["gates"]["R18_NON_INTERVENTION"])
+
+    def test_pending_before_anything_completes(self):
+        out = _ev([{"epoch": 1, "phase": "CLAIMED", "unit": {**UNIT, "recovered_from_epoch": None}, "receipts": {}}], stale=())
         self.assertEqual(out["verdict"], "PENDING")
-        self.assertFalse(out["recovery_proven"])
+
+
+_rspec = importlib.util.spec_from_file_location("qikvrt_falsification_run", ROOT / "tools" / "qikvrt_falsification_run.py")
+R = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(R)
+
+
+class Reconstruction(unittest.TestCase):
+    def test_states_from_control_commits_shapes_snapshots(self):
+        commits = [{"state": {"epoch": 2, "phase": "IDLE",
+                              "unit": {"items": {"F0": "d0"}, "main_head": HEAD, "recovered_from_epoch": 1},
+                              "receipts": {"F0": DONE}}}]
+        snaps = R.states_from_control_commits(commits)
+        self.assertEqual(snaps[0]["epoch"], 2)
+        self.assertEqual(snaps[0]["unit"]["items"], {"F0": "d0"})
+        self.assertEqual(snaps[0]["receipts"]["F0"]["state"], "DONE")
+
+    def test_activation_intrinsic_vs_cognitive(self):
+        runs = [{"epoch": 2, "event": "schedule", "triggering_actor": "github"},
+                {"epoch": 3, "event": "workflow_dispatch", "triggering_actor": "claude"}]
+        acts = R.activations_from_runs(runs)
+        self.assertEqual(acts[2]["hci"], 0)
+        self.assertEqual(acts[2]["hai"], 0)
+        self.assertTrue(predicate_ok := R.predicate._cognition_free(acts[2]))
+        self.assertEqual(acts[3]["hci"], 1)
+        self.assertFalse(R.predicate._cognition_free(acts[3]))
+
+    def test_stale_filter_keeps_only_fencing_rejections(self):
+        failures = [{"epoch": 1, "error": "Hold: STALE_FENCING_EPOCH"}, {"epoch": 2, "error": "other"}]
+        self.assertEqual(R.stale_from_release_failures(failures), [{"epoch": 1, "error": "Hold: STALE_FENCING_EPOCH"}])
 
 
 if __name__ == "__main__":
