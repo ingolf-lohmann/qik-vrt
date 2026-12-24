@@ -44,7 +44,19 @@ def _load(name: str):
         raise RequestBlocked("TRUSTED_HELPER_MISSING:" + name)
     spec = importlib.util.spec_from_file_location(name, source)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # A module executed from a file spec must be registered before it runs:
+    # @dataclass (and anything else resolving cls.__module__) looks it up in
+    # sys.modules and fails with AttributeError otherwise.
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+        raise
     return module
 
 
