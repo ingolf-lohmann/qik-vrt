@@ -163,22 +163,35 @@ class WorkflowStormTests(unittest.TestCase):
 class QuotaGovernorTests(unittest.TestCase):
     """docs/QIKVRT_QUOTA_GOVERNOR_V1.md: the real controller step against a simulated quota."""
 
-    def decide(self, remaining, left, reserve=40, event="workflow_run", limit=1000, raw=None, status=200):
+    def decide(self, remaining, left, reserve=40, event="workflow_run", limit=1000, raw=None, status=200,
+               remembered=None, outputs=None, calls=None):
         text = (WORKFLOWS / "qikvrt_quota_governor.yml").read_text(encoding="utf-8")
         body = text[text.index("        run: |\n") + len("        run: |\n"):]
+        body = body.split("\n      - name:", 1)[0] + "\n"     # only the decision script
         body = "".join(line[10:] if line.strip() else line for line in body.splitlines(True))
         with tempfile.TemporaryDirectory() as directory:
             folder = pathlib.Path(directory)
             answer = raw if raw is not None else (
                 f"HTTP/2.0 {status} X\\r\\nX-Ratelimit-Limit: {limit}\\r\\nX-Ratelimit-Remaining: {remaining}\\r\\n"
                 f"X-Ratelimit-Reset: {1_000_000 + left}\\r\\n\\r\\n{{\"x-ratelimit-remaining: 5000\": 1}}\\n")
-            for name, script in (("gh", f"printf '{answer}'; exit {int(status != 200)}"), ("date", "echo 1000000")):
+            if remembered is not None:
+                (folder / ".qikvrt-quota").mkdir()
+                (folder / ".qikvrt-quota" / "refused_until").write_text(f"{remembered}\n")
+            gh = f"echo call >> {folder / 'calls'}; printf '{answer}'; exit {int(status != 200)}"
+            for name, script in (("gh", gh), ("date", "echo 1000000")):
                 (folder / name).write_text("#!/bin/bash\n" + script + "\n")
                 (folder / name).chmod(0o700)
             env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "RESERVE": str(reserve),
                    "GITHUB_REPOSITORY": "o/r", "BURST": "35", "MARGIN": "100", "EVENT_NAME": event, "GITHUB_OUTPUT": str(folder / "out")}
-            subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
-            return (folder / "out").read_text() == "admit=true\n"
+            subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10, cwd=folder)
+            lines = dict(line.split("=", 1) for line in (folder / "out").read_text().splitlines())
+            if outputs is not None:
+                outputs.update(lines)
+                memory = folder / ".qikvrt-quota" / "refused_until"
+                outputs["memory"] = memory.read_text().strip() if memory.exists() else ""
+            if calls is not None:
+                calls.append((folder / "calls").read_text().count("call") if (folder / "calls").exists() else 0)
+            return lines.get("admit") == "true"
 
     def test_reserve_pacing_release_and_unreadable_quota(self):
         self.assertTrue(self.decide(1000, 3600))           # after the release
@@ -205,6 +218,33 @@ class QuotaGovernorTests(unittest.TestCase):
             self.assertEqual(text.count("needs.quota.outputs.admit == 'true'"), jobs, name)
             clock = "QIKVRT reflexive repository watchdog" if "continuation" in name else "QIKVRT watchdog periodic wakeup"
             self.assertIn(clock, text[:text.index("\njobs:")], name)
+
+    def test_a_refusal_is_remembered_until_its_reset(self):
+        # docs/QIKVRT_GOVERNOR_REFUSAL_MEMORY_20261224.md
+        out = {}
+        self.assertFalse(self.decide(0, 1200, status=403, outputs=out))
+        self.assertEqual((out["remember"], out["memory"]), ("1001200", "1001200"))
+        out = {}
+        self.assertFalse(self.decide(900, 1000, status=403, outputs=out, raw="HTTP/2.0 403 X\\r\\n\\r\\n{}"))
+        self.assertEqual(out["remember"], "")                 # no readable reset: nothing to remember
+
+    def test_a_remembered_refusal_throttles_without_a_call_until_its_reset(self):
+        calls = []
+        self.assertFalse(self.decide(4000, 3000, remembered=1000500, calls=calls))
+        self.assertEqual(calls, [0])                         # no measuring call while remembered
+        self.assertTrue(self.decide(4000, 3600, remembered=999999, calls=calls))   # reset passed
+        self.assertEqual(calls[-1], 1)
+        self.assertTrue(self.decide(0, 3000, event="workflow_dispatch", remembered=1000500))
+
+    def test_the_memory_lives_in_the_actions_cache_not_the_rest_api(self):
+        text = (WORKFLOWS / "qikvrt_quota_governor.yml").read_text(encoding="utf-8")
+        steps = text[text.index("    steps:\n"):].split("\n      - name:")
+        self.assertIn("uses: actions/cache/restore@", steps[1])
+        self.assertIn("restore-keys: qikvrt-quota-refusal-\n", steps[1])
+        self.assertIn("uses: actions/cache/save@", steps[-1])
+        self.assertIn("if: steps.decide.outputs.remember != ''\n", steps[-1])
+        for step in (steps[1], steps[-1]):
+            self.assertIn("continue-on-error: true", step)
 
 
 if __name__ == "__main__":
