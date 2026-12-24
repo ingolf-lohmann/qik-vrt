@@ -5,17 +5,18 @@
 
 The repository fetches its next backlog item by itself: after one item is
 processed, the executor asks again and processes the next, until no item is
-executable by this vantage. It runs on a GitHub-hosted runner, which has two
-capabilities a proxied assistant session lacks: an un-proxied network vantage
-and an independent GitHub client.
+executable by this vantage. The handlers run inside the virtual Mega ST
+(tools/qikvrt_megast_executor.py), activated on a GitHub-hosted runner. That
+vantage has capabilities a proxied assistant session lacks: an un-proxied
+network, an independent GitHub client and the MC68000 machine itself.
 
 Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
 - Only items with authorization=granted, gate=none, a capability this runner
   has, and an allowlisted ``runner_handler`` are executed. Handlers are code in
   this file; the backlog JSON names a handler, it never supplies commands.
-- Every handler is read-only. The executor has no repository write right:
-  receipts are this workflow run's own artifact, carried forward by the next
-  run reading the previous successful run's artifact back.
+- Every handler is read-only and runs without any repository write right.
+  Receipts, epoch and lease are kept in one fenced state ref, written only by
+  the claim and release jobs, which run no handler.
 - A receipt is bound to the item's canonical digest; editing the item voids
   its receipt. Only state DONE completes an item; ATTEMPTED never does.
 - human_production gates and owner decisions are surfaced, never executed.
@@ -27,6 +28,7 @@ import datetime
 import hashlib
 import http.client
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -34,6 +36,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
@@ -43,7 +46,7 @@ _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT 
 selector = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(selector)
 
-RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool"})
+RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool", "needs_megast"})
 RECEIPT_SCHEMA = "qikvrt_backlog_receipt_v1"
 CARRY_SCHEMA = "qikvrt_backlog_receipts_v1"
 ARTIFACT_NAME = "qikvrt-backlog-receipts"
@@ -226,9 +229,133 @@ def handle_independent_github_readback(item: Mapping[str, Any], ctx: Mapping[str
             "findings": {"client": "github-actions-runner/GITHUB_TOKEN", "pull_requests": results}}
 
 
+def handle_m68k_program_conformance(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Run the repository's own MC68000 programs on the machine that is present.
+
+    Inside the Mega ST that is MC68000 code under qemu-m68k; the verifier runs the
+    same sources natively. DONE here means "ran"; equality is decided there.
+    """
+    from tools import qikvrt_megast_executor as megast
+    compiler = list(ctx.get("compiler", ["m68k-linux-gnu-gcc", "-m68000", "-static"]))
+    runner = list(ctx.get("runner", ["qemu-m68k"]))
+    root = pathlib.Path(ctx.get("root", ROOT))
+    with tempfile.TemporaryDirectory() as folder:
+        probe = megast.build(root / megast.PROBE, pathlib.Path(folder) / "probe", compiler)
+        ran = subprocess.run([*runner, str(probe)], capture_output=True, text=True, timeout=60)
+        kernel = megast.build(root / megast.KERNEL, pathlib.Path(folder) / "admission", compiler)
+        table = []
+        for bits in itertools.product((0, 1), repeat=6):
+            for fence in ((1, 1), (1, 2), (0, 0)):
+                decision = megast.decide([*runner, str(kernel)], [*bits, *fence])
+                table.append([*bits, *fence, decision["D0"], decision["D4"]])
+    lines = ran.stdout.splitlines()
+    return {"state": "DONE" if ran.returncode == 0 else "ATTEMPTED",
+            "cause": "MC68000_PROGRAMS_EXECUTED" if ran.returncode == 0 else "PROBE_EXIT_NONZERO",
+            "findings": {"arch": lines[0] if lines else None, "contract": lines[1:], "decisions": len(table),
+                         "decision_table_sha256": hashlib.sha256(json.dumps(table).encode()).hexdigest()}}
+
+
+def _http_json(path: str, token: bool) -> tuple[int, Any]:
+    """GitHub REST read returning (status, body); never raises on HTTP status."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "qikvrt-node-readback"}
+    if token and os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    request = urllib.request.Request("https://api.github.com/" + path, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as reply:
+            return reply.status, json.load(reply)
+    except urllib.error.HTTPError as exc:
+        return exc.code, None
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return 0, {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def registered_nodes(root: pathlib.Path) -> dict[str, str]:
+    """Dynamic node discovery from the normative role policy (role -> owner/name)."""
+    spec = importlib.util.spec_from_file_location("qikvrt_workflow_executor_roles", root / "tools" / "qikvrt_workflow_executor.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.load_repository_roles(root)
+
+
+def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Cross-node HEAD/TREE observation of every registered node (A08.1, part 1).
+
+    A node is identified by (host, owner/name, numeric repository id), never by a
+    local checkout directory, so equally named repositories cannot collide. Each
+    node is read twice: anonymously and with the vantage's own token, so that
+    "absent", "private" and "not granted" stay distinguishable.
+    """
+    root = pathlib.Path(ctx.get("root", ROOT))
+    http_get: Callable[[str, bool], tuple[int, Any]] = ctx.get("http", _http_json)
+    nodes = ctx.get("nodes") or registered_nodes(root)
+    observed, unreadable = {}, []
+    for role, repository in sorted(nodes.items()):
+        entry: dict[str, Any] = {"repository": repository, "clients": {}}
+        for client, token in (("anonymous", False), ("vantage_token", True)):
+            status, meta = http_get(f"repos/{repository}", token)
+            view: dict[str, Any] = {"repo_status": status}
+            if status == 200 and isinstance(meta, Mapping):
+                view.update(id=meta.get("id"), private=meta.get("private"), default_branch=meta.get("default_branch"))
+                branch = meta.get("default_branch") or "main"
+                ref_status, ref = http_get(f"repos/{repository}/git/ref/heads/{branch}", token)
+                view["ref_status"] = ref_status
+                head = (ref or {}).get("object", {}).get("sha") if ref_status == 200 else None
+                if head:
+                    commit_status, commit = http_get(f"repos/{repository}/git/commits/{head}", token)
+                    view.update(head=head, tree=(commit or {}).get("tree", {}).get("sha") if commit_status == 200 else None)
+            entry["clients"][client] = view
+        seen = [v for v in entry["clients"].values() if v.get("head") and v.get("tree")]
+        ids = {v.get("id") for v in seen}
+        if seen and len(ids) == 1:
+            entry.update(identity=["github.com", repository, ids.pop()], head=seen[0]["head"], tree=seen[0]["tree"])
+        else:
+            statuses = ",".join(f"{c}={v['repo_status']}" for c, v in entry["clients"].items())
+            unreadable.append(f"{role}:{statuses}")
+        observed[role] = entry
+    ok = not unreadable
+    return {"state": "DONE" if ok else "ATTEMPTED",
+            "cause": "ALL_REGISTERED_NODES_OBSERVED" if ok else "NODE_UNREADABLE " + " ".join(unreadable),
+            "findings": {"nodes": observed,
+                         "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
+
+
+def handle_falsification_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only rehearsal obligation (handler taken over from #864).
+
+    A pure function of the pinned commit: the sorted backlog ids, bound by digest.
+    Whoever continues an interrupted unit at the same commit must find the same.
+    """
+    root = pathlib.Path(ctx.get("root", ROOT))
+    ids = sorted(str(it.get("id")) for it in selector.load(str(root / "docs" / "QIKVRT_BACKLOG.json")))
+    return {"state": "DONE", "cause": "FALSIFICATION_PROBE_OBSERVED",
+            "findings": {"item_count": len(ids), "probe_sha256": hashlib.sha256(json.dumps(ids).encode()).hexdigest()}}
+
+
+def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Observe the same subject again, independently of the executor, and compare."""
+    name = item["runner_handler"]
+    if name == "m68k_program_conformance":
+        ctx = {**ctx, "compiler": ["gcc"], "runner": []}
+    try:
+        again = HANDLERS[name](item, ctx)
+    except Exception as exc:  # an unobservable effect is not a verified effect
+        return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
+    keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
+            "independent_github_readback": ("pull_requests",),
+            "node_readback": ("identities",),
+            "falsification_probe": ("probe_sha256",)}.get(name, ())
+    same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
+            and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
+    return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
+    "m68k_program_conformance": handle_m68k_program_conformance,
+    "node_readback": handle_node_readback,
+    "falsification_probe": handle_falsification_probe,
 }
 
 
