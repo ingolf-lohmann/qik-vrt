@@ -96,6 +96,41 @@ Only `ACTIVE` counts as work still to be done. `AWAITING_VERIFICATION` is not
 fulfilled until there is an independent verification against the acceptance
 predicate.
 
+## Verification queue
+
+Each `AWAITING_VERIFICATION` obligation gets the **most demanding**
+verification class that its evidence requires. Unknown effort is never treated
+as low.
+
+| Class | Condition | Initial prior (Principal, 24.12., **uncalibrated**) |
+|---|---|---|
+| `V1_QUALIFY_EXISTING_EVIDENCE` | an executor receipt exists | 1–5 min |
+| `V2_DETERMINISTIC_READBACK` | merged changes touch only non-executable files | 5–15 min |
+| `V3_REGRESSION_RERUN` | merged changes touch `tests/`; the test modules are the **shared evidence key** | 15–60 min |
+| `V4_INTEGRATION_TEST` | executable code changed without a test change | 1–4 h |
+| `V5_PRODUCTIVE_EFFECT` | workflows or runtime changed, or a capability outside the session | capability-dependent |
+| `V0_ACCEPTANCE_PREDICATE_MISSING` | maintained `done` without any evidence | unknown |
+| `VX_UNCLASSIFIED` | the change set is not fully known | unknown |
+
+Change sets come from the merge or squash commit (`merge_commit_sha`)
+compared with its first parent, read from the local clone only. A revert
+removes a PR's changes from consideration. One qualified test run can serve
+several obligations, provided each test module is mapped to its obligations
+explicitly.
+
+## Progress timestamps
+
+`first_observed_at` is the oldest creation date among an obligation's
+carriers. Four more fields exist in the schema, but no carrier supplies them
+yet; they are to be derived from the event ledger:
+
+- `last_attempt_at`
+- `last_verified_progress_at`
+- `blocked_since`
+- `next_reassessment_at`
+
+A repeated observation never sets `last_verified_progress_at`.
+
 ## KPIs
 
 - `obligation_inventory_coverage`: share of obligations that have a backlog carrier.

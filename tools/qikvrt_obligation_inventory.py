@@ -56,6 +56,26 @@ Rules (all deterministic, pure functions of the snapshot):
   ACTIVE (OPEN, IN_PROGRESS), AWAITING_VERIFICATION (IMPLEMENTED_UNVERIFIED,
   EXECUTOR_RECEIPT_DONE, MAINTAINED_DONE_WITHOUT_EVIDENCE) and
   CLOSED_UNFULFILLED (no effect, superseded or abandoned).
+* Verification queue (AWAITING_VERIFICATION only). Each obligation gets the
+  most demanding verification class its evidence requires (unknown never
+  counts as cheap):
+    V1 QUALIFY_EXISTING_EVIDENCE  an executor receipt exists
+    V2 DETERMINISTIC_READBACK     merged changes touch only non-executable files
+    V3 REGRESSION_RERUN           merged changes touch tests/ -- the evidence key
+                                  is the set of test modules, shared across
+                                  obligations, so one run can serve many
+    V4 INTEGRATION_TEST           executable code changed without a test change
+    V5 PRODUCTIVE_EFFECT          workflows / runtime effect, or a non-session
+                                  capability
+    V0 ACCEPTANCE_PREDICATE_MISSING  maintained done without any evidence
+    VX UNCLASSIFIED               change set unknown -- effort unknown
+  Class priors are the Principal's uncalibrated parameters (2026-12-24) and are
+  marked calibrated=false; per-obligation estimates stay null.
+* Progress timestamps: first_observed_at is the oldest carrier creation;
+  last_attempt_at, last_verified_progress_at, blocked_since and
+  next_reassessment_at are schema fields that no carrier provides yet (to be
+  derived from the event ledger); a repeated observation never sets
+  last_verified_progress_at.
 * Storm guards: the snapshot is collected once with list endpoints only; the
   inventory carries a semantic digest; ``derive --previous`` reports
   ``changed: false`` and writes nothing when the digest is unchanged.
@@ -138,7 +158,8 @@ def _carriers(snapshot: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         out[f"pr:{pr['number']}"] = {"kind": "pr", "ref": pr["number"], "created": pr.get("created_at", ""),
                                      "title": pr.get("title", ""), "text": pr.get("body") or "",
                                      "state": "merged" if pr.get("merged_at") else pr.get("state", "open"),
-                                     "head_ref": pr.get("head_ref", ""), "draft": bool(pr.get("draft"))}
+                                     "head_ref": pr.get("head_ref", ""), "draft": bool(pr.get("draft")),
+                                     "files": pr.get("merged_files")}
     return out
 
 
@@ -217,6 +238,38 @@ def _status(members: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     if members and all(m["kind"] == "backlog" for m in members):
         return "MAINTAINED_DONE_WITHOUT_EVIDENCE"
     return "CLOSED_UNFULFILLED"
+
+
+VCLASS_PRIOR = {  # Principal's initial, uncalibrated parameters (2026-12-24 13:12 CET)
+    "V1_QUALIFY_EXISTING_EVIDENCE": "1-5 min", "V2_DETERMINISTIC_READBACK": "5-15 min",
+    "V3_REGRESSION_RERUN": "15-60 min", "V4_INTEGRATION_TEST": "1-4 h",
+    "V5_PRODUCTIVE_EFFECT": "capability-dependent", "V0_ACCEPTANCE_PREDICATE_MISSING": None,
+    "VX_UNCLASSIFIED": None}
+VORDER = ["V1_QUALIFY_EXISTING_EVIDENCE", "V2_DETERMINISTIC_READBACK", "V3_REGRESSION_RERUN",
+          "V4_INTEGRATION_TEST", "V5_PRODUCTIVE_EFFECT"]
+EXECUTABLE = re.compile(r"\.(py|js|mjs|cjs|ts|tsx|jsx|sh|lean|rs|go|c|h|cpp|java|kt|swift|sql|toml|ya?ml)$|(^|/)Makefile$")
+PRODUCTIVE = re.compile(r"^(\.github/workflows/|runtime/|deploy/|infra/)")
+GENERATED = {"REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt"}
+
+
+def verification_class(status: str, files: Sequence[str] | None, capability: str | None) -> tuple[str, list[str]]:
+    """(class, shared evidence key) -- the most demanding class wins."""
+    if status == "EXECUTOR_RECEIPT_DONE":
+        return "V1_QUALIFY_EXISTING_EVIDENCE", []
+    if status == "MAINTAINED_DONE_WITHOUT_EVIDENCE":
+        return "V0_ACCEPTANCE_PREDICATE_MISSING", []
+    if files is None:
+        return "VX_UNCLASSIFIED", []
+    real = [f for f in files if f not in GENERATED]
+    tests = sorted({f for f in real if f.startswith("tests/") and f.endswith(".py")})
+    if (capability and capability not in ("in_session", "needs_megast")) or any(PRODUCTIVE.match(f) for f in real):
+        return "V5_PRODUCTIVE_EFFECT", tests
+    code = [f for f in real if EXECUTABLE.search(f) and not f.startswith("tests/")]
+    if code and not tests:
+        return "V4_INTEGRATION_TEST", []
+    if tests:
+        return "V3_REGRESSION_RERUN", tests
+    return "V2_DETERMINISTIC_READBACK", []
 
 
 def _previous_index(previous: Mapping[str, Any] | None) -> tuple[dict[str, str], dict[str, str]]:
@@ -307,7 +360,20 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
                                               and (a in keys or b in keys)}),
             "acceptance_predicate": None, "independent_verification": None,
             "estimate": None,
+            "first_observed_at": min((m["created"] for m in members if m["created"]), default=None),
+            "last_attempt_at": None, "last_verified_progress_at": None,
+            "blocked_since": None, "next_reassessment_at": None,
         })
+        if BUCKET[status] == "AWAITING_VERIFICATION":
+            merged_files = None
+            effective = [m for m in prs if m["state"] == "merged" and m["key"] not in reverted
+                         and not REVERT.search(f"{m['title']}\n{m['text']}")]
+            if effective and all(m.get("files") is not None for m in effective):
+                merged_files = sorted({f for m in effective for f in m["files"]})
+            vclass, key = verification_class(status, merged_files,
+                                             backlog[0]["capability"] if backlog else None)
+            obligations[-1]["verification"] = {"class": vclass, "shared_evidence": key,
+                                               "prior": VCLASS_PRIOR[vclass], "calibrated": False}
     for ob in obligations:
         ob["depends_on"] = sorted({identity_of[b] for a, b in depends
                                    if identity_of.get(a) == ob["identity"] and identity_of[b] != ob["identity"]})
@@ -347,6 +413,19 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
         "equivalence_candidates": sum(len(o["equivalence_candidates"]) for o in obligations),
         "identity_unique": True,
     }
+    queue = [o for o in obligations if o["lifecycle"] == "AWAITING_VERIFICATION"]
+    shared: dict[str, list[str]] = {}
+    for o in queue:
+        for module in o["verification"]["shared_evidence"]:
+            shared.setdefault(module, []).append(o["identity"])
+    kpis["verification_queue"] = {
+        "size": len(queue),
+        "by_class": {c: sum(1 for o in queue if o["verification"]["class"] == c)
+                     for c in sorted({o["verification"]["class"] for o in queue})},
+        "regression_obligations": sum(1 for o in queue if o["verification"]["class"] == "V3_REGRESSION_RERUN"),
+        "distinct_test_modules": len(shared),
+        "test_modules_shared_by_2_or_more": sum(1 for v in shared.values() if len(v) > 1),
+    }
     body = {"schema": SCHEMA, "source": {k: snapshot.get(k) for k in ("repository", "main_head", "collected_at")},
             "kpis": kpis, "obligations": obligations, "identity_succession": succession,
             "limits": ["activation provenance: no carrier records an activation origin (Principal, cognitive node, "
@@ -373,6 +452,18 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], text=True, capture_output=True, check=True).stdout
 
 
+def _merged_files(commit: str | None) -> list[str] | None:
+    """Files of the merge (or squash) commit against its first parent, from the local
+    clone only; None when the object is not available (never guessed)."""
+    if not commit or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    result = subprocess.run(["git", "diff-tree", "--no-commit-id", "-r", "--name-only", "-m", "--first-parent",
+                             "--no-renames", commit], text=True, capture_output=True, check=False)
+    if result.returncode:
+        return None
+    return sorted({line for line in result.stdout.split("\n") if line})
+
+
 def collect(repository: str, remote: str = "origin") -> dict[str, Any]:
     main_head = _git("rev-parse", f"{remote}/main").strip()
     backlog = json.loads(_git("show", f"{main_head}:docs/QIKVRT_BACKLOG.json"))
@@ -391,7 +482,9 @@ def collect(repository: str, remote: str = "origin") -> dict[str, Any]:
                     "created_at": i["created_at"], "state": i["state"]} for i in issues],
         "pulls": [{"number": p["number"], "title": p["title"], "body": p.get("body") or "",
                    "created_at": p["created_at"], "state": p["state"], "merged_at": p.get("merged_at"),
-                   "head_ref": p["head"]["ref"], "draft": p.get("draft", False)} for p in pulls],
+                   "head_ref": p["head"]["ref"], "draft": p.get("draft", False),
+                   "merged_files": _merged_files(p.get("merge_commit_sha")) if p.get("merged_at") else None}
+                  for p in pulls],
         "executor": executor,
         "admitted_capabilities": ["in_session", "needs_megast"],
     }

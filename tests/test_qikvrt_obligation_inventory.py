@@ -153,6 +153,67 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(out.read_bytes(), inv.canon(self.inv))
 
 
+class VerificationQueueTests(unittest.TestCase):
+    """The most demanding class wins; unknown is never cheap; tests are shared evidence."""
+
+    def test_class_rules(self):
+        c = inv.verification_class
+        self.assertEqual(c("EXECUTOR_RECEIPT_DONE", None, None)[0], "V1_QUALIFY_EXISTING_EVIDENCE")
+        self.assertEqual(c("MAINTAINED_DONE_WITHOUT_EVIDENCE", [], None)[0], "V0_ACCEPTANCE_PREDICATE_MISSING")
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", None, None)[0], "VX_UNCLASSIFIED")
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", ["docs/a.md", "SHA256SUMS.txt"], None)[0],
+                         "V2_DETERMINISTIC_READBACK")
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", ["tools/x.py", "tests/test_x.py"], None),
+                         ("V3_REGRESSION_RERUN", ["tests/test_x.py"]))
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", ["tools/x.py", "docs/a.md"], None)[0], "V4_INTEGRATION_TEST")
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", [".github/workflows/w.yml", "tests/test_x.py"], None)[0],
+                         "V5_PRODUCTIVE_EFFECT")
+        self.assertEqual(c("IMPLEMENTED_UNVERIFIED", ["docs/a.md"], "needs_host")[0], "V5_PRODUCTIVE_EFFECT")
+
+    def test_unknown_effort_is_never_a_low_prior(self):
+        self.assertIsNone(inv.VCLASS_PRIOR["VX_UNCLASSIFIED"])
+        self.assertIsNone(inv.VCLASS_PRIOR["V0_ACCEPTANCE_PREDICATE_MISSING"])
+
+    def test_queue_shares_test_modules_and_ignores_reverted_changes(self):
+        snap = snapshot()
+        files = {10: ["tools/clock.py", "tests/test_clock.py"], 11: ["tools/stamps.py"],
+                 12: ["tools/stamps.py"], 90: ["tools/other.py", "tests/test_clock.py"]}
+        snap["pulls"].append(pr(90, "feat: other", merged=True))
+        for p in snap["pulls"]:
+            p["merged_files"] = files.get(p["number"]) if p["merged_at"] else None
+        out = inv.derive(snap)
+        a3 = by_anchor(out, "backlog:A3")["verification"]
+        self.assertEqual(a3["class"], "V3_REGRESSION_RERUN")          # reverted pr:11 code does not count
+        self.assertFalse(a3["calibrated"])
+        q = out["kpis"]["verification_queue"]
+        self.assertEqual(q["distinct_test_modules"], 1)
+        self.assertEqual(q["test_modules_shared_by_2_or_more"], 1)
+        self.assertEqual(by_anchor(out, "backlog:E1")["verification"]["class"], "V1_QUALIFY_EXISTING_EVIDENCE")
+        self.assertNotIn("verification", by_anchor(out, "backlog:O1"))  # ACTIVE: not in the queue
+
+    def test_reverted_code_does_not_raise_the_class(self):
+        snap = snapshot()
+        files = {10: ["docs/clock.md"], 11: ["tools/stamps.py"], 12: ["tools/stamps.py"]}
+        for p in snap["pulls"]:
+            p["merged_files"] = files.get(p["number"]) if p["merged_at"] else None
+        self.assertEqual(by_anchor(inv.derive(snap), "backlog:A3")["verification"]["class"],
+                         "V2_DETERMINISTIC_READBACK")
+
+    def test_partial_change_knowledge_stays_unclassified(self):
+        snap = snapshot()
+        for p in snap["pulls"]:
+            p["merged_files"] = ["docs/a.md"] if p["number"] == 10 else None
+        snap["pulls"].append(dict(pr(91, "feat: base clock part 2", merged=True), merged_files=None))
+        snap["backlog"][1]["notes"] = "implemented in #10 and #91"
+        self.assertEqual(by_anchor(inv.derive(snap), "backlog:A3")["verification"]["class"], "VX_UNCLASSIFIED")
+
+    def test_repeated_observation_never_sets_progress(self):
+        first = inv.derive(snapshot())
+        second = inv.derive(snapshot(), first)
+        for ob in second["obligations"]:
+            self.assertIsNone(ob["last_verified_progress_at"])
+
+
 class IdentityPersistenceTests(unittest.TestCase):
     """Falsification of identity loss, false split and lossless succession."""
 
