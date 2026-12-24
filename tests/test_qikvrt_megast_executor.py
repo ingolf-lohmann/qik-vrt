@@ -99,6 +99,26 @@ class Lifecycle(unittest.TestCase):
             M.release(self.control, old, self.verification(old), [item()], T0)
         self.assertEqual(M.release(self.control, new, self.verification(new), [item()], T0)["done"], ["E1"])
 
+    def test_the_successor_continues_the_interrupted_unit_not_a_replacement(self):
+        old = self.claim(run=1)
+        self.control.runs[1] = "completed"
+        # Between crash and recovery main moved on: a replanning successor would bind a new unit.
+        new = M.claim(self.control, [item()], run_id=2, attempt=1, main_head="f" * 40, now=T0)
+        self.assertEqual((new["reason"], new["recovered_from_epoch"]), ("RESUMED", old["epoch"]))
+        self.assertEqual((new["items"], new["main_head"], new["images"]), (old["items"], old["main_head"], old["images"]))
+        with self.assertRaisesRegex(M.Hold, "STALE_FENCING_EPOCH"):
+            M.release(self.control, old, self.verification(old), [item()], T0)
+
+    def test_a_unit_that_keeps_crashing_is_resumed_a_bounded_number_of_times(self):
+        reasons = []
+        for run in range(1, 8):
+            plan = M.claim(self.control, [item()], run_id=run, attempt=1, main_head=MAIN, now=T0)
+            self.control.runs[run] = "completed"
+            reasons.append(plan["reason"])
+        self.assertEqual(reasons[0], "CLAIMED")
+        self.assertEqual(reasons[1:1 + M.MAX_DIRECT_SUCCESSORS], ["RESUMED"] * M.MAX_DIRECT_SUCCESSORS)
+        self.assertNotIn("RESUMED", reasons[1 + M.MAX_DIRECT_SUCCESSORS:2 + M.MAX_DIRECT_SUCCESSORS])
+
     def test_an_unreachable_owner_is_succeeded_when_its_lease_expires(self):
         self.claim(run=1)
         self.assertFalse(self.claim(run=2, now=T0 + M.LEASE - dt.timedelta(seconds=1))["work"])
