@@ -149,9 +149,21 @@ def technical_update_plan(snapshot, reviews, statuses, marker):
                and (x.get("creator") or {}).get("login") == "github-actions[bot]"]
     latest = max(trusted, key=lambda x: (str(x.get("created_at", "")), int(x.get("id", 0))), default={})
     same = latest.get("state") == state and latest.get("description") == description
-    action = "NOOP" if same and not review_required else "REVIEW_AND_STATUS" if review_required else "STATUS_ONLY"
+    # GitHub dismisses stale approvals on push, never stale change requests, and
+    # this executor records a non-adverse disposition only as COMMENT. Without
+    # this its own REQUEST_CHANGES on a superseded head (e.g. from an API-quota
+    # 403) would block the pull request forever. Only this executor's own
+    # marked change requests on other heads, only after APPROVE on this head.
+    dismiss = sorted(int(x["id"]) for x in reviews
+                     if decision["state"] == "APPROVE" and x.get("state") == "CHANGES_REQUESTED"
+                     and (x.get("user") or {}).get("login") == "github-actions[bot]"
+                     and x.get("commit_id") != snapshot["head_sha"]
+                     and isinstance(x.get("body"), str) and x["body"].startswith(f"<!-- {marker} head=")
+                     and isinstance(x.get("id"), int))
+    action = ("NOOP" if same and not review_required and not dismiss
+              else "REVIEW_AND_STATUS" if review_required else "STATUS_ONLY")
     return {"schema": "qikvrt_technical_review_update/v1", "action": action,
-            "review_required": review_required, "evidence_sha256": key,
+            "review_required": review_required, "evidence_sha256": key, "dismiss_review_ids": dismiss,
             "status_state": state, "status_description": description, "decision": decision}
 
 
