@@ -68,7 +68,7 @@ class ConsumerGuards(unittest.TestCase):
         import hashlib
         data = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049")
+                         "bf1600e908d7277b47f701097fee4e2232e95989a8d4705305440d6bf50b7297")
 
 if __name__ == "__main__":
     unittest.main()

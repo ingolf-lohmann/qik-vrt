@@ -18,6 +18,7 @@ on:
       - "QIK-VRT global claim completion"
       - "QIKVRT Batch-003 remaining subject disposition"
       - "QIKVRT adaptive runtime"
+      - "QIKVRT watchdog periodic wakeup" # replay of throttled follow-ups
     types: [completed]
   push:
     branches: [main]
@@ -55,9 +56,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  pre-deadlock-observation:
+  # Only follow-ups of other workflows are governed (docs/QIKVRT_QUOTA_GOVERNOR_V1.md); pushes,
+  # pull requests, issues and explicit starts are first-order events and always run.
+  quota:
     if: >-
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      github.event_name == 'workflow_run' && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 10
+
+  pre-deadlock-observation:
+    needs: quota
+    if: >-
+      !cancelled() && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      && (github.event_name != 'workflow_run' || needs.quota.outputs.admit == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

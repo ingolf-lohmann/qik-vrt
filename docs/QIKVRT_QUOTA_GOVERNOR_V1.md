@@ -28,11 +28,19 @@ mindestens so groß ist wie
 
 | Workflow | Reserve |
 |---|---|
-| CI, Prüf-Gates, Watchdog, Rundlaufkette | ungeregelt |
+| CI, Prüf-Gates, Rundlaufkette | ungeregelt |
+| Watchdog: Pushes, Pull Requests, Issues, Start von Hand | ungeregelt |
+| Watchdog: Folgeläufe anderer Workflows (`workflow_run`) | 10 % |
 | Promotion | 30 % |
 | Draft-PR-Fortsetzung | 40 % |
 | Issue-Agent-Abschluss | 50 % |
 | Backlog-Executor | folgt nach PR #833 |
+
+**Befund vom 2026-12-24, 16:40 UTC:** In knapp einer Stunde liefen über 1.000 Workflow-Läufe, 974 davon als Folgeläufe.
+Der Watchdog war mit 214 Läufen je Stunde der größte ungeregelte Verbraucher; 43 davon scheiterten am erschöpften
+Kontingent und blockierten damit die Prüf-Gates. Seine Folgeläufe sind deshalb geregelt, mit der niedrigsten Reserve, damit
+er Vorrang vor der Promotion behält. Erstes-Ordnung-Ereignisse bleiben ungeregelt; gedrosselte Folgeläufe holt der
+periodische Weckruf nach.
 
 Ein ausdrücklicher Start von Hand wird immer zugelassen. Ist das Kontingent nicht lesbar, wird gedrosselt.
 

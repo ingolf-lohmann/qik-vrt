@@ -206,6 +206,19 @@ class QuotaGovernorTests(unittest.TestCase):
             clock = "QIKVRT reflexive repository watchdog" if "continuation" in name else "QIKVRT watchdog periodic wakeup"
             self.assertIn(clock, text[:text.index("\njobs:")], name)
 
+    def test_watchdog_follow_ups_are_governed_and_first_order_events_are_not(self):
+        # 2026-12-24: 214 watchdog runs per hour, 43 of them failing on the exhausted quota.
+        text = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_text(encoding="utf-8").replace('\\"', '"')
+        jobs = text[text.index("\njobs:"):]
+        self.assertIn("uses: ./.github/workflows/qikvrt_quota_governor.yml", jobs)
+        self.assertIn("reserve_percent: 10", jobs)
+        self.assertEqual(jobs.count("    needs: quota\n"), 1)
+        self.assertIn("(github.event_name != 'workflow_run' || needs.quota.outputs.admit == 'true')", jobs)
+        self.assertIn("github.event_name == 'workflow_run' && !(" + IDLE + ")", jobs)
+        self.assertIn('"QIKVRT watchdog periodic wakeup"', text[:text.index("\njobs:")])
+        for reserve in re.findall(r"reserve_percent: (\d+)", (WORKFLOWS / "qikvrt_expected_head_promotion.yml").read_text()):
+            self.assertLess(10, int(reserve))  # the watchdog keeps priority over promotion
+
 
 if __name__ == "__main__":
     unittest.main()
