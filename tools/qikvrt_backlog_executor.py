@@ -125,6 +125,36 @@ def _https_probe(host: str, path: str = "/", timeout: float = 20.0) -> dict[str,
     return out
 
 
+def _origin_direct(host: str, timeout: float = 20.0) -> dict[str, Any]:
+    """Direct origin TLS to EACH resolved address with SNI and hostname
+    verification. Unlike a connection to the public name (which can test only a
+    fronting proxy's TLS termination), this confirms that the origin host itself
+    serves a valid, hostname-matching certificate for the name -- the machine
+    check that an O2 fix actually took. Read-only."""
+    out: dict[str, Any] = {"host": host, "results": []}
+    try:
+        out["addresses"] = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
+    except OSError as exc:
+        out["dns_error"] = f"{type(exc).__name__}: {exc}"
+        out["all_valid"] = False
+        return out
+    for ip in out["addresses"]:
+        entry: dict[str, Any] = {"address": ip}
+        try:
+            verify = ssl.create_default_context()  # check_hostname + CA verification against `host`
+            with socket.create_connection((ip, 443), timeout=timeout) as raw:
+                with verify.wrap_socket(raw, server_hostname=host) as tls:
+                    cert = tls.getpeercert()
+                    entry.update(valid=True, tls=tls.version(),
+                                 issuer=dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                                 not_after=cert.get("notAfter"))
+        except (OSError, ssl.SSLError) as exc:
+            entry.update(valid=False, error=f"{type(exc).__name__}: {exc}"[:200])
+        out["results"].append(entry)
+    out["all_valid"] = bool(out["results"]) and all(r.get("valid") for r in out["results"])
+    return out
+
+
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
     """Plain-HTTP read on port 80: does the host serve the name at all?"""
     request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
@@ -187,14 +217,22 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
         return {"state": "ATTEMPTED", "cause": "NO_HOSTS_DECLARED", "findings": {}}
     probe: Callable[[str], dict[str, Any]] = ctx.get("probe", _https_probe)
     dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    direct: Callable[[str], dict[str, Any]] = ctx.get("origin_direct", _origin_direct)
     probes = [probe(h) for h in hosts]
+    origin_direct = [direct(h) for h in hosts]
     dns = {h: {t: dig(h, t) for t in ("A", "AAAA", "CNAME")} for h in hosts}
     zone = ".".join(hosts[0].split(".")[-2:])
     dns["_zone_ns"] = {zone: dig(zone, "NS")}
     plain: Callable[[str], dict[str, Any]] = ctx.get("http_probe", _http_probe)
     http80 = [plain(h) for h in hosts]
     state, cause = classify_origin(probes)
-    return {"state": state, "cause": cause, "findings": {"probes": probes, "http80": http80, "dns": dns}}
+    # Verification contract: once the origin itself serves a valid,
+    # hostname-matching certificate on every resolved address, the fault is
+    # resolved -- this is the machine-checkable confirmation of an O2 fix.
+    if origin_direct and all(o.get("all_valid") for o in origin_direct):
+        state, cause = "DONE", "ORIGIN_DIRECT_TLS_VALID"
+    return {"state": state, "cause": cause,
+            "findings": {"probes": probes, "origin_direct": origin_direct, "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:

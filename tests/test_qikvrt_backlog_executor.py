@@ -40,7 +40,8 @@ class FakeAPI:
 
 def ctx(api=None, probe=None):
     c = {"repository": "o/r", "run_id": "1", "main_sha": "s" * 40, "api": api or FakeAPI(),
-         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200}}
+         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200},
+         "origin_direct": lambda host: {"host": host, "addresses": [], "results": [], "all_valid": False}}
     if probe:
         c["probe"] = probe
     return c
@@ -120,6 +121,16 @@ class Origin(unittest.TestCase):
         new = X.run_loop([item], [], ctx(probe=probe))
         self.assertEqual(seen, ["example.test"])
         self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
+
+    def test_origin_direct_valid_confirms_the_fix(self):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True, "not_after": "Jan 1 2027"}],
+                                        "all_valid": True}
+        new = X.run_loop([item], [], c)
+        self.assertEqual((new[0]["state"], new[0]["cause"]), ("DONE", "ORIGIN_DIRECT_TLS_VALID"))
 
 
 class NodeReadback(unittest.TestCase):
