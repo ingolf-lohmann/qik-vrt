@@ -130,10 +130,14 @@ class Wiring(unittest.TestCase):
         self.assertTrue(X.runner_executable(ix["O4"]))
         self.assertFalse(X.runner_executable(ix["O3"]))
 
-    def test_workflow_is_read_only_unscheduled_and_woken_by_watchdog(self):
+    def test_handlers_have_no_write_right_and_the_workflow_is_woken_by_the_watchdog(self):
         wf = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
         perms = wf.split("permissions:", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("write", perms)
+        jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
+        self.assertEqual(list(jobs), ["claim", "execute", "verify", "release"])
+        for name in ("execute", "verify"):  # the only jobs that run handlers
+            self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
         self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
         self.assertIn("persist-credentials: false", wf)
