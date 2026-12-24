@@ -44,7 +44,13 @@ def _load(name: str):
         raise RequestBlocked("TRUSTED_HELPER_MISSING:" + name)
     spec = importlib.util.spec_from_file_location(name, source)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # A helper's dataclasses resolve their own module while it executes.
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     return module
 
 

@@ -136,6 +136,15 @@ class FencedBranchRequestTests(unittest.TestCase):
         self.assertEqual(list(inspect.signature(fence.publish).parameters), ["api", "plan", "candidate", "effect_ref"])
         self.assertTrue(F.EFFECT_PREFIX.startswith("refs/qikvrt/pr-continuation/effects/"))
 
+    def test_trusted_helpers_load_as_the_workflow_loads_them(self):
+        # The workflow runs this tool as a script; its helpers declare dataclasses,
+        # which need their module registered while it executes.
+        for name in ("qikvrt_autonomous_self_heal", "qikvrt_writer_fence"):
+            sys.modules.pop(name, None)
+            module = F._load(name)
+            self.assertIs(sys.modules[name], module)
+        self.assertTrue(hasattr(F._load("qikvrt_autonomous_self_heal"), "GitHubREST"))
+
     def test_workflow_runs_only_trusted_main_code_serially(self):
         text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
         for required in ("if: github.ref == 'refs/heads/main'", "cancel-in-progress: false",
