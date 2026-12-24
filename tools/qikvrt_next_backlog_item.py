@@ -103,12 +103,58 @@ def select(items):
     }
 
 
+CONTROL_REF = "refs/qikvrt/megast-executor/control"
+
+
+def durable_receipts(root=ROOT, run=None):
+    """Read the executor's durable receipts from the fenced control ref (read-only).
+
+    This is the one existing obligation inventory: the selector reuses it
+    instead of keeping a second status. Returns (receipts, source) where source
+    names the exact control commit, or (None, reason) if it cannot be read --
+    never a silent empty list, which would present fulfilled items as open.
+    """
+    import subprocess
+    run = run or (lambda *a: subprocess.run(["git", "-C", root, *a], capture_output=True, text=True, timeout=60))
+    fetched = run("fetch", "-q", "origin", f"+{CONTROL_REF}:{CONTROL_REF}")
+    head = run("rev-parse", "--verify", "-q", CONTROL_REF)
+    if head.returncode != 0:
+        return None, "CONTROL_REF_UNREADABLE" + ("" if fetched.returncode == 0 else " (fetch failed)")
+    shown = run("show", f"{CONTROL_REF}:state.json")
+    try:
+        state = json.loads(shown.stdout)
+        receipts = list(state["receipts"].values())
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None, "CONTROL_STATE_INVALID"
+    return receipts, f"{CONTROL_REF}@{head.stdout.strip()}"
+
+
+def with_receipts(items, receipts):
+    """Items with status=done where a DONE receipt binds the item's current digest."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("qikvrt_backlog_executor_overlay",
+                                                  os.path.join(ROOT, "tools", "qikvrt_backlog_executor.py"))
+    executor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(executor)
+    return executor.overlay(items, receipts), sorted(executor.valid_done(items, receipts))
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="QIK-VRT backlog selector (read-only).")
     ap.add_argument("--backlog", default=DEFAULT_BACKLOG)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--no-receipts", action="store_true",
+                    help="ignore the executor's durable receipts (JSON status only)")
     args = ap.parse_args(argv[1:])
-    sel = select(load(args.backlog))
+    items = load(args.backlog)
+    receipts_source, receipt_done = "DISABLED", []
+    if not args.no_receipts:
+        receipts, receipts_source = durable_receipts()
+        if receipts is not None:
+            items, receipt_done = with_receipts(items, receipts)
+    sel = select(items)
+    sel["receipts_source"] = receipts_source
+    sel["done_by_durable_receipt"] = receipt_done
     if args.json:
         print(json.dumps(sel, indent=2, ensure_ascii=False))
         return 0
@@ -124,6 +170,7 @@ def main(argv):
     for s in sel["surfaced"]:
         print(f"    - {s['id']}: {s['reason']}")
     print(f"  counts: {sel['counts']}")
+    print(f"  receipts: {sel['receipts_source']} done={sel['done_by_durable_receipt']}")
     return 0
 
 
