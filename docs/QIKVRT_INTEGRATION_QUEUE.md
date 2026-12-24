@@ -17,13 +17,20 @@ Qualifikation fünfmal in Folge. Es entsteht kein Fortschritt für alle, sondern
 
 ## Modell
 
-Werkzeug: `tools/qikvrt_integration_queue.py`. Zustand: Ref `refs/qikvrt/integration/queue`. Er
+Werkzeug: `tools/qikvrt_integration_queue.py`. Zustand: Branch `qikvrt/integration-queue`. Er
 zeigt auf einen Commit, dessen Nachricht der kanonische JSON-Zustand ist:
 `{schema, epoch, queue: [{pr, enqueued_at}], lease: {pr, base, head, granted_at, expires_at, renewals} | null}`.
 
 - **CAS:** Jede Änderung ist ein neuer Commit mit dem gelesenen Zustand als Eltern-Commit und wird
   nur per Fast-Forward veröffentlicht. Zwei aus demselben Zustand abgeleitete Schreiber können
   nicht beide gewinnen; der Verlierer liest neu und leitet erneut ab. Die Historie bleibt lesbar.
+- **Schreibweg:** Sitzungen veröffentlichen mit einem gewöhnlichen `git push` ohne Force. Das ist
+  der einzige Schreibweg, den ihr Proxy zulässt; Git-Data-API und Commit-Status sind dort gesperrt
+  (gemessen am 24.12.2026). Ein Push auf einen inzwischen bewegten Branch wird abgelehnt, und genau
+  das ist der Compare-and-Swap. Workflows dürfen über die Git-Data-API schreiben, ebenfalls nur per
+  Fast-Forward. Jeder Zustands-Commit trägt den leeren Tree: Kein Pfad ändert sich, also startet
+  kein Push-Workflow. Dieser Branch ist reiner Zustand, kein PR-Branch; die Writer-Regel aus #845
+  für PR-Branches betrifft ihn nicht.
 - **Ruhe bei Ruhe:** Ein unveränderter Zustand schreibt nichts (observe(s) = s).
 - **NO_SELF_GRANT:** `admit` hängt nur von der Reihenfolge und dem Lease-Zustand ab, nie davon, wer
   aufruft. Zugelassen wird immer der Kopf der Warteschlange.
@@ -47,8 +54,9 @@ python3 tools/qikvrt_integration_queue.py promote --pr N --head <HEAD>
 ```
 
 `promote` ist der einzige Weg nach `main`, solange eine Lease besteht. Andere Sitzungen arbeiten
-auf ihren Branches weiter, reihen sich ein und merged nicht. Der Status-Kontext
-`QIKVRT integration admission` macht die Zulassung am Head sichtbar.
+auf ihren Branches weiter, reihen sich ein und mergen nicht. Der Status-Kontext
+`QIKVRT integration admission` macht die Zulassung am Head sichtbar, wenn der Schreiber Status
+setzen darf; aus Sitzungen ist das gesperrt, dort gibt `gate` die Entscheidung nur aus.
 
 ## Grenzen
 

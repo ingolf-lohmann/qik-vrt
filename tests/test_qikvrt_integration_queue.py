@@ -236,5 +236,35 @@ class QueueTests(unittest.TestCase):
         self.assertEqual([s[1] for s in self.api.statuses], ["success", "pending"])
 
 
+class GitTransportTests(unittest.TestCase):
+    """Sessions publish by plain `git push`; a moved branch rejects the second writer (CAS)."""
+
+    def git(self, cwd, *args):
+        import subprocess
+        return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_plain_push_is_compare_and_swap_with_the_empty_tree(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q", "--bare", str(root / "origin.git")], check=True)
+            for name in ("a", "b"):
+                subprocess.run(["git", "init", "-q", str(root / name)], check=True)
+                self.git(root / name, "remote", "add", "origin", str(root / "origin.git"))
+                self.git(root / name, "config", "user.name", "t")
+                self.git(root / name, "config", "user.email", "t@example.invalid")
+            a, b = q.GhApi("o/r", str(root / "a")), q.GhApi("o/r", str(root / "b"))
+            first = a.publish(None, '{"epoch":1}')
+            self.assertEqual(self.git(root / "a", "rev-parse", first + "^{tree}"), q.EMPTY_TREE)
+            second = a.publish(first, '{"epoch":2}')
+            with self.assertRaises(q.ApiError) as lost:
+                b.publish(first, '{"epoch":2,"other":true}')     # derived from the old state
+            self.assertEqual(lost.exception.status, 422)
+            tip = subprocess.run(["git", "--git-dir", str(root / "origin.git"), "rev-parse", "refs/" + q.REF],
+                                 check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(tip, second)
+
+
 if __name__ == "__main__":
     unittest.main()

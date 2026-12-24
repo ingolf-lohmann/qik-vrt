@@ -9,10 +9,13 @@ whoever turns green first wins and everyone else starts over (observed 23./24.12
 qualifications in a row). GitHub's native merge queue is not available for repositories owned by
 a user account. This queue serializes main promotion instead (docs/QIKVRT_INTEGRATION_QUEUE.md).
 
-Model. One ref, refs/qikvrt/integration/queue, points at a commit whose message is the canonical
+Model. One branch, qikvrt/integration-queue, points at a commit whose message is the canonical
 JSON state {queue: [...], lease: {...} | null, epoch}. Every change is a new commit whose parent is
-the state it was derived from, published with a fast-forward-only ref update: two writers derived
-from the same state cannot both succeed (CAS); the loser re-reads. History stays readable.
+the state it was derived from, published fast-forward-only: two writers derived from the same
+state cannot both succeed (CAS); the loser re-reads. History stays readable. Every state commit
+carries the empty tree, so no path ever changes and no push-triggered workflow starts.
+Transport: sessions publish with a plain `git push` (no force), which is the only write their
+proxy admits; workflows may use the REST Git Data API. Both are fast-forward-only.
 
 Protocol for a session that wants to merge pull request N:
   enqueue N  ->  admit (only the queue head is granted, FIFO, no self-grant out of order)
@@ -35,7 +38,8 @@ import sys
 from typing import Any, Callable, Mapping
 
 SCHEMA = "qikvrt_integration_queue_v1"
-REF = "qikvrt/integration/queue"
+REF = "heads/qikvrt/integration-queue"
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git hash-object -t tree /dev/null
 LEASE_SECONDS = 45 * 60
 MAX_RENEWALS = 1
 CAS_ATTEMPTS = 5
@@ -54,10 +58,26 @@ class ApiError(RuntimeError):
 
 
 class GhApi:
-    """`gh api` transport bound to one repository; one request, no retry (REST only)."""
+    """`gh api` transport bound to one repository; one request, no retry. Writes by `git push`."""
 
-    def __init__(self, repository: str):
+    def __init__(self, repository: str, git_dir: str = "."):
         self.repository = repository
+        self.git_dir = git_dir
+
+    def publish(self, parent: str | None, message: str) -> str:
+        """Create the state commit locally and push it without force: a moved branch rejects it."""
+        def git(*args: str, data: bytes | None = None) -> str:
+            done = subprocess.run(["git", "-C", self.git_dir, *args], input=data, capture_output=True, timeout=120)
+            if done.returncode:
+                raise ApiError(422 if b"rejected" in done.stderr or b"non-fast-forward" in done.stderr
+                               or b"fetch first" in done.stderr else None, done.stderr[-200:].decode("utf-8", "replace"))
+            return done.stdout.decode().strip()
+        if parent:
+            git("fetch", "-q", "origin", f"refs/{REF}")
+        tree = git("hash-object", "-t", "tree", "-w", "--stdin", data=b"")
+        commit = git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message)
+        git("push", "-q", "origin", f"{commit}:refs/{REF}")
+        return commit
 
     def call(self, method: str, path: str, body: Mapping[str, Any] | None = None) -> Any:
         command = ["gh", "api", "-X", method, f"repos/{self.repository}/{path}", "--include"]
@@ -126,9 +146,9 @@ def read(api: Any) -> tuple[str | None, dict[str, Any]]:
 
 def _write(api: Any, parent: str | None, state: Mapping[str, Any]) -> str:
     """Publish `state` as the child of `parent`; fast-forward only, so a concurrent writer fails."""
-    main = _sha(api.call("GET", "git/ref/heads/main")["object"]["sha"], "main")
-    tree = api.call("GET", f"git/commits/{main}")["tree"]["sha"]
-    body = {"message": _canonical(state), "tree": tree, "parents": [parent] if parent else []}
+    if hasattr(api, "publish"):
+        return _sha(api.publish(parent, _canonical(state)), "state_commit")
+    body = {"message": _canonical(state), "tree": EMPTY_TREE, "parents": [parent] if parent else []}
     commit = _sha(api.call("POST", "git/commits", body)["sha"], "state_commit")
     if parent is None:
         api.call("POST", "git/refs", {"ref": f"refs/{REF}", "sha": commit})
@@ -314,7 +334,11 @@ def main(argv: list[str] | None = None) -> int:
             _, state = read(api)
             out = gate(state, _now(), args.pr, _sha(args.head, "head"), _main(api))
             if args.post_status:
-                post_status(api, args.head, out)
+                try:
+                    post_status(api, args.head, out)
+                except ApiError as exc:          # a session proxy refuses status writes
+                    out["status_posted"] = False
+                    out["status_refusal"] = str(exc)[:120]
         else:
             out = promote(api, args.pr, _sha(args.head, "head"))
     except QueueHold as exc:
