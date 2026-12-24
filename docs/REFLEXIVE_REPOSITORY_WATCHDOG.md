@@ -129,21 +129,21 @@ if the provider's own pagination/search limit prevents a complete inventory.
 `job-readback-budget --required-jobs-only` derives the exact job dependencies of
 the analyzer: the latest run of **each workflow name**, plus **every active run**,
 including an older active run with a newer completed successor. It never samples
-the first 20 runs. At most 20 per-run jobs GETs are admitted for this union; older
+the first 20 runs. At most 40 per-run jobs GETs are admitted for this union; older
 completed runs remain in the full metadata inventory. Their normalized receipt
 entries explicitly have `jobs_observed=false` and `jobs=null`, rather than
 claiming an observed zero-job execution. Latest gate decisions and all writer,
 queue, liveness and stale-progress checks remain in force. The legacy budget CLI
 without this explicit option retains its all-run policy and historical format.
 
-An incomplete inventory or a union needing more than 20 job requests produces
+An incomplete inventory or a union needing more than 40 job requests produces
 `HOLD` before any jobs GET. The failure receipt records `JOBS_BUDGET_PREFLIGHT`;
 pipeline progress remains unknown. A denied run or job GET stops the step;
 there is no automatic retry. Failure to download the prior receipt artifact also
 stops at `BASELINE_READBACK`, before any current run or job request. An HTTP 403
 on that earlier path cannot be ignored as an optional missing baseline.
 
-`collect-jobs` shares a hard budget of 20 actual jobs GETs across selected runs
+`collect-jobs` shares a hard budget of 40 actual jobs GETs across selected runs
 and their continuation pages, each with `per_page=100`. Budget exhaustion stops
 analysis; a 21st request is never issued. Page counts, identities and statuses
 are checked during collection. `JOBS_COMPLETENESS_PREFLIGHT` also requires the

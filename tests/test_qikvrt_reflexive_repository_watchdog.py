@@ -786,7 +786,7 @@ class JobReadbackBudgetTests(unittest.TestCase):
 
     def test_incomplete_over_budget_and_invalid_pages_never_admit_job_reads(self):
         cases = [
-            (self.page(21), "JOB_READBACK_REQUEST_BUDGET_EXCEEDED"),
+            (self.page(MODULE.MAX_JOB_READBACK_REQUESTS + 1), "JOB_READBACK_REQUEST_BUDGET_EXCEEDED"),
             (self.page(100, total=101), "RUN_INVENTORY_INCOMPLETE"),
             (self.page(3, total=4), "RUN_INVENTORY_INCOMPLETE"),
             ({**self.page(1), "truncated": True}, "RUN_INVENTORY_INCOMPLETE"),
@@ -808,7 +808,7 @@ class JobReadbackBudgetTests(unittest.TestCase):
                 self.assertFalse(result["effect_ack_done"])
 
     def test_complete_pages_include_zero_and_the_exact_budget_boundary(self):
-        for count in (0, 1, 20):
+        for count in (0, 1, MODULE.MAX_JOB_READBACK_REQUESTS):
             with self.subTest(count=count):
                 result = MODULE.job_readback_budget(self.page(count), expected_head=HEAD)
                 self.assertEqual(result["state"], "READY")
@@ -912,13 +912,22 @@ class JobReadbackBudgetTests(unittest.TestCase):
         plan = json.loads(plan_bytes) if plan_bytes.strip() else None
         return result, requests, plan
 
-    def test_real_workflow_sends_zero_job_gets_for_21_runs_or_incomplete_100_run_page(self):
-        for page in (self.page(21), self.page(100, total=101), self.page(3, total=4)):
+    def test_real_workflow_sends_zero_job_gets_over_budget_or_incomplete_100_run_page(self):
+        for page in (self.page(MODULE.MAX_JOB_READBACK_REQUESTS + 1), self.page(100, total=101), self.page(3, total=4)):
             with self.subTest(total=page["total_count"]):
                 result, requests, plan = self.collect(page)
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertTrue(all(r['kind'] == 'runs' for r in requests))
                 self.assertEqual(plan["state"], "HOLD")
+                self.assertIn("first_blocker=" + plan["first_blocker"], result.stderr)   # never a silent exit 2
+
+    def test_budget_covers_every_current_workflow_plus_active_runs(self):
+        # 24.12.2026: 18 workflows and 3 further active runs on main needed 21 requests.
+        page = self.page(21)
+        for item in page["workflow_runs"][18:]:
+            item.update(name="workflow-0", status="in_progress", conclusion=None)
+        plan = MODULE.job_readback_budget(page, expected_head=HEAD, required_jobs_only=True)
+        self.assertEqual((plan["state"], plan["required_job_request_count"]), ("READY", len(plan["run_ids"])))
 
     @staticmethod
     def history_pages() -> list[dict]:
@@ -946,10 +955,10 @@ class JobReadbackBudgetTests(unittest.TestCase):
         self.assertEqual(set(plan['run_ids']), expected)
         self.assertEqual(len(plan['metadata_only_run_ids']), 213 - len(expected))
         self.assertEqual(len([r for r in requests if r['kind'] == 'jobs']), len(expected))
-        self.assertLessEqual(len(expected), 20)
+        self.assertLessEqual(len(expected), MODULE.MAX_JOB_READBACK_REQUESTS)
 
     def test_all_active_runs_count_even_when_the_workflow_has_a_newer_terminal_run(self):
-        page = self.page(21)
+        page = self.page(MODULE.MAX_JOB_READBACK_REQUESTS + 1)
         for item in page['workflow_runs']:
             item['name'] = 'one-workflow'
             item['status'] = 'queued'
@@ -961,7 +970,7 @@ class JobReadbackBudgetTests(unittest.TestCase):
         result, requests, plan = self.collect(page)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(plan['first_blocker'], 'JOB_READBACK_REQUEST_BUDGET_EXCEEDED')
-        self.assertEqual(plan['required_job_request_count'], 21)
+        self.assertEqual(plan['required_job_request_count'], MODULE.MAX_JOB_READBACK_REQUESTS + 1)
         self.assertEqual([r['kind'] for r in requests], ['runs'])
 
     def test_inconsistent_duplicate_wrong_head_and_malformed_pages_stop_before_jobs(self):
@@ -1007,7 +1016,7 @@ class JobReadbackBudgetTests(unittest.TestCase):
             MODULE.validate_job_plan(altered, complete, plan, expected_head=HEAD)
 
     def test_real_workflow_reads_every_job_for_a_complete_admitted_page(self):
-        for count in (0, 3, 20):
+        for count in (0, 3, MODULE.MAX_JOB_READBACK_REQUESTS):
             with self.subTest(count=count):
                 result, requests, plan = self.collect(self.page(count))
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -1039,13 +1048,13 @@ class JobReadbackBudgetTests(unittest.TestCase):
         self.assertEqual(requests, [])
         self.assertIsNone(plan)
 
-    def test_job_continuation_pages_share_the_total_20_request_budget(self):
+    def test_job_continuation_pages_share_the_total_request_budget(self):
         result, requests, _ = self.collect(self.page(1), job_counts={'1': 101})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len([r for r in requests if r['kind'] == 'jobs']), 2)
-        result, requests, _ = self.collect(self.page(20), job_counts={'1': 101})
+        result, requests, _ = self.collect(self.page(MODULE.MAX_JOB_READBACK_REQUESTS), job_counts={'1': 101})
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertEqual(len([r for r in requests if r['kind'] == 'jobs']), 20)
+        self.assertEqual(len([r for r in requests if r['kind'] == 'jobs']), MODULE.MAX_JOB_READBACK_REQUESTS)
 
     def test_unrecognized_job_status_cannot_become_trusted_gate_success(self):
         entry = self.page(1)['workflow_runs'][0]
