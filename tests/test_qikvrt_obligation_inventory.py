@@ -70,17 +70,25 @@ class InventoryTests(unittest.TestCase):
         changed["pulls"][-1]["title"] = "other"
         self.assertNotEqual(inv.derive(changed)["semantic_digest"], self.inv["semantic_digest"])
 
-    def test_supersession_and_duplicate_title_form_one_identity(self):
+    def test_supersession_joins_but_title_equality_is_only_a_candidate(self):
         ob = by_anchor(self.inv, "pr:20")
-        self.assertEqual(ob["carriers"], ["pr:20", "pr:21", "pr:22"])
-        rules = {e[2] for e in ob["equivalence"]}
-        self.assertEqual(rules, {"R3_SUPERSESSION", "R4_DUPLICATE_TITLE"})
-        self.assertEqual(ob["derived_status"], "IN_PROGRESS")
+        self.assertEqual(ob["carriers"], ["pr:20", "pr:21"])
+        self.assertEqual({e[2] for e in ob["equivalence"]}, {"R3_SUPERSESSION"})
+        self.assertEqual(ob["equivalence"][0][3], "DIRECTED_SUCCESSION")
+        self.assertEqual(ob["equivalence_candidates"], [["pr:20", "pr:22", "R4_DUPLICATE_TITLE"]])
+        self.assertEqual(by_anchor(self.inv, "pr:22")["carriers"], ["pr:22"])   # not merged
+
+    def test_no_transitive_false_merge_through_equal_titles(self):
+        snap = snapshot()
+        snap["pulls"] += [pr(50, "fix(storm): guard", state="open", body="different root cause, other node")]
+        out = inv.derive(snap)
+        groups = [o["carriers"] for o in out["obligations"] if any(c in o["carriers"] for c in ("pr:22", "pr:50"))]
+        self.assertEqual(sorted(groups), [["pr:22"], ["pr:50"]])
 
     def test_plain_mention_is_a_dependency_not_an_equivalence(self):
         ob = by_anchor(self.inv, "pr:40")
         self.assertEqual(ob["carriers"], ["pr:40"])
-        self.assertEqual(ob["depends_on"], [by_anchor(self.inv, "pr:20")["identity"]])
+        self.assertEqual(ob["depends_on"], [by_anchor(self.inv, "pr:22")["identity"]])
 
     def test_issue_handoff_branch_joins_the_issue_and_issue_is_anchor(self):
         ob = by_anchor(self.inv, "issue:5")
@@ -143,6 +151,73 @@ class InventoryTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 inv.main(["derive", "--snapshot", str(snap), "--output", str(out)])
             self.assertEqual(out.read_bytes(), inv.canon(self.inv))
+
+
+class IdentityPersistenceTests(unittest.TestCase):
+    """Falsification of identity loss, false split and lossless succession."""
+
+    def test_identity_survives_a_higher_precedence_carrier_joining(self):
+        snap = snapshot()
+        snap["pulls"].append(pr(60, "feat: new work", state="open", created="2026-12-10T00:00:00Z"))
+        first = inv.derive(snap)
+        old = by_anchor(first, "pr:60")["identity"]
+        snap["issues"].append({"number": 61, "title": "tracking", "body": "", "state": "open",
+                               "created_at": "2026-01-01T00:00:00Z"})
+        snap["pulls"][-1]["body"] = "closes #61"
+        second = inv.derive(snap, first)
+        ob = next(o for o in second["obligations"] if "pr:60" in o["carriers"])
+        self.assertEqual(ob["anchor"], "issue:61")                 # anchor moved ...
+        self.assertEqual(ob["identity"], old)                      # ... identity did not
+        without_memory = next(o for o in inv.derive(snap)["obligations"] if "pr:60" in o["carriers"])
+        self.assertNotEqual(without_memory["identity"], old)       # the hazard the memory removes
+
+    def test_merge_of_two_identities_is_recorded(self):
+        snap = snapshot()
+        first = inv.derive(snap)
+        a, b = by_anchor(first, "pr:22")["identity"], by_anchor(first, "pr:40")["identity"]
+        snap["pulls"][-1]["body"] = "successor of #22"
+        second = inv.derive(snap, first)
+        merged = next(o for o in second["obligations"] if "pr:40" in o["carriers"])
+        self.assertEqual(merged["identity"], a)
+        self.assertIn({"event": "MERGED", "into": a, "from": b}, second["identity_succession"])
+
+    def test_split_keeps_identity_for_the_previous_anchor_part(self):
+        snap = snapshot()
+        snap["pulls"].append(pr(70, "feat: x", state="open", created="2026-12-01T00:00:00Z"))
+        snap["pulls"].append(pr(71, "feat: y", state="open", body="successor of #70", created="2026-12-02T00:00:00Z"))
+        first = inv.derive(snap)
+        ident = by_anchor(first, "pr:70")["identity"]
+        snap["pulls"][-1]["body"] = ""
+        second = inv.derive(snap, first)
+        self.assertEqual(by_anchor(second, "pr:70")["identity"], ident)
+        part = by_anchor(second, "pr:71")
+        self.assertNotEqual(part["identity"], ident)
+        self.assertIn({"event": "SPLIT", "from": ident, "new": part["identity"]}, second["identity_succession"])
+
+    def test_retired_identity_is_recorded_and_identities_stay_unique(self):
+        snap = snapshot()
+        first = inv.derive(snap)
+        gone = by_anchor(first, "pr:40")["identity"]
+        snap["pulls"] = [p for p in snap["pulls"] if p["number"] != 40]
+        second = inv.derive(snap, first)
+        self.assertIn({"event": "RETIRED", "identity": gone}, second["identity_succession"])
+        ids = [o["identity"] for o in second["obligations"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(second["kpis"]["identity_unique"])
+
+    def test_inconsistent_previous_inventory_holds(self):
+        first = inv.derive(snapshot())
+        broken = copy.deepcopy(first)
+        broken["obligations"][1]["carriers"].append(broken["obligations"][0]["carriers"][0])
+        with self.assertRaisesRegex(inv.InventoryError, "TWO_IDENTITIES"):
+            inv.derive(snapshot(), broken)
+
+    def test_lifecycle_separates_history_from_open_work(self):
+        out = inv.derive(snapshot())
+        self.assertEqual(by_anchor(out, "backlog:O1")["lifecycle"], "ACTIVE")
+        self.assertEqual(by_anchor(out, "backlog:E1")["lifecycle"], "AWAITING_VERIFICATION")
+        self.assertEqual(by_anchor(out, "backlog:A1")["lifecycle"], "AWAITING_VERIFICATION")
+        self.assertEqual(sum(out["kpis"]["lifecycle_counts"].values()), out["kpis"]["obligations"])
 
 
 if __name__ == "__main__":

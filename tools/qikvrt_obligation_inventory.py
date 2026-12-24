@@ -15,21 +15,30 @@ is left to the admitted writer of that executor.
 Rules (all deterministic, pure functions of the snapshot):
 
 * Carrier key: ``backlog:<id>``, ``issue:<n>``, ``pr:<n>``.
-* Equivalence (union-find), each edge recorded with its rule:
+* Evidence edges, each recorded with its rule and strength. Only edges of
+  strength STRONG, DIRECTED_SUCCESSION, DIRECTED_REVERSAL or CHECK_REQUIRED
+  join carriers (union-find); CANDIDATE edges never join -- they are kept as
+  equivalence hypotheses that need additional causal evidence:
     R1 ISSUE_HANDOFF_BRANCH  pr head ref ``issue-agent/<n>`` -> issue n
     R2 EXPLICIT_CLOSING_REF  "closes|fixes|resolves #n" in a PR title/body
     R3 SUPERSESSION          "successor of|superseded by|abgelöst durch|
                              ersetzt durch|replaces #n" between PRs
     R4 DUPLICATE_TITLE       identical normalized PR title (version and
-                             trailing "(#n)" / "(vN)" removed)
+                             trailing "(#n)" / "(vN)" removed) -- CANDIDATE only
     R5 BACKLOG_REFERENCE     a backlog item's notes cite "#n", or a PR title
                              or body names the backlog id as "<ID>:" or "(<ID>)"
     R6 REVERT                a merged PR "revert(s) [of|von] #a[–#b]" joins the
                              obligation of its targets and marks them reverted
   Plain mentions ("see #n") are NOT equivalence: they are dependencies.
 * Anchor and identity: the anchor is the carrier with the highest precedence
-  (backlog > issue > PR), then the oldest. identity = "obl:" + sha256(anchor)
-  [:16]. It changes only if a carrier of higher precedence joins.
+  (backlog > issue > PR), then the oldest. A NEW obligation gets
+  identity = "obl:" + sha256(anchor)[:16]. With a previous inventory the
+  identity is PERSISTENT: a group that contains carriers of exactly one previous
+  identity keeps it, whatever carrier joins; a merge keeps the previous identity
+  of the highest-precedence carrier and records the others as merged_from; a
+  split keeps the identity for the part holding the previous anchor and records
+  split_from on the other parts; a previous identity without carriers is
+  recorded as retired. Every step is in identity_succession (lossless).
 * Status is DERIVED from evidence, never copied from a maintained field:
     EXECUTOR_RECEIPT_DONE  an executor receipt for a backlog member is DONE
     IMPLEMENTED_UNVERIFIED a member PR is merged and not reverted (a merge is
@@ -43,6 +52,10 @@ Rules (all deterministic, pure functions of the snapshot):
   bound to the obligation's acceptance predicate, which no carrier records yet.
 * Evidence status consistency compares a backlog item's maintained status
   with the derived one ("done" <=> EXECUTOR_RECEIPT_DONE|IMPLEMENTED_UNVERIFIED).
+* Lifecycle buckets separate what still has to be fulfilled from history:
+  ACTIVE (OPEN, IN_PROGRESS), AWAITING_VERIFICATION (IMPLEMENTED_UNVERIFIED,
+  EXECUTOR_RECEIPT_DONE, MAINTAINED_DONE_WITHOUT_EVIDENCE) and
+  CLOSED_UNFULFILLED (no effect, superseded or abandoned).
 * Storm guards: the snapshot is collected once with list endpoints only; the
   inventory carries a semantic digest; ``derive --previous`` reports
   ``changed: false`` and writes nothing when the digest is unchanged.
@@ -60,6 +73,13 @@ from typing import Any, Iterable, Mapping, Sequence
 SCHEMA = "qikvrt_canonical_obligation_inventory_v1"
 SNAPSHOT_SCHEMA = "qikvrt_obligation_carrier_snapshot_v1"
 PRECEDENCE = {"backlog": 0, "issue": 1, "pr": 2}
+STRENGTH = {"R1_ISSUE_HANDOFF_BRANCH": "STRONG", "R2_EXPLICIT_CLOSING_REF": "CHECK_REQUIRED",
+            "R3_SUPERSESSION": "DIRECTED_SUCCESSION", "R4_DUPLICATE_TITLE": "CANDIDATE",
+            "R5_BACKLOG_REFERENCE": "CHECK_REQUIRED", "R6_REVERT": "DIRECTED_REVERSAL"}
+JOINING = {"STRONG", "DIRECTED_SUCCESSION", "DIRECTED_REVERSAL", "CHECK_REQUIRED"}
+BUCKET = {"OPEN": "ACTIVE", "IN_PROGRESS": "ACTIVE", "IMPLEMENTED_UNVERIFIED": "AWAITING_VERIFICATION",
+          "EXECUTOR_RECEIPT_DONE": "AWAITING_VERIFICATION",
+          "MAINTAINED_DONE_WITHOUT_EVIDENCE": "AWAITING_VERIFICATION", "CLOSED_UNFULFILLED": "CLOSED_UNFULFILLED"}
 CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.I)
 SUPERSEDE = re.compile(r"(?:successor\s+of|superseded\s+by|supersedes|abgel(?:ö|oe)st\s+durch|"
                        r"ersetzt\s+durch|replaces|nachfolger\s+von)\s+#(\d+)", re.I)
@@ -199,8 +219,26 @@ def _status(members: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     return "CLOSED_UNFULFILLED"
 
 
-def derive(snapshot: Mapping[str, Any]) -> dict[str, Any]:
-    """Pure: the same snapshot always yields the same inventory bytes."""
+def _previous_index(previous: Mapping[str, Any] | None) -> tuple[dict[str, str], dict[str, str]]:
+    """carrier -> previous identity, previous identity -> previous anchor."""
+    if not previous:
+        return {}, {}
+    if previous.get("schema") != SCHEMA:
+        raise InventoryError("PREVIOUS_INVENTORY_SCHEMA_MISMATCH")
+    of: dict[str, str] = {}
+    anchors: dict[str, str] = {}
+    for ob in previous.get("obligations", []):
+        anchors[ob["identity"]] = ob["anchor"]
+        for key in ob["carriers"]:
+            if key in of and of[key] != ob["identity"]:
+                raise InventoryError("PREVIOUS_INVENTORY_CARRIER_IN_TWO_IDENTITIES")
+            of[key] = ob["identity"]
+    return of, anchors
+
+
+def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Pure: the same snapshot (and previous inventory) always yields the same bytes."""
+    prev_of, prev_anchor = _previous_index(previous)
     carriers = _carriers(snapshot)
     receipts = (snapshot.get("executor") or {}).get("receipts") or {}
     holder = (snapshot.get("executor") or {}).get("holder")
@@ -210,16 +248,39 @@ def derive(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     equal, depends = _edges(carriers)
     reverted = reverted_targets(carriers)
     union = _Union(carriers)
-    for a, b, _ in equal:
-        union.join(a, b)
+    for a, b, rule in equal:
+        if STRENGTH[rule] in JOINING:
+            union.join(a, b)
     groups: dict[str, list[str]] = {}
     for key in carriers:
         groups.setdefault(union.find(key), []).append(key)
+    rank = lambda k: (PRECEDENCE[carriers[k]["kind"]], carriers[k]["created"] or "", k)
+    # Persistent identity assignment with lossless succession.
+    plan: list[tuple[list[str], str, dict[str, Any]]] = []
+    holders: dict[str, list[tuple[bool, tuple, int]]] = {}
+    for gi, keys in enumerate(sorted(groups.values(), key=lambda ks: min(map(rank, ks)))):
+        prev_ids = sorted({prev_of[k] for k in keys if k in prev_of},
+                          key=lambda i: min(rank(k) for k in keys if prev_of.get(k) == i))
+        for pid in prev_ids:
+            holders.setdefault(pid, []).append((prev_anchor.get(pid) in keys, min(map(rank, keys)), gi))
+        plan.append((keys, prev_ids[0] if prev_ids else "", {"merged_from": prev_ids[1:]} if len(prev_ids) > 1 else {}))
+    keeper = {pid: min(h, key=lambda x: (not x[0], x[1]))[2] for pid, h in holders.items()}
+    succession: list[dict[str, Any]] = []
     identity_of: dict[str, str] = {}
     obligations = []
-    for keys in groups.values():
-        anchor = min(keys, key=lambda k: (PRECEDENCE[carriers[k]["kind"]], carriers[k]["created"] or "", k))
-        identity = "obl:" + hashlib.sha256(anchor.encode()).hexdigest()[:16]
+    for gi, (keys, pid, extra) in enumerate(plan):
+        anchor = min(keys, key=rank)
+        if pid and keeper[pid] != gi:
+            extra = dict(extra, split_from=pid)
+            pid = ""
+        fresh = "obl:" + hashlib.sha256(anchor.encode()).hexdigest()[:16]
+        identity = pid or fresh
+        if not pid and previous is not None and extra.get("split_from") and fresh in keeper:
+            identity = "obl:" + hashlib.sha256(f"{anchor}|split|{extra['split_from']}".encode()).hexdigest()[:16]
+        for merged in extra.get("merged_from", []):
+            succession.append({"event": "MERGED", "into": identity, "from": merged})
+        if extra.get("split_from"):
+            succession.append({"event": "SPLIT", "from": extra["split_from"], "new": identity})
         for k in keys:
             identity_of[k] = identity
         members = [dict(carriers[k], key=k) for k in sorted(keys)]
@@ -240,13 +301,24 @@ def derive(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             "reverted_carriers": sorted(m["key"] for m in members if m["key"] in reverted),
             "claim": ({"holder": holder, "source": "refs/qikvrt/megast-executor/control"}
                       if any(str(m["ref"]) in claimed_unit for m in backlog) else None),
+            "lifecycle": BUCKET[status],
+            "equivalence_candidates": sorted({(a, b, r) for a, b, r in equal
+                                              if STRENGTH[r] == "CANDIDATE" and (a in keys) != (b in keys)
+                                              and (a in keys or b in keys)}),
             "acceptance_predicate": None, "independent_verification": None,
             "estimate": None,
         })
     for ob in obligations:
         ob["depends_on"] = sorted({identity_of[b] for a, b in depends
                                    if identity_of.get(a) == ob["identity"] and identity_of[b] != ob["identity"]})
-        ob["equivalence"] = [list(e) for e in ob["equivalence"]]
+        ob["equivalence"] = [list(e) + [STRENGTH[e[2]]] for e in ob["equivalence"]
+                             if STRENGTH[e[2]] in JOINING]
+        ob["equivalence_candidates"] = [list(e) for e in ob["equivalence_candidates"]]
+    present = {o["identity"] for o in obligations}
+    for pid in sorted(set(prev_anchor) - present - {s["from"] for s in succession if s["event"] == "MERGED"}):
+        succession.append({"event": "RETIRED", "identity": pid})
+    if len(present) != len(obligations):
+        raise InventoryError("IDENTITY_NOT_UNIQUE")
     obligations.sort(key=lambda o: o["identity"])
     active = [o for o in obligations if o["derived_status"] in ("OPEN", "IN_PROGRESS")]
     with_backlog = [o for o in obligations if o["maintained_status"] is not None]
@@ -270,9 +342,13 @@ def derive(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         "derived_status_counts": {s: sum(1 for o in obligations if o["derived_status"] == s)
                                   for s in sorted({o["derived_status"] for o in obligations})},
         "verified": 0,
+        "lifecycle_counts": {b: sum(1 for o in obligations if o["lifecycle"] == b)
+                             for b in ("ACTIVE", "AWAITING_VERIFICATION", "CLOSED_UNFULFILLED")},
+        "equivalence_candidates": sum(len(o["equivalence_candidates"]) for o in obligations),
+        "identity_unique": True,
     }
     body = {"schema": SCHEMA, "source": {k: snapshot.get(k) for k in ("repository", "main_head", "collected_at")},
-            "kpis": kpis, "obligations": obligations,
+            "kpis": kpis, "obligations": obligations, "identity_succession": succession,
             "limits": ["activation provenance: no carrier records an activation origin (Principal, cognitive node, "
                        "intrinsic mechanism); the account name is not accepted as provenance",
                        "independent verification and acceptance predicates are not recorded by any carrier",
@@ -340,17 +416,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps({"state": "COLLECTED", "carriers": len(data["backlog"]) + len(data["issues"])
                               + len(data["pulls"]), "main_head": data["main_head"]}))
             return 0
-        with open(args.snapshot, encoding="utf-8") as fh:
-            inventory = derive(json.load(fh))
+        previous = None
         if args.previous:
             try:
                 with open(args.previous, encoding="utf-8") as fh:
-                    if json.load(fh).get("semantic_digest") == inventory["semantic_digest"]:
-                        print(json.dumps({"state": "UNCHANGED", "changed": False,
-                                          "semantic_digest": inventory["semantic_digest"]}))
-                        return 0
+                    previous = json.load(fh)
             except FileNotFoundError:
-                pass
+                previous = None
+        with open(args.snapshot, encoding="utf-8") as fh:
+            inventory = derive(json.load(fh), previous)
+        if previous is not None and previous.get("semantic_digest") == inventory["semantic_digest"]:
+            print(json.dumps({"state": "UNCHANGED", "changed": False,
+                              "semantic_digest": inventory["semantic_digest"]}))
+            return 0
         with open(args.output, "wb") as fh:
             fh.write(canon(inventory))
         print(json.dumps({"state": "DERIVED", "changed": True, "semantic_digest": inventory["semantic_digest"],

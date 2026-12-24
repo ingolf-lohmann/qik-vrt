@@ -29,23 +29,44 @@ writer.
 
 ## Identity resolution
 
-Carrier keys: `backlog:<id>`, `issue:<n>`, `pr:<n>`. Each equivalence edge
-carries its rule:
+Carrier keys: `backlog:<id>`, `issue:<n>`, `pr:<n>`. Each edge carries a
+rule and a strength. Only edges of strength `STRONG`, `DIRECTED_SUCCESSION`,
+`DIRECTED_REVERSAL` or `CHECK_REQUIRED` join carriers. A `CANDIDATE` edge
+**never** joins: it stays an equivalence hypothesis
+(`equivalence_candidates`) until additional causal evidence decides it. This
+rules out transitive false merges through equal titles (review F2, 24.12.).
 
-| Rule | Edge |
-|---|---|
-| R1 `ISSUE_HANDOFF_BRANCH` | PR head ref `issue-agent/<n>` → issue n |
-| R2 `EXPLICIT_CLOSING_REF` | "closes/fixes/resolves #n" |
-| R3 `SUPERSESSION` | "successor of", "superseded by", "abgelöst durch", "ersetzt durch", "replaces" #n |
-| R4 `DUPLICATE_TITLE` | identical normalized PR title (trailing "(vN)" and "(#n…)" removed) |
-| R5 `BACKLOG_REFERENCE` | backlog notes cite #n, or a PR names the backlog id as "<ID>:" or "(<ID>)" |
-| R6 `REVERT` | a merged revert PR joins the obligation of its targets and marks them reverted |
+| Rule | Edge | Strength |
+|---|---|---|
+| R1 `ISSUE_HANDOFF_BRANCH` | PR head ref `issue-agent/<n>` → issue n | `STRONG` |
+| R2 `EXPLICIT_CLOSING_REF` | "closes/fixes/resolves #n" | `CHECK_REQUIRED` (acceptance predicate) |
+| R3 `SUPERSESSION` | "successor of", "superseded by", "abgelöst durch", "ersetzt durch", "replaces" #n | `DIRECTED_SUCCESSION` |
+| R4 `DUPLICATE_TITLE` | identical normalized PR title | `CANDIDATE`, no merge |
+| R5 `BACKLOG_REFERENCE` | backlog notes cite #n, or a PR names the backlog id | `CHECK_REQUIRED` (semantic check) |
+| R6 `REVERT` | a merged revert PR marks its targets reverted | `DIRECTED_REVERSAL` |
 
 A plain mention such as "see #n" is a **dependency**, not an equivalence.
 
 Anchor: the carrier with the highest precedence (backlog > issue > PR); among
-equals, the oldest. The identity is `obl:` followed by the first 16 hex digits
-of `sha256(anchor)`. It changes only when a carrier of higher precedence joins.
+equals, the oldest. A **new** obligation gets the identity `obl:` followed by
+the first 16 hex digits of `sha256(anchor)`.
+
+**Persistent identity (review F1, 24.12.).** `derive --previous <inventory>`
+uses the previous inventory as identity memory:
+
+- A group whose carriers belong to exactly one previous identity keeps that
+  identity, even when the anchor changes.
+- **Merge:** the identity of the highest-precedence carrier is kept. The others
+  are recorded as `MERGED`.
+- **Split:** the part that holds the previous anchor keeps the identity. Every
+  other part gets a new identity and a `SPLIT` record.
+- **Retired:** a previous identity left without carriers is recorded as
+  `RETIRED`.
+- **Integrity:** a previous inventory in which one carrier belongs to two
+  identities is refused (`HOLD`). Every run checks that identities are unique.
+
+All steps are recorded in `identity_succession`. That makes claims, leases and
+evidence bindable across the lifetime of an obligation.
 
 ## Status from evidence
 
@@ -62,6 +83,18 @@ of `sha256(anchor)`. It changes only when a carrier of higher precedence joins.
 to the obligation's acceptance predicate, and no carrier records one today. The
 fields `acceptance_predicate`, `independent_verification` and `estimate` are
 part of the schema but remain `null` until a carrier supplies them.
+
+## Lifecycle
+
+| Bucket | Status |
+|---|---|
+| `ACTIVE` | `OPEN`, `IN_PROGRESS` |
+| `AWAITING_VERIFICATION` | `IMPLEMENTED_UNVERIFIED`, `EXECUTOR_RECEIPT_DONE`, `MAINTAINED_DONE_WITHOUT_EVIDENCE` |
+| `CLOSED_UNFULFILLED` | no effect: superseded, abandoned or closed without a merge |
+
+Only `ACTIVE` counts as work still to be done. `AWAITING_VERIFICATION` is not
+fulfilled until there is an independent verification against the acceptance
+predicate.
 
 ## KPIs
 
