@@ -28,7 +28,9 @@ mindestens so groß ist wie
 
 | Workflow | Reserve |
 |---|---|
-| CI, Prüf-Gates, Watchdog, Rundlaufkette | ungeregelt |
+| CI, Prüf-Gates, Rundlaufkette | ungeregelt |
+| Watchdog bei ausdrücklichem Start, PR-Ereignis oder Issue | ungeregelt |
+| Watchdog bei `workflow_run` und `push` (seit 24.12.2026) | 60 % |
 | Promotion | 30 % |
 | Draft-PR-Fortsetzung | 40 % |
 | Issue-Agent-Abschluss | 50 % |
