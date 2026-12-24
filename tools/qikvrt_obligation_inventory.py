@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+"""QIK-VRT canonical obligation inventory -- a derived, read-only view.
+
+The existing carriers stay authoritative and are never migrated or written:
+docs/QIKVRT_BACKLOG.json, GitHub issues, pull requests and executor receipts
+(refs/qikvrt/megast-executor/control). This module only DERIVES one causal
+identity per obligation from them, together with provenance, equivalences,
+dependencies, required capability, evidence-derived status, claim and
+inventory KPIs. It is not a control plane: it selects, claims, executes and
+writes nothing in the repository. The integration into the backlog executor
+is left to the admitted writer of that executor.
+
+Rules (all deterministic, pure functions of the snapshot):
+
+* Carrier key: ``backlog:<id>``, ``issue:<n>``, ``pr:<n>``.
+* Equivalence (union-find), each edge recorded with its rule:
+    R1 ISSUE_HANDOFF_BRANCH  pr head ref ``issue-agent/<n>`` -> issue n
+    R2 EXPLICIT_CLOSING_REF  "closes|fixes|resolves #n" in a PR title/body
+    R3 SUPERSESSION          "successor of|superseded by|abgelöst durch|
+                             ersetzt durch|replaces #n" between PRs
+    R4 DUPLICATE_TITLE       identical normalized PR title (version and
+                             trailing "(#n)" / "(vN)" removed)
+    R5 BACKLOG_REFERENCE     a backlog item's notes cite "#n", or a PR title
+                             or body names the backlog id as "<ID>:" or "(<ID>)"
+    R6 REVERT                a merged PR "revert(s) [of|von] #a[–#b]" joins the
+                             obligation of its targets and marks them reverted
+  Plain mentions ("see #n") are NOT equivalence: they are dependencies.
+* Anchor and identity: the anchor is the carrier with the highest precedence
+  (backlog > issue > PR), then the oldest. identity = "obl:" + sha256(anchor)
+  [:16]. It changes only if a carrier of higher precedence joins.
+* Status is DERIVED from evidence, never copied from a maintained field:
+    EXECUTOR_RECEIPT_DONE  an executor receipt for a backlog member is DONE
+    IMPLEMENTED_UNVERIFIED a member PR is merged and not reverted (a merge is
+                           NOT fulfillment)
+    IN_PROGRESS            an open member PR exists
+    OPEN                   only open issues / open backlog items
+    MAINTAINED_DONE_WITHOUT_EVIDENCE  only a backlog item marked done, no carrier
+                           or receipt that evidences it
+    CLOSED_UNFULFILLED     every member closed, nothing merged, no receipt
+  VERIFIED is never derived here: it needs an independent effect verification
+  bound to the obligation's acceptance predicate, which no carrier records yet.
+* Evidence status consistency compares a backlog item's maintained status
+  with the derived one ("done" <=> EXECUTOR_RECEIPT_DONE|IMPLEMENTED_UNVERIFIED).
+* Storm guards: the snapshot is collected once with list endpoints only; the
+  inventory carries a semantic digest; ``derive --previous`` reports
+  ``changed: false`` and writes nothing when the digest is unchanged.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from typing import Any, Iterable, Mapping, Sequence
+
+SCHEMA = "qikvrt_canonical_obligation_inventory_v1"
+SNAPSHOT_SCHEMA = "qikvrt_obligation_carrier_snapshot_v1"
+PRECEDENCE = {"backlog": 0, "issue": 1, "pr": 2}
+CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.I)
+SUPERSEDE = re.compile(r"(?:successor\s+of|superseded\s+by|supersedes|abgel(?:ö|oe)st\s+durch|"
+                       r"ersetzt\s+durch|replaces|nachfolger\s+von)\s+#(\d+)", re.I)
+MENTION = re.compile(r"(?<![\w/])#(\d+)\b")
+TITLE_TAIL = re.compile(r"\s*\((?:v\d+|#\d+[^)]*)\)\s*$", re.I)
+HANDOFF = re.compile(r"^issue-agent/(\d+)$")
+REVERT = re.compile(r"\brevert\w*\s+(?:von\s+|of\s+)?#(\d+)(?:\s*[–-]\s*#?(\d+))?", re.I)
+
+
+class InventoryError(ValueError):
+    pass
+
+
+def canon(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def norm_title(title: str) -> str:
+    previous = None
+    text = title.strip().lower()
+    while previous != text:
+        previous, text = text, TITLE_TAIL.sub("", text).strip()
+    return re.sub(r"\s+", " ", text)
+
+
+class _Union:
+    def __init__(self, keys: Iterable[str]):
+        self.parent = {k: k for k in keys}
+
+    def find(self, key: str) -> str:
+        while self.parent[key] != key:
+            self.parent[key] = self.parent[self.parent[key]]
+            key = self.parent[key]
+        return key
+
+    def join(self, a: str, b: str) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[max(ra, rb)] = min(ra, rb)
+
+
+def _carriers(snapshot: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    if snapshot.get("schema") != SNAPSHOT_SCHEMA:
+        raise InventoryError("SNAPSHOT_SCHEMA_MISMATCH")
+    out: dict[str, dict[str, Any]] = {}
+    for item in snapshot.get("backlog", []):
+        out[f"backlog:{item['id']}"] = {"kind": "backlog", "ref": item["id"], "created": "",
+                                        "title": item.get("title", ""), "text": item.get("notes", ""),
+                                        "state": item.get("status"), "capability": item.get("capability"),
+                                        "gate": item.get("gate"), "blocked_by": list(item.get("blocked_by") or [])}
+    for issue in snapshot.get("issues", []):
+        out[f"issue:{issue['number']}"] = {"kind": "issue", "ref": issue["number"], "created": issue.get("created_at", ""),
+                                           "title": issue.get("title", ""), "text": issue.get("body") or "",
+                                           "state": issue.get("state", "open")}
+    for pr in snapshot.get("pulls", []):
+        out[f"pr:{pr['number']}"] = {"kind": "pr", "ref": pr["number"], "created": pr.get("created_at", ""),
+                                     "title": pr.get("title", ""), "text": pr.get("body") or "",
+                                     "state": "merged" if pr.get("merged_at") else pr.get("state", "open"),
+                                     "head_ref": pr.get("head_ref", ""), "draft": bool(pr.get("draft"))}
+    return out
+
+
+def reverted_targets(carriers: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """pr key -> key of the merged PR that reverted it (rule R6)."""
+    out: dict[str, str] = {}
+    for key, c in sorted(carriers.items()):
+        if c["kind"] != "pr" or c["state"] != "merged":
+            continue
+        for first, last in REVERT.findall(f"{c['title']}\n{c['text']}"):
+            lo, hi = int(first), int(last or first)
+            if 0 <= hi - lo <= 20:
+                for n in range(lo, hi + 1):
+                    if f"pr:{n}" in carriers and f"pr:{n}" != key:
+                        out.setdefault(f"pr:{n}", key)
+    return out
+
+
+def _edges(carriers: Mapping[str, Mapping[str, Any]]) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+    equal: list[tuple[str, str, str]] = [(target, by, "R6_REVERT") for target, by in reverted_targets(carriers).items()]
+    depends: list[tuple[str, str]] = []
+    by_number = {str(c["ref"]): k for k, c in carriers.items() if c["kind"] in ("issue", "pr")}
+    backlog_ids = {str(c["ref"]): k for k, c in carriers.items() if c["kind"] == "backlog"}
+    titles: dict[str, list[str]] = {}
+    for key, c in sorted(carriers.items()):
+        text = f"{c['title']}\n{c['text']}"
+        if c["kind"] == "pr":
+            m = HANDOFF.match(c.get("head_ref", ""))
+            if m and f"issue:{m.group(1)}" in carriers:
+                equal.append((key, f"issue:{m.group(1)}", "R1_ISSUE_HANDOFF_BRANCH"))
+            for n in CLOSING.findall(text):
+                if n in by_number and by_number[n] != key:
+                    equal.append((key, by_number[n], "R2_EXPLICIT_CLOSING_REF"))
+            for n in SUPERSEDE.findall(text):
+                if f"pr:{n}" in carriers and f"pr:{n}" != key:
+                    equal.append((key, f"pr:{n}", "R3_SUPERSESSION"))
+            titles.setdefault(norm_title(c["title"]), []).append(key)
+            for bid, bkey in backlog_ids.items():
+                if re.search(rf"(?:^|[\s(]){re.escape(bid)}(?:[):]|\s*[—-])", c["title"]) or \
+                        re.search(rf"\({re.escape(bid)}\)", c["text"]):
+                    equal.append((key, bkey, "R5_BACKLOG_REFERENCE"))
+        if c["kind"] == "backlog":
+            for n in MENTION.findall(c["text"]):
+                if f"pr:{n}" in carriers:
+                    equal.append((key, f"pr:{n}", "R5_BACKLOG_REFERENCE"))
+            for dep in c.get("blocked_by", []):
+                if str(dep) in backlog_ids:
+                    depends.append((key, backlog_ids[str(dep)]))
+        # A mention inside an equivalence edge collapses into the same identity
+        # and is dropped as a self-dependency in derive().
+        for n in MENTION.findall(text):
+            target = by_number.get(n)
+            if target and target != key:
+                depends.append((key, target))
+    for keys in titles.values():
+        for other in keys[1:]:
+            equal.append((keys[0], other, "R4_DUPLICATE_TITLE"))
+    return equal, depends
+
+
+def _status(members: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+            reverted: Mapping[str, str] | None = None) -> str:
+    reverted = reverted or {}
+    backlog_ids = [str(m["ref"]) for m in members if m["kind"] == "backlog"]
+    if any((receipts.get(b) or {}).get("state") == "DONE" for b in backlog_ids):
+        return "EXECUTOR_RECEIPT_DONE"
+    prs = [m for m in members if m["kind"] == "pr"]
+    effective = [p for p in prs if f"pr:{p['ref']}" not in reverted
+                 and not REVERT.search(f"{p['title']}\n{p['text']}")]
+    if any(p["state"] == "merged" for p in effective):
+        return "IMPLEMENTED_UNVERIFIED"
+    if any(p["state"] == "open" for p in prs):
+        return "IN_PROGRESS"
+    if any(m["state"] in ("open",) for m in members if m["kind"] in ("issue", "backlog")):
+        return "OPEN"
+    if members and all(m["kind"] == "backlog" for m in members):
+        return "MAINTAINED_DONE_WITHOUT_EVIDENCE"
+    return "CLOSED_UNFULFILLED"
+
+
+def derive(snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """Pure: the same snapshot always yields the same inventory bytes."""
+    carriers = _carriers(snapshot)
+    receipts = (snapshot.get("executor") or {}).get("receipts") or {}
+    holder = (snapshot.get("executor") or {}).get("holder")
+    claimed_unit = set(((snapshot.get("executor") or {}).get("unit") or {}).get("items", {}) or {})
+    if (snapshot.get("executor") or {}).get("phase") != "CLAIMED":
+        claimed_unit = set()
+    equal, depends = _edges(carriers)
+    reverted = reverted_targets(carriers)
+    union = _Union(carriers)
+    for a, b, _ in equal:
+        union.join(a, b)
+    groups: dict[str, list[str]] = {}
+    for key in carriers:
+        groups.setdefault(union.find(key), []).append(key)
+    identity_of: dict[str, str] = {}
+    obligations = []
+    for keys in groups.values():
+        anchor = min(keys, key=lambda k: (PRECEDENCE[carriers[k]["kind"]], carriers[k]["created"] or "", k))
+        identity = "obl:" + hashlib.sha256(anchor.encode()).hexdigest()[:16]
+        for k in keys:
+            identity_of[k] = identity
+        members = [dict(carriers[k], key=k) for k in sorted(keys)]
+        backlog = [m for m in members if m["kind"] == "backlog"]
+        prs = [m for m in members if m["kind"] == "pr"]
+        status = _status(members, receipts, reverted)
+        maintained = backlog[0]["state"] if backlog else None
+        consistent = None if maintained is None else (
+            (maintained == "done") == (status in ("EXECUTOR_RECEIPT_DONE", "IMPLEMENTED_UNVERIFIED")))
+        obligations.append({
+            "identity": identity, "anchor": anchor, "title": carriers[anchor]["title"],
+            "carriers": [m["key"] for m in members],
+            "equivalence": sorted({(a, b, r) for a, b, r in equal if a in keys}),
+            "capability": backlog[0]["capability"] if backlog else None,
+            "gate": backlog[0]["gate"] if backlog else None,
+            "derived_status": status, "maintained_status": maintained, "status_consistent": consistent,
+            "pr_carriers": len(prs), "open_pr_carriers": sum(1 for p in prs if p["state"] == "open"),
+            "reverted_carriers": sorted(m["key"] for m in members if m["key"] in reverted),
+            "claim": ({"holder": holder, "source": "refs/qikvrt/megast-executor/control"}
+                      if any(str(m["ref"]) in claimed_unit for m in backlog) else None),
+            "acceptance_predicate": None, "independent_verification": None,
+            "estimate": None,
+        })
+    for ob in obligations:
+        ob["depends_on"] = sorted({identity_of[b] for a, b in depends
+                                   if identity_of.get(a) == ob["identity"] and identity_of[b] != ob["identity"]})
+        ob["equivalence"] = [list(e) for e in ob["equivalence"]]
+    obligations.sort(key=lambda o: o["identity"])
+    active = [o for o in obligations if o["derived_status"] in ("OPEN", "IN_PROGRESS")]
+    with_backlog = [o for o in obligations if o["maintained_status"] is not None]
+    admitted = set(snapshot.get("admitted_capabilities") or [])
+    needs = [o for o in active if o["capability"]]
+    kpis = {
+        "carriers": len(carriers),
+        "obligations": len(obligations),
+        "carriers_per_obligation": round(len(carriers) / max(1, len(obligations)), 3),
+        "obligation_inventory_coverage": round(sum(1 for o in obligations if any(
+            c.startswith("backlog:") for c in o["carriers"])) / max(1, len(obligations)), 3),
+        "duplicate_execution_rate": round(sum(1 for o in obligations if o["pr_carriers"] > 1)
+                                          / max(1, sum(1 for o in obligations if o["pr_carriers"])), 3)
+        if any(o["pr_carriers"] for o in obligations) else None,
+        "claim_coverage": round(sum(1 for o in active if o["claim"]) / max(1, len(active)), 3),
+        "evidence_status_consistency": round(sum(1 for o in with_backlog if o["status_consistent"])
+                                             / max(1, len(with_backlog)), 3) if with_backlog else None,
+        "activation_provenance_coverage": 0.0,
+        "critical_capability_coverage": round(sum(1 for o in needs if o["capability"] in admitted)
+                                              / max(1, len(needs)), 3) if needs else None,
+        "derived_status_counts": {s: sum(1 for o in obligations if o["derived_status"] == s)
+                                  for s in sorted({o["derived_status"] for o in obligations})},
+        "verified": 0,
+    }
+    body = {"schema": SCHEMA, "source": {k: snapshot.get(k) for k in ("repository", "main_head", "collected_at")},
+            "kpis": kpis, "obligations": obligations,
+            "limits": ["activation provenance: no carrier records an activation origin (Principal, cognitive node, "
+                       "intrinsic mechanism); the account name is not accepted as provenance",
+                       "independent verification and acceptance predicates are not recorded by any carrier",
+                       "supersession stated only in PR comments is not collected (list endpoints only)"]}
+    body["semantic_digest"] = hashlib.sha256(canon({k: v for k, v in body.items()
+                                                    if k not in ("source",)})).hexdigest()
+    return body
+
+
+# ---------------------------------------------------------------------------
+# Read-only collection (bounded: list endpoints only, one pass)
+# ---------------------------------------------------------------------------
+def _gh_pages(path: str) -> list[Any]:
+    result = subprocess.run(["gh", "api", "--method", "GET", "--paginate", "--slurp", path],
+                            text=True, capture_output=True, timeout=300, check=False)
+    if result.returncode:
+        raise InventoryError(f"READ_UNAVAILABLE {path}: {result.stderr.strip()[:200]}")
+    return [x for page in json.loads(result.stdout) for x in page]
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], text=True, capture_output=True, check=True).stdout
+
+
+def collect(repository: str, remote: str = "origin") -> dict[str, Any]:
+    main_head = _git("rev-parse", f"{remote}/main").strip()
+    backlog = json.loads(_git("show", f"{main_head}:docs/QIKVRT_BACKLOG.json"))
+    issues = [i for i in _gh_pages(f"repos/{repository}/issues?state=open&per_page=100") if "pull_request" not in i]
+    pulls = _gh_pages(f"repos/{repository}/pulls?state=all&per_page=100")
+    try:
+        _git("fetch", "-q", remote, "+refs/qikvrt/megast-executor/control:refs/qikvrt-inventory/megast-control")
+        executor = json.loads(_git("show", "refs/qikvrt-inventory/megast-control:state.json"))
+    except subprocess.CalledProcessError:
+        executor = None
+    return {
+        "schema": SNAPSHOT_SCHEMA, "repository": repository, "main_head": main_head,
+        "collected_at": _git("log", "-1", "--format=%cI", main_head).strip(),
+        "backlog": backlog["items"],
+        "issues": [{"number": i["number"], "title": i["title"], "body": i.get("body") or "",
+                    "created_at": i["created_at"], "state": i["state"]} for i in issues],
+        "pulls": [{"number": p["number"], "title": p["title"], "body": p.get("body") or "",
+                   "created_at": p["created_at"], "state": p["state"], "merged_at": p.get("merged_at"),
+                   "head_ref": p["head"]["ref"], "draft": p.get("draft", False)} for p in pulls],
+        "executor": executor,
+        "admitted_capabilities": ["in_session", "needs_megast"],
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="step", required=True)
+    c = sub.add_parser("collect", help="read-only snapshot of all carriers")
+    c.add_argument("--repository", default="ingolf-lohmann/qik-vrt")
+    c.add_argument("--output", required=True)
+    d = sub.add_parser("derive", help="derive the canonical inventory from a snapshot")
+    d.add_argument("--snapshot", required=True)
+    d.add_argument("--output", required=True)
+    d.add_argument("--previous")
+    args = parser.parse_args(argv)
+    try:
+        if args.step == "collect":
+            data = collect(args.repository)
+            with open(args.output, "wb") as fh:
+                fh.write(canon(data))
+            print(json.dumps({"state": "COLLECTED", "carriers": len(data["backlog"]) + len(data["issues"])
+                              + len(data["pulls"]), "main_head": data["main_head"]}))
+            return 0
+        with open(args.snapshot, encoding="utf-8") as fh:
+            inventory = derive(json.load(fh))
+        if args.previous:
+            try:
+                with open(args.previous, encoding="utf-8") as fh:
+                    if json.load(fh).get("semantic_digest") == inventory["semantic_digest"]:
+                        print(json.dumps({"state": "UNCHANGED", "changed": False,
+                                          "semantic_digest": inventory["semantic_digest"]}))
+                        return 0
+            except FileNotFoundError:
+                pass
+        with open(args.output, "wb") as fh:
+            fh.write(canon(inventory))
+        print(json.dumps({"state": "DERIVED", "changed": True, "semantic_digest": inventory["semantic_digest"],
+                          "kpis": inventory["kpis"]}, ensure_ascii=False))
+        return 0
+    except InventoryError as exc:
+        print(json.dumps({"state": "HOLD", "reason": str(exc)}))
+        return 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
