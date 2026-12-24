@@ -47,12 +47,17 @@ permissions:
   pull-requests: read
   issues: read
 
+# A displaced (cancelled) or skipped upstream run did nothing; its newer replacement reports
+# itself. Such events observe nothing new, never share the queue of a real run and end at once,
+# like every other workflow_run consumer (docs/QIKVRT_WATCHDOG_IDLE_GUARD_REPIN_20261224.md).
 concurrency:
-  group: qikvrt-reflexive-watchdog-${{ github.repository }}-${{ github.event.pull_request.number || 'main' }}
+  group: qikvrt-reflexive-watchdog-${{ github.repository }}-${{ github.event.pull_request.number || 'main' }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   pre-deadlock-observation:
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
