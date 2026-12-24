@@ -61,6 +61,9 @@ MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
 # 51537329911: the lease was not returned). Waits widen; together they fit a job timeout.
 PATIENCE = (5, 30, 60, 120, 240)
+# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim started
+# by the rare clock tick outwait it (24.12., 17:39 UTC: the tick meant for R2 gave up after 455 s).
+OUTWAIT = (5, 30, 60, 120, 240, 480, 900, 900, 900)
 TRANSIENT = re.compile(r": (403|429|5[0-9][0-9]|AMBIGUOUS_TRANSPORT);")
 MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
 ZERO = "0" * 40
@@ -537,12 +540,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             control = Control(repository)
             items = backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
             if args.step == "claim":
+                clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
+                if clock:
+                    control.patience = OUTWAIT
+                control.head()  # waits here, before the lease is dated
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
                                attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc(),
                                origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
-                               clock=os.environ.get("QIKVRT_ROOT_EVENT") == "schedule")
+                               clock=clock)
                 result["repository"] = repository
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),

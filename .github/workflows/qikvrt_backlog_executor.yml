@@ -52,7 +52,7 @@ jobs:
       || github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'
       || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 75 # a clock tick outwaits an exhausted hourly quota
     permissions:
       actions: write # starts the sentinel of this owner
       contents: write # the fenced state ref only

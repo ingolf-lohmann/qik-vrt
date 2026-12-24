@@ -34,9 +34,6 @@ from tools import qikvrt_megast_executor as megast  # noqa: E402
 
 EXECUTOR = "qikvrt_backlog_executor.yml"
 LOOKS = (15, 30, 60, 120, 240)      # seconds between looks; the last one repeats
-# The hourly quota can be exhausted for the rest of its hour (24.12., 14:33 UTC: 25 minutes).
-# The sentinel is the one that has time to outwait it.
-PATIENCE = (5, 30, 60, 120, 240, 480, 900, 900, 900)
 LONGEST_OWNER = 2 * 3600            # beyond this the clock decides (lease expiry)
 CRASH_LOOKS = 100                   # every 4 s: how long an execute step is awaited
 SETTLE_LOOKS = 5
@@ -114,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         items = megast.backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
         control = megast.Control(os.environ["GITHUB_REPOSITORY"])
-        control.patience = PATIENCE
+        control.patience = megast.OUTWAIT
         result = watch(control, items, owner=args.owner, attempt=args.attempt,
                        own_run=int(os.environ["GITHUB_RUN_ID"]))
     except megast.Hold as exc:
