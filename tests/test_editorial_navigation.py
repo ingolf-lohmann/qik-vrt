@@ -48,6 +48,18 @@ class Page(HTMLParser):
             self.sources[self.current_source]['text'] += data
 
 
+def _succeeded(path, expected, data):
+    """Repository checkouts consult the shared succession rule; a site copy
+    without tools/ stays strictly frozen."""
+    try:
+        import sys
+        sys.path.insert(0, str(ROOT))
+        from tools import qikvrt_artifact_succession as succession
+    except ImportError:
+        return False
+    return succession.satisfies(path, expected['sha256'], expected['bytes'], data=data) is not None
+
+
 def validate(content: Path, binding: dict, project_root: Path = ROOT):
     home = Page((content / 'index.html').read_text())
     news = Page((content / 'news/index.html').read_text())
@@ -140,7 +152,9 @@ def validate(content: Path, binding: dict, project_root: Path = ROOT):
                 assert target.fragment in Page(path.read_text()).ids, 'broken retained article fragment'
     for relative, expected in binding['preserved_article_files'].items():
         data = (content / relative).read_bytes()
-        assert len(data) == expected['bytes'] and hashlib.sha256(data).hexdigest() == expected['sha256'], 'frozen article bytes changed: ' + relative
+        # Frozen bytes, or their recorded authorized successor (shared succession rule).
+        frozen = len(data) == expected['bytes'] and hashlib.sha256(data).hexdigest() == expected['sha256']
+        assert frozen or _succeeded('docs/' + relative, expected, data), 'frozen article bytes changed: ' + relative
     return manifest
 
 

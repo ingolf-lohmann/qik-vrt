@@ -3,18 +3,18 @@
   "artifacts": {
     "ANSWER.md": "44e4e4c0088c1dbb80d9d2b7d1b0de0b4d8e32eb8219a322100823e88595d3e9",
     "CONTEXT.md": "2235c7f73e1fdcfb224d75bc16b41ed21ede9cd30e707dde35e4e31391a77218",
-    "REQUEST.json": "72d157946862fe2332927488ddd8846148963ecde910fbe88d6a7605e5c0b0b8",
-    "REQUEST.sha256": "3271253882d9696e62eae54f45a6c2fece768fb77091a4ba26a592243e2c239b",
-    "STATUS.json": "277dfbf57c88347743e7865e8b8476afc6acacf445eb0b351d36d1e8bbf7f01e"
+    "REQUEST.json": "ce8b41ab0e5429a1111a7df4d86c8d935b2b211db7acba4f6864623043f6239f",
+    "REQUEST.sha256": "31d9b932bdc4475ff27fe5d6dde0af6954da1c1b0eb200df9f87796f4276fccf",
+    "STATUS.json": "384658835d15d6f0b8d87c69f8bfc0221a7d2c9756638b7a65bc40dc4a509cc7"
   },
   "automatic_issue_close": false,
   "automatic_merge": false,
   "execute": true,
-  "fingerprint": "51f052c4d5b7133b8ee6c1d0043242d1e7c564b30aecf25abb54b394dea2e524",
+  "fingerprint": "be79bd51dfc1909a5929a9d1dd19824e7dffc02a8c4ea77e389c294f9d346e6e",
   "inputs": {
     "context_sha256": "2235c7f73e1fdcfb224d75bc16b41ed21ede9cd30e707dde35e4e31391a77218",
     "processor_blobs": {
-      ".github/workflows/issue-agent-backlog-resume.yml": "2524359ebde8cc8297dd829aaa7575b702b39072c77f052b5f6adfe7f4a9bc07",
+      ".github/workflows/issue-agent-backlog-resume.yml": "7351f28c9bfdc4a312174581e2da0fd32eba3b28652ec8e2e0636fabfd5cd5a7",
       ".github/workflows/issue-autonomous-processing.yml": "dbfe303036671ad1ed70bda8da6d80aeec2d3783f2eaa7ba5b1da82baba80319",
       "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": "c28f213741a9e0abf55c3f227efca00f7ec1e044741ba95231b3023a389949fe",
       "scripts/issue_agent/compile.py": "5ced441f5e1f309e1ccf42e7749ffc275709a5c6b75f197bc4572a20d79dc6fd",
@@ -29,7 +29,7 @@
     "request_sha256": "a63bc9e67932e883a2c6aceebb98488640f7a3375f95165a1e0c62550e1c2491"
   },
   "issue_number": 650,
-  "previous_branch_head": "8e414ad36bd74add7a6b2ab333b3b6785e534c46",
+  "previous_branch_head": "0a9f1bb673dc6f8177b7cd3e97f0d17cbf0f811e",
   "processing_status": "BLOCK",
   "reason": "NEW_CAUSAL_INPUT",
   "recorded": true,

@@ -48,7 +48,8 @@ def execute(repo, ref, expected, token, deadline_seconds=900, interval=10):
         raise AdmissionError("invalid repository")
     if not SHA.fullmatch(expected):
         raise AdmissionError("expected exact 40-digit commit SHA")
-    if (not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", ref)\n            or ".." in ref or ref.startswith("-")):
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", ref)
+            or ".." in ref or ref.startswith("-")):
         raise AdmissionError("invalid ref")
     base = "/repos/" + repo
     def head():
@@ -62,7 +63,9 @@ def execute(repo, ref, expected, token, deadline_seconds=900, interval=10):
     request("POST", base + "/actions/workflows/" + WORKFLOW + "/dispatches",
             token, {"ref": ref})
     selected = None
-    while time.monotonic() - started < deadline_seconds:
+    # Widening wait: gaps double, the last probe is at the deadline itself.
+    waited, gap = 0, interval
+    while True:
         if head() != expected:
             raise AdmissionError("HEAD_DRIFT after dispatch")
         runs = request("GET", path, token).get("workflow_runs", [])
@@ -93,8 +96,12 @@ def execute(repo, ref, expected, token, deadline_seconds=900, interval=10):
                 return {"status": "CI_VERIFIED", "head": expected,
                         "run_id": selected, "job_count": len(entries),
                         "effect_ack_done": False}
-        time.sleep(interval)
-    raise AdmissionError("CI_TIMEOUT_OR_ADMISSION_HOLD")
+        waited = max(waited, time.monotonic() - started)
+        if waited >= deadline_seconds:
+            raise AdmissionError("CI_TIMEOUT_OR_ADMISSION_HOLD")
+        pause = min(gap, deadline_seconds - waited)
+        time.sleep(pause)
+        waited, gap = waited + pause, max(gap * 2, 1)
 
 
 def main():
