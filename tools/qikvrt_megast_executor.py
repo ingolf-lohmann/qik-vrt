@@ -50,7 +50,6 @@ MESSAGE = "qikvrt megast executor state"
 IMAGE_PATH = "ingolf-lohmann/qik-vrt/universal-terminal"
 IMAGE = "ghcr.io/" + IMAGE_PATH
 PUBLISH_WORKFLOW = "qikvrt_universal_terminal_image_publish.yml"
-EXECUTOR_WORKFLOW = "qikvrt_backlog_executor.yml"
 KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
@@ -501,8 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 hand_over(folder, "verification", result)
             else:
                 result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
-                if result["successor"]:
-                    control.call("POST", f"actions/workflows/{EXECUTOR_WORKFLOW}/dispatches", {"ref": "main"})
+                hand_over(folder, "released", result, successor=str(result["successor"]).lower())
     except Hold as exc:
         print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
         return 1
