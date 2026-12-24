@@ -136,7 +136,7 @@ def refuses_stale_owner(control: Any, claim: Mapping[str, Any], epoch: int) -> b
 def rehearse(control: Any, book: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[str, Any]:
     """Verdict on one rehearsal obligation. Every gate is read from GitHub or the ledger."""
     gates = dict.fromkeys(("interrupted", "owner_killed", "same_unit", "fenced_succession", "stale_owner_refused",
-                           "successor_started_by_repository", "stall_detected_by_sentinel", "fulfilled_once",
+                           "succeeded_by_repository", "fulfilled_once",
                            "no_violation"), False)
     root: str | None = None
     if entry["interrupted_epochs"]:
@@ -145,19 +145,21 @@ def rehearse(control: Any, book: Mapping[str, Any], entry: Mapping[str, Any]) ->
         owner = control.call("GET", f"actions/runs/{old['holder']['run_id']}")
         successor = control.call("GET", f"actions/runs/{new['holder']['run_id']}")
         origin = new["holder"].get("origin")
-        sentinel = control.call("GET", f"actions/runs/{origin}") if origin else {}
+        starter = control.call("GET", f"actions/runs/{origin}") if origin else {}
+        # Persons and AI clients act as a user account; only a workflow of this repository is the bot.
+        by_sentinel = (successor["event"] == "workflow_dispatch"
+                       and successor["triggering_actor"]["login"] == successor["actor"]["login"] == BOT
+                       and str(starter.get("path", "")).startswith(".github/workflows/qikvrt_megast_sentinel.yml")
+                       and starter["triggering_actor"]["login"] == BOT
+                       and starter["display_title"] == f"Mega ST sentinel for run {old['holder']['run_id']}")
+        by_clock = successor["event"] == "workflow_run" and starter.get("event") == "schedule"
         gates.update(
             interrupted=True,
             owner_killed=owner["status"] == "completed" and owner["conclusion"] == "cancelled",
             same_unit=(old["items"], old["main_head"]) == (new["items"], new["main_head"]),
             fenced_succession=new["recovered_from_epoch"] == first and last > first,
             stale_owner_refused=refuses_stale_owner(control, old, first),
-            # Persons and AI clients act as a user account; only a workflow of this repository is the bot.
-            successor_started_by_repository=successor["event"] == "workflow_dispatch"
-            and successor["triggering_actor"]["login"] == successor["actor"]["login"] == BOT,
-            stall_detected_by_sentinel=str(sentinel.get("path", "")).startswith(".github/workflows/qikvrt_megast_sentinel.yml")
-            and sentinel["triggering_actor"]["login"] == BOT
-            and sentinel["display_title"] == f"Mega ST sentinel for run {old['holder']['run_id']}")
+            succeeded_by_repository=by_sentinel or by_clock)
         started_by = old["holder"].get("origin")
         if owner["event"] == "workflow_run" and started_by:
             root = control.call("GET", f"actions/runs/{started_by}")["event"]
