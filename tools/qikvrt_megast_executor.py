@@ -227,12 +227,27 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     recovered = state["phase"] == "CLAIMED"
     if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
+    failures = state["failures"] + (1 if recovered else 0)
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    interrupted = state.get("unit") if recovered else None
+    if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
+        # Continuation, not replacement: the successor takes over the interrupted
+        # work unit itself -- the same items with their digests, the same anchor
+        # head and the same qualified images -- so obligation identity and state
+        # continuity hold across the crash. A unit that keeps crashing is resumed
+        # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        following.update(phase="CLAIMED", holder={"run_id": run_id, "run_attempt": attempt},
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
+                               "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
+                               "resumed": True})
+        commit = write(control, before, following)
+        return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
+                "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     ready = ready_items(items, state["receipts"], now)
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
     images = qualified_images(control, main_head) if ready else []
-    failures = state["failures"] + (1 if recovered else 0)
-    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
@@ -518,7 +533,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
                                attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc())
                 result["repository"] = repository
-                hand_over(folder, "plan", result, work=str(result["work"]).lower(), main_head=head)
+                # A resumed unit runs at its own anchor head, not at the current main.
+                hand_over(folder, "plan", result, work=str(result["work"]).lower(),
+                          main_head=result.get("main_head") or head)
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)
