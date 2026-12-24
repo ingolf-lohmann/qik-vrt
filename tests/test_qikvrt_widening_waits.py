@@ -163,18 +163,20 @@ class WorkflowStormTests(unittest.TestCase):
 class QuotaGovernorTests(unittest.TestCase):
     """docs/QIKVRT_QUOTA_GOVERNOR_V1.md: the real controller step against a simulated quota."""
 
-    def decide(self, remaining, left, reserve=40, event="workflow_run", limit=1000, raw=None):
+    def decide(self, remaining, left, reserve=40, event="workflow_run", limit=1000, raw=None, status=200):
         text = (WORKFLOWS / "qikvrt_quota_governor.yml").read_text(encoding="utf-8")
         body = text[text.index("        run: |\n") + len("        run: |\n"):]
         body = "".join(line[10:] if line.strip() else line for line in body.splitlines(True))
         with tempfile.TemporaryDirectory() as directory:
             folder = pathlib.Path(directory)
-            answer = raw if raw is not None else f"{limit} {remaining} {1_000_000 + left}"
-            for name, script in (("gh", f"echo '{answer}'"), ("date", "echo 1000000")):
+            answer = raw if raw is not None else (
+                f"HTTP/2.0 {status} X\\r\\nX-Ratelimit-Limit: {limit}\\r\\nX-Ratelimit-Remaining: {remaining}\\r\\n"
+                f"X-Ratelimit-Reset: {1_000_000 + left}\\r\\n\\r\\n{{\"x-ratelimit-remaining: 5000\": 1}}\\n")
+            for name, script in (("gh", f"printf '{answer}'; exit {int(status != 200)}"), ("date", "echo 1000000")):
                 (folder / name).write_text("#!/bin/bash\n" + script + "\n")
                 (folder / name).chmod(0o700)
             env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "RESERVE": str(reserve),
-                   "BURST": "35", "MARGIN": "100", "EVENT_NAME": event, "GITHUB_OUTPUT": str(folder / "out")}
+                   "GITHUB_REPOSITORY": "o/r", "BURST": "35", "MARGIN": "100", "EVENT_NAME": event, "GITHUB_OUTPUT": str(folder / "out")}
             subprocess.run(["bash", "-c", body], env=env, check=True, capture_output=True, timeout=10)
             return (folder / "out").read_text() == "admit=true\n"
 
@@ -184,7 +186,15 @@ class QuotaGovernorTests(unittest.TestCase):
         self.assertTrue(self.decide(600, 1800))
         self.assertFalse(self.decide(499, 60))             # the reserve is never touched
         self.assertTrue(self.decide(499, 60, reserve=30))  # more important work still runs
-        self.assertFalse(self.decide(0, 0, raw="null null null"))
+        self.assertFalse(self.decide(0, 0, raw=""))
+        self.assertFalse(self.decide(0, 0, raw="HTTP/2.0 200 OK\\r\\n\\r\\n{}"))
+
+    def test_a_refused_call_throttles_whatever_the_remaining_quota_claims(self):
+        self.assertTrue(self.decide(900, 1000))
+        for status in (403, 429, 500):
+            self.assertFalse(self.decide(900, 1000, status=status))
+
+    def test_an_explicit_start_is_always_admitted(self):
         self.assertTrue(self.decide(0, 3000, event="workflow_dispatch"))
 
     def test_every_governed_job_waits_for_admission_and_is_replayed_by_the_clock(self):

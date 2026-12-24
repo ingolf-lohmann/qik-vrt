@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -53,10 +54,14 @@ PUBLISH_WORKFLOW = "qikvrt_universal_terminal_image_publish.yml"
 KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
-LEASE = dt.timedelta(minutes=45)          # exceeds the sum of the job timeouts
+LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
 RETRY = dt.timedelta(hours=1)             # doubles per unsuccessful attempt, at most a week
 RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
+# GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
+# 51537329911: the lease was not returned). Waits widen; together they fit a job timeout.
+PATIENCE = (5, 30, 60, 120, 240)
+TRANSIENT = re.compile(r": (403|429|5[0-9][0-9]|AMBIGUOUS_TRANSPORT);")
 MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
 ZERO = "0" * 40
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -71,6 +76,17 @@ class Hold(RuntimeError):
 
 def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep) -> Any:
+    """Repeat an idempotent GitHub call while its refusal is only transient."""
+    for wait in (*PATIENCE, None):
+        try:
+            return action()
+        except RuntimeError as exc:
+            if wait is None or not TRANSIENT.search(str(exc)):
+                raise Hold(f"GITHUB_UNAVAILABLE: {exc}") from exc
+        pause(wait)
 
 
 def sha256(raw: bytes) -> str:
@@ -99,11 +115,14 @@ class Control:
         self.api = rest.GitHubREST(repository)
         self.repository = repository
 
+    pause = staticmethod(time.sleep)
+
     def call(self, method: str, path: str, body: Any = None) -> Any:
-        return self.api.call(method, path, body)
+        # Reads, and Git objects no ref points to yet: repeating them changes nothing.
+        return patiently(lambda: self.api.call(method, path, body))
 
     def head(self) -> str | None:
-        ref = self.api.ref(CONTROL_REF)
+        ref = patiently(lambda: self.api.ref(CONTROL_REF))
         return None if ref is None else ref["object"]["sha"]
 
     def load(self, commit: str) -> Any:
@@ -146,10 +165,15 @@ def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
 
 def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
     commit = control.store(valid_state(dict(state)), before)
-    control.swap(before, commit)
-    if control.head() != commit:
-        raise Hold("CONTROL_CAS_LOST")  # another owner moved the state; its version stands
-    return commit
+    for wait in (*PATIENCE[:2], None):
+        control.swap(before, commit)
+        observed = control.head()
+        if observed == commit:
+            return commit
+        if observed != before or wait is None:
+            break
+        control.pause(wait)  # not applied; the exact predecessor makes a repetition safe
+    raise Hold("CONTROL_CAS_LOST")  # another owner moved the state; its version stands
 
 
 # ------------------------------------------------------------ claim

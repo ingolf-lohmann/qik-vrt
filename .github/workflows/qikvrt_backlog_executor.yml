@@ -46,7 +46,7 @@ jobs:
       || github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'
       || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: write # the fenced state ref only
@@ -98,7 +98,7 @@ jobs:
   verify:
     needs: [claim, execute]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -122,7 +122,7 @@ jobs:
     needs: [claim, execute, verify]
     if: always() && needs.claim.outputs.work == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: write # dispatches this workflow's successor
       contents: write # the fenced state ref only
