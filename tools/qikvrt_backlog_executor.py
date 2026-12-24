@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import hmac
 import http.client
 import importlib.util
 import itertools
@@ -155,18 +156,69 @@ def _origin_direct(host: str, timeout: float = 20.0) -> dict[str, Any]:
     return out
 
 
-def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, Any]]) -> bool:
-    """True only when a provider-verified origin-binding attestation covers every
-    resolved address. The attestation (resolved IP <-> provider resource) is
-    produced by a credentialed provider step performed OUTSIDE this read-only
-    handler; here it is only consumed. Absent or partial -> unbound (fail closed)."""
-    if not isinstance(binding, Mapping) or binding.get("verified") is not True:
-        return False
+_ATTEST_SIGNED_FIELDS = ("issuer", "key_id", "resource", "addresses", "host", "obligation",
+                         "not_before", "not_after")
+
+
+def _parse_iso(value: Any) -> datetime.datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
+
+
+def _attest_signature(binding: Mapping[str, Any], key: bytes) -> str:
+    payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
+               for field in _ATTEST_SIGNED_FIELDS}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hmac.new(key, canonical, hashlib.sha256).hexdigest()
+
+
+def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any]], host: str,
+                          obligation: Any, trusted: Any, now: datetime.datetime | None = None
+                          ) -> tuple[bool, str]:
+    """Verify a provider origin-binding attestation (resolved IP <-> IONOS
+    resource). The attestation is PRODUCED by a credentialed provider step
+    performed OUTSIDE this read-only handler; here it is only CONSUMED and never
+    trusted merely because it exists. Every gate fails closed, so a verifier
+    without a reachable trust root (producer) is not a closed causal chain.
+    Returns (bound, reason)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not isinstance(binding, Mapping):
+        return False, "ATTEST_ABSENT_OR_MALFORMED"
+    if binding.get("verified") is not True:
+        return False, "ATTEST_NOT_ASSERTED_VERIFIED"
+    if any(binding.get(field) in (None, "", []) for field in _ATTEST_SIGNED_FIELDS) or "signature" not in binding:
+        return False, "ATTEST_FIELDS_MISSING"
+    not_before, not_after = _parse_iso(binding.get("not_before")), _parse_iso(binding.get("not_after"))
+    if not_before is None or not_after is None or not (not_before <= now <= not_after):
+        return False, "ATTEST_EXPIRED_OR_NOT_YET_VALID"
+    if binding.get("host") != host or str(binding.get("obligation")) != str(obligation):
+        return False, "ATTEST_CAUSAL_BINDING_MISMATCH"  # not bound to this host/obligation
     attested = {a for a in (binding.get("addresses") or []) if isinstance(a, str)}
-    if not attested:
-        return False
     resolved = {a for o in origin_direct for a in (o.get("addresses") or []) if isinstance(a, str)}
-    return bool(resolved) and resolved <= attested
+    if not resolved or not (resolved <= attested):
+        return False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"
+    key_hex = (trusted or {}).get(binding.get("key_id")) if isinstance(trusted, Mapping) else None
+    if not key_hex:
+        return False, "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT"  # no reachable producer/trust root
+    try:
+        expected = _attest_signature(binding, bytes.fromhex(key_hex))
+    except (ValueError, TypeError):
+        return False, "ATTEST_TRUST_KEY_MALFORMED"
+    if not hmac.compare_digest(expected, str(binding.get("signature"))):
+        return False, "ATTEST_SIGNATURE_INVALID"
+    return True, "ORIGIN_BINDING_VERIFIED"
+
+
+def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, Any]]) -> bool:
+    """Back-compatible boolean form with no trust root supplied: always fails
+    closed on issuer verification (kept for callers that have no attestation)."""
+    return verify_origin_binding(binding, origin_direct, binding.get("host") if isinstance(binding, Mapping) else None,
+                                 binding.get("obligation") if isinstance(binding, Mapping) else None, None)[0]
 
 
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
@@ -250,14 +302,16 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
     # reported as UNBOUND and never as an O2 completion proof.
     endpoint_valid = bool(origin_direct) and all(o.get("all_valid") for o in origin_direct)
     binding = ctx.get("origin_binding")
-    bound = _origin_binding_confirms(binding, origin_direct) if endpoint_valid else False
+    bound, reason = (verify_origin_binding(binding, origin_direct, hosts[0], item.get("id"),
+                                           ctx.get("origin_trust"), ctx.get("now"))
+                     if endpoint_valid else (False, "ENDPOINT_CERT_NOT_VALID"))
     if endpoint_valid:
         state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
                         else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
     return {"state": state, "cause": cause,
             "findings": {"probes": probes, "origin_direct": origin_direct,
                          "origin_binding": binding, "origin_identity_bound": bound,
-                         "http80": http80, "dns": dns}}
+                         "origin_binding_reason": reason, "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:
