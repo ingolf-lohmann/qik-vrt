@@ -62,6 +62,40 @@ def _cognition_free(provenance: Mapping[str, Any]) -> bool:
     return True
 
 
+def evaluate_quota(base: Mapping[str, Any], *, execute_count: int, effect_count: int,
+                   quota_before_verify: bool, resumed_phase: str,
+                   hai: int = 1, hci: int = 1) -> dict[str, Any]:
+    """Acceptance oracle for the quota-interruption scenario (QF01-QF10).
+
+    `base` is a verdict from evaluate() over the same experiment. The quota case
+    adds: the API 403 falls BETWEEN a successful, durably-recorded execute and
+    the verify; resumption continues AT verify (no second execute), so the
+    obligation keeps N_Execute = N_Effect = 1; and the whole recovery stays
+    cognition- and intervention-free. A re-execute (execute_count != 1) or a
+    second effect falsifies quota resilience even if a DONE was reached.
+    """
+    g = base.get("gates", {})
+    qf = {
+        "QF01_execute_evidence_persisted": execute_count >= 1,
+        "QF02_quota_403_before_verify": bool(quota_before_verify),
+        "QF03_controlled_interruption": g.get("R14_FENCED_SUCCESSION", False) and bool(base.get("evidence", {}).get("interrupted_epochs")),
+        "QF04_lease_expired": g.get("R14_FENCED_SUCCESSION", False),
+        "QF05_intrinsic_reactivation": g.get("R11_INTRINSIC_TRIGGER", False),
+        "QF06_fenced_succession": g.get("R14_FENCED_SUCCESSION", False),
+        "QF07_resume_at_verify_no_reexecute": resumed_phase == "verify" and execute_count == 1,
+        "QF08_stale_writer_rejected": g.get("R15_STALE_WRITER_REJECTED", False),
+        "QF09_release_and_eap_emp": g.get("R17_EAP_VERIFIED", False) and base.get("verdict") in ("STAGE_B_PROVEN", "RECOVERY_PROVEN_STAGE_A"),
+        "QF10_single_effect_no_intervention": effect_count == 1 and hai == 0 and hci == 0,
+    }
+    quota_resilient = all(qf.values())
+    return {"schema": "qikvrt_quota_falsification_verdict_v1", "experiment_id": base.get("experiment_id"),
+            "quota_resilient_proven": quota_resilient,
+            "verdict": "QUOTA_RESILIENT_PROVEN" if quota_resilient else
+                       ("QUOTA_RECOVERY_INCOMPLETE" if quota_before_verify else "NOT_A_QUOTA_SCENARIO"),
+            "invariants": {"N_Execute": execute_count, "N_Effect": effect_count, "HAI": hai, "HCI": hci},
+            "gates": qf, "base_verdict": base.get("verdict")}
+
+
 def evaluate(experiment_id: str, main_head: str, states: Sequence[Mapping[str, Any]],
              stale_rejections: Sequence[Mapping[str, Any]] = (),
              activations: Mapping[int, Mapping[str, Any]] | None = None) -> dict[str, Any]:

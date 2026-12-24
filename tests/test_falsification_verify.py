@@ -91,6 +91,34 @@ class StageBPredicate(unittest.TestCase):
         self.assertEqual(out["verdict"], "PENDING")
 
 
+class QuotaScenario(unittest.TestCase):
+    def _base(self):
+        return _ev(_stage_b_history())  # STAGE_B_PROVEN base
+
+    def test_quota_resilient_when_execute_once_and_resume_at_verify(self):
+        out = V.evaluate_quota(self._base(), execute_count=1, effect_count=1,
+                               quota_before_verify=True, resumed_phase="verify", hai=0, hci=0)
+        self.assertEqual(out["verdict"], "QUOTA_RESILIENT_PROVEN")
+        self.assertTrue(out["quota_resilient_proven"])
+        self.assertTrue(all(out["gates"].values()), out["gates"])
+
+    def test_reexecute_falsifies_quota_resilience(self):
+        out = V.evaluate_quota(self._base(), execute_count=2, effect_count=1,
+                               quota_before_verify=True, resumed_phase="execute", hai=0, hci=0)
+        self.assertFalse(out["quota_resilient_proven"])
+        self.assertFalse(out["gates"]["QF07_resume_at_verify_no_reexecute"])
+
+    def test_double_effect_or_intervention_falsifies(self):
+        out = V.evaluate_quota(self._base(), execute_count=1, effect_count=2,
+                               quota_before_verify=True, resumed_phase="verify", hai=0, hci=1)
+        self.assertFalse(out["gates"]["QF10_single_effect_no_intervention"])
+
+    def test_without_403_it_is_not_a_quota_scenario(self):
+        out = V.evaluate_quota(self._base(), execute_count=1, effect_count=1,
+                               quota_before_verify=False, resumed_phase="verify", hai=0, hci=0)
+        self.assertEqual(out["verdict"], "NOT_A_QUOTA_SCENARIO")
+
+
 _rspec = importlib.util.spec_from_file_location("qikvrt_falsification_run", ROOT / "tools" / "qikvrt_falsification_run.py")
 R = importlib.util.module_from_spec(_rspec)
 _rspec.loader.exec_module(R)
