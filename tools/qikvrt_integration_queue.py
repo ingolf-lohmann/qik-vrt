@@ -187,9 +187,11 @@ def _live(lease: Mapping[str, Any] | None, now: dt.datetime) -> bool:
     return bool(lease) and _time(lease["expires_at"]) > now
 
 
-def enqueue(state: dict[str, Any], now: dt.datetime, pr: int) -> dict[str, Any]:
+def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[[int], bool] | None = None) -> dict[str, Any]:
     if any(entry["pr"] == pr for entry in state["queue"]) or (state["lease"] or {}).get("pr") == pr:
         return {"state": state, "result": "ALREADY_QUEUED"}
+    if is_open is not None:
+        state["queue"] = [e for e in state["queue"] if is_open(e["pr"])]
     state["queue"].append({"pr": pr, "enqueued_at": _iso(now)})
     return {"state": state, "result": "ENQUEUED", "position": len(state["queue"])}
 
@@ -318,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
             commit, state = read(api)
             out = {"commit": commit, "state": state}
         elif args.command == "enqueue":
-            out = transact(api, lambda s, now: enqueue(s, now, args.pr))
+            out = transact(api, lambda s, now: enqueue(s, now, args.pr, lambda n: _pr_open(api, n)))
         elif args.command == "admit":
             main_head = _main(api)
             out = transact(api, lambda s, now: admit(s, now, main_head, lambda n: _pr_open(api, n)))

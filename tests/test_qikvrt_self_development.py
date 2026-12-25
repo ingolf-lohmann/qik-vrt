@@ -103,10 +103,47 @@ class Proposal(Fixture):
 class Chain(Fixture):
     def test_select_takes_red_unpublished_tasks_only(self):
         name = chain.branch(self.root, self.task)
-        self.assertEqual(chain.select(self.root, set(), 7)["task"]["branch"], name)
-        self.assertEqual(chain.select(self.root, {name}, 0), {"tasks": {"T": "PUBLISHED"}, "task": None})
+        self.assertEqual(chain.select(self.root, {}, 7)["task"]["branch"], name)
+        for state in ("closed", "none"):    # a closed pull request is a decision, not an outdated one
+            self.assertEqual(chain.select(self.root, {name: state}, 0),
+                             {"tasks": {"T": "PUBLISHED_" + state.upper()}, "task": None, "more": False})
         (self.root / "tools/x.py").write_text("def f():\n    return 2\n")
-        self.assertEqual(chain.select(self.root, set(), 0), {"tasks": {"T": "FULFILLED"}, "task": None})
+        self.assertEqual(chain.select(self.root, {name: "open"}, 0), {"tasks": {"T": "FULFILLED"}, "task": None, "more": False})
+
+    def test_outdated_pull_request_is_brought_to_the_new_main_without_a_model(self):
+        opened = lambda r, m, path, p=None: [] if m == "GET" else {"number": 5, "html_url": "u"}
+        first, _ = self.published(opened)
+        name = first["branch"]
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.assertEqual(chain.select(self.root, {name: "open"}, 0)["tasks"], {"T": "PUBLISHED_OPEN"})
+        (self.root / "tools/y.py").write_text("Y = 2\n")            # main moves on
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "main moves")
+        main = self.git("rev-parse", "HEAD").strip()
+        chosen = chain.select(self.root, {name: "open"}, 0)
+        self.assertEqual(chosen["tasks"], {"T": "BEHIND_MAIN"})
+        self.assertTrue(chain.applies(self.root, chosen["task"]["refresh"]))
+        patch = self.out / "refresh.patch"
+        patch.write_text(chosen["task"]["refresh"])
+        receipt = chain.verify(self.root, patch, self.task)
+        self.git("reset", "-q", "--hard")
+        calls = []
+
+        def call(repository, method, path, payload=None):
+            calls.append((method, path.split("?")[0]))
+            return [{"state": "open", "number": 5}] if method == "GET" else {}
+        again = chain.publish(self.root, patch, self.task, receipt, {}, repository="o/r", run="r", call=call)
+        self.assertEqual((again["state"], again["pull_request"]), ("PULL_REQUEST_UPDATED", 5))
+        self.assertNotIn(("POST", "pulls"), calls)
+        parents = self.git("rev-list", "--parents", "-n1", again["head"]).split()[1:]
+        self.assertEqual(parents, [first["head"], main])              # fast-forward of the same pull request
+        self.assertEqual(self.git("diff", "--name-only", main, again["head"]).split(), ["tools/x.py"])
+        self.git("reset", "-q", "--hard", main)
+        self.assertEqual(chain.select(self.root, {name: "open"}, 0)["tasks"], {"T": "PUBLISHED_OPEN"})
+
+    def test_closed_pull_request_is_never_reopened(self):
+        with self.assertRaisesRegex(chain.Hold, "PULL_REQUEST_WAS_CLOSED"):
+            self.published(lambda r, m, path, p=None: [{"state": "closed", "number": 5}])
 
     def test_verify_binds_red_green_and_patch(self):
         patch = self.good()
@@ -139,7 +176,9 @@ class Chain(Fixture):
     def test_publish_opens_the_pull_request_and_starts_its_checks_but_never_merges(self):
         calls = []
 
-        def call(repository, method, path, payload):
+        def call(repository, method, path, payload=None):
+            if method == "GET":
+                return []
             calls.append((method, path, payload))
             return {"number": 5, "html_url": "u"}
         result, remote = self.published(call)
@@ -150,7 +189,9 @@ class Chain(Fixture):
         self.assertNotIn("```x", calls[0][2]["body"])
 
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
-        def call(*_):
+        def call(repository, method, path, payload=None):
+            if method == "GET":
+                return []
             raise chain.Hold("GitHub Actions is not permitted to create or approve pull requests")
         result, remote = self.published(call)
         self.assertEqual((result["state"], remote), ("BRANCH_PUBLISHED_PR_REFUSED", result["head"]))
@@ -175,9 +216,10 @@ class Repository(unittest.TestCase):
         for name, following in (("select", "propose"), ("propose", "verify"), ("verify", "publish")):
             part = jobs[name][:jobs[name].index(f"\n  {following}:\n")]
             self.assertNotIn("write", part.split("steps:")[0].split("permissions:")[1])
-            self.assertNotIn("github.token", part)
+            if name != "select":                      # reads the state of its own pull requests
+                self.assertNotIn("github.token", part)
         self.assertIn("contents: write", jobs["publish"])
-        for forbidden in ("schedule:", "/merge", "secrets.", "pull_request:"):
+        for forbidden in ("schedule:", "push:", "/merge", "secrets.", "pull_request:"):
             self.assertNotIn(forbidden, text)
 
 
