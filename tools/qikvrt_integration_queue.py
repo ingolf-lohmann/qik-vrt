@@ -33,9 +33,11 @@ import argparse
 import datetime as dt
 import json
 import os
+import random
 import re
 import subprocess
 import sys
+import time
 from typing import Any, Callable, Mapping
 
 SCHEMA = "qikvrt_integration_queue_v1"
@@ -57,6 +59,31 @@ class ApiError(RuntimeError):
     def __init__(self, status: int | None, message: str = ""):
         super().__init__(f"{status}: {message}")
         self.status = status
+
+
+def until_reset() -> float | None:
+    """Seconds until the exhausted hourly allowance renews. Asking for it costs nothing of the allowance."""
+    done = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core"], capture_output=True, timeout=60)
+    core = json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else {}
+    if core.get("remaining", 1) or "reset" not in core:
+        return None
+    return max(0.0, core["reset"] - time.time()) + random.uniform(5, 60)   # not all waiting runs at once
+
+
+def patient(request: Callable[[], Any], *, reset: Callable[[], float | None] = until_reset,
+            wait: Callable[[float], None] = time.sleep) -> Any:
+    """Honour GitHub's hourly limit instead of failing on it: wait for the announced reset, then ask once more.
+
+    A refused request had no effect, so asking again repeats none. Any other refusal passes through."""
+    for attempt in range(3):
+        try:
+            return request()
+        except RuntimeError as exc:
+            pause = reset() if attempt < 2 and "API rate limit exceeded" in str(exc) else None
+            if pause is None:
+                raise
+            print(f"GitHub's hourly allowance is used up; continuing in {pause:.0f} s", file=sys.stderr, flush=True)
+            wait(pause)
 
 
 class GhApi:
@@ -198,7 +225,8 @@ def _live(lease: Mapping[str, Any] | None, now: dt.datetime) -> bool:
 
 def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[[int], bool] | None = None) -> dict[str, Any]:
     if any(entry["pr"] == pr for entry in state["queue"]) or (state["lease"] or {}).get("pr") == pr:
-        return {"state": state, "result": "ALREADY_QUEUED"}
+        position = 0 if (state["lease"] or {}).get("pr") == pr else state["queue"].index(next(e for e in state["queue"] if e["pr"] == pr)) + 1
+        return {"state": state, "result": "ALREADY_QUEUED", "position": position}
     if is_open is not None:
         state["queue"] = [e for e in state["queue"] if is_open(e["pr"])]
     state["queue"].append({"pr": pr, "enqueued_at": _iso(now)})
@@ -352,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
                     out["status_refusal"] = str(exc)[:120]
         else:
             out = promote(api, args.pr, _sha(args.head, "head"))
-    except QueueHold as exc:
+    except (QueueHold, ApiError) as exc:
         print(json.dumps({"state": "HOLD", "reason": str(exc)}))
         return 1
     print(json.dumps({k: v for k, v in out.items() if k != "state"} | (
