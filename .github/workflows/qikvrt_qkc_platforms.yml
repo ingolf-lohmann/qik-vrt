@@ -33,7 +33,7 @@ jobs:
         runner:
           - ubuntu-latest      # x86-64, Linux, GCC
           - ubuntu-24.04-arm   # ARM64 (native), Linux, GCC
-          - macos-14           # Apple silicon (M1), macOS, Apple clang
+          - windows-11-arm     # ARM64, Windows
           - macos-15           # Apple silicon, macOS, Apple clang
           - windows-latest     # x86-64, Windows, MinGW GCC or clang
     runs-on: ${{ matrix.runner }}
