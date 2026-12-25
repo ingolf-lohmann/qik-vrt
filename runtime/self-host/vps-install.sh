@@ -122,10 +122,10 @@ docker run -d --name "$NODE" --init --restart unless-stopped --network "$NET" --
     --log-opt max-size=10m --log-opt max-file=3 --tmpfs /tmp:rw,noexec,nosuid,size=256m,mode=1777 \
     -v qikvrt-s1-config:/run/qikvrt:ro -v qikvrt-s1-state:/var/lib/qikvrt/node \
     "$IMAGE" --config /run/qikvrt/config.json --manifest-sha256 "$MANIFEST_SHA256" >/dev/null
-tries=0
+pause=1; waited=0   # widening wait, two minutes at most
 until status | grep -q NATIVE_TEMDD_READY; do
-    tries=$((tries + 1)); [ "$tries" -lt 45 ] || { docker logs --tail 20 "$NODE" >&2; hold "Das Terminal wurde nicht bereit."; }
-    sleep 2
+    [ "$waited" -lt 120 ] || { docker logs --tail 20 "$NODE" >&2; hold "Das Terminal wurde nicht bereit."; }
+    sleep "$pause"; waited=$((waited + pause)); pause=$((pause * 2))
 done
 status
 
@@ -150,7 +150,7 @@ docker run -d --name "$EDGE" --restart unless-stopped --network "$NET" --read-on
     --security-opt no-new-privileges:true --log-opt max-size=10m --log-opt max-file=3 --tmpfs /tmp \
     -p "$HTTP_PORT:80" -p "$HTTPS_PORT:443" -v qikvrt-edge-data:/data -v qikvrt-edge-config:/config \
     "$EDGE_IMAGE" caddy run --config /config/Caddyfile --adapter caddyfile >/dev/null
-sleep 3
+pause=1; while [ "$pause" -lt 5 ]; do sleep "$pause"; pause=$((pause + 1)); done   # a wrong configuration ends the container
 [ "$(docker inspect -f '{{.State.Running}}' "$EDGE")" = true ] || { docker logs --tail 20 "$EDGE" >&2; hold "Der HTTPS-Zugang startet nicht."; }
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "^Status: active"; then ufw allow "$HTTP_PORT/tcp" >/dev/null; ufw allow "$HTTPS_PORT/tcp" >/dev/null; fi
 echo "läuft"
