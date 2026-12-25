@@ -231,6 +231,46 @@ def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt
         return False
 
 
+def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+                  now: dt.datetime) -> dict[str, Any]:
+    """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
+
+    NO_OPEN_OBLIGATIONS            nothing is open
+    OPEN_WAITING                   executable obligations exist; their retry time has not come
+    OPEN_PREREQUISITE_RECOVERABLE  an open obligation lacks a prerequisite, and an open
+                                   obligation that `establishes` it exists: recovery is itself
+                                   an obligation (recursive continuation)
+    OPEN_PREREQUISITE_MISSING      a prerequisite is missing and nothing establishes it; the
+                                   missing capability is named as the open carrier
+    """
+    view = backlog.overlay(items, list(receipts.values()))
+    index = backlog.selector._by_id(view)
+    open_items = [it for it in view if it.get("status") == "open"]
+    if not open_items:
+        return {"state": "NO_OPEN_OBLIGATIONS", "obligations": []}
+    establishes = {it.get("establishes"): it["id"] for it in open_items if it.get("establishes")}
+    rows, waiting = [], False
+    for it in sorted(open_items, key=backlog.selector._rank):
+        deps = [d for d in it.get("blocked_by", []) if (index.get(d) or {}).get("status") != "done"]
+        if not deps and backlog.runner_executable(it):
+            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
+            continue
+        missing = ("gate:" + it["gate"] if it.get("gate", "none") != "none"
+                   else "authorization:" + str(it.get("authorization")) if it.get("authorization") != "granted"
+                   else "capability:" + str(it.get("capability")) if not backlog.runner_executable(it)
+                   else "blocked_by:" + ",".join(deps))
+        cap = it.get("capability")
+        recovery = establishes.get(cap) if missing.startswith("capability:") and establishes.get(cap) != it["id"] else None
+        rows.append({"id": it["id"], "missing": missing, "blocked_by": deps, "recovery": recovery})
+    recoverable = any(r["recovery"] for r in rows)
+    missing_rows = [r for r in rows if r["missing"].startswith("capability:") and not r["recovery"]]
+    state = ("OPEN_WAITING" if waiting else
+             "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else
+             "OPEN_PREREQUISITE_MISSING" if missing_rows or rows else "OPEN_WAITING")
+    return {"state": state, "obligations": rows,
+            "open_carriers": sorted({r["missing"] for r in missing_rows})}
+
+
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
           now: dt.datetime, origin: int | None = None, clock: bool = False) -> dict[str, Any]:
     owner = {"run_id": run_id, "run_attempt": attempt, "origin": origin, "claimed_at": iso(now)}
@@ -258,7 +298,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     ready = ready_items(items, state["receipts"], now, clock=clock)
     if not ready and not recovered:
-        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
+        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
+                "idle": classify_idle(items, state["receipts"], now)}
     images = qualified_images(control, main_head) if ready else []
     if ready:
         if not images:

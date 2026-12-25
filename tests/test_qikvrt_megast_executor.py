@@ -318,5 +318,40 @@ class DecisionAndVerification(unittest.TestCase):
             M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
 
 
+class IdleClassification(unittest.TestCase):
+    """Owner, 25.12.2026: NOTHING_EXECUTABLE must say which of four states holds."""
+    NOW = dt.datetime(2026, 12, 25, 18, 0, tzinfo=dt.timezone.utc)
+
+    @staticmethod
+    def it(i, **kw):
+        base = {"id": i, "title": i, "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_host", "gate": "none", "blocked_by": []}
+        base.update(kw)
+        return base
+
+    def test_nothing_open(self):
+        self.assertEqual(M.classify_idle([self.it("A", status="done")], {}, self.NOW)["state"],
+                         "NO_OPEN_OBLIGATIONS")
+
+    def test_missing_prerequisite_names_its_carrier(self):
+        r = M.classify_idle([self.it("O2")], {}, self.NOW)
+        self.assertEqual(r["state"], "OPEN_PREREQUISITE_MISSING")
+        self.assertEqual(r["open_carriers"], ["capability:needs_host"])
+
+    def test_recovery_of_the_prerequisite_is_itself_an_obligation(self):
+        r = M.classify_idle([self.it("O2"), self.it("R3", capability="needs_provider", establishes="needs_host")],
+                            {}, self.NOW)
+        self.assertEqual(r["state"], "OPEN_PREREQUISITE_RECOVERABLE")
+        self.assertEqual({o["id"]: o["recovery"] for o in r["obligations"]}, {"O2": "R3", "R3": None})
+        self.assertEqual(r["open_carriers"], ["capability:needs_provider"])   # the recursion ends at a named carrier
+
+    def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
+        items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
+        r = M.classify_idle(items, {}, self.NOW)
+        recovery = {o["id"]: o["recovery"] for o in r["obligations"]}
+        self.assertEqual(recovery.get("O2"), "R3")
+        self.assertIn("capability:needs_authenticated_provider_access", r["open_carriers"])
+
+
 if __name__ == "__main__":
     unittest.main()
