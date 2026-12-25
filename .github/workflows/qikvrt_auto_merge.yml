@@ -23,7 +23,7 @@ jobs:
       !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
       !(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 100 # may wait for GitHub's hourly allowance
     permissions:
       actions: write # asks the gate for its status, wakes the self-development chain
       checks: read
