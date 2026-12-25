@@ -1,0 +1,144 @@
+name: QIKVRT self-development
+
+# The repository turns one open task into a reviewable pull request by itself: no client session, no
+# model service, no credential beyond the workflow token (docs/QIKVRT_SELF_DEVELOPMENT_V1.md).
+# It has no schedule of its own; the existing clock wakes it. It never approves and never merges.
+
+on:
+  workflow_run:
+    workflows: ["QIKVRT watchdog periodic wakeup"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/qikvrt_self_development.yml"
+      - "docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json"
+      - "self_development/**"
+      - "tools/qikvrt_local_model.py"
+      - "tools/qikvrt_self_development.py"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qikvrt-self-development
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      work: ${{ steps.select.outputs.work }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - name: Take one task that is red on main and not published yet
+        id: select
+        run: python3 -B tools/qikvrt_self_development.py select --directory "$RUNNER_TEMP/self" --turn "$GITHUB_RUN_NUMBER"
+      - if: steps.select.outputs.work == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: self-development-task
+          path: ${{ runner.temp }}/self
+          if-no-files-found: error
+          retention-days: 90
+
+  propose:
+    # The only job in which a model runs: read access, and no token in its environment.
+    needs: select
+    if: needs.select.outputs.work == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q3_K_M.gguf
+      MODEL_SHA256: 8fed90306e4f019e2bf35f3766470b7bc59ea1a9dae00f5ceb20b43cb5514393
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: self-development-task
+          path: ${{ runner.temp }}/self
+      # The wheels are bound for the runner image's own CPython 3.12.
+      - name: Install the digest-bound inference engine and weights
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes -r runtime/self-development/requirements.txt
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
+          echo "$MODEL_SHA256  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+      - name: Propose until the acceptance test turns from red to green
+        env:
+          SEED: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          status=0
+          "$RUNNER_TEMP/venv/bin/python" -B tools/qikvrt_local_model.py --root "$GITHUB_WORKSPACE" \
+            --task "$RUNNER_TEMP/self/task.json" --model "$RUNNER_TEMP/model.gguf" --model-sha256 "$MODEL_SHA256" \
+            --seed "$SEED" > "$RUNNER_TEMP/self/proposal.json" || status=$?
+          cat "$RUNNER_TEMP/self/proposal.json"
+          git diff --binary --no-ext-diff --no-textconv HEAD > "$RUNNER_TEMP/self/change.patch"
+          exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: self-development-proposal
+          path: ${{ runner.temp }}/self
+          if-no-files-found: warn
+          retention-days: 90
+
+  verify:
+    # Another machine repeats red -> green and the regression, still without write access.
+    needs: propose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: self-development-proposal
+          path: ${{ runner.temp }}/self
+      - run: python3 -B tools/qikvrt_self_development.py verify --directory "$RUNNER_TEMP/self"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: self-development-verified
+          path: ${{ runner.temp }}/self
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    # Write access, but nothing the model wrote is executed here.
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write # starts the required checks: events of the workflow token start none
+      contents: write # one new branch qikvrt-self/*
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: self-development-verified
+          path: ${{ runner.temp }}/self
+      - name: Publish the branch, open the pull request, start its checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"

@@ -1,0 +1,14 @@
+{
+ "schema": "qikvrt_self_development_tasks_v1",
+ "tasks": [
+  {
+   "id": "D1",
+   "title": "a BLOCK of the self-heal tool names its reason in the log",
+   "goal": "In main() of tools/qikvrt_autonomous_self_heal.py the except branch prints the BLOCK receipt as JSON to stdout. The workflow redirects stdout to a file, so the log stays empty. Additionally print one short line with the reason, str(exc), to stderr. The JSON on stdout and the return code 2 stay exactly as they are.",
+   "allowed_paths": ["tools/qikvrt_autonomous_self_heal.py"],
+   "focus": {"tools/qikvrt_autonomous_self_heal.py": ["main"]},
+   "acceptance_test": "self_development/acceptance/d1_block_reason_in_log.py",
+   "regression": ["tests.test_qikvrt_autonomous_self_heal"]
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+# Selbstentwicklung des Repositorys, V1
+
+## Festgehaltene Erkenntnis (25.12.2026)
+
+**Das Repository setzt sich selbst fort, aber es entwickelt sich noch nicht selbst weiter.** (Feststellung von Ingolf Lohmann, 25.12.2026, 00:26 MEZ; durch Messung gestützt.)
+
+| Eigenschaft | Stand | Beleg |
+|---|---|---|
+| Fortsetzung ohne Mensch und ohne KI-Client | einmal nachgewiesen | R2, 24.12. 22:13–22:16 UTC, Wurzelereignis `schedule`, `INTRINSIC_CONTINUATION_VERIFIED` in `refs/qikvrt/megast-effect-management/ledger` |
+| Neue Änderung ohne Mensch und ohne KI-Client | **nicht vorhanden** | Von 22:13 bis 23:27 UTC keine Änderung an `main`, kein neuer PR, kein Commit; der Selektor meldet keinen selbst ausführbaren Punkt |
+
+R2 war eine rein lesende Probe. Ihr Erfolg darf nicht als Beleg für Weiterentwicklung gelesen werden.
+
+Kette der Weiterentwicklung und was ihr am 24.12. fehlte:
+
+| Glied | Stand am 24.12. | V1 |
+|---|---|---|
+| Aufgabe mit prüfbarer Abnahme | fehlt | `docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json` und `self_development/acceptance/` |
+| Erzeuger einer Änderung | fehlt: beide Modell-Secrets leer, seit 23.12. stündlich `HOLD_MODEL_CREDENTIAL_ABSENT` | offenes Modell auf der CPU des Runners, ohne Zugangsschlüssel |
+| Unabhängige Gegenprüfung | vorhanden | zweite Maschine, rot → grün, Regression |
+| Pull Request | fehlt für neue Arbeit | Branch, PR und Start der Pflichtprüfungen |
+| Freigabe | je Head durch den Owner | unverändert, siehe unten |
+| Merge | Integrationsschlange | unverändert |
+
+## Ablauf
+
+`.github/workflows/qikvrt_self_development.yml`, geweckt durch die vorhandene Repository-Uhr:
+
+1. **select:** nimmt eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Mehrere offene Aufgaben wechseln sich ab.
+2. **propose:** Das Modell liest nur die genannten Funktionen und schlägt Ersetzungen vor. Jede Fundstelle muss genau einmal vorkommen. Höchstens vier Runden, jede startet auf der unveränderten Basis. Dieser Job hat kein Schreibrecht und kein Token in der Umgebung.
+3. **verify:** Eine zweite Maschine wiederholt rot → grün und die Regression.
+4. **publish:** hat Schreibrecht, führt aber nichts aus, was das Modell geschrieben hat. Erzeugt Integritätsdateien, einen Branch und den PR und startet die Pflichtprüfungen.
+
+Findet das Modell keine Lösung, wird nichts veröffentlicht. Der nächste Takt versucht es mit anderem Startwert erneut.
+
+## Grenzen, die das Modell nicht überschreiten kann
+
+- Es ändert nur vorhandene Dateien, die die Aufgabe nennt; nie Tests, Workflows, Policies, Zustände, Lizenzen oder die Dateien dieser Kette.
+- Es schreibt nicht seinen eigenen Abnahmetest.
+- Gewichte und Programmteile sind über SHA-256 gebunden.
+- Die Kette gibt nichts frei und merged nichts.
+
+## Vorprobe
+
+In einer Claude-Sitzung, 25.12.2026, zwei CPU-Kerne: `Qwen3.5-9B` (Q3_K_M, Apache-2.0) löste Aufgabe D1 in der ersten Runde nach 149 s; die Abnahme wurde grün. `Qwen2.5-Coder-7B` (Q3_K_M) wiederholte bei einer anderen Aufgabe dreimal dieselbe abgewiesene Antwort und wurde verworfen. Das belegt die Fähigkeit des Modells, nicht die Selbstentwicklung: Gestartet hat die Vorprobe ein KI-Client. Ihr Patch ist deshalb nicht in `main` übernommen; D1 bleibt offen für das Repository selbst.
+
+## Was damit noch nicht erreicht ist
+
+- **Neue Aufgaben findet das Repository noch nicht selbst.** V1 arbeitet einen gepflegten Vorrat ab. Jede Aufgabe braucht einen Abnahmetest, den nicht das Modell schreibt.
+- **Der Merge braucht weiter die Freigabe des Owners.** Die Alternative ist in #887 beschrieben und braucht eigene Zugangsdaten, die nur der Owner anlegen kann.
+- **Das Modell ist klein.** Es taugt für eng beschriebene Änderungen. Ist ein stärkeres Modell verbunden, bleibt die Kette gleich.
+- **Der Nachweis steht aus.** `SELF_DEVELOPMENT_VERIFIED` gilt erst, wenn ein Takt der Uhr ohne Mensch und ohne KI-Client einen PR erzeugt hat, dessen Pflichtprüfungen grün sind und dessen Änderung nach der Freigabe auf `main` zurückgelesen wurde. Bis dahin: `false`.
