@@ -97,6 +97,28 @@ class LeanCoderProofs(unittest.TestCase):
         self.assertNotIn("sorry", (formal / "QKCCoder.lean").read_text())
 
 
+    def test_translation_theorems_check_and_the_construction_needs_no_choice(self):
+        formal = ROOT / "formalization" / "qkc"
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run([LEAN, "-o", f"{d}/QKCTranslation.olean", "QKCTranslation.lean"], cwd=formal,
+                           check=True, capture_output=True, text=True)
+            lib = pathlib.Path(LEAN).resolve().parents[1] / "lib" / "lean"
+            audit = subprocess.run([LEAN, "QKCTranslationAxiomAudit.lean"], cwd=formal, check=True,
+                                   capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=f"{d}:{lib}"))
+        axioms = {}
+        for line in audit.stdout.splitlines():
+            name = line.split("'")[1].rsplit(".", 1)[1]
+            axioms[name] = set() if "does not depend" in line else set(
+                line.split("[", 1)[1].rstrip("]").replace(" ", "").split(","))
+        self.assertEqual(len(axioms), 7)
+        for name in ("necessary", "impossible_when_information_is_lost", "carried_determines",
+                     "roundtrip_lossless"):
+            self.assertEqual(axioms[name], set(), name)
+        # the explicit QIK-VRT translator is constructive: no choice axiom
+        self.assertNotIn("Classical.choice", axioms["translate_correct"])
+        self.assertNotIn("sorry", (formal / "QKCTranslation.lean").read_text())
+
+
 M68K_CC = shutil.which("m68k-linux-gnu-gcc")
 QEMU = shutil.which("qemu-m68k")
 
