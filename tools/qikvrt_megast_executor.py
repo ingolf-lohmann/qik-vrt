@@ -212,12 +212,49 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
     return now >= parse_time(receipt["observed_at"]) + wait
 
 
+NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
+
+
+def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
+    """Execution nodes known to the repository, with authorization, reachability and
+    the capabilities they provide. Absent registry = no node beyond the runner."""
+    try:
+        data = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    return [n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
+
+
+def reachable_capabilities(nodes: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Capabilities of authorized nodes that are reachable now. Selection only: every
+    execution still passes the exclusive lease (claim) and the allow-listed handler."""
+    return {c for n in nodes if n.get("authorized") is True and n.get("reachable") is True
+            for c in n.get("capabilities", [])}
+
+
+def established(view: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Capabilities that a done obligation has established (key `establishes`)."""
+    return {it["establishes"] for it in view if it.get("establishes") and it.get("status") == "done"}
+
+
+def executable(item: Mapping[str, Any], made: set[str]) -> bool:
+    """Runner-executable, or its missing capability has been established by a done
+    obligation: then the dependent continues in the same tick (synchronous continuation).
+    Authorization, gate and the allow-listed handler are never relaxed."""
+    if backlog.runner_executable(item):
+        return True
+    return (item.get("capability") in made and item.get("authorization") == "granted"
+            and item.get("gate", "none") == "none" and item.get("runner_handler") in backlog.HANDLERS)
+
+
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
-                *, clock: bool = False) -> list[dict[str, Any]]:
+                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
-    ready = [it for it in view if backlog.selector.is_actionable(it, index) and backlog.runner_executable(it)
+    made = established(view) | reachable_capabilities(load_nodes() if nodes is None else nodes)
+    ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
 
@@ -229,6 +266,119 @@ def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt
         return control.call("GET", f"actions/runs/{holder['run_id']}").get("status") == "completed"
     except (RuntimeError, ValueError, OSError):
         return False
+
+
+CARRIER_CLASSES = ("INTRINSIC_EXECUTABLE", "INTRINSIC_RECOVERABLE", "CAPABILITY_UNREACHABLE",
+                   "CAPABILITY_UNRESOLVED", "HUMAN_INTERVENTION_REQUIRED", "POLICY_GATE")
+
+
+def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+                  now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
+
+    NO_OPEN_OBLIGATIONS            nothing is open
+    OPEN_WAITING                   executable obligations exist; their retry time has not come
+    OPEN_PREREQUISITE_RECOVERABLE  a missing prerequisite is established by another open
+                                   obligation (followed transitively) or by a proposed,
+                                   causally bound recovery
+    OPEN_PREREQUISITE_MISSING      a prerequisite is missing and nothing establishes it
+
+    The final carrier of every chain has one of five classes (Owner, 19:15):
+    INTRINSIC_EXECUTABLE a runner or a reachable authorized node provides it;
+    INTRINSIC_RECOVERABLE another operation can establish it; CAPABILITY_UNREACHABLE a
+    known authorized node provides it but is not reachable now; CAPABILITY_UNRESOLVED no
+    known node provides it and whether one exists is open; HUMAN_INTERVENTION_REQUIRED
+    only with recorded proof (`human_required_proof`). Unreachability is never read as a
+    need for a human. A policy gate is reported as POLICY_GATE. A chain that returns to
+    itself is a cycle and never selected. Idle classification writes nothing.
+    """
+    nodes = load_nodes() if nodes is None else nodes
+    view = backlog.overlay(items, list(receipts.values()))
+    index = backlog.selector._by_id(view)
+    made = established(view) | reachable_capabilities(nodes)
+    known = {c for n in nodes if n.get("authorized") is True for c in n.get("capabilities", [])}
+    human = sorted(r.get("item_id") or k for k, r in receipts.items() if r.get("human_intervention") is True)
+    open_items = [it for it in view if it.get("status") == "open"]
+    if not open_items:
+        return {"state": "NO_OPEN_OBLIGATIONS", "obligations": [], "open_carriers": [],
+                "proposed_recovery": [], "cycles": [], "human_interventions": human}
+    establishes = {it["establishes"]: it["id"] for it in open_items if it.get("establishes")}
+
+    def missing_of(it: Mapping[str, Any]) -> str | None:
+        deps = [d for d in it.get("blocked_by", []) if (index.get(d) or {}).get("status") != "done"]
+        if it.get("gate", "none") != "none":
+            return "gate:" + str(it["gate"])
+        if it.get("authorization") != "granted":
+            return "authorization:" + str(it.get("authorization"))
+        if deps:                       # an open dependency comes first: follow the chain
+            return "blocked_by:" + ",".join(deps)
+        if not executable(it, made):
+            return "capability:" + str(it.get("capability"))
+        return None
+
+    def chain(it: Mapping[str, Any]) -> tuple[list[str], str | None, str, bool]:
+        """Recovery chain to the final carrier: (ids, carrier, carrier item, cycle)."""
+        seen, ids, cur = set(), [], it
+        while True:
+            if cur["id"] in seen:
+                return ids, None, cur["id"], True
+            seen.add(cur["id"])
+            missing = missing_of(cur)
+            if missing is None:
+                return ids, None, cur["id"], False
+            nxt = None
+            if missing.startswith("capability:"):
+                nxt = establishes.get(missing.split(":", 1)[1])
+            elif missing.startswith("blocked_by:"):
+                nxt = missing.split(":", 1)[1].split(",")[0]
+            if nxt is None or nxt not in index or index[nxt].get("status") == "done":
+                return ids, missing, cur["id"], False
+            ids.append(nxt)
+            cur = index[nxt]
+
+    def carrier_class(carrier: str | None, holder: str) -> str:
+        if carrier is None:
+            return "INTRINSIC_EXECUTABLE"
+        if not carrier.startswith("capability:"):
+            return "POLICY_GATE" if carrier.startswith("gate:") else "CAPABILITY_UNRESOLVED"
+        cap = carrier.split(":", 1)[1]
+        if cap in backlog.RUNNER_CAPABILITIES or cap in made:
+            return "INTRINSIC_EXECUTABLE"
+        if (index.get(holder) or {}).get("human_required_proof"):
+            return "HUMAN_INTERVENTION_REQUIRED"
+        if cap in known:
+            return "CAPABILITY_UNREACHABLE"
+        return "CAPABILITY_UNRESOLVED"
+
+    rows, waiting, proposed = [], False, {}
+    for it in sorted(open_items, key=backlog.selector._rank):
+        missing = missing_of(it)
+        if missing is None:
+            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
+            continue
+        ids, carrier, holder, cycle = chain(it)
+        klass = "CYCLE" if cycle else carrier_class(carrier, holder)
+        if klass in ("CAPABILITY_UNREACHABLE", "CAPABILITY_UNRESOLVED") and carrier:
+            # the missing capability is itself the subject of recovery: one causally bound,
+            # deterministic proposal per (holder, capability); never duplicated
+            cap = carrier.split(":", 1)[1]
+            rid = f"REC:{holder}:{cap}"
+            proposed.setdefault(rid, {"id": rid, "cause": holder, "establishes": cap,
+                                      "action": ("re-observe the reachability of the known nodes providing it"
+                                                 if klass == "CAPABILITY_UNREACHABLE"
+                                                 else "discover an authorized node or operation providing it"),
+                                      "for": []})["for"].append(it["id"])
+        rows.append({"id": it["id"], "missing": missing, "recovery_chain": ids, "cycle": cycle,
+                     "carrier": carrier, "carrier_item": holder, "carrier_class": klass})
+    recoverable = any((r["recovery_chain"] or r["carrier_class"] in ("CAPABILITY_UNREACHABLE",
+                       "CAPABILITY_UNRESOLVED")) and not r["cycle"] for r in rows)
+    state = ("OPEN_WAITING" if waiting else
+             "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else "OPEN_PREREQUISITE_MISSING")
+    return {"state": state, "obligations": rows,
+            "open_carriers": sorted({r["carrier"] for r in rows if r["carrier"]}),
+            "proposed_recovery": sorted(proposed.values(), key=lambda r: r["id"]),
+            "cycles": sorted(r["id"] for r in rows if r["cycle"]),
+            "human_interventions": human}
 
 
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
@@ -258,7 +408,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     ready = ready_items(items, state["receipts"], now, clock=clock)
     if not ready and not recovered:
-        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"]}  # no write
+        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
+                "idle": classify_idle(items, state["receipts"], now)}
     images = qualified_images(control, main_head) if ready else []
     if ready:
         if not images:
