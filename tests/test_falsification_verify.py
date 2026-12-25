@@ -149,5 +149,36 @@ class Reconstruction(unittest.TestCase):
         self.assertEqual(R.stale_from_release_failures(failures), [{"epoch": 1, "error": "Hold: STALE_FENCING_EPOCH"}])
 
 
+
+class ControlHistoryTests(unittest.TestCase):
+    def test_history_is_read_from_the_ref_itself_oldest_first(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        root = pathlib.Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(root / "tools"))
+        import qikvrt_falsification_run as driver
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        with tempfile.TemporaryDirectory() as directory:
+            source, work = pathlib.Path(directory) / "source", pathlib.Path(directory) / "work"
+            for repository in (source, work):
+                subprocess.run(["git", "init", "-q", str(repository)], check=True)
+            for epoch in (1, 2):
+                (source / "state.json").write_text(json.dumps({"epoch": epoch}), encoding="utf-8")
+                subprocess.run(["git", "-C", str(source), "add", "state.json"], check=True)
+                subprocess.run(["git", "-C", str(source), "commit", "-q", "-m", str(epoch)], check=True, env=env)
+            subprocess.run(["git", "-C", str(source), "update-ref", driver.CONTROL_REF, "HEAD"], check=True)
+            before = os.getcwd()
+            os.chdir(work)
+            try:
+                history = driver._control_commits("o/r", remote=str(source))
+            finally:
+                os.chdir(before)
+        self.assertEqual([entry["state"]["epoch"] for entry in history], [1, 2])
+
+
 if __name__ == "__main__":
     unittest.main()
