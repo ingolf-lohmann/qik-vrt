@@ -16,12 +16,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from tools.qikvrt_auto_merge import test_state  # noqa: E402
 from tools.qikvrt_local_model import ProposalHold, acceptance, permitted  # noqa: E402
 
 TASKS = "docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json"
@@ -272,10 +274,8 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
     except Hold as exc:
         result.update(state="BRANCH_PUBLISHED_PR_REFUSED", reason=str(exc))
         return result
-    # GitHub holds the pull_request runs of the workflow token until a person with write access admits them.
-    # The dispatched run shows the result before that decision; it does not satisfy the ruleset (#912).
-    if os.environ.get("QIKVRT_APP") == "true":
-        return result   # the App's pull request starts its own checks
+    # GitHub holds the pull_request runs of the workflow token until a person admits them (#912). The same
+    # test is therefore started here, and the review gate observes its result on the exact head.
     for workflow, inputs in (("qikvrt_ci.yml", None), ("qikvrt_requested_review_executor.yml", {"pr": str(opened["number"])})):
         try:
             call(repository, "POST", f"actions/workflows/{workflow}/dispatches",
@@ -285,9 +285,32 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
     return result
 
 
+def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any = time.sleep, minutes: int = 75) -> dict[str, Any]:
+    """Wait until every check of the published head has ended, then start the automatic merge once."""
+    number, head = published["pull_request"], published["head"]
+    started, remaining = False, 12
+    for _ in range(minutes):
+        pr = call(repository, "GET", f"pulls/{number}")
+        if pr["state"] != "open" or pr["head"]["sha"] != head:
+            return {"state": "MERGED" if pr.get("merged") else "SUBJECT_CHANGED", "pull_request": number}
+        if not started:
+            runs = call(repository, "GET", f"commits/{head}/check-runs?filter=latest&per_page=100")["check_runs"]
+            if test_state(runs) == "REQUIRED_TEST_NOT_GREEN":
+                return {"state": "TEST_RED", "pull_request": number}
+            if test_state(runs) == "SUCCESS" and all(r["status"] == "completed" for r in runs):
+                call(repository, "POST", "actions/workflows/qikvrt_auto_merge.yml/dispatches", {"ref": "main"})
+                started = True
+        else:
+            remaining -= 1
+            if not remaining:
+                return {"state": "NOT_MERGED", "pull_request": number, "reason": "see the run of the automatic merge"}
+        wait(60)
+    return {"state": "TEST_DID_NOT_END", "pull_request": number}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("select", "verify", "publish"))
+    parser.add_argument("command", choices=("select", "verify", "publish", "land"))
     parser.add_argument("--directory", type=Path, required=True)
     args = parser.parse_args(argv)
     here, read = args.directory, lambda n: json.loads((args.directory / n).read_text(encoding="utf-8"))
@@ -319,6 +342,10 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"## Rangfolge\n\n{table(json.dumps(result['ranking']))}\n\nGewählt: {chosen.get('id')}", file=stream)
             result = {"state": "SELECTED" if chosen else "NOTHING_OPEN", "tasks": result["tasks"],
                       "task": chosen.get("id"), "refresh": refresh, "ranking": result["ranking"]}
+        elif args.command == "land":
+            published = read("published.json")
+            result = land(api, os.environ["GITHUB_REPOSITORY"], published) if published.get("pull_request") else {"state": "NO_PULL_REQUEST"}
+            result.pop("reason", None) and print("not merged: see the run of the automatic merge", file=sys.stderr)
         else:
             chosen = read("task.json")["id"]   # a pointer only: the task itself is read from trusted main
             task = next(t for t in load(ROOT) if t["id"] == chosen)
@@ -329,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = publish(ROOT, here / "change.patch", task, read("verification.json"), read("proposal.json"),
                                  repository=os.environ["GITHUB_REPOSITORY"],
                                  run=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+                (here / "published.json").write_text(json.dumps(result), encoding="utf-8")
     except (Hold, ProposalHold, StopIteration, KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"HOLD SELF_DEVELOPMENT {args.command}: {type(exc).__name__} {exc}", file=sys.stderr)
         return 2

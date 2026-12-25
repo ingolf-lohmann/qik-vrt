@@ -61,6 +61,6 @@ Zum vollen Nachweis fehlt noch die Rücklesung dieser Änderung auf `main` nach 
 ## Was damit noch nicht erreicht ist
 
 - **Neue Aufgaben findet das Repository noch nicht selbst.** V1 arbeitet einen gepflegten Vorrat ab. Jede Aufgabe braucht einen Abnahmetest, den nicht das Modell schreibt.
-- **Der Merge der eigenen PRs braucht die GitHub-App des Owners.** Bis dahin hält GitHub ihre Pflichtprüfungen an (`docs/QIKVRT_AUTO_MERGE_V1.md`).
+- **Der Merge der eigenen PRs** läuft ohne Zulassung durch einen Menschen, sobald das Ruleset den Test über das Tor verlangt statt getrennt (`docs/QIKVRT_AUTO_MERGE_V1.md`). `publish` startet den Test, wartet auf ihn und stößt das automatische Mergen an.
 - **Das Modell ist klein.** Es taugt für eng beschriebene Änderungen. Ist ein stärkeres Modell verbunden, bleibt die Kette gleich.
 - **Der Nachweis steht aus.** `SELF_DEVELOPMENT_VERIFIED` gilt erst, wenn ein Takt der Uhr ohne Mensch und ohne KI-Client einen PR erzeugt hat, dessen Pflichtprüfungen grün sind und dessen Änderung nach der Freigabe auf `main` zurückgelesen wurde. Bis dahin: `false`.

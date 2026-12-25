@@ -220,6 +220,25 @@ class Chain(Fixture):
         self.assertEqual(calls[1][2], {"ref": result["branch"]})
         self.assertNotIn("```x", calls[0][2]["body"])
 
+    def test_landing_waits_for_all_checks_and_starts_the_merge_once(self):
+        def runs(*items):
+            return {"check_runs": [{"name": n, "status": s, "conclusion": c, "app": {"id": 15368}} for n, s, c in items]}
+        observed = [runs(("test", "in_progress", None)), runs(("test", "completed", "success"), ("s1", "in_progress", None)),
+                    runs(("test", "completed", "success"), ("s1", "completed", "success"))]
+        prs = [{"state": "open", "head": {"sha": "h"}}] * 4 + [{"state": "closed", "merged": True, "head": {"sha": "h"}}]
+        posts = []
+
+        def call(repository, method, path, payload=None):
+            if method == "POST":
+                posts.append(path)
+                return {}
+            return prs.pop(0) if path.startswith("pulls/") else observed.pop(0)
+        out = chain.land(call, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)
+        self.assertEqual((out["state"], posts), ("MERGED", ["actions/workflows/qikvrt_auto_merge.yml/dispatches"]))
+        red = lambda r, m, path, p=None: ({"state": "open", "head": {"sha": "h"}} if path.startswith("pulls/")
+                                          else runs(("test", "completed", "failure")))
+        self.assertEqual(chain.land(red, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)["state"], "TEST_RED")
+
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
         def call(repository, method, path, payload=None):
             if method == "GET":
@@ -251,9 +270,7 @@ class Repository(unittest.TestCase):
             if name != "select":                      # reads the state of its own pull requests
                 self.assertNotIn("github.token", part)
         self.assertIn("contents: write", jobs["publish"])
-        self.assertEqual(text.count("secrets."), 1)
-        self.assertIn("secrets.QIKVRT_APP_PRIVATE_KEY", jobs["publish"])      # never near the model
-        for forbidden in ("schedule:", "push:", "/merge", "pull_request:"):
+        for forbidden in ("secrets.", "schedule:", "push:", "/merge", "pull_request:"):
             self.assertNotIn(forbidden, text)
 
 

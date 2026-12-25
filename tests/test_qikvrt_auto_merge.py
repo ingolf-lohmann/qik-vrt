@@ -82,6 +82,12 @@ class Decision(unittest.TestCase):
                 self.assertEqual(out["gate_state"], "pending")
                 self.assertTrue(out["detail"].startswith(reason), out["detail"])
 
+    def test_required_test_is_observed_whoever_started_it(self):
+        for runs, state in (([], "REQUIRED_TEST_MISSING"), ([check(conclusion=None, status="queued")], "REQUIRED_TEST_RUNNING"),
+                            ([check(conclusion="failure")], "REQUIRED_TEST_NOT_GREEN"), ([check(app=1)], "REQUIRED_TEST_MISSING"),
+                            ([check(), check(conclusion="failure")], "REQUIRED_TEST_NOT_GREEN"), ([check()], "SUCCESS")):
+            self.assertEqual(subject.test_state(runs), state)
+
     def test_what_decides_about_merging_keeps_its_explicit_approval(self):
         for path in ("policy/a.json", ".github/CODEOWNERS", "AI", "LICENSE.md", "LICENSES/x.txt", "tools/qikvrt_auto_merge.py",
                      ".github/workflows/qikvrt_required_review_gate.yml", "state/authorization/delegations/x.json"):

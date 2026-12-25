@@ -15,15 +15,13 @@
 
 Was selbst über das Mergen entscheidet oder Rechte vergibt: `policy/`, `state/authorization/`, `CODEOWNERS`, Lizenzen, `AI`, `AI_CONTEXT.json`, das Tor, dieser Ausführer und das Ruleset-Werkzeug. Sonst könnte ein PR die Regel ändern, die ihn durchlässt. Das ist eine Schutzannahme dieser Umsetzung, keine Aussage des Owners; er kann sie ändern.
 
-## GitHub-App
+## Der Pflichttest, ohne GitHub-App
 
-PRs, die mit dem Workflow-Token entstehen, hält GitHub an, bis ein Mensch mit Schreibrecht ihre Läufe zulässt. PRs einer GitHub-App laufen ohne diese Zulassung; das ist der von GitHub dokumentierte Weg. Der Owner hat eine eigene App am 24.12.2026 beschlossen (#887, Option b).
+GitHub hält die Testläufe von PRs an, die ein Workflow eröffnet, bis ein Mensch sie zulässt. Startet das Repository denselben Test selbst, zählt GitHub ihn im Ruleset nicht. Deshalb warteten die eigenen PRs des Repositorys auf den Owner. Eine GitHub-App hätte das umgangen, aber einen weiteren Schlüssel gebraucht; der Owner wollte es am 25.12.2026 ohne.
 
-- Variable `QIKVRT_APP_CLIENT_ID` und Secret `QIKVRT_APP_PRIVATE_KEY`; nur der Owner legt sie an.
-- Rechte: Contents, Pull requests, Workflows und Actions schreiben; Checks und Commit statuses lesen. Keine Administration, kein Bypass im Ruleset.
-- Nur die Jobs `publish` und `merge` sehen den Schlüssel, nie der Job mit dem Modell.
+Stattdessen prüft das Tor den Test selbst: Es meldet für **jede** Grundlage, auch für eine Einzelfreigabe, nur dann Erfolg, wenn `test` von GitHub Actions am exakten Head erfolgreich beendet ist. Das Ruleset verlangt weiter den Status des Tors, den aktuellen Stand und den Verzicht auf Force-Push, und es hat keine Ausnahme. Der getrennte Eintrag `test` entfällt (Fassung `gate-observed-test-v5`). Das ändert nur der Owner, einmal, in den Einstellungen des Rulesets. Bis dahin lehnt GitHub den Merge der eigenen PRs ab.
 
-Ohne App werden PRs automatisch gemergt, die unter einem Benutzerkonto eröffnet wurden, sofern sie keine Workflow-Dateien ändern; das Workflow-Token darf das nicht. Die eigenen PRs des Repositorys warten dann weiter auf die Zulassung ihrer Läufe.
+Grenzen: Das Vertrauen liegt damit beim Tor-Status allein; wer Statusmeldungen schreiben darf, könnte ihn setzen, wie bisher. Das Workflow-Token darf keine PRs mergen, die Workflow-Dateien ändern; sie brauchen weiter einen Benutzer.
 
 ## Stand
 

@@ -98,9 +98,22 @@ def decide(call: Callable[..., Any], repository: str, number: int, *, root: Path
         return answer("pending", f"CHECK_RUNNING {waiting[0]}")
     if red := sorted(r["name"] for r in runs if r["conclusion"] not in {"success", "skipped", "neutral"}):
         return answer("pending", f"CHECK_NOT_GREEN {red[0]}")
-    if not any(r["name"] == REQUIRED_CHECK and r["conclusion"] == "success" for r in runs):
-        return answer("pending", "REQUIRED_TEST_MISSING")
+    if (tested := test_state(runs)) != "SUCCESS":
+        return answer("pending", tested)
     return answer("success", BASIS)
+
+
+def test_state(check_runs: list[Mapping[str, Any]]) -> str:
+    """The required test on one exact head, whoever started it: SUCCESS, or why not.
+
+    GitHub's ruleset ignores a test the repository starts itself (workflow_dispatch), although it is the same
+    test of the same commit. The gate therefore observes it directly, for every kind of approval."""
+    found = [r for r in check_runs if r["name"] == REQUIRED_CHECK and r["app"]["id"] == ACTIONS_APP]
+    if any(r["status"] == "completed" and r["conclusion"] not in {"success", "cancelled"} for r in found):
+        return "REQUIRED_TEST_NOT_GREEN"
+    if any(r["status"] == "completed" and r["conclusion"] == "success" for r in found):
+        return "SUCCESS"
+    return "REQUIRED_TEST_RUNNING" if found else "REQUIRED_TEST_MISSING"
 
 
 def _status(call: Callable[..., Any], head: str) -> str | None:
