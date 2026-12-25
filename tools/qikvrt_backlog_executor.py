@@ -41,6 +41,33 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
 
+def _load_verify_sig():
+    """Lazily load the Ed25519 verifier ONLY where a signature is actually
+    checked, so this module (and every minimal node that copies it) loads even
+    without qikvrt_crypto_core or the cryptography package. Absent -> None, and
+    the caller fails closed (HOLD)."""
+    try:
+        from qikvrt_crypto_core import verify_sig
+    except Exception:  # pragma: no cover - minimal node without the signature library
+        src = str(pathlib.Path(__file__).resolve().parents[1] / "src")
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        try:
+            from qikvrt_crypto_core import verify_sig
+        except Exception:
+            return None
+    return verify_sig
+
+
+def attest_signing_payload(binding: Mapping[str, Any]) -> bytes:
+    """Canonical bytes an issuer signs / a verifier checks. Deterministic JSON
+    (sorted keys, no insignificant whitespace), identical to the shared canon but
+    needing no signature library, so building the payload never fails at import."""
+    payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
+               for field in _ATTEST_SIGNED_FIELDS}
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
 selector = importlib.util.module_from_spec(_spec)
@@ -125,6 +152,98 @@ def _https_probe(host: str, path: str = "/", timeout: float = 20.0) -> dict[str,
     return out
 
 
+def _origin_direct(host: str, timeout: float = 20.0) -> dict[str, Any]:
+    """Direct origin TLS to EACH resolved address with SNI and hostname
+    verification. Unlike a connection to the public name (which can test only a
+    fronting proxy's TLS termination), this confirms that the origin host itself
+    serves a valid, hostname-matching certificate for the name -- the machine
+    check that an O2 fix actually took. Read-only."""
+    out: dict[str, Any] = {"host": host, "results": []}
+    try:
+        out["addresses"] = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
+    except OSError as exc:
+        out["dns_error"] = f"{type(exc).__name__}: {exc}"
+        out["all_valid"] = False
+        return out
+    for ip in out["addresses"]:
+        entry: dict[str, Any] = {"address": ip}
+        try:
+            verify = ssl.create_default_context()  # check_hostname + CA verification against `host`
+            with socket.create_connection((ip, 443), timeout=timeout) as raw:
+                with verify.wrap_socket(raw, server_hostname=host) as tls:
+                    cert = tls.getpeercert()
+                    entry.update(valid=True, tls=tls.version(),
+                                 issuer=dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                                 not_after=cert.get("notAfter"))
+        except (OSError, ssl.SSLError) as exc:
+            entry.update(valid=False, error=f"{type(exc).__name__}: {exc}"[:200])
+        out["results"].append(entry)
+    out["all_valid"] = bool(out["results"]) and all(r.get("valid") for r in out["results"])
+    return out
+
+
+_ATTEST_SIGNED_FIELDS = ("issuer", "key_id", "resource", "addresses", "host", "obligation",
+                         "not_before", "not_after")
+
+
+def _parse_iso(value: Any) -> datetime.datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
+
+
+def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any]], host: str,
+                          obligation: Any, trusted: Any, now: datetime.datetime | None = None
+                          ) -> tuple[bool, str]:
+    """Verify a provider origin-binding attestation (resolved IP <-> IONOS
+    resource). The attestation is PRODUCED by a credentialed provider step
+    performed OUTSIDE this read-only handler; here it is only CONSUMED and never
+    trusted merely because it exists. Every gate fails closed, so a verifier
+    without a reachable trust root (producer) is not a closed causal chain.
+    Returns (bound, reason)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not isinstance(binding, Mapping):
+        return False, "ATTEST_ABSENT_OR_MALFORMED"
+    if binding.get("verified") is not True:
+        return False, "ATTEST_NOT_ASSERTED_VERIFIED"
+    if any(binding.get(field) in (None, "", []) for field in _ATTEST_SIGNED_FIELDS) or "signature" not in binding:
+        return False, "ATTEST_FIELDS_MISSING"
+    not_before, not_after = _parse_iso(binding.get("not_before")), _parse_iso(binding.get("not_after"))
+    if not_before is None or not_after is None or not (not_before <= now <= not_after):
+        return False, "ATTEST_EXPIRED_OR_NOT_YET_VALID"
+    if binding.get("host") != host or str(binding.get("obligation")) != str(obligation):
+        return False, "ATTEST_CAUSAL_BINDING_MISMATCH"  # not bound to this host/obligation
+    attested = {a for a in (binding.get("addresses") or []) if isinstance(a, str)}
+    resolved = {a for o in origin_direct for a in (o.get("addresses") or []) if isinstance(a, str)}
+    if not resolved or not (resolved <= attested):
+        return False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"
+    pub_hex = (trusted or {}).get(binding.get("key_id")) if isinstance(trusted, Mapping) else None
+    if not pub_hex:
+        return False, "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT"  # no reachable producer/trust root
+    # Ed25519 (asymmetric): the trust store holds only the issuer's PUBLIC key,
+    # so a verifier cannot mint attestations -- producer and verifier are
+    # cryptographically separated (unlike a symmetric MAC). The verifier is
+    # loaded lazily here; if the signature library is unavailable the attest
+    # cannot be checked, so we fail closed rather than trust it.
+    verify_sig = _load_verify_sig()
+    if verify_sig is None:
+        return False, "ATTEST_VERIFIER_UNAVAILABLE"
+    if not verify_sig(str(pub_hex), attest_signing_payload(binding), str(binding.get("signature"))):
+        return False, "ATTEST_SIGNATURE_INVALID"
+    return True, "ORIGIN_BINDING_VERIFIED"
+
+
+def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, Any]]) -> bool:
+    """Back-compatible boolean form with no trust root supplied: always fails
+    closed on issuer verification (kept for callers that have no attestation)."""
+    return verify_origin_binding(binding, origin_direct, binding.get("host") if isinstance(binding, Mapping) else None,
+                                 binding.get("obligation") if isinstance(binding, Mapping) else None, None)[0]
+
+
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
     """Plain-HTTP read on port 80: does the host serve the name at all?"""
     request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
@@ -187,14 +306,35 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
         return {"state": "ATTEMPTED", "cause": "NO_HOSTS_DECLARED", "findings": {}}
     probe: Callable[[str], dict[str, Any]] = ctx.get("probe", _https_probe)
     dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    direct: Callable[[str], dict[str, Any]] = ctx.get("origin_direct", _origin_direct)
     probes = [probe(h) for h in hosts]
+    origin_direct = [direct(h) for h in hosts]
     dns = {h: {t: dig(h, t) for t in ("A", "AAAA", "CNAME")} for h in hosts}
     zone = ".".join(hosts[0].split(".")[-2:])
     dns["_zone_ns"] = {zone: dig(zone, "NS")}
     plain: Callable[[str], dict[str, Any]] = ctx.get("http_probe", _http_probe)
     http80 = [plain(h) for h in hosts]
     state, cause = classify_origin(probes)
-    return {"state": state, "cause": cause, "findings": {"probes": probes, "http80": http80, "dns": dns}}
+    # A publicly resolved address serving a valid, hostname-matching certificate
+    # proves only that THIS endpoint serves the name -- not that it is the
+    # genuine origin VPS rather than a proxy or load balancer in front of it.
+    # Origin IDENTITY requires a provider-side binding (resolved IP <-> IONOS
+    # resource) that only a credentialed provider step can attest. This
+    # read-only handler consumes such an attestation when one is supplied, but
+    # never performs that credentialed step itself, so cert validity alone is
+    # reported as UNBOUND and never as an O2 completion proof.
+    endpoint_valid = bool(origin_direct) and all(o.get("all_valid") for o in origin_direct)
+    binding = ctx.get("origin_binding")
+    bound, reason = (verify_origin_binding(binding, origin_direct, hosts[0], item.get("id"),
+                                           ctx.get("origin_trust"), ctx.get("now"))
+                     if endpoint_valid else (False, "ENDPOINT_CERT_NOT_VALID"))
+    if endpoint_valid:
+        state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
+                        else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+    return {"state": state, "cause": cause,
+            "findings": {"probes": probes, "origin_direct": origin_direct,
+                         "origin_binding": binding, "origin_identity_bound": bound,
+                         "origin_binding_reason": reason, "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:
