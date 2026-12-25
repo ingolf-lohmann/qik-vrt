@@ -212,12 +212,28 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
     return now >= parse_time(receipt["observed_at"]) + wait
 
 
+def established(view: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Capabilities that a done obligation has established (key `establishes`)."""
+    return {it["establishes"] for it in view if it.get("establishes") and it.get("status") == "done"}
+
+
+def executable(item: Mapping[str, Any], made: set[str]) -> bool:
+    """Runner-executable, or its missing capability has been established by a done
+    obligation: then the dependent continues in the same tick (synchronous continuation).
+    Authorization, gate and the allow-listed handler are never relaxed."""
+    if backlog.runner_executable(item):
+        return True
+    return (item.get("capability") in made and item.get("authorization") == "granted"
+            and item.get("gate", "none") == "none" and item.get("runner_handler") in backlog.HANDLERS)
+
+
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                 *, clock: bool = False) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
-    ready = [it for it in view if backlog.selector.is_actionable(it, index) and backlog.runner_executable(it)
+    made = established(view)
+    ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
 
@@ -237,38 +253,73 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
 
     NO_OPEN_OBLIGATIONS            nothing is open
     OPEN_WAITING                   executable obligations exist; their retry time has not come
-    OPEN_PREREQUISITE_RECOVERABLE  an open obligation lacks a prerequisite, and an open
-                                   obligation that `establishes` it exists: recovery is itself
-                                   an obligation (recursive continuation)
-    OPEN_PREREQUISITE_MISSING      a prerequisite is missing and nothing establishes it; the
-                                   missing capability is named as the open carrier
+    OPEN_PREREQUISITE_RECOVERABLE  an open obligation lacks a prerequisite that another open
+                                   obligation `establishes`: recovery is itself an obligation,
+                                   followed transitively (recursive continuation)
+    OPEN_PREREQUISITE_MISSING      a prerequisite is missing and nothing establishes it
+
+    Every chain ends at a named carrier. A carrier that a runner can provide is intrinsic;
+    any other is booked as a human intervention, never as an autonomous effect. A chain
+    that returns to itself is reported as a cycle and never selected.
     """
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
+    made = established(view)
     open_items = [it for it in view if it.get("status") == "open"]
     if not open_items:
-        return {"state": "NO_OPEN_OBLIGATIONS", "obligations": []}
-    establishes = {it.get("establishes"): it["id"] for it in open_items if it.get("establishes")}
+        return {"state": "NO_OPEN_OBLIGATIONS", "obligations": [], "open_carriers": []}
+    establishes = {it["establishes"]: it["id"] for it in open_items if it.get("establishes")}
+
+    def missing_of(it: Mapping[str, Any]) -> str | None:
+        deps = [d for d in it.get("blocked_by", []) if (index.get(d) or {}).get("status") != "done"]
+        if it.get("gate", "none") != "none":
+            return "gate:" + str(it["gate"])
+        if it.get("authorization") != "granted":
+            return "authorization:" + str(it.get("authorization"))
+        if deps:                       # an open dependency comes first: follow the chain
+            return "blocked_by:" + ",".join(deps)
+        if not executable(it, made):
+            return "capability:" + str(it.get("capability"))
+        return None
+
+    def chain(it: Mapping[str, Any]) -> tuple[list[str], str | None, bool]:
+        """Recovery chain from it to its final carrier; (ids, carrier, cycle)."""
+        seen, ids, cur = set(), [], it
+        while True:
+            if cur["id"] in seen:
+                return ids, None, True
+            seen.add(cur["id"])
+            missing = missing_of(cur)
+            if missing is None:
+                return ids, None, False
+            nxt = None
+            if missing.startswith("capability:"):
+                nxt = establishes.get(missing.split(":", 1)[1])
+            elif missing.startswith("blocked_by:"):
+                nxt = missing.split(":", 1)[1].split(",")[0]
+            if nxt is None or nxt not in index or index[nxt].get("status") == "done":
+                return ids, missing, False
+            ids.append(nxt)
+            cur = index[nxt]
+
     rows, waiting = [], False
     for it in sorted(open_items, key=backlog.selector._rank):
-        deps = [d for d in it.get("blocked_by", []) if (index.get(d) or {}).get("status") != "done"]
-        if not deps and backlog.runner_executable(it):
+        missing = missing_of(it)
+        if missing is None:
             waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
             continue
-        missing = ("gate:" + it["gate"] if it.get("gate", "none") != "none"
-                   else "authorization:" + str(it.get("authorization")) if it.get("authorization") != "granted"
-                   else "capability:" + str(it.get("capability")) if not backlog.runner_executable(it)
-                   else "blocked_by:" + ",".join(deps))
-        cap = it.get("capability")
-        recovery = establishes.get(cap) if missing.startswith("capability:") and establishes.get(cap) != it["id"] else None
-        rows.append({"id": it["id"], "missing": missing, "blocked_by": deps, "recovery": recovery})
-    recoverable = any(r["recovery"] for r in rows)
-    missing_rows = [r for r in rows if r["missing"].startswith("capability:") and not r["recovery"]]
+        ids, carrier, cycle = chain(it)
+        cap = carrier.split(":", 1)[1] if carrier and carrier.startswith("capability:") else None
+        rows.append({"id": it["id"], "missing": missing, "recovery_chain": ids, "cycle": cycle,
+                     "carrier": carrier,
+                     "carrier_intrinsic": bool(cap) and cap in backlog.RUNNER_CAPABILITIES,
+                     "human_intervention": bool(carrier) and not (bool(cap) and cap in backlog.RUNNER_CAPABILITIES)})
+    recoverable = any(r["recovery_chain"] and not r["cycle"] for r in rows)
     state = ("OPEN_WAITING" if waiting else
-             "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else
-             "OPEN_PREREQUISITE_MISSING" if missing_rows or rows else "OPEN_WAITING")
+             "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else "OPEN_PREREQUISITE_MISSING")
     return {"state": state, "obligations": rows,
-            "open_carriers": sorted({r["missing"] for r in missing_rows})}
+            "open_carriers": sorted({r["carrier"] for r in rows if r["carrier"]}),
+            "cycles": sorted(r["id"] for r in rows if r["cycle"])}
 
 
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
