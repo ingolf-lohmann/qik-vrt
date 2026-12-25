@@ -138,8 +138,16 @@ class Execution(unittest.TestCase):
     def test_someone_elses_place_in_the_queue_is_respected(self):
         api = Fake(gate="success")
         queue.transact(api, lambda s, now: queue.enqueue(s, now, 3))
-        with mock.patch.object(queue, "_pr_open", return_value=True):
+        with mock.patch.object(queue, "_pr_open", return_value=True), mock.patch.object(queue, "_pr_conflicted", return_value=False):
             self.assertEqual(subject.execute(api, REPO, wait=lambda s: None)["seen"]["7"], "WAITS_BEHIND_PR_3")
+
+    def test_a_conflicted_pull_request_keeps_its_place_but_holds_nobody_up(self):
+        api = Fake(gate="success")
+        queue.transact(api, lambda s, now: queue.enqueue(s, now, 3))
+        with mock.patch.object(queue, "_pr_open", return_value=True), \
+                mock.patch.object(queue, "_pr_conflicted", side_effect=lambda a, n: n == 3):
+            self.assertEqual(subject.execute(api, REPO, wait=lambda s: None)["state"], "MERGED")
+        self.assertEqual([e["pr"] for e in queue.read(api)[1]["queue"]], [3])
 
 
 if __name__ == "__main__":

@@ -232,20 +232,33 @@ def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[
     return {"state": state, "result": "ENQUEUED", "position": len(state["queue"])}
 
 
-def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool]) -> dict[str, Any]:
-    """Grant the lease to the FIFO head once no live lease exists. Never depends on the caller."""
+def _pr_conflicted(api: Any, pr: int) -> bool:
+    return api.call("GET", f"pulls/{pr}").get("mergeable") is False
+
+
+def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool],
+          passes: Callable[[int], bool] = lambda pr: False) -> dict[str, Any]:
+    """Grant the lease to the FIFO head once no live lease exists. Never depends on the caller.
+
+    `passes` names entries that cannot merge now; the next one goes first and they keep their places."""
     lease = state["lease"]
     if lease and _live(lease, now) and is_open(lease["pr"]):
         return {"state": state, "result": "LEASE_HELD", "lease": lease}
     if lease and is_open(lease["pr"]):
         state["queue"].append({"pr": lease["pr"], "enqueued_at": _iso(now)})   # expired: to the back
     state["lease"] = None
+    kept: list[Any] = []
     while state["queue"]:
         entry = state["queue"].pop(0)
         if is_open(entry["pr"]):
+            if passes(entry["pr"]):
+                kept.append(entry)
+                continue
+            state["queue"] = kept + state["queue"]
             state["lease"] = {"pr": entry["pr"], "base": main, "head": None, "granted_at": _iso(now),
                               "expires_at": _iso(now + dt.timedelta(seconds=LEASE_SECONDS)), "renewals": 0}
             return {"state": state, "result": "ADMITTED", "lease": state["lease"]}
+    state["queue"] = kept
     return {"state": state, "result": "QUEUE_EMPTY", "lease": None}
 
 
