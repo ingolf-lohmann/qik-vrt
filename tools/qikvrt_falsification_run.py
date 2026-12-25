@@ -13,7 +13,6 @@ logic is pure and unit-tested; the GitHub reads are a thin shell around it.
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import subprocess
@@ -71,24 +70,22 @@ def stale_from_release_failures(failures: Sequence[Mapping[str, Any]]) -> list[d
 
 # ---- thin GitHub shell ------------------------------------------------------
 
-def _gh(args: Sequence[str]) -> Any:
-    out = subprocess.run(["gh", "api", *args], capture_output=True, text=True, timeout=60)
+def _git(*args: str) -> str:
+    out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=120, check=False)
     if out.returncode:
-        raise RuntimeError("gh api failed: " + out.stderr[-300:])
-    return json.loads(out.stdout) if out.stdout.strip() else None
+        raise RuntimeError("git failed: " + out.stderr[-300:])
+    return out.stdout
 
 
-def _control_commits(repo: str, limit: int = 50) -> list[dict[str, Any]]:
-    commits = _gh([f"repos/{repo}/commits", "-f", f"sha={CONTROL_REF}", "-f", f"per_page={limit}"]) or []
+def _control_commits(repo: str, limit: int = 50, remote: str | None = None) -> list[dict[str, Any]]:
+    """The control ref's own history, by one anonymous git fetch: no request of the shared API allowance.
+
+    `gh api -f` had turned the former read into a POST, which GitHub answered with 404 (run 51819082544)."""
+    _git("fetch", "--quiet", "--no-tags", f"--depth={limit}", remote or f"https://github.com/{repo}.git", CONTROL_REF)
     history = []
-    for entry in reversed(commits):  # oldest first
-        sha = entry.get("sha")
-        tree = _gh([f"repos/{repo}/git/commits/{sha}"]).get("tree", {}).get("sha")
-        blobs = _gh([f"repos/{repo}/git/trees/{tree}"]).get("tree", [])
-        node = next((b for b in blobs if b.get("path") == "state.json"), None)
-        if node:
-            raw = base64.b64decode(_gh([f"repos/{repo}/git/blobs/{node['sha']}"])["content"])
-            history.append({"state": json.loads(raw)})
+    for sha in _git("rev-list", "--reverse", f"--max-count={limit}", "FETCH_HEAD").split():
+        if _git("ls-tree", sha, "--", "state.json"):
+            history.append({"state": json.loads(_git("show", f"{sha}:state.json"))})
     return history
 
 

@@ -318,5 +318,125 @@ class DecisionAndVerification(unittest.TestCase):
             M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
 
 
+class IdleClassification(unittest.TestCase):
+    """Owner reviews 25.12.2026 19:09 and 19:15: acceptance and falsification regressions."""
+    NOW = dt.datetime(2026, 12, 25, 18, 0, tzinfo=dt.timezone.utc)
+    H = "origin_tls_diagnosis"            # an allow-listed runner handler
+    DEVICE = {"id": "owner-device", "authorized": True, "reachable": False,
+              "capabilities": ["needs_owner_device_session"]}
+
+    @staticmethod
+    def it(i, **kw):
+        base = {"id": i, "title": i, "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_host", "gate": "none", "blocked_by": []}
+        base.update(kw)
+        return base
+
+    def done(self, *items, **extra):
+        return {i["id"]: dict({"schema": M.backlog.RECEIPT_SCHEMA, "item_id": i["id"], "state": "DONE",
+                               "item_digest": M.backlog.item_digest(i), "attempts": 1,
+                               "observed_at": "2026-12-25T17:00:00Z"}, **extra) for i in items}
+
+    def ids(self, items, receipts=None, nodes=()):
+        return [r["id"] for r in M.ready_items(items, receipts or {}, self.NOW, nodes=list(nodes))]
+
+    def idle(self, items, receipts=None, nodes=()):
+        return M.classify_idle(items, receipts or {}, self.NOW, nodes=list(nodes))
+
+    def row(self, items, ident, **kw):
+        return {o["id"]: o for o in self.idle(items, **kw)["obligations"]}[ident]
+
+    # acceptance criteria (19:09)
+    def test_nothing_open(self):
+        self.assertEqual(self.idle([self.it("A", status="done")])["state"], "NO_OPEN_OBLIGATIONS")
+
+    def test_multistage_prerequisites_are_resolved_recursively_to_the_final_carrier(self):
+        items = [self.it("O2", runner_handler=self.H),
+                 self.it("R3", capability="needs_provider", establishes="needs_host"),
+                 self.it("R3b", capability="needs_owner_session", establishes="needs_provider")]
+        row = self.row(items, "O2")
+        self.assertEqual((row["recovery_chain"], row["carrier"]), (["R3", "R3b"], "capability:needs_owner_session"))
+
+    def test_cyclic_dependencies_are_detected_and_never_selected(self):
+        items = [self.it("A", capability="needs_b", establishes="needs_a"),
+                 self.it("B", capability="needs_a", establishes="needs_b")]
+        self.assertEqual(self.idle(items)["cycles"], ["A", "B"])
+        self.assertEqual(self.ids(items), [])
+
+    def test_an_executable_recovery_is_actually_selected(self):
+        items = [self.it("O2", runner_handler=self.H),
+                 self.it("R3", capability="needs_unproxied_vantage", runner_handler=self.H, establishes="needs_host")]
+        self.assertEqual(self.ids(items), ["R3"])
+
+    def test_after_the_prerequisite_is_established_the_dependent_continues_in_the_same_tick(self):
+        o2 = self.it("O2", runner_handler=self.H)
+        r3 = self.it("R3", capability="needs_unproxied_vantage", runner_handler=self.H, establishes="needs_host")
+        self.assertEqual(self.ids([o2, r3], self.done(r3)), ["O2"])
+
+    def test_fulfilled_obligations_are_not_executed_again(self):
+        r3 = self.it("R3", capability="needs_unproxied_vantage", runner_handler=self.H)
+        self.assertEqual(self.ids([r3], self.done(r3)), [])
+
+    def test_an_established_capability_never_relaxes_gate_authorization_or_handler(self):
+        r3 = self.it("R3", capability="needs_unproxied_vantage", runner_handler=self.H, establishes="needs_host")
+        for dependent in (self.it("G", gate="human_production", runner_handler=self.H),
+                          self.it("U", authorization="requested", runner_handler=self.H), self.it("N")):
+            with self.subTest(dependent["id"]):
+                self.assertEqual(self.ids([dependent, r3], self.done(r3)), [])
+
+    # falsification regressions (19:15)
+    def test_F01_an_unreachable_node_is_not_classified_as_human_intervention(self):
+        row = self.row([self.it("R3.2", capability="needs_owner_device_session")], "R3.2", nodes=[self.DEVICE])
+        self.assertEqual(row["carrier_class"], "CAPABILITY_UNREACHABLE")
+        row = self.row([self.it("R3.4", capability="needs_provider")], "R3.4", nodes=[self.DEVICE])
+        self.assertEqual(row["carrier_class"], "CAPABILITY_UNRESOLVED")       # existence of a path is open
+
+    def test_F02_a_newly_reachable_authorized_node_resumes_the_same_work_unit(self):
+        item = self.it("R3.2", capability="needs_owner_device_session", runner_handler=self.H)
+        self.assertEqual(self.ids([item], nodes=[self.DEVICE]), [])
+        self.assertEqual(self.ids([item], nodes=[dict(self.DEVICE, reachable=True)]), ["R3.2"])
+        self.assertEqual(M.backlog.item_digest(item), M.backlog.item_digest(dict(item)))   # same unit, same digest
+
+    def test_F03_a_missing_capability_yields_one_causally_bound_recovery_obligation(self):
+        items = [self.it("O2", runner_handler=self.H), self.it("O6", runner_handler=self.H)]
+        first = self.idle(items)["proposed_recovery"]
+        self.assertEqual([(r["id"], r["cause"], r["establishes"]) for r in first],
+                         [("REC:O2:needs_host", "O2", "needs_host"), ("REC:O6:needs_host", "O6", "needs_host")])
+        self.assertEqual(self.idle(items)["proposed_recovery"], first)      # deterministic, never multiplied
+
+    def test_F04_dynamic_nodes_respect_authorization_and_the_writer_lease(self):
+        item = self.it("R3.2", capability="needs_owner_device_session", runner_handler=self.H)
+        self.assertEqual(self.ids([item], nodes=[dict(self.DEVICE, reachable=True, authorized=False)]), [])
+        self.assertEqual(self.ids([dict(item, gate="human_production")], nodes=[dict(self.DEVICE, reachable=True)]), [])
+        # selection only: the exclusive lease is asserted in test_only_one_owner_while_the_lease_is_active
+
+    def test_F05_an_actual_human_intervention_is_fully_accounted(self):
+        r = self.it("R3.3", capability="needs_unproxied_vantage", runner_handler=self.H)
+        other = self.it("Z", capability="needs_provider")
+        result = self.idle([r, other], self.done(r, human_intervention=True))
+        self.assertEqual(result["human_interventions"], ["R3.3"])
+        proved = self.row([self.it("Y", capability="needs_owner_device_session",
+                                   human_required_proof="recorded proof")], "Y", nodes=[self.DEVICE])
+        self.assertEqual(proved["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")   # only with recorded proof
+
+    def test_F06_a_missing_capability_never_loses_the_continuation_obligation(self):
+        items = [self.it("O2", runner_handler=self.H)]
+        before = self.idle(items, nodes=[])
+        self.assertEqual([o["id"] for o in before["obligations"]], ["O2"])     # still open and listed
+        host = {"id": "s1", "authorized": True, "reachable": True, "capabilities": ["needs_host"]}
+        self.assertEqual(self.ids(items, nodes=[host]), ["O2"])                # and taken up when possible
+
+    def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
+        items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
+        o1 = next(i for i in items if i["id"] == "O1")           # DONE since 24.12. (Mega ST receipt)
+        rows = {o["id"]: o for o in M.classify_idle(items, self.done(o1), self.NOW)["obligations"]}
+        self.assertEqual(rows["O2"]["recovery_chain"], ["R3", "R3.6", "R3.5", "R3.4", "R3.3", "R3.2"])
+        self.assertEqual(rows["O2"]["carrier_class"], "CAPABILITY_UNREACHABLE")   # not a proven human need
+
+    # Interruption without loss and exclusive writer admission: see
+    # test_a_dead_owner_is_succeeded_before_the_lease_ends_and_is_fenced_off and
+    # test_only_one_owner_while_the_lease_is_active above; this change leaves both paths untouched.
+
+
 if __name__ == "__main__":
     unittest.main()
