@@ -129,35 +129,30 @@ jobs:
     needs: [select, verify]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 90
     permissions:
-      actions: write # starts the required checks: events of the workflow token start none
+      actions: write # starts the test and the automatic merge: events of the workflow token start none
+      checks: read
       contents: write # branches qikvrt-self/* only, never forced
       pull-requests: write
     steps:
-      # GitHub holds the checks of pull requests opened with the workflow token until a person admits them;
-      # those of an App start by themselves. Without an App everything works except the merge.
-      - name: Act as the repository's own GitHub App, if the Owner has bound one
-        id: app
-        if: vars.QIKVRT_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.QIKVRT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.QIKVRT_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          token: ${{ steps.app.outputs.token || github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: self-development-verified
           path: ${{ runner.temp }}/self
       - name: Publish the branch, open the pull request, start its checks
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_TOKEN: ${{ github.token }}
           QIKVRT_RANKING: ${{ needs.select.outputs.ranking }}
-          QIKVRT_APP: ${{ vars.QIKVRT_APP_CLIENT_ID != '' }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
+      - name: Wait for the test and hand over to the automatic merge
+        # This job waits, it does not merge: gate, queue and ruleset decide.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_self_development.py land --directory "$RUNNER_TEMP/self"
       - name: Continue while there is more work
         # Only after a publication, so a task the model cannot solve starts no loop.
         if: needs.select.outputs.more == 'true'

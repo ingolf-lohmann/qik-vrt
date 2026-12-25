@@ -59,7 +59,7 @@ jobs:
           import json, os, subprocess, tempfile
           from pathlib import Path
           from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner
-          from tools.qikvrt_auto_merge import BASIS, decide
+          from tools.qikvrt_auto_merge import BASIS, decide, test_state
           from tools.qikvrt_integration_queue import GhApi
 
           repo = os.environ['REPOSITORY']
@@ -114,6 +114,11 @@ jobs:
                   print(json.dumps({'standing_rule': standing}, sort_keys=True))
                   if standing['gate_state'] == 'success' and standing['head_sha'] == head:
                       decision={**decision, **standing}
+              if decision['gate_state'] == 'success':
+                  # Every approval needs the green test on this exact head; the ruleset relies on this status.
+                  tested=test_state(gh_json(f'repos/{repo}/commits/{head}/check-runs?check_name=test&filter=latest&per_page=100')['check_runs'])
+                  if tested != 'SUCCESS':
+                      decision={**decision, 'gate_state': 'pending', 'first_blocker': tested}
               current=gh_json(f'repos/{repo}/pulls/{number}')
               if current['head']['sha'] != head or current['base']['sha'] != pr['base']['sha']:
                   raise SystemExit('BLOCK: native governance subject drifted before status publication')
