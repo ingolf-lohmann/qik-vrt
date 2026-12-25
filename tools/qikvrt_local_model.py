@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 SCHEMA = "qikvrt_local_model_proposal_v1"
-MAX_ROUNDS = 4
+MAX_ROUNDS = 6   # the first run on a runner needed four, about five minutes each (51702962541)
 MAX_EDITS = 8
 MAX_FEEDBACK = 2500
 PROTECTED = (".git", "policy/", "state/", "AI", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "LICENSE",

@@ -221,6 +221,10 @@ def evaluate(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             return _result(snapshot, "WAIT", "REQUIRED_GATE_MISSING", f"required exact-head gate is absent: {gate}")
         if run.get("status") != "completed":
             return _result(snapshot, "WAIT", "REQUIRED_GATE_NOT_TERMINAL", f"required exact-head gate is not terminal: {gate}")
+        if run.get("conclusion") == "action_required":
+            # The platform holds the run back; nothing was tested, so nothing failed and nothing passed.
+            # Repository-authored pull requests start this way (#912, run 51706107261).
+            return _result(snapshot, "WAIT", "REQUIRED_GATE_AWAITS_APPROVAL", f"required exact-head gate has not started, the platform awaits approval: {gate}")
         if run.get("conclusion") not in SUCCESS:
             return _result(snapshot, "REQUEST_CHANGES", "REQUIRED_GATE_FAILED", f"required exact-head gate failed: {gate}={run.get('conclusion')}")
 
@@ -229,6 +233,8 @@ def evaluate(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             continue
         if run.get("status") != "completed":
             return _result(snapshot, "WAIT", "APPLICABLE_GATE_NOT_TERMINAL", f"applicable exact-head gate is not terminal: {name}")
+        if run.get("conclusion") == "action_required":
+            return _result(snapshot, "WAIT", "APPLICABLE_GATE_AWAITS_APPROVAL", f"applicable exact-head gate has not started, the platform awaits approval: {name}")
         if run.get("conclusion") not in NON_ADVERSE:
             return _result(snapshot, "REQUEST_CHANGES", "APPLICABLE_GATE_FAILED", f"applicable exact-head gate is adverse: {name}={run.get('conclusion')}")
 

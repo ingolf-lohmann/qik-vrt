@@ -177,7 +177,7 @@ class Repository(unittest.TestCase):
             self.assertNotIn("write", part.split("steps:")[0].split("permissions:")[1])
             self.assertNotIn("github.token", part)
         self.assertIn("contents: write", jobs["publish"])
-        for forbidden in ("schedule:", "/merge", "secrets.", "pull_request:"):
+        for forbidden in ("schedule:", "push:", "/merge", "secrets.", "pull_request:"):
             self.assertNotIn(forbidden, text)
 
 
