@@ -34,7 +34,44 @@
     "needs_owner_device_session"
    ],
    "observed_at": "2026-12-25T18:05:00Z",
-   "evidence": "profile 'QIK-VRT IONOS Domainverwaltung' named by the Owner; no checked node reaches it (cloud session without device link)"
+   "evidence": "profile 'QIK-VRT IONOS Domainverwaltung' named by the Owner; no checked node reaches it. 2026-12-25T23:10Z Claude cloud session: no device link (list_computer_folders empty), no Chrome or built-in browser tool, no AgentMail browser or vault entry for IONOS"
+  },
+  {
+   "id": "ionos-cloud-v6-readonly",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_authenticated_provider_access"
+   ],
+   "observed_at": "2026-12-25T23:10:00Z",
+   "evidence": "qikvrt_workflow_executor.yml task_mode=ionos-inventory-classify run 51862130060 at main d3ada656: HOLD_IONOS_READONLY_BINDING_UNAVAILABLE before any IONOS request; missing: secrets.IONOS_TOKEN delivery, existing PROVIDER_BINDING secret, its pin (receipt sha256 e0c874614321fb313c494aafa75506abdddec86963f7dfb51253254dea75a5fc)"
+  },
+  {
+   "id": "ionos-dns-api",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_dns_provider_write"
+   ],
+   "observed_at": "2026-12-25T17:40:00Z",
+   "evidence": "qikvrt_ionos_dns.yml readback run 51825218089: HOLD_IONOS_DNS_API_KEY_REQUIRED (ionos-production secret empty)"
+  },
+  {
+   "id": "linux-host-mtls-binding",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_host"
+   ],
+   "observed_at": "2026-12-25T17:30:00Z",
+   "evidence": "qikvrt_ci.yml run 51819039031: QIKVRT_HOST_BINDING/CA/CERT/KEY and binding pin all empty"
   }
- ]
+ ],
+ "public_observations_20261225": {
+  "note": "Unauthenticated, read-only, cloud-browser vantage via dns.google and RIPE RDAP. They locate addresses; they do not prove ownership or host identity (R3.4 stays open).",
+  "217.160.0.52": "PTR 217-160-0-52.elastic-ssl.ui-r.com: IONOS shared webhosting SSL frontend; current A of raumzeitterminal.de and www",
+  "217.160.163.62": "PTR ip217-160-163-62.pbiaas.com; RIPE net es-lgr-pl-ionos-cloud-vit (IONOS SE, IaaS/VPS range); OWNER_ASSERTED VPS",
+  "212.227.147.105": "no PTR (NXDOMAIN under rns.ui-dns.com); appears only in test fixtures, withdrawn by the Owner",
+  "cloud_browser_limit": "the cloud browser's own egress proxy answers 'upstream connect error' for every host tested (also 1-1-1-1.sslip.io); it cannot observe the origin"
+ }
 }
