@@ -340,8 +340,8 @@ class IdleClassification(unittest.TestCase):
     def ids(self, items, receipts=None, nodes=()):
         return [r["id"] for r in M.ready_items(items, receipts or {}, self.NOW, nodes=list(nodes))]
 
-    def idle(self, items, receipts=None, nodes=()):
-        return M.classify_idle(items, receipts or {}, self.NOW, nodes=list(nodes))
+    def idle(self, items, receipts=None, nodes=(), bindings=()):
+        return M.classify_idle(items, receipts or {}, self.NOW, nodes=list(nodes), bindings=list(bindings))
 
     def row(self, items, ident, **kw):
         return {o["id"]: o for o in self.idle(items, **kw)["obligations"]}[ident]
@@ -446,9 +446,19 @@ class IdleClassification(unittest.TestCase):
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
         o1 = next(i for i in items if i["id"] == "O1")           # DONE since 24.12. (Mega ST receipt)
-        rows = {o["id"]: o for o in M.classify_idle(items, self.done(o1), self.NOW)["obligations"]}
+        rows = {o["id"]: o for o in M.classify_idle(items, self.done(o1), self.NOW, bindings=[])["obligations"]}
+        # without bindings R3.4 falls back to the device route, which R3.3 now establishes
         self.assertEqual(rows["O2"]["recovery_chain"], ["R3", "R3.6", "R3.5", "R3.4", "R3.3", "R3.2"])
-        self.assertEqual(rows["O2"]["carrier_class"], "CAPABILITY_UNREACHABLE")   # not a proven human need
+        self.assertNotEqual(rows["O2"]["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
+        # with the registry's existing bindings (26.12.2026) both are recoverable through an authorized peer
+        idle = M.classify_idle(items, self.done(o1), self.NOW)
+        rows = {o["id"]: o for o in idle["obligations"]}
+        self.assertEqual(rows["O2"]["carrier_class"], "INTRINSIC_RECOVERABLE")
+        self.assertEqual(rows["R3.4"]["carrier_class"], "INTRINSIC_RECOVERABLE")
+        self.assertEqual(rows["R3.4"]["recovery_chain"], [])
+        proposed = [p["id"] for p in idle["proposed_recovery"]]
+        self.assertIn("Q:linux-host-mtls:codex", proposed)
+        self.assertIn("Q:ionos-provider-binding:codex", proposed)
 
     # Interruption without loss and exclusive writer admission: see
     # test_a_dead_owner_is_succeeded_before_the_lease_ends_and_is_fenced_off and
@@ -457,3 +467,133 @@ class IdleClassification(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecursiveBindingRecovery(unittest.TestCase):
+    """Owner 26.12.2026: a binding missing on one node is not missing in the mesh."""
+    NOW = dt.datetime(2026, 12, 26, 1, 0, tzinfo=dt.timezone.utc)
+    RUNNER = {"id": "github-actions-runner", "authorized": True, "reachable": True,
+              "capabilities": ["needs_unproxied_vantage", "needs_cross_client_tool", "needs_megast"]}
+    PEER = {"id": "codex", "authorized": True, "reachable": False, "capabilities": []}
+    STRANGER = {"id": "stranger", "authorized": False, "reachable": True, "capabilities": []}
+    DEVICE = {"id": "owner-device", "authorized": True, "reachable": False,
+              "capabilities": ["needs_owner_device_session"]}
+
+    def binding(self, holders, enumerated=True):
+        b = {"id": "prov", "establishes": "needs_authenticated_provider_access", "operation": "read inventory",
+             "holders": holders}
+        if enumerated:
+            b["peers_enumerated_evidence"] = "refs/heads/communication/* listed"
+        return b
+
+    def nodes(self):
+        return [self.RUNNER, self.PEER, self.STRANGER, self.DEVICE]
+
+    def reply(self, binding, node, holds, in_place=True):
+        return {f"Q:{binding['id']}:{node}": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": f"Q:{binding['id']}:{node}",
+                                              "state": "DONE", "run_id": 7,
+                                              "findings": {"holds": holds, "can_execute_in_place": in_place}}}
+
+    def state(self, b, receipts=None):
+        return M.binding_state(b, self.nodes(), receipts or {})
+
+    def test_five_states_are_distinguished(self):
+        local = {"node": "github-actions-runner", "state": "NOT_HELD"}
+        ask = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}
+        device = {"node": "owner-device", "state": "UNQUERIED"}
+        b = self.binding([local, ask, device])
+        st = self.state(b)
+        self.assertEqual((st["local"], st["system_wide"]), ("UNAVAILABLE_LOCALLY", "RECOVERY_EXECUTABLE"))
+        self.assertEqual(st["queries"], ["Q:prov:codex"])
+        self.assertEqual(self.state(b, self.reply(b, "codex", True))["system_wide"], "AVAILABLE_ON_AUTHORIZED_PEER")
+        self.assertEqual(self.state(b, self.reply(b, "codex", False))["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        closed = self.binding([local, ask])
+        self.assertEqual(self.state(closed, self.reply(closed, "codex", False))["system_wide"],
+                         "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+        unenumerated = self.binding([local, ask], enumerated=False)
+        self.assertEqual(self.state(unenumerated, self.reply(unenumerated, "codex", False))["system_wide"],
+                         "UNKNOWN_SYSTEM_WIDE")
+
+    def test_holding_without_in_place_execution_is_not_availability(self):
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        self.assertNotEqual(self.state(b, self.reply(b, "codex", True, in_place=False))["system_wide"],
+                            "AVAILABLE_ON_AUTHORIZED_PEER")
+
+    def test_unauthorized_holder_never_counts(self):
+        b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])
+        self.assertEqual(self.state(b)["system_wide"], "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+        self.assertEqual(M.backlog.capability_queries({"nodes": self.nodes(), "bindings": [
+            self.binding([{"node": "stranger", "state": "UNQUERIED", "channel": "communication/stranger"}])]}), [])
+
+    def obligation(self, **kw):
+        it = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+              "capability": "needs_authenticated_provider_access", "gate": "none", "blocked_by": []}
+        it.update(kw)
+        return it
+
+    def test_recursion_resolves_through_peer_and_continues(self):
+        b = self.binding([{"node": "github-actions-runner", "state": "NOT_HELD"},
+                          {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"},
+                          {"node": "owner-device", "state": "UNQUERIED"}])
+        device_route = {"id": "R3.3", "title": "t", "priority": 2, "status": "open", "authorization": "granted",
+                        "capability": "needs_owner_device_session", "gate": "none", "blocked_by": [],
+                        "establishes": "needs_authenticated_provider_access"}
+        items = [self.obligation(), device_route]
+        idle = M.classify_idle(items, {}, self.NOW, nodes=self.nodes(), bindings=[b])
+        row = {o["id"]: o for o in idle["obligations"]}["R3.4"]
+        self.assertEqual(row["carrier_class"], "INTRINSIC_RECOVERABLE")   # not the device route
+        self.assertEqual(row["recovery_chain"], [])
+        self.assertIn("Q:prov:codex", [p["id"] for p in idle["proposed_recovery"]])
+        self.assertEqual(idle["state"], "OPEN_PREREQUISITE_RECOVERABLE")
+        after = M.classify_idle(items, self.reply(b, "codex", True), self.NOW, nodes=self.nodes(), bindings=[b])
+        row = {o["id"]: o for o in after["obligations"]}["R3.4"]
+        self.assertEqual(row["carrier_class"], "INTRINSIC_EXECUTABLE")
+        delegate = [p for p in after["proposed_recovery"] if p["id"].startswith("DELEGATE:")]
+        self.assertEqual(delegate[0]["action"], "run the operation in place on codex")
+        self.assertEqual(delegate[0]["for"], ["R3.4"])
+
+    def test_human_needs_proof_and_verified_exhaustion(self):
+        open_b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        item = self.obligation(human_required_proof="recorded")
+        row = {o["id"]: o for o in M.classify_idle([item], {}, self.NOW, nodes=self.nodes(),
+                                                     bindings=[open_b])["obligations"]}["R3.4"]
+        self.assertNotEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
+        row = {o["id"]: o for o in M.classify_idle([item], self.reply(open_b, "codex", False), self.NOW,
+                                                     nodes=self.nodes(), bindings=[open_b])["obligations"]}["R3.4"]
+        self.assertEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
+        row = {o["id"]: o for o in M.classify_idle([self.obligation()], self.reply(open_b, "codex", False), self.NOW,
+                                                     nodes=self.nodes(), bindings=[open_b])["obligations"]}["R3.4"]
+        self.assertNotEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")   # exhaustion alone is not enough
+
+    def test_synthesized_obligations_are_runner_work_and_deterministic(self, path=None):
+        items = M.backlog.recovery_items()
+        self.assertTrue(items)
+        self.assertEqual(items, M.backlog.recovery_items())
+        for it in items:
+            self.assertTrue(M.backlog.runner_executable(it), it["id"])
+            self.assertEqual(it["runner_handler"], "peer_binding_readback")
+        ids = [it["id"] for it in M.all_items()]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_published_queries_match_the_registry_and_ask_for_no_credential(self):
+        self.assertEqual((M.ROOT / "state/autonomy/CAPABILITY_QUERIES_V1.json").read_text(encoding="utf-8"),
+                         M.queries_document())
+        for q in json.loads(M.queries_document())["queries"]:
+            self.assertIn("credential values", q["forbidden"])
+            self.assertNotIn("holds", q)
+
+    def test_readback_counts_only_a_bound_reply(self):
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        q = M.backlog.capability_query(b, b["holders"][0])
+        item = {"id": q["id"], "runner_args": {"binding": "prov", "peer": "codex", "channel": "communication/codex",
+                                                "query_sha256": q["query_sha256"]}}
+        good = {"schema": M.backlog.REPLY_SCHEMA, "binding": "prov", "peer": "codex",
+                "query_sha256": q["query_sha256"], "holds": True, "can_execute_in_place": True, "evidence": "x"}
+        files = {"c1": json.dumps(dict(good, query_sha256="0" * 64)).encode(), "c2": json.dumps(good).encode()}
+        ctx = {"peer_refs": lambda ch: [("refs/heads/communication/codex/a", "c1"), ("refs/heads/communication/codex/b", "c2")],
+               "peer_file": lambda commit, path: files.get(commit)}
+        out = M.backlog.handle_peer_binding_readback(item, ctx)
+        self.assertEqual((out["state"], out["cause"], out["findings"]["commit"]), ("DONE", "PEER_HOLDS_BINDING", "c2"))
+        none = M.backlog.handle_peer_binding_readback(item, {"peer_refs": lambda ch: [("r", "c1")],
+                                                             "peer_file": lambda c, p: files["c1"]})
+        self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))

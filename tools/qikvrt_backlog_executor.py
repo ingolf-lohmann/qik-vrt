@@ -24,6 +24,7 @@ Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import hashlib
 import http.client
@@ -494,7 +495,102 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
 
 
+# ---------------------------------------------------------------- recursive binding recovery
+
+REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
+QUERY_SCHEMA = "qikvrt_capability_query_v1"
+REPLY_SCHEMA = "qikvrt_capability_reply_v1"
+REPLY_DIR = "capability-replies"
+
+
+def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The published question to one authorized peer, bound by its own digest.
+
+    It asks whether the peer already holds the binding and can run the operation in
+    place. It never asks for the credential: the operation goes to the credentialed
+    node, not the credential to another node (Owner 26.12.2026)."""
+    body = {"schema": QUERY_SCHEMA, "id": f"Q:{binding['id']}:{holder['node']}",
+            "binding": binding["id"], "establishes": binding["establishes"],
+            "operation": binding["operation"], "peer": holder["node"], "channel": holder["channel"],
+            "reply": {"where": f"a branch under {holder['channel']}/ carrying {REPLY_DIR}/{binding['id']}.json",
+                      "schema": REPLY_SCHEMA,
+                      "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence"]},
+            "forbidden": ["credential values", "copying the binding to another node"]}
+    return dict(body, query_sha256=hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
+                                                              separators=(",", ":")).encode()).hexdigest())
+
+
+def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One query per (binding, authorized peer with a channel) whose answer is still open."""
+    authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
+    out = []
+    for b in registry.get("bindings", []):
+        for h in b.get("holders", []):
+            if h.get("state") == "UNQUERIED" and h.get("channel") and h.get("node") in authorized:
+                out.append(capability_query(b, h))
+    return sorted(out, key=lambda q: q["id"])
+
+
+def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, Any]]:
+    """Recovery obligations derived from the registry, a pure function of the commit:
+    reading each peer's reply is runner work, so the recursion actually executes."""
+    try:
+        registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [{"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
+             "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
+             "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
+             "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
+                             "query_sha256": q["query_sha256"]},
+             "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
+            for q in capability_queries(registry)]
+
+
+def _peer_refs(channel: str) -> list[tuple[str, str]]:
+    refs = _gh_json(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/git/matching-refs/heads/{channel}/")
+    return [(r["ref"], r["object"]["sha"]) for r in refs if isinstance(r, dict)]
+
+
+def _peer_file(commit: str, path: str) -> bytes | None:
+    try:
+        data = _gh_json(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/contents/{path}?ref={commit}")
+    except RuntimeError:
+        return None
+    return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
+
+
+def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: find the peer's reply on its own channel. Only a reply bound to the
+    current query digest counts; a missing reply keeps the obligation open."""
+    a = item.get("runner_args") or {}
+    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs", _peer_refs)
+    read: Callable[[str, str], bytes | None] = ctx.get("peer_file", _peer_file)
+    seen = []
+    for ref, commit in refs(a["channel"]):
+        raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
+        if raw is None:
+            continue
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            seen.append({"ref": ref, "commit": commit, "invalid": "JSON"})
+            continue
+        if not (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
+                and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
+                and reply.get("query_sha256") == a["query_sha256"]
+                and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)):
+            seen.append({"ref": ref, "commit": commit, "invalid": "SHAPE_OR_QUERY_BINDING"})
+            continue
+        return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+                "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"],
+                             "ref": ref, "commit": commit, "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                             "evidence": str(reply.get("evidence", ""))[:400]}}
+    return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": {"inspected": seen}}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "peer_binding_readback": handle_peer_binding_readback,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
@@ -549,7 +645,9 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--carry", type=pathlib.Path)
     ap.add_argument("--output", type=pathlib.Path, required=True)
     args = ap.parse_args(argv)
-    items = selector.load(str(args.backlog))
+    # recovery obligations come from the registry next to the backlog's repository
+    items = selector.load(str(args.backlog)) + recovery_items(
+        args.backlog.resolve().parents[1] / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json")
     carried = load_carry(args.carry)
     ctx = {"repository": os.environ.get("GITHUB_REPOSITORY", ""), "run_id": os.environ.get("GITHUB_RUN_ID"),
            "main_sha": os.environ.get("GITHUB_SHA")}
