@@ -138,6 +138,29 @@ def authoritative_effect_admitted(effect_kind: str, receipt: Any, ctx: Mapping[s
     return verify_reference_application(receipt, ctx)
 
 
+def from_eap_receipt(eap_receipt: Mapping[str, Any], emp_receipt: Mapping[str, Any] | None,
+                     *, participant_id: str, participant_kind: str, rule_version: int,
+                     rule_digest: str, authority_head: str, authority_tree: str,
+                     work_unit_id: str, issued_at: str, source_refs: Sequence[str]
+                     ) -> dict[str, Any]:
+    """Build a shared-reference receipt from the EXISTING EAP/EMP receipts rather
+    than generic fields (issue #924 unit, REUSE_BEFORE_CREATE). The separation is
+    enforced structurally: the EAP delivery receipt supplies DELIVERED (durably
+    persisted) and RECEIVED (independent readback); only an EMP/effect receipt
+    with effect_ack_done supplies APPLIED. A delivery receipt alone is never
+    application. The issuer is the EAP principal/ledger, independent of the
+    participant, so a participant cannot self-certify through its own submission."""
+    delivered = eap_receipt.get("durable_persisted") is True
+    received = eap_receipt.get("independent_sqlite_readback") is True
+    applied = bool(emp_receipt) and emp_receipt.get("effect_ack_done") is True
+    return {"schema": RECEIPT_SCHEMA, "participant_id": participant_id,
+            "participant_kind": participant_kind, "issuer_id": eap_receipt.get("principal") or eap_receipt.get("ledger_id"),
+            "rule_version": rule_version, "rule_digest": rule_digest,
+            "authority_head": authority_head, "authority_tree": authority_tree,
+            "source_refs": list(source_refs), "issued_at": issued_at, "work_unit_id": work_unit_id,
+            "delivered": delivered, "received": received, "applied": applied}
+
+
 def classify_perspectives(contributions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Keep individual cognition outputs as PERSPECTIVE-BOUND contributions, never
     collapsing conflicts into a single 'truth'. Shared storage alone is not proof.
