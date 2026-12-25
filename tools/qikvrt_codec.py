@@ -169,7 +169,58 @@ class _Model:
             self.node = 1
 
 
+def _native():
+    """The ANSI C core (src/qkc.c) as a shared library, if one is built:
+    `make qkc-lib`, or QIKVRT_QKC_LIB=<path>. QIKVRT_QKC_PURE=1 forces the
+    Python specification. Both code bit-identically; tests run them
+    against each other."""
+    import ctypes
+    import os
+    if os.environ.get("QIKVRT_QKC_PURE"):
+        return None
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.environ.get("QIKVRT_QKC_LIB") or os.path.join(root, "build", "libqkc.so")
+    if not os.path.isfile(path):
+        return None
+    try:
+        lib = ctypes.CDLL(path)
+    except OSError:
+        return None
+    lib.qkc_encode_body.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_ulong,
+                                    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t)]
+    lib.qkc_decode_body.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_int,
+                                    ctypes.c_ulong, ctypes.c_char_p]
+    libc = ctypes.CDLL(None)
+    libc.free.argtypes = [ctypes.c_void_p]
+    return lib, libc, ctypes
+
+
 def _encode(data: bytes, order: int, limit: int) -> bytes:
+    found = _native()
+    if found is None:
+        return _encode_py(data, order, limit)
+    lib, libc, ct = found
+    out, outn = ct.c_void_p(), ct.c_size_t()
+    if lib.qkc_encode_body(data, len(data), order, limit, ct.byref(out), ct.byref(outn)):
+        raise ValueError("QKC_NATIVE_ENCODE_FAILED")
+    try:
+        return ct.string_at(out, outn.value)
+    finally:
+        libc.free(out)
+
+
+def _decode_py(code: bytes, length: int, order: int, limit: int) -> bytes:
+    found = _native()
+    if found is None:
+        return _decode_py(code, length, order, limit)
+    lib, _, ct = found
+    buffer = ct.create_string_buffer(max(1, length))
+    if lib.qkc_decode_body(code, len(code), length, order, limit, buffer):
+        raise ValueError("QKC_PARAMETERS_INVALID")
+    return buffer.raw[:length]
+
+
+def _encode_py(data: bytes, order: int, limit: int) -> bytes:
     model, out = _Model(order, limit), bytearray()
     x1, x2 = 0, 0xFFFFFFFF
     for byte in data:

@@ -320,7 +320,12 @@ roundtrip-chain-test:
 
 test: roundtrip-chain-test
 
-.PHONY: qkc-test
+.PHONY: qkc-test qkc-lib
+# Shared library of the ANSI C core; tools/qikvrt_codec.py uses it when present.
+qkc-lib:
+	mkdir -p build
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -fPIC -shared -Iinclude src/qkc.c -o build/libqkc.so
+
 # QKC1 universal lossless codec: ANSI C (C90) core, bit-identical to tools/qikvrt_codec.py
 qkc-test:
 	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -Iinclude -fsyntax-only src/qkc.c src/qkc_cli.c

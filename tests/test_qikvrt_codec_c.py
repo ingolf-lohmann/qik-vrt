@@ -80,5 +80,36 @@ class AnsiCCore(unittest.TestCase):
         self.assertNotEqual(self.run_qkc("decompress", str(d / "bad"), str(d / "o2")).returncode, 0)
 
 
+@unittest.skipUnless(CC, "no C compiler")
+class EvolutionaryCrossTest(unittest.TestCase):
+    """Specification and C core test each other on random streams."""
+
+    def test_native_and_python_agree_on_random_streams(self):
+        import ctypes
+        with tempfile.TemporaryDirectory() as d:
+            lib = pathlib.Path(d) / "libqkc.so"
+            subprocess.run([CC, *C90, "-O2", "-fPIC", "-shared", "-Iinclude", "src/qkc.c", "-o", str(lib)],
+                           cwd=ROOT, check=True, capture_output=True, text=True)
+            ctypes.CDLL(str(lib))
+            rng = random.Random(25122026)
+            for trial in range(12):
+                n = rng.randrange(0, 2500)
+                alphabet = bytes(rng.sample(range(256), rng.randrange(1, 257)))
+                data = bytes(rng.choice(alphabet) for _ in range(n))
+                order = rng.randrange(0, 7)
+                with self.subTest(trial=trial, n=n, order=order):
+                    os.environ["QIKVRT_QKC_PURE"] = "1"
+                    pure = C._encode(data, order, C.DEFAULT_LIMIT)
+                    del os.environ["QIKVRT_QKC_PURE"]
+                    os.environ["QIKVRT_QKC_LIB"] = str(lib)
+                    try:
+                        native = C._encode(data, order, C.DEFAULT_LIMIT)
+                        back = C._decode(native, len(data), order, C.DEFAULT_LIMIT)
+                    finally:
+                        del os.environ["QIKVRT_QKC_LIB"]
+                    self.assertEqual(native, pure)
+                    self.assertEqual(back, data)
+
+
 if __name__ == "__main__":
     unittest.main()
