@@ -2,21 +2,14 @@ name: QIKVRT self-development
 
 # The repository turns one open task into a reviewable pull request by itself: no client session, no
 # model service, no credential beyond the workflow token (docs/QIKVRT_SELF_DEVELOPMENT_V1.md).
-# It has no schedule of its own; the existing clock wakes it. It never approves and never merges.
+# It has no schedule of its own; the existing clock wakes it, no merge does: a run rooted in a push
+# would prove nothing about development without a client. It never approves and never merges.
 
 on:
   workflow_run:
     workflows: ["QIKVRT watchdog periodic wakeup"]
     types: [completed]
     branches: [main]
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/qikvrt_self_development.yml"
-      - "docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json"
-      - "self_development/**"
-      - "tools/qikvrt_local_model.py"
-      - "tools/qikvrt_self_development.py"
   workflow_dispatch:
 
 permissions: {}

@@ -27,7 +27,7 @@ Kette der Weiterentwicklung und was ihr am 24.12. fehlte:
 `.github/workflows/qikvrt_self_development.yml`, geweckt durch die vorhandene Repository-Uhr:
 
 1. **select:** nimmt eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Mehrere offene Aufgaben wechseln sich ab.
-2. **propose:** Das Modell liest nur die genannten Funktionen und schlägt Ersetzungen vor. Jede Fundstelle muss genau einmal vorkommen. Höchstens vier Runden, jede startet auf der unveränderten Basis. Dieser Job hat kein Schreibrecht und kein Token in der Umgebung.
+2. **propose:** Das Modell liest nur die genannten Funktionen und schlägt Ersetzungen vor. Jede Fundstelle muss genau einmal vorkommen. Höchstens sechs Runden, jede startet auf der unveränderten Basis. Dieser Job hat kein Schreibrecht und kein Token in der Umgebung.
 3. **verify:** Eine zweite Maschine wiederholt rot → grün und die Regression.
 4. **publish:** hat Schreibrecht, führt aber nichts aus, was das Modell geschrieben hat. Erzeugt Integritätsdateien, einen Branch und den PR und startet die Pflichtprüfungen.
 
@@ -43,6 +43,14 @@ Findet das Modell keine Lösung, wird nichts veröffentlicht. Der nächste Takt 
 ## Vorprobe
 
 In einer Claude-Sitzung, 25.12.2026, zwei CPU-Kerne: `Qwen3.5-9B` (Q3_K_M, Apache-2.0) löste Aufgabe D1 in der ersten Runde nach 149 s; die Abnahme wurde grün. `Qwen2.5-Coder-7B` (Q3_K_M) wiederholte bei einer anderen Aufgabe dreimal dieselbe abgewiesene Antwort und wurde verworfen. Das belegt die Fähigkeit des Modells, nicht die Selbstentwicklung: Gestartet hat die Vorprobe ein KI-Client. Ihr Patch ist deshalb nicht in `main` übernommen; D1 bleibt offen für das Repository selbst.
+
+## Erster Lauf im Repository
+
+25.12.2026, Lauf [51702962541](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51702962541), 01:36–02:01 UTC: Das Repository wählte D2 selbst. Das Modell scheiterte dreimal am Abnahmetest, besserte jeweils nach und war in Runde 4 grün. Die zweite Maschine bestätigte das samt Regression, danach öffnete das Repository PR #912. Die Pflichtprüfung `test` am Head `cb05a5fe` ist grün.
+
+**Kein Nachweis der Selbstentwicklung:** Wurzel war der Push des Merges von #911, den eine Claude-Sitzung nach Freigabe des Owners ausführte. Seitdem weckt nur noch die Uhr die Kette.
+
+Befunde: GitHub hält `pull_request`-Läufe eines vom Workflow-Token eröffneten PRs als `action_required` an; die Kette startet die Pflichtprüfung deshalb selbst. Der technische Prüfer wertete diesen Zustand als Fehler und scheiterte; er meldet jetzt `WAIT`.
 
 ## Was damit noch nicht erreicht ist
 

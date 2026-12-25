@@ -86,6 +86,16 @@ class RequestedReviewExecutorTests(unittest.TestCase):
         self.assertEqual(result["state"], "REQUEST_CHANGES")
         self.assertEqual(result["first_blocker"], "REQUIRED_GATE_FAILED")
 
+    def test_run_held_back_by_the_platform_waits_and_never_approves(self):
+        for name, blocker in (("QIKVRT CI", "REQUIRED_GATE_AWAITS_APPROVAL"), ("Another gate", "APPLICABLE_GATE_AWAITS_APPROVAL")):
+            with self.subTest(name):
+                snap = self.snapshot()
+                snap["workflow_runs"].append(
+                    {"name": name, "status": "completed", "conclusion": "action_required", "run_number": 11}
+                )
+                result = MODULE.evaluate(snap)
+                self.assertEqual((result["state"], result["first_blocker"]), ("WAIT", blocker))
+
     def test_head_drift_blocks(self):
         result = MODULE.evaluate(self.snapshot(observed_head_sha="d" * 40))
         self.assertEqual(result["state"], "COMMENT_WITH_BLOCKER")
