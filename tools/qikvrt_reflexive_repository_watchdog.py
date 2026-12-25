@@ -31,7 +31,9 @@ WAITING_STATUSES = frozenset({"queued", "waiting", "requested", "pending"})
 UNTRUSTED_CONCLUSIONS = frozenset({"action_required", "startup_failure"})
 EXECUTED_FAILURE_CONCLUSIONS = frozenset({"failure", "timed_out"})
 GATEWATCH_SCOPES = frozenset({"MAIN", "PULL_REQUEST_MAIN", "PULL_REQUEST_STACKED"})
-MAX_JOB_READBACK_REQUESTS = 20
+# Main runs 18 workflows per head; with runs still active the former bound of 20 was exceeded at 21 and
+# the watchdog blocked itself (24.12.2026, run 51670192534). The bound stays hard.
+MAX_JOB_READBACK_REQUESTS = 40
 MAX_RUN_READBACK_PAGES = 10
 MAX_RUN_READBACK_REQUESTS = 64
 MAX_WORK_READBACK_PAGES = 10
@@ -1817,9 +1819,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             state = value.get("state", "HOLD" if value.get("truncated") else "READY")
             print(f"{state} first_blocker={value.get('first_blocker')}")
-        return 2 if ((arguments.command == "collect-work" and not value["complete"])
-                     or (arguments.command in {"job-readback-budget", "collect-jobs"}
-                         and value["state"] == "HOLD")) else 0
+        held = ((arguments.command == "collect-work" and not value["complete"])
+                or (arguments.command in {"job-readback-budget", "collect-jobs"}
+                    and value["state"] == "HOLD"))
+        if held:   # stdout goes to a file in the workflow; the log must still name the reason
+            print(f"HOLD REFLEXIVE_REPOSITORY_WATCHDOG {arguments.command} "
+                  f"first_blocker={value.get('first_blocker')} "
+                  f"required_job_requests={value.get('required_job_request_count')} "
+                  f"maximum={value.get('max_job_requests')}", file=sys.stderr)
+        return 2 if held else 0
     except ReflexiveWatchdogBlock as exc:
         print(f"BLOCK REFLEXIVE_REPOSITORY_WATCHDOG {exc}", file=sys.stderr)
         return 2

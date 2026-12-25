@@ -55,9 +55,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  pre-deadlock-observation:
+  # Event-driven observations (workflow_run, push) are routine and yield to more important work
+  # when the quota is short; an explicit start, a pull request or an issue is always observed
+  # (docs/QIKVRT_QUOTA_GOVERNOR_V1.md, docs/QIKVRT_GOVERN_ROUTINE_OBSERVERS_20261224.md).
+  quota:
     if: >-
+      (github.event_name == 'workflow_run' || github.event_name == 'push') &&
       !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))
+    uses: ./.github/workflows/qikvrt_quota_governor.yml
+    with:
+      reserve_percent: 60
+
+  pre-deadlock-observation:
+    needs: quota
+    if: >-
+      !cancelled() && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name))) &&
+      (needs.quota.result == 'skipped' || needs.quota.outputs.admit == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

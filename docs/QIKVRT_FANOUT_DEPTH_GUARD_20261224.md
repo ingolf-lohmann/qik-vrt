@@ -41,7 +41,7 @@ github.event_name != 'workflow_run'
 Zurückgehaltene Läufe kommen in dieselbe eigene Gruppe wie Leer-Abschlüsse (`-noop-<run_id>`). Sie können deshalb keinen
 wartenden echten Lauf verdrängen.
 
-**Betroffen sind neun Verbraucher:**
+**Betroffen sind zwölf Verbraucher:**
 
 - Issue-Agent-Abschluss
 - Draft-PR-Fortsetzung
@@ -52,6 +52,7 @@ wartenden echten Lauf verdrängen.
 - requested review executor
 - required code-owner review
 - `github-run-feedback` des Workflow-Executors
+- seit main `600d12a2` auch automatische Zusammenführung, Mirror-Knoten-Lebenszyklus und Selbstentwicklung (ihre Auslöser CI, requested review und Takt bleiben zugelassen; die Regel gilt dort einheitlich)
 
 **Unverändert bleiben**, weil sie eigene Regeln haben:
 
@@ -86,7 +87,7 @@ alle vier Stunden (8030764674). Ein Verlust von Arbeit folgt daraus nicht.
 ## Watchdog-Pin
 
 Der Watchdog-Workflow ist bytegenau festgeschrieben. Er ist neu gepinnt mit SHA-256
-`11ad356af63a2e5da4c183a7350f7a0797ee8a29c3c083a8739cfca6b759b0b2` (vorher `5e89191d…`). Die neue Prüfsumme steht in:
+`bb537686e943ebb76dbc1d4ac93ac403a24914ffab76ad671f0ff5268dbed8fb` (vorher `05460c74…`, Stand main `600d12a2`). Die neue Prüfsumme steht in:
 
 - `tests/test_qikvrt_storm_consumer_guards.py`
 - `tests/test_qikvrt_storm_noop_credential_hold.py`

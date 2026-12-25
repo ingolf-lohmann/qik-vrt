@@ -2,17 +2,34 @@
 # Copyright 2026 Ingolf Lohmann.
 name: QIKVRT mirror node lifecycle
 
+# The heartbeat lives 25 hours. It is renewed on every tick of the repository's one clock and
+# after a change of its own sources; no schedule of its own. These runs only publish the
+# unreviewed snapshot. A registration change (acknowledgement, review proposal) stays a
+# deliberate dispatch.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["QIKVRT watchdog periodic wakeup"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/qikvrt_mirror_node_lifecycle.yml"
+      - "tools/qikvrt_mirror_node_lifecycle.sh"
+      - "tools/qikvrt_mirror_node_lifecycle.py"
+      - "qikvrt/runtime/onboarding/NODE_HANDSHAKE_CONFIG.tsv"
 permissions:
   contents: read
 
 concurrency:
-  group: qikvrt-mirror-node-lifecycle
+  group: qikvrt-mirror-node-lifecycle${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   renew:
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review"]'), github.event.workflow_run.name)))
     permissions:
       contents: write
       pull-requests: write
@@ -63,11 +80,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B -m tools.qikvrt_mirror_node_lifecycle publish
       - name: Read fresh Seed acceptance before proposing node acknowledgement
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
           python3 -B tools/qikvrt_seed_common.py acknowledge --root .
       - name: Propose lifecycle successor through existing expected-head governance
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           LIFECYCLE_RECEIPT_DIR: ${{ runner.temp }}/qikvrt-mirror-lifecycle

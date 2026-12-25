@@ -1236,6 +1236,30 @@ class SuccessorCheckpointTests(unittest.TestCase):
         self.assertNotIn('path: ${{ github.workspace }}', step)
 
 
+
+class NoContentContinuationTests(unittest.TestCase):
+    """An opted-in draft with an empty diff is not continued (24.12.: #459)."""
+
+    def test_draft_with_zero_changed_files_is_excluded_and_reported(self):
+        api = MemoryREST([pr(437), pr(459)])
+        api.prs[1]["changed_files"] = 0
+        api.prs[0]["changed_files"] = 3
+        plan = controller.observe_pr_plan(api)
+        self.assertEqual(plan["no_content"], [459])
+        self.assertEqual([item["pull_request"] for item in plan["ranked"]], [437])
+
+    def test_unknown_or_unreadable_count_keeps_the_candidate(self):
+        api = MemoryREST([pr(437), pr(459)])
+        api.rejections[("GET", "pulls/459")] = True
+        plan = controller.observe_pr_plan(api)
+        self.assertEqual(plan["no_content"], [])
+        self.assertEqual(sorted(item["pull_request"] for item in plan["ranked"]), [437, 459])
+
+    def test_boolean_is_not_a_count(self):
+        api = MemoryREST([pr(459)])
+        api.prs[0]["changed_files"] = False
+        self.assertEqual(controller.observe_pr_plan(api)["no_content"], [])
+
 if __name__ == "__main__":
     unittest.main()
 

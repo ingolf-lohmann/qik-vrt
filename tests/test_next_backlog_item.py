@@ -93,3 +93,38 @@ class TestRealBacklog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DurableReceiptOverlay(unittest.TestCase):
+    """The selector reuses the executor's durable receipts; it never shows a fulfilled item as open."""
+
+    def _run(self, state, fetch_rc=0, ref_ok=True):
+        import subprocess as sp
+        def run(*args):
+            if args[0] == "fetch":
+                return sp.CompletedProcess(args, fetch_rc, "", "")
+            if args[0] == "rev-parse":
+                return sp.CompletedProcess(args, 0 if ref_ok else 1, "c" * 40 + "\n" if ref_ok else "", "")
+            return sp.CompletedProcess(args, 0, json.dumps(state), "")
+        return run
+
+    def test_done_receipt_with_current_digest_completes_item(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("bx", os.path.join(_REPO, "tools", "qikvrt_backlog_executor.py"))
+        bx = importlib.util.module_from_spec(spec); spec.loader.exec_module(bx)
+        item = {"id": "O9", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_cross_client_tool", "gate": "none", "blocked_by": []}
+        receipt = {"schema": bx.RECEIPT_SCHEMA, "item_id": "O9", "item_digest": bx.item_digest(item), "state": "DONE"}
+        receipts, source = sel.durable_receipts(run=self._run({"receipts": {"O9": receipt}}))
+        self.assertEqual(source, "refs/qikvrt/megast-executor/control@" + "c" * 40)
+        items, done = sel.with_receipts([item], receipts)
+        self.assertEqual((items[0]["status"], done), ("done", ["O9"]))
+        edited = dict(item, title="changed")
+        self.assertEqual(sel.with_receipts([edited], receipts)[1], [])  # edited item voids its receipt
+        attempted = dict(receipt, state="ATTEMPTED")
+        self.assertEqual(sel.with_receipts([item], [attempted])[1], [])
+
+    def test_unreadable_control_is_named_never_an_empty_inventory(self):
+        self.assertEqual(sel.durable_receipts(run=self._run({}, fetch_rc=1, ref_ok=False)),
+                         (None, "CONTROL_REF_UNREADABLE (fetch failed)"))
+        self.assertEqual(sel.durable_receipts(run=self._run({"no": "receipts"}))[0], None)
