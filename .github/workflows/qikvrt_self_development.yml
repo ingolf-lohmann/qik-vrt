@@ -26,9 +26,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      actions: read # measures the urgency: failures of the last 24 hours
       contents: read
       pull-requests: read
     outputs:
+      ranking: ${{ steps.select.outputs.ranking }}
       work: ${{ steps.select.outputs.work }}
       refresh: ${{ steps.select.outputs.refresh }}
       more: ${{ steps.select.outputs.more }}
@@ -36,11 +38,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Take an outdated pull request of its own, else one task that is red on main and not published yet
+      - name: Take an outdated pull request of its own, else the open task of the highest priority
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B tools/qikvrt_self_development.py select --directory "$RUNNER_TEMP/self" --turn "$GITHUB_RUN_NUMBER"
+        run: python3 -B tools/qikvrt_self_development.py select --directory "$RUNNER_TEMP/self"
       - if: steps.select.outputs.work == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -153,6 +155,7 @@ jobs:
       - name: Publish the branch, open the pull request, start its checks
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          QIKVRT_RANKING: ${{ needs.select.outputs.ranking }}
           QIKVRT_APP: ${{ vars.QIKVRT_APP_CLIENT_ID != '' }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
       - name: Continue while there is more work

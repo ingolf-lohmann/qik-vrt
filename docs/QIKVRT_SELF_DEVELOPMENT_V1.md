@@ -26,7 +26,7 @@ Kette der Weiterentwicklung und was ihr am 24.12. fehlte:
 
 `.github/workflows/qikvrt_self_development.yml`, geweckt durch die vorhandene Repository-Uhr:
 
-1. **select:** zieht zuerst einen eigenen offenen PR nach, der hinter `main` liegt; das braucht kein Modell. Sonst nimmt es eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Mehrere offene Aufgaben wechseln sich ab. Ein geschlossener PR ist eine Entscheidung und bleibt geschlossen.
+1. **select:** zieht zuerst einen eigenen offenen PR nach, der hinter `main` liegt; das braucht kein Modell. Sonst nimmt es eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Die Reihenfolge berechnet es selbst: **Wichtigkeit** (1–5, mit Begründung gepflegt) mal **Dringlichkeit**, gemessen als Zahl der Fehlläufe auf `main` in den letzten 24 Stunden. Scheitert eine Aufgabe, folgt beim nächsten Mal die nächste. Die Rangliste steht im Lauf und im PR. Ein geschlossener PR ist eine Entscheidung und bleibt geschlossen.
 2. **propose:** Das Modell liest nur die genannten Funktionen und schlägt Ersetzungen vor. Jede Fundstelle muss genau einmal vorkommen. Höchstens sechs Runden, jede startet auf der unveränderten Basis. Dieser Job hat kein Schreibrecht und kein Token in der Umgebung.
 3. **verify:** Eine zweite Maschine wiederholt rot → grün und die Regression.
 4. **publish:** hat Schreibrecht, führt aber nichts aus, was das Modell geschrieben hat. Erzeugt Integritätsdateien, einen Branch und den PR und startet einen Vorab-Testlauf. Beim Nachziehen entsteht ein Merge-Commit auf demselben PR, ohne Force-Push. Gibt es weitere Arbeit, startet danach der nächste Durchgang.

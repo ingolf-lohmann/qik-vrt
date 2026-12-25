@@ -16,7 +16,10 @@
    "acceptance_test": "self_development/acceptance/d1_block_reason_in_log.py",
    "regression": [
     "tests.test_qikvrt_autonomous_self_heal"
-   ]
+   ],
+   "importance": 3,
+   "importance_reason": "without a named cause every failure of the continuation costs a manual investigation",
+   "signal": "qikvrt_autonomous_pr_continuation.yml"
   },
   {
    "id": "D2",
@@ -35,7 +38,9 @@
    "acceptance_test": "self_development/acceptance/d2_queue_counts_open_only.py",
    "regression": [
     "tests.test_qikvrt_integration_queue"
-   ]
+   ],
+   "importance": 2,
+   "importance_reason": "a wrong queue position misleads every waiting writer"
   },
   {
    "id": "D3",
@@ -53,7 +58,9 @@
    "acceptance_test": "self_development/acceptance/d3_queue_names_api_refusal.py",
    "regression": [
     "tests.test_qikvrt_integration_queue"
-   ]
+   ],
+   "importance": 3,
+   "importance_reason": "a refused merge is the normal case that automatic merging must be able to read"
   },
   {
    "id": "D4",
@@ -70,7 +77,29 @@
    "acceptance_test": "self_development/acceptance/d4_queue_position_when_already_queued.py",
    "regression": [
     "tests.test_qikvrt_integration_queue"
-   ]
+   ],
+   "importance": 1,
+   "importance_reason": "convenience for repeated calls"
+  },
+  {
+   "id": "D5",
+   "title": "runs that start during the readback no longer invalidate the watchdog's inventory",
+   "goal": "In collect_runs() of tools/qikvrt_reflexive_repository_watchdog.py new workflow runs start while the pages are read, so total_count changes and the inventory is discarded. Bound the snapshot: the call visit(None, None, first) must pass as its second argument the newest created(run) of first[\"workflow_runs\"], or None if that list is empty. visit() then adds created<=... to the later pages. Change only this call.",
+   "allowed_paths": [
+    "tools/qikvrt_reflexive_repository_watchdog.py"
+   ],
+   "focus": {
+    "tools/qikvrt_reflexive_repository_watchdog.py": [
+     "collect_runs"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d5_inventory_while_runs_start.py",
+   "regression": [
+    "tests.test_qikvrt_reflexive_repository_watchdog"
+   ],
+   "importance": 5,
+   "importance_reason": "the watchdog is the repository's own observation; while it is red, no other finding is reliable",
+   "signal": "qikvrt_reflexive_repository_watchdog.yml"
   }
  ]
 }
