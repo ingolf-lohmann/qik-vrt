@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,6 +40,7 @@ from typing import Any, Callable, Mapping
 
 SCHEMA = "qikvrt_integration_queue_v1"
 REF = "heads/qikvrt/integration-queue"
+QUEUE_IDENTITY = ("QIK-VRT integration queue", "integration-queue@qik-vrt.invalid")
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git hash-object -t tree /dev/null
 LEASE_SECONDS = 45 * 60
 MAX_RENEWALS = 1
@@ -66,8 +68,15 @@ class GhApi:
 
     def publish(self, parent: str | None, message: str) -> str:
         """Create the state commit locally and push it without force: a moved branch rejects it."""
+        # A runner has no git identity; commit-tree then fails with
+        # "empty ident name" (auto-merge of #914, 2026-12-25 11:27 UTC).
+        # The state commit names the queue itself, the same on every node.
+        env = dict(os.environ, GIT_AUTHOR_NAME=QUEUE_IDENTITY[0], GIT_AUTHOR_EMAIL=QUEUE_IDENTITY[1],
+                   GIT_COMMITTER_NAME=QUEUE_IDENTITY[0], GIT_COMMITTER_EMAIL=QUEUE_IDENTITY[1])
+
         def git(*args: str, data: bytes | None = None) -> str:
-            done = subprocess.run(["git", "-C", self.git_dir, *args], input=data, capture_output=True, timeout=120)
+            done = subprocess.run(["git", "-C", self.git_dir, *args], input=data, capture_output=True,
+                                  timeout=120, env=env)
             if done.returncode:
                 raise ApiError(422 if b"rejected" in done.stderr or b"non-fast-forward" in done.stderr
                                or b"fetch first" in done.stderr else None, done.stderr[-200:].decode("utf-8", "replace"))

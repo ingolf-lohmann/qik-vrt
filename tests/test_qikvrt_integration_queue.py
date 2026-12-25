@@ -266,5 +266,23 @@ class GitTransportTests(unittest.TestCase):
             self.assertEqual(tip, second)
 
 
+    def test_publish_needs_no_git_identity_on_the_runner(self):
+        """2026-12-25 11:27 UTC: commit-tree on a runner failed with "empty ident name"."""
+        import os
+        import subprocess
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q", "--bare", str(root / "origin.git")], check=True)
+            subprocess.run(["git", "init", "-q", str(root / "a")], check=True)
+            self.git(root / "a", "remote", "add", "origin", str(root / "origin.git"))
+            bare = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR", "GIT_COMMITTER", "EMAIL"))}
+            bare.update(HOME=str(root), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            with mock.patch.dict(os.environ, bare, clear=True):
+                commit = q.GhApi("o/r", str(root / "a")).publish(None, '{"epoch":1}')
+            self.assertEqual(self.git(root / "a", "log", "-1", "--format=%an <%ae>", commit),
+                             "%s <%s>" % q.QUEUE_IDENTITY)
+
 if __name__ == "__main__":
     unittest.main()
