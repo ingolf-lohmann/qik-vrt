@@ -37,6 +37,7 @@ zeigt auf einen Commit, dessen Nachricht der kanonische JSON-Zustand ist:
 - **Verhungern ausgeschlossen:** FIFO. Eine Lease läuft nach 45 Minuten ab, einmalige Verlängerung
   für eine noch laufende Qualifikation. Danach ist der nächste offene PR dran; der abgelaufene
   Inhaber reiht sich hinten wieder ein. Geschlossene oder gemergte PRs werden übersprungen.
+  Das automatische Mergen lässt einen PR mit Konflikten vorbei, solange er keine Lease hält; er behält seinen Platz.
 - **Exact-HEAD/TREE:** `bind` verlangt, dass der Head die Lease-Basis enthält. `gate` lässt nur zu,
   wenn PR, gebundener Head und unveränderte Basis übereinstimmen. `promote` merged genau diesen
   Head und prüft danach T_promoted = T_qualified. Bei Abweichung meldet es HOLD.

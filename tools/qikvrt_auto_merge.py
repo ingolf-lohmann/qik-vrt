@@ -148,11 +148,13 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
             _, state = queue.read(api)
             lease = state["lease"]
             if not (lease and lease["pr"] == number):
-                first = next((e["pr"] for e in state["queue"] if queue._pr_open(api, e["pr"])), None)
+                # Without a live lease, one that conflicts with main cannot use its turn (25 Dec 2026: #930 held up #920).
+                passes = lambda n: n != number and queue._pr_conflicted(api, n)
+                first = next((e["pr"] for e in state["queue"] if queue._pr_open(api, e["pr"]) and not passes(e["pr"])), None)
                 if first != number:
                     seen[str(number)] = f"WAITS_BEHIND_PR_{first}"
                     continue
-                granted = queue.transact(api, lambda s, now: queue.admit(s, now, main, lambda n: queue._pr_open(api, n)))
+                granted = queue.transact(api, lambda s, now: queue.admit(s, now, main, lambda n: queue._pr_open(api, n), passes))
                 if (granted.get("lease") or {}).get("pr") != number:
                     seen[str(number)] = "LEASE_HELD"
                     continue
