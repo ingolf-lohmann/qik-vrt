@@ -62,19 +62,44 @@ def branch(root: Path, task: Mapping[str, Any]) -> str:
         json.dumps(subject, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def select(root: Path, published: set[str], turn: int) -> dict[str, Any]:
-    """Open means: red on this main and not published yet. `turn` rotates, so one hard task blocks no other."""
-    ready, view = [], {}
+def stale_patch(root: Path, name: str, task: Mapping[str, Any]) -> tuple[bool, str]:
+    """Is the published branch behind this main, and which change does it carry?
+
+    publish() makes main a parent of every branch tip; the other parent, if any, is the previous tip."""
+    git(root, "fetch", "-q", "--depth=2", "origin", f"refs/heads/{name}")
+    tip, *parents = git(root, "rev-list", "--parents", "-n1", "FETCH_HEAD").split()
+    if git(root, "rev-parse", "HEAD").strip() in parents:
+        return False, ""
+    return True, git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", parents[-1], tip, "--", *task["allowed_paths"])
+
+
+def select(root: Path, published: Mapping[str, str], turn: int, *, stale: Any = stale_patch) -> dict[str, Any]:
+    """published: branch -> state of its pull request (open, closed or none).
+
+    First bring an outdated pull request up to date, which needs no model; then one open task.
+    `turn` rotates, so one hard task blocks no other. A closed pull request is a decision and stays closed."""
+    ready, behind, view = [], [], {}
     for task in load(root):
         name = branch(root, task)
-        if name in published:
-            view[task["id"]] = "PUBLISHED"
-        elif acceptance(root, task["acceptance"])[0]:
+        if acceptance(root, task["acceptance"])[0]:
             view[task["id"]] = "FULFILLED"
-        else:
+        elif name not in published:
             view[task["id"]] = "OPEN"
             ready.append(dict(task, branch=name))
-    return {"tasks": view, "task": ready[turn % len(ready)] if ready else None}
+        elif published[name] != "open":
+            view[task["id"]] = "PUBLISHED_" + published[name].upper()
+        else:
+            outdated, patch = stale(root, name, task)
+            view[task["id"]] = "BEHIND_MAIN" if outdated else "PUBLISHED_OPEN"
+            if outdated:
+                behind.append(dict(task, branch=name, refresh=patch))
+    chosen = behind[0] if behind else ready[turn % len(ready)] if ready else None
+    return {"tasks": view, "task": chosen, "more": len(behind) + len(ready) > 1}
+
+
+def applies(root: Path, patch: str) -> bool:
+    return bool(patch) and subprocess.run(["git", "-C", str(root), "apply", "--check", "-"], input=patch,
+                                          capture_output=True, text=True).returncode == 0
 
 
 def check_patch(root: Path, patch: Path, task: Mapping[str, Any]) -> list[str]:
@@ -135,12 +160,19 @@ Begründung des Modells, ungeprüft:
 """
 
 
-def api(repository: str, method: str, path: str, payload: Mapping[str, Any]) -> Any:
-    done = subprocess.run(["gh", "api", "-X", method, f"repos/{repository}/{path}", "--input", "-"],
-                          input=json.dumps(payload), capture_output=True, text=True)
+def api(repository: str, method: str, path: str, payload: Mapping[str, Any] | None = None) -> Any:
+    body_from = ["--input", "-"] if payload is not None else []
+    done = subprocess.run(["gh", "api", "-X", method, f"repos/{repository}/{path}", *body_from],
+                          input=json.dumps(payload) if payload is not None else None, capture_output=True, text=True)
     if done.returncode:
         raise Hold(f"{method} {path}: {done.stderr.strip()[-300:]}")
     return json.loads(done.stdout) if done.stdout.strip() else {}
+
+
+def pull_request(call: Any, repository: str, name: str) -> dict[str, Any] | None:
+    """The latest pull request of this branch, whatever its state."""
+    found = call(repository, "GET", f"pulls?state=all&sort=created&direction=desc&head={repository.split('/')[0]}:{name}")
+    return found[0] if found else None
 
 
 def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[str, Any],
@@ -159,17 +191,31 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
         "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "-q", "-m",
         f"self-development {task['id']}: {task['title']}\n\npatch_sha256: {receipt['patch_sha256']}\nrun: {run}")
     head = git(root, "rev-parse", "HEAD").strip()
-    git(root, "push", "-q", "origin", f"{head}:refs/heads/{name}")  # no force: an existing branch refuses
+    existing = pull_request(call, repository, name)
+    if existing:
+        if existing["state"] != "open":
+            raise Hold("PULL_REQUEST_WAS_CLOSED")
+        # The same change on the new main: previous tip first, main second, so the push is a fast-forward.
+        base = git(root, "rev-parse", "HEAD~1").strip()
+        git(root, "fetch", "-q", "--depth=1", "origin", f"refs/heads/{name}")
+        head = git(root, "-c", "user.name=github-actions[bot]", "-c",
+                   "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit-tree", f"{head}^{{tree}}",
+                   "-p", git(root, "rev-parse", "FETCH_HEAD").strip(), "-p", base, "-m",
+                   f"self-development {task['id']}: same task on main {base[:12]}\n\n"
+                   f"patch_sha256: {receipt['patch_sha256']}\nrun: {run}").strip()
+    git(root, "push", "-q", "origin", f"{head}:refs/heads/{name}")  # no force: a foreign tip refuses
     result = {"branch": name, "head": head}
     try:
-        opened = call(repository, "POST", "pulls", {"title": f"self-development {task['id']}: {task['title']}",
-                                                    "head": name, "base": "main",
-                                                    "body": body(task, receipt, proposal, run)})
-        result.update(state="PULL_REQUEST_OPEN", pull_request=opened["number"], url=opened.get("html_url"))
+        opened = existing or call(repository, "POST", "pulls", {
+            "title": f"self-development {task['id']}: {task['title']}", "head": name, "base": "main",
+            "body": body(task, receipt, proposal, run)})
+        result.update(state="PULL_REQUEST_UPDATED" if existing else "PULL_REQUEST_OPEN",
+                      pull_request=opened["number"], url=opened.get("html_url"))
     except Hold as exc:
         result.update(state="BRANCH_PUBLISHED_PR_REFUSED", reason=str(exc))
         return result
-    # Events of the workflow token start no pull_request run, so the required checks are started explicitly.
+    # GitHub holds the pull_request runs of the workflow token until a person with write access admits them.
+    # The dispatched run shows the result before that decision; it does not satisfy the ruleset (#912).
     for workflow, inputs in (("qikvrt_ci.yml", None), ("qikvrt_requested_review_executor.yml", {"pr": str(opened["number"])})):
         try:
             call(repository, "POST", f"actions/workflows/{workflow}/dispatches",
@@ -190,14 +236,24 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "select":
             remote = git(ROOT, "ls-remote", "origin", "refs/heads/qikvrt-self/*").split()
-            result = select(ROOT, {r.removeprefix("refs/heads/") for r in remote[1::2]}, args.turn)
-            if result["task"]:
-                (here / "task.json").write_text(json.dumps(result["task"], ensure_ascii=False), encoding="utf-8")
+            names = [r.removeprefix("refs/heads/") for r in remote[1::2]]
+            repository = os.environ["GITHUB_REPOSITORY"]
+            result = select(ROOT, {n: (pull_request(api, repository, n) or {"state": "none"})["state"] for n in names}, args.turn)
+            chosen = result["task"] or {}
+            # A change that no longer fits the new main goes back to the model.
+            refresh = applies(ROOT, chosen.get("refresh", ""))
+            if refresh:
+                (here / "change.patch").write_text(chosen["refresh"], encoding="utf-8")
+                (here / "proposal.json").write_text("{}", encoding="utf-8")
+            if chosen:
+                (here / "task.json").write_text(json.dumps({k: v for k, v in chosen.items() if k != "refresh"},
+                                                           ensure_ascii=False), encoding="utf-8")
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as stream:
-                    print(f"work={'true' if result['task'] else 'false'}", file=stream)
-            result = {"state": "SELECTED" if result["task"] else "NOTHING_OPEN", "tasks": result["tasks"],
-                      "task": (result["task"] or {}).get("id")}
+                    for key, value in (("work", bool(chosen)), ("refresh", refresh), ("more", result["more"])):
+                        print(f"{key}={str(value).lower()}", file=stream)
+            result = {"state": "SELECTED" if chosen else "NOTHING_OPEN", "tasks": result["tasks"],
+                      "task": chosen.get("id"), "refresh": refresh}
         else:
             chosen = read("task.json")["id"]   # a pointer only: the task itself is read from trusted main
             task = next(t for t in load(ROOT) if t["id"] == chosen)

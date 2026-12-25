@@ -26,10 +26,10 @@ Kette der Weiterentwicklung und was ihr am 24.12. fehlte:
 
 `.github/workflows/qikvrt_self_development.yml`, geweckt durch die vorhandene Repository-Uhr:
 
-1. **select:** nimmt eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Mehrere offene Aufgaben wechseln sich ab.
+1. **select:** zieht zuerst einen eigenen offenen PR nach, der hinter `main` liegt; das braucht kein Modell. Sonst nimmt es eine Aufgabe, deren Abnahmetest auf `main` rot ist und die noch keinen Branch `qikvrt-self/*` hat. Mehrere offene Aufgaben wechseln sich ab. Ein geschlossener PR ist eine Entscheidung und bleibt geschlossen.
 2. **propose:** Das Modell liest nur die genannten Funktionen und schlägt Ersetzungen vor. Jede Fundstelle muss genau einmal vorkommen. Höchstens sechs Runden, jede startet auf der unveränderten Basis. Dieser Job hat kein Schreibrecht und kein Token in der Umgebung.
 3. **verify:** Eine zweite Maschine wiederholt rot → grün und die Regression.
-4. **publish:** hat Schreibrecht, führt aber nichts aus, was das Modell geschrieben hat. Erzeugt Integritätsdateien, einen Branch und den PR und startet die Pflichtprüfungen.
+4. **publish:** hat Schreibrecht, führt aber nichts aus, was das Modell geschrieben hat. Erzeugt Integritätsdateien, einen Branch und den PR und startet einen Vorab-Testlauf. Beim Nachziehen entsteht ein Merge-Commit auf demselben PR, ohne Force-Push. Gibt es weitere Arbeit, startet danach der nächste Durchgang.
 
 Findet das Modell keine Lösung, wird nichts veröffentlicht. Der nächste Takt versucht es mit anderem Startwert erneut.
 
@@ -50,7 +50,13 @@ In einer Claude-Sitzung, 25.12.2026, zwei CPU-Kerne: `Qwen3.5-9B` (Q3_K_M, Apach
 
 **Kein Nachweis der Selbstentwicklung:** Wurzel war der Push des Merges von #911, den eine Claude-Sitzung nach Freigabe des Owners ausführte. Seitdem weckt nur noch die Uhr die Kette.
 
-Befunde: GitHub hält `pull_request`-Läufe eines vom Workflow-Token eröffneten PRs als `action_required` an; die Kette startet die Pflichtprüfung deshalb selbst. Der technische Prüfer wertete diesen Zustand als Fehler und scheiterte; er meldet jetzt `WAIT`.
+Befunde: GitHub hält `pull_request`-Läufe eines vom Workflow-Token eröffneten PRs als `action_required` an; die Kette startet `test` deshalb selbst. Das zeigt das Ergebnis vorab, **erfüllt die Main-Regel aber nicht**: GitHub zählt `workflow_dispatch`-Läufe dort nicht (Ablehnung 405 beim Merge von #912). Der angehaltene CI-Lauf muss von einer Person mit Schreibrecht zugelassen werden; das gehört zur Freigabe des jeweiligen Heads. Der technische Prüfer wertete diesen Zustand als Fehler und scheiterte; er meldet jetzt `WAIT`.
+
+## Erster Lauf durch die Uhr
+
+25.12.2026, 02:39 UTC: Uhr-Lauf 51710909848 (`schedule`) weckte Lauf [51710936522](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51710936522). Auswahl D1, Modell in Runde 1 grün (126 s), Gegenprüfung bestanden, um 02:48 UTC PR #914. **Damit ist belegt: Das Repository erzeugt eine geprüfte Änderung ohne Mensch und ohne KI-Client als Auslöser.** Zeitgleich arbeitete eine Claude-Sitzung an #912 und #915; sie hat diesen Lauf weder gestartet noch beeinflusst.
+
+Zum vollen Nachweis fehlt noch die Rücklesung dieser Änderung auf `main` nach der Freigabe. `SELF_DEVELOPMENT_VERIFIED=false`.
 
 ## Was damit noch nicht erreicht ist
 
