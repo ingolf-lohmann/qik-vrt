@@ -123,10 +123,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The watchdog's observation of a pull request is bound to that head; this job consumes only main's.
+  # Starting on it always ended in BLOCK "stale or foreign repair subject" (24.12.2026, run 51669951617).
   quota:
     if: >-
       (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !(github.event_name == 'workflow_run' && github.event.workflow_run.name == 'QIKVRT reflexive repository watchdog' && github.event.workflow_run.event == 'pull_request')
     uses: ./.github/workflows/qikvrt_quota_governor.yml
     with:
       reserve_percent: 40
@@ -136,7 +139,8 @@ jobs:
     if: >-
       needs.quota.outputs.admit == 'true' &&
       (github.event_name != 'push' || github.ref != 'refs/heads/repair/writer-fencing-temdd-20261118') &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !(github.event_name == 'workflow_run' && github.event.workflow_run.name == 'QIKVRT reflexive repository watchdog' && github.event.workflow_run.event == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

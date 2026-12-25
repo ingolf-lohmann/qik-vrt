@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""The credential-free producer: only a bounded, red-to-green, twice observed change is published."""
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import qikvrt_local_model as model
+from tools import qikvrt_self_development as chain
+
+TEST = "import pathlib, sys\nsys.exit('return 2' not in pathlib.Path('tools/x.py').read_text())\n"
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root, self.out = pathlib.Path(directory.name) / "repo", pathlib.Path(directory.name) / "out"
+        self.out.mkdir()
+        for path, text in {"tools/x.py": "import os\n\n\ndef f():\n    return 1\n\n\ndef g():\n    return 9\n",
+                           "tools/y.py": "Y = 1\n", "self_development/acceptance/t.py": TEST,
+                           "tools/qikvrt_integrity.py": "",
+                           chain.TASKS: json.dumps({"schema": chain.SCHEMA, "tasks": [
+                               {"id": "T", "title": "t", "goal": "f returns 2", "allowed_paths": ["tools/x.py"],
+                                "acceptance_test": "self_development/acceptance/t.py"}]}),
+                           **{g: "old\n" for g in chain.GENERATED}}.items():
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+        self.task = chain.load(self.root)[0]
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True).stdout
+
+    def patch(self, changes, name="change.patch"):
+        for path, text in changes.items():
+            (self.root / path).write_text(text)
+        self.git("add", "-A")
+        out = self.out / name
+        out.write_text(self.git("diff", "--cached", "--binary", "HEAD"))
+        self.git("reset", "-q", "--hard")
+        return out
+
+    def good(self):
+        return self.patch({"tools/x.py": (self.root / "tools/x.py").read_text().replace("return 1", "return 2")})
+
+
+def reply(search="    return 1", replace="    return 2", path="tools/x.py"):
+    return json.dumps({"explanation": "e", "edits": [{"path": path, "search": search, "replace": replace}]})
+
+
+class Proposal(Fixture):
+    def test_refused_and_red_rounds_are_undone_until_one_is_green(self):
+        base = (self.root / "tools/x.py").read_bytes()
+        replies = ["no json", reply(search="    return"), reply(replace="    return 3"), reply()]
+        seen = []
+
+        def ask(messages):
+            self.assertEqual((self.root / "tools/x.py").read_bytes(), base)   # every round starts from the base
+            seen.append(messages[-1]["content"])
+            return replies[len(seen) - 1]
+        result = model.propose(self.root, self.task, ask)
+        self.assertEqual((result["state"], result["changed"], len(result["rounds"])), ("PROPOSED", ["tools/x.py"], 4))
+        self.assertIn("SEARCH_TEXT_OCCURS_2_TIMES", seen[2])
+        self.assertIn("return 2", (self.root / "tools/x.py").read_text())
+
+    def test_without_a_green_round_nothing_remains(self):
+        base = (self.root / "tools/x.py").read_bytes()
+        result = model.propose(self.root, self.task, lambda messages: reply(replace="    return 3"))
+        self.assertEqual((result["state"], len(result["rounds"])), ("HOLD", model.MAX_ROUNDS))
+        self.assertEqual((self.root / "tools/x.py").read_bytes(), base)
+
+    def test_paths_outside_the_task_are_refused_even_if_the_task_allows_them(self):
+        for path in ("tools/y.py", "../x.py", "/etc/passwd", "self_development/acceptance/t.py"):
+            with self.subTest(path=path), self.assertRaises(model.ProposalHold):
+                model.apply_edits(self.root, json.loads(reply(path=path))["edits"], ["tools/x.py"])
+        for path in ("tests/a.py", ".github/workflows/a.yml", "policy/a.json", "tools/qikvrt_self_development.py", "AI"):
+            self.assertFalse(model.permitted(path, [path]), path)
+
+    def test_acceptance_sees_no_credential(self):
+        with mock.patch.dict("os.environ", {"GH_TOKEN": "x", "ANTHROPIC_API_KEY": "x", "ACTIONS_RUNTIME_TOKEN": "x"}):
+            green, output = model.acceptance(self.root, [sys.executable, "-c", "import os; print(sorted(k for k in os.environ if 'TOKEN' in k or 'KEY' in k))"])
+        self.assertEqual((green, output.strip()), (True, "[]"))
+
+    def test_excerpt_is_byte_exact_and_names_must_exist(self):
+        text = (self.root / "tools/x.py").read_text()
+        shown = model.excerpt(text, ["f"])
+        self.assertIn("def f():\n    return 1\n", shown)
+        self.assertNotIn("def g", shown)
+        with self.assertRaises(model.ProposalHold):
+            model.excerpt(text, ["missing"])
+
+
+class Chain(Fixture):
+    def test_select_takes_red_unpublished_tasks_only(self):
+        name = chain.branch(self.root, self.task)
+        self.assertEqual(chain.select(self.root, set(), 7)["task"]["branch"], name)
+        self.assertEqual(chain.select(self.root, {name}, 0), {"tasks": {"T": "PUBLISHED"}, "task": None})
+        (self.root / "tools/x.py").write_text("def f():\n    return 2\n")
+        self.assertEqual(chain.select(self.root, set(), 0), {"tasks": {"T": "FULFILLED"}, "task": None})
+
+    def test_verify_binds_red_green_and_patch(self):
+        patch = self.good()
+        self.assertEqual(chain.verify(self.root, patch, self.task)["state"], "VERIFIED")
+
+    def test_verify_refuses_foreign_paths_new_files_modes_and_red_changes(self):
+        base = (self.root / "tools/x.py").read_text()
+        cases = {"foreign": {"tools/x.py": base.replace("return 1", "return 2"), "tools/y.py": "Y = 2\n"},
+                 "new": {"tools/new.py": "1\n"}, "test": {"self_development/acceptance/t.py": ""},
+                 "red": {"tools/x.py": base + "# no\n"}}
+        for name, changes in cases.items():
+            patch = self.patch(changes, name)
+            with self.subTest(name), self.assertRaises(chain.Hold):
+                chain.verify(self.root, patch, self.task)
+            self.git("reset", "-q", "--hard")
+            self.git("clean", "-qfd")
+
+    def published(self, call):
+        patch = self.good()
+        receipt = chain.verify(self.root, patch, self.task)
+        self.git("reset", "-q", "--hard")
+        bare = self.root.parent / "bare.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        self.git("remote", "add", "origin", str(bare))
+        result = chain.publish(self.root, patch, self.task, receipt, {"model_sha256": "a" * 64, "rounds": [1],
+                               "explanation": "```x"}, repository="o/r", run="https://run", call=call)
+        return result, subprocess.run(["git", "-C", str(bare), "rev-parse", result["branch"]], capture_output=True,
+                                      text=True).stdout.strip()
+
+    def test_publish_opens_the_pull_request_and_starts_its_checks_but_never_merges(self):
+        calls = []
+
+        def call(repository, method, path, payload):
+            calls.append((method, path, payload))
+            return {"number": 5, "html_url": "u"}
+        result, remote = self.published(call)
+        self.assertEqual((result["state"], result["head"]), ("PULL_REQUEST_OPEN", remote))
+        self.assertEqual([c[1] for c in calls], ["pulls", "actions/workflows/qikvrt_ci.yml/dispatches",
+                                                 "actions/workflows/qikvrt_requested_review_executor.yml/dispatches"])
+        self.assertEqual(calls[1][2], {"ref": result["branch"]})
+        self.assertNotIn("```x", calls[0][2]["body"])
+
+    def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
+        def call(*_):
+            raise chain.Hold("GitHub Actions is not permitted to create or approve pull requests")
+        result, remote = self.published(call)
+        self.assertEqual((result["state"], remote), ("BRANCH_PUBLISHED_PR_REFUSED", result["head"]))
+        self.assertIn("not permitted", result["reason"])
+
+    def test_publish_refuses_a_patch_that_was_not_verified(self):
+        patch = self.good()
+        receipt = chain.verify(self.root, patch, self.task)
+        self.git("reset", "-q", "--hard")
+        with self.assertRaises(chain.Hold):
+            chain.publish(self.root, self.patch({"tools/x.py": "def f():\n    return 2\n"}, "other"), self.task, receipt, {},
+                          repository="o/r", run="r", call=None)
+
+
+class Repository(unittest.TestCase):
+    def test_tasks_are_valid(self):
+        self.assertTrue(chain.load(ROOT))
+
+    def test_workflow_separates_model_and_write_access(self):
+        text = (ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")
+        jobs = {name: text[text.index(f"\n  {name}:\n"):] for name in ("select", "propose", "verify", "publish")}
+        for name, following in (("select", "propose"), ("propose", "verify"), ("verify", "publish")):
+            part = jobs[name][:jobs[name].index(f"\n  {following}:\n")]
+            self.assertNotIn("write", part.split("steps:")[0].split("permissions:")[1])
+            self.assertNotIn("github.token", part)
+        self.assertIn("contents: write", jobs["publish"])
+        for forbidden in ("schedule:", "/merge", "secrets.", "pull_request:"):
+            self.assertNotIn(forbidden, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
