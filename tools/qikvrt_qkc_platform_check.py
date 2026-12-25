@@ -41,6 +41,8 @@ def main() -> int:
         d = pathlib.Path(d)
         exe = d / ("qkc.exe" if os.name == "nt" else "qkc")
         build = [*cc, "-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2",
+                 # the Microsoft C runtime marks the standard fopen deprecated
+                 *(["-D_CRT_SECURE_NO_WARNINGS"] if os.name == "nt" else []),
                  "-I" + str(ROOT / "include"), str(ROOT / "src/qkc.c"), str(ROOT / "src/qkc_cli.c"), "-o", str(exe)]
         subprocess.run(build, check=True)
         version = subprocess.run([*cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
