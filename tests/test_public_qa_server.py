@@ -237,6 +237,23 @@ class WiseWebTests(unittest.TestCase):
                 current.unlink()
                 self.assertEqual(ask(question)["claims"], [])
 
+    def test_unanimous_dispute_is_not_reported_as_agreement(self):
+        expected = {("SUPPORT", "SUPPORT"): "CONCORDANT", ("DISPUTE", "DISPUTE"): "DISPUTED",
+                    ("SUPPORT", "DISPUTE"): "CONFLICT", ("DISPUTE", "UNCERTAIN"): "UNCERTAIN"}
+        script = (server.ROOT / "docs/assets/js/qikvrt-questions.js").read_text(encoding="utf-8")
+        for stances, assessment in expected.items():
+            for source, stance in zip(self.release["claims"][0]["sources"], stances):
+                source["stance"] = stance
+            graph = self.project()
+            with self.subTest(stances=stances), tempfile.TemporaryDirectory() as temp:
+                Path(temp, "projection.json").write_bytes(graph)
+                Path(temp, "current.json").write_bytes(server.wise_web.encode(self.subject))
+                with patch.dict(os.environ, QIKVRT_WISE_WEB_DIR=temp, QIKVRT_SOURCE_TREE=self.subject["tree"],
+                                QIKVRT_WISE_WEB_SHA256=server.sha256(graph).hexdigest()):
+                    out = server.wise_web.query("Versuchsbrücke", server.tokens, self.subject["head"])
+                self.assertEqual(out["claims"][0]["assessment"], assessment)
+                self.assertIn(assessment + ": \"", script)
+
     def test_subject_time_and_byte_boundaries(self):
         graph = self.project()
         with tempfile.TemporaryDirectory() as temp:

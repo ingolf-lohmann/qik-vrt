@@ -114,7 +114,8 @@ def query(question, tokenize, head):
         if score:
             stances = {s["stance"] for s in item["sources"]}
             status = ("CONFLICT" if {"SUPPORT", "DISPUTE"} <= stances else
-                      "UNCERTAIN" if "UNCERTAIN" in stances else "CONCORDANT")
+                      "UNCERTAIN" if "UNCERTAIN" in stances else
+                      "DISPUTED" if "DISPUTE" in stances else "CONCORDANT")
             results.append((score, dict(item, assessment=status)))
     results.sort(key=lambda pair: -pair[0])
     return dict(base, subject=subject, issued=graph["issued"], expires=graph["expires"],

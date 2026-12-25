@@ -52,7 +52,7 @@
   function renderComparison(result) {
     if (!result || result.schema !== "qikvrt-wise-web/1") throw new Error("INVALID_PROJECTION");
     const lines = [];
-    const assessment = { CONFLICT: "Widerspruch", UNCERTAIN: "Ungeklärt", CONCORDANT: "Übereinstimmung" };
+    const assessment = { CONFLICT: "Widerspruch", UNCERTAIN: "Ungeklärt", DISPUTED: "Einhellig widersprochen", CONCORDANT: "Übereinstimmung" };
     const position = { SUPPORT: "stützt", DISPUTE: "widerspricht", UNCERTAIN: "offen" };
     for (const item of result.claims) {
       lines.push(assessment[item.assessment] + " · " + item.claim);
