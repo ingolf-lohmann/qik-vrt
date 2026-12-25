@@ -37,7 +37,7 @@ def main() -> int:
     data = (ROOT / "AI").read_bytes()[:20000]
     reference = C.compress(data, order=4)
     cc = compiler()
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # Windows may still lock qkc.exe
         d = pathlib.Path(d)
         exe = d / ("qkc.exe" if os.name == "nt" else "qkc")
         build = [*cc, "-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2",
