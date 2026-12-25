@@ -236,6 +236,30 @@ class QueueTests(unittest.TestCase):
         self.assertEqual([s[1] for s in self.api.statuses], ["success", "pending"])
 
 
+class PatienceTests(unittest.TestCase):
+    """25 December 2026: both runs of the automatic merge gave up on an exhausted hourly allowance."""
+
+    def test_waits_for_the_announced_reset_and_asks_again(self):
+        answers, waited = [q.ApiError(403, "API rate limit exceeded for installation"), "ok"], []
+
+        def request():
+            value = answers.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return value
+        self.assertEqual(q.patient(request, reset=lambda: 7.0, wait=waited.append), "ok")
+        self.assertEqual(waited, [7.0])
+
+    def test_no_other_refusal_is_repeated_and_the_waiting_ends(self):
+        for message, reset, asked in (("Resource not accessible by integration", lambda: 7.0, 1),
+                                      ("You have exceeded a secondary rate limit", lambda: 7.0, 1),
+                                      ("API rate limit exceeded", lambda: None, 1), ("API rate limit exceeded", lambda: 7.0, 3)):
+            request = mock.Mock(side_effect=q.ApiError(403, message))
+            with self.assertRaises(q.ApiError):
+                q.patient(request, reset=reset, wait=lambda s: None)
+            self.assertEqual(request.call_count, asked, message)
+
+
 class GitTransportTests(unittest.TestCase):
     """Sessions publish by plain `git push`; a moved branch rejects the second writer (CAS)."""
 
@@ -265,6 +289,25 @@ class GitTransportTests(unittest.TestCase):
                                  check=True, capture_output=True, text=True).stdout.strip()
             self.assertEqual(tip, second)
 
+
+
+    def test_publish_needs_no_git_identity_on_the_runner(self):
+        """2026-12-25 11:27 UTC: commit-tree on a runner failed with "empty ident name"."""
+        import os
+        import subprocess
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q", "--bare", str(root / "origin.git")], check=True)
+            subprocess.run(["git", "init", "-q", str(root / "a")], check=True)
+            self.git(root / "a", "remote", "add", "origin", str(root / "origin.git"))
+            bare = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR", "GIT_COMMITTER", "EMAIL"))}
+            bare.update(HOME=str(root), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            with mock.patch.dict(os.environ, bare, clear=True):
+                commit = q.GhApi("o/r", str(root / "a")).publish(None, '{"epoch":1}')
+            self.assertEqual(self.git(root / "a", "log", "-1", "--format=%an <%ae>", commit),
+                             "%s <%s>" % q.QUEUE_IDENTITY)
 
 if __name__ == "__main__":
     unittest.main()

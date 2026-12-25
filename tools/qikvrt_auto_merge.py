@@ -180,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", type=int)
     args = parser.parse_args(argv)
     api = queue.GhApi(args.repository, str(ROOT))
+    once = api.call
+    api.call = lambda *request: queue.patient(lambda: once(*request))   # type: ignore[method-assign]
     try:
         result = decide(api.call, args.repository, args.pr) if args.command == "decide" else execute(api, args.repository)
     except (queue.QueueHold, queue.ApiError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
