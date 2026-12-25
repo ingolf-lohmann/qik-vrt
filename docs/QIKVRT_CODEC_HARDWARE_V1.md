@@ -56,14 +56,12 @@ Das Layout ist vollständig platziert und verdrahtet; der Beleg steht in `eviden
 
 ## Docker
 
-`deploy/universal-terminal/Dockerfile` baut in seiner vorhandenen C90-Stufe jetzt auch den QKC-Kern:
+`runtime/qkc/Dockerfile` ist ein eigenes, neues Image. Die historischen Deployment-Originale bleiben unangetastet: `deploy/universal-terminal/Dockerfile` ist ein wiederhergestelltes Original mit festgeschriebener Prüfsumme (`evidence/self_host/SOURCE_RECOVERY_*`).
 
-- **Nativ:** `/usr/local/bin/qkc` und `/opt/qikvrt/build/libqkc.so`. Diese Bibliothek nutzt `tools/qikvrt_codec.py` automatisch.
-- **Für den 68000:** `/opt/qikvrt/runtime/m68k/qkc`.
-- **Prüfsummen:** alle drei Dateien zusammen in `qkc.sha256`.
-- **Selbsttest beim Bau:** Der Bau führt dazu eine verlustfreie Rundreise aus.
+- **Bau-Stufe:** Sie übersetzt den C-Kern nativ zu `qkc` und `libqkc.so` und für den Motorola 68000 statisch. Jedes Programm entsteht unter `-std=c90 -pedantic-errors -Werror`, und der Bau prüft eine verlustfreie Rundreise.
+- **Laufzeit-Image:** Es enthält `tools/qikvrt_codec.py`, das den C-Kern automatisch verwendet. Beim Bau prüft es zusätzlich, dass der 68000-Build unter `qemu-m68k` dieselben Bytes erzeugt wie der native.
 
-In dieser Sitzung lief kein Docker-Dienst. Die Befehle der Bau-Stufe sind mit denselben Compilern einzeln geprüft. Das vollständige Image baut `qikvrt_universal_terminal_image_publish.yml`.
+In dieser Sitzung lief kein Docker-Dienst. Die Befehle sind mit denselben Compilern einzeln geprüft, das Image selbst ist noch nicht gebaut.
 
 ## Rechte
 
