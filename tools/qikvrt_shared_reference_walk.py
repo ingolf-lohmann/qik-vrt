@@ -72,6 +72,28 @@ def file_record_sink(path: str) -> Callable[[Mapping[str, Any]], None]:
     return sink
 
 
+def enforce_authoritative_effect(effect_kind: str, prior_admission: tuple[bool, str],
+                                 participant: Mapping[str, Any], shared_ref_receipt: Any,
+                                 shared_ref_ctx: Mapping[str, Any],
+                                 record_sink: Callable[[Mapping[str, Any]], None] | None = None
+                                 ) -> dict[str, Any]:
+    """Compose the shared-reference gate IN FRONT OF any existing authoritative
+    admission (delegation, governance, review, ...). The effect is admitted only
+    when BOTH the prior admission AND the shared-reference walk admit -- a
+    fail-closed conjunction, so adding this gate can only ever tighten, never
+    loosen, an existing path. Path-agnostic: the upstream decision is injected as
+    `prior_admission`, so this wires onto any authoritative path without a second
+    control plane. The traversal (pass or refusal) is recorded."""
+    prior_ok, prior_verdict = bool(prior_admission[0]), prior_admission[1]
+    walk = walk_admission(participant, effect_kind, shared_ref_receipt, shared_ref_ctx, record_sink=record_sink)
+    admitted = prior_ok and walk["admitted"]
+    verdict = ("AUTHORITATIVE_EFFECT_ADMITTED" if admitted
+               else (prior_verdict if not prior_ok else "SHARED_REFERENCE_" + walk["verdict"]))
+    return {"admitted": admitted, "verdict": verdict,
+            "prior_admission": {"admitted": prior_ok, "verdict": prior_verdict},
+            "shared_reference": walk}
+
+
 def verify_participation_record(record: Mapping[str, Any]) -> bool:
     """A persisted participation record is tamper-evident: recomputing its digest
     must match, so a stored traversal cannot be silently altered after the fact."""
