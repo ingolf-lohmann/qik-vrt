@@ -330,3 +330,9 @@ qkc-lib:
 qkc-test:
 	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -Iinclude -fsyntax-only src/qkc.c src/qkc_cli.c
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 CC="$(CC)" $(PYTHON) -B -m unittest tests.test_qikvrt_codec tests.test_qikvrt_codec_c
+
+.PHONY: qkc-hw-test
+# QKC1 in hardware form: Verilog (Icarus), VHDL-2008 (GHDL), Lean proofs of the
+# coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
+qkc-hw-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
