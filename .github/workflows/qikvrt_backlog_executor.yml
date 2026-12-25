@@ -14,8 +14,13 @@ on:
         description: Run ID of the run of this repository that starts this one
         required: false
         type: string
+  # One event, one receiver (Owner 25.12.2026: purely event-driven, no idle
+  # runs). Watchdog completions never carried work here: 126 of 127 runs on
+  # 25.12. 11:40-12:50 UTC were skipped, and no successful run since 23.12.
+  # came from one. A session that dispatches the watchdog dispatches this
+  # workflow directly instead.
   workflow_run:
-    workflows: ["QIKVRT reflexive repository watchdog", "QIKVRT watchdog periodic wakeup"]
+    workflows: ["QIKVRT watchdog periodic wakeup"]
     types: [completed]
     branches: [main]
   push:
