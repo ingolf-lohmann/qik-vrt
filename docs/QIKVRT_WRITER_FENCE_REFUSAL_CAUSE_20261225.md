@@ -52,7 +52,25 @@ Beleg gebunden. Was nicht hier steht, gilt als nicht nachgewiesen.
 | Kette setzt sich selbst fort | Läufe 09:35 und 09:41 UTC (`workflow_dispatch` durch `github-actions[bot]`) → #919, #920 | beide hinter `main` |
 | Integration über die Warteschlange | #921, gemergt 25.12. 10:56 UTC | durch eine Sitzung |
 | Fenced Request | Erfolge 23.12. 14:13 UTC, 24.12. 08:42–09:33 UTC (fünf Läufe) | seit 24.12. 16:17 UTC nur HOLD |
-| Automatischer Merge (#918) | — | `AUTO_MERGE_VERIFIED=false` |
+| Automatischer Merge (#918) | Entscheidung für #914 am 25.12. 11:26 UTC richtig | Ausführung scheiterte an der Git-Identität; `AUTO_MERGE_VERIFIED=false` |
+
+## Zweiter Befund: der automatische Merge von #914
+
+Lauf `51777715717` (25.12. 11:26 UTC) des automatischen Merges hat #914 als
+zulässig entschieden. Der Merge über die Integrationsschlange scheiterte dann
+mit `MERGE_REFUSED … fatal: empty ident name`. Die Ursache liegt in
+`GhApi.publish` aus #903: Dort wird der Zustands-Commit mit
+`git commit-tree` erzeugt, und ein Runner hat keine Git-Identität. Der Test
+von #903 hatte `user.name` gesetzt und den Fehler dadurch verdeckt.
+
+Die Korrektur: `publish` setzt eine feste Identität, `QUEUE_IDENTITY` („QIK-VRT
+integration queue“). Damit sieht der Zustands-Commit auf jedem Knoten gleich
+aus. Ein neuer Test veröffentlicht ohne jede Git-Konfiguration. Ohne die
+Korrektur ist er rot, mit ihr grün.
+
+Der Lauf `51778030123` um 11:29 UTC endete außerdem an
+`API rate limit exceeded for installation`. Das ist das bekannte Kontingent
+von 1.000 Anfragen pro Stunde, keine neue Ursache.
 
 ## Tests
 
