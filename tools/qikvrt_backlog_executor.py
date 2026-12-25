@@ -531,6 +531,21 @@ def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda q: q["id"])
 
 
+def recovery_item(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The synthesized readback obligation for one (binding, holder); its digest binds
+    every stored answer to the current question."""
+    return _recovery_item(capability_query(binding, holder))
+
+
+def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
+    return {"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
+            "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
+            "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
+            "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
+                            "query_sha256": q["query_sha256"]},
+            "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
+
+
 def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, Any]]:
     """Recovery obligations derived from the registry, a pure function of the commit:
     reading each peer's reply is runner work, so the recursion actually executes."""
@@ -538,13 +553,7 @@ def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, 
         registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [{"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
-             "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
-             "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
-             "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
-                             "query_sha256": q["query_sha256"]},
-             "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
-            for q in capability_queries(registry)]
+    return [_recovery_item(q) for q in capability_queries(registry)]
 
 
 def _peer_refs(channel: str) -> list[tuple[str, str]]:

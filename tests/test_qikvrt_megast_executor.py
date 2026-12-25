@@ -489,9 +489,11 @@ class RecursiveBindingRecovery(unittest.TestCase):
     def nodes(self):
         return [self.RUNNER, self.PEER, self.STRANGER, self.DEVICE]
 
-    def reply(self, binding, node, holds, in_place=True):
+    def reply(self, binding, node, holds, in_place=True, digest=None):
+        holder = next(h for h in binding["holders"] if h["node"] == node)
+        digest = digest or M.backlog.item_digest(M.backlog.recovery_item(binding, holder))
         return {f"Q:{binding['id']}:{node}": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": f"Q:{binding['id']}:{node}",
-                                              "state": "DONE", "run_id": 7,
+                                              "state": "DONE", "run_id": 7, "item_digest": digest,
                                               "findings": {"holds": holds, "can_execute_in_place": in_place}}}
 
     def state(self, b, receipts=None):
@@ -514,10 +516,30 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(self.state(unenumerated, self.reply(unenumerated, "codex", False))["system_wide"],
                          "UNKNOWN_SYSTEM_WIDE")
 
-    def test_holding_without_in_place_execution_is_not_availability(self):
-        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
-        self.assertNotEqual(self.state(b, self.reply(b, "codex", True, in_place=False))["system_wide"],
-                            "AVAILABLE_ON_AUTHORIZED_PEER")
+    def test_holding_without_in_place_execution_is_its_own_finding(self):
+        # review 26.12.2026 00:22: holds=true, can_execute_in_place=false was read as NOT_HELD and,
+        # with all holders enumerated, as EXHAUSTED_SYSTEM_WIDE_VERIFIED
+        b = self.binding([{"node": "github-actions-runner", "state": "NOT_HELD"},
+                          {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        st = self.state(b, self.reply(b, "codex", True, in_place=False))
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["held_not_executable_in_place"], ["codex"])
+        self.assertEqual(st["executor"], [])
+
+    def test_a_stale_answer_is_ignored(self):
+        # review 26.12.2026 00:22: a stored DONE receipt was taken by its Q: id alone
+        b = self.binding([{"node": "github-actions-runner", "state": "NOT_HELD"},
+                          {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        stale_yes = self.reply(b, "codex", True, digest="1" * 64)
+        stale_no = self.reply(b, "codex", False, digest="2" * 64)
+        self.assertEqual(self.state(b, stale_yes)["system_wide"], "RECOVERY_EXECUTABLE")   # no delegation
+        self.assertEqual(self.state(b, stale_no)["system_wide"], "RECOVERY_EXECUTABLE")    # no exhaustion
+        changed = dict(b, operation="a different question")                               # question changed
+        self.assertEqual(self.state(changed, self.reply(b, "codex", True))["system_wide"], "RECOVERY_EXECUTABLE")
+        item = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_authenticated_provider_access", "gate": "none", "blocked_by": []}
+        idle = M.classify_idle([item], stale_yes, self.NOW, nodes=self.nodes(), bindings=[b])
+        self.assertFalse([p for p in idle["proposed_recovery"] if p["id"].startswith("DELEGATE:")])
 
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])

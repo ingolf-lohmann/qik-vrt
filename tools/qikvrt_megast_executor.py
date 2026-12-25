@@ -262,16 +262,22 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
     EXHAUSTED_SYSTEM_WIDE_VERIFIED every authorized holder answered no and the peer set is
                                    enumerated with evidence
 
-    A peer's answer counts only from a DONE receipt of its readback obligation bound to
-    the current query digest. Even exhaustion is not by itself a need for a human."""
+    A peer's answer counts only from a DONE receipt whose item digest equals the digest
+    of the readback obligation synthesized now (current query). Holding without in-place
+    execution is its own finding (HELD_NOT_EXECUTABLE_IN_PLACE), never NOT_HELD. Even exhaustion is not by itself a need for a human."""
     authorized = {n.get("id") for n in nodes if n.get("authorized") is True}
     holders = []
     for h in binding.get("holders", []):
         h = dict(h)
         r = receipts.get(f"Q:{binding['id']}:{h.get('node')}")
-        if r and r.get("state") == "DONE" and isinstance((r.get("findings") or {}).get("holds"), bool):
-            f = r["findings"]
-            h["state"] = "HOLDS" if f["holds"] and f.get("can_execute_in_place") else "NOT_HELD"
+        f = (r or {}).get("findings") or {}
+        if (r and h.get("state") == "UNQUERIED" and h.get("channel") and r.get("state") == "DONE"
+                and isinstance(f.get("holds"), bool) and isinstance(f.get("can_execute_in_place"), bool)
+                and r.get("item_digest") == backlog.item_digest(backlog.recovery_item(binding, h))):
+            # only an answer to the current question counts: the receipt digest must equal
+            # the digest of the obligation synthesized now (a stale yes or no is ignored)
+            h["state"] = ("HOLDS" if f["holds"] and f["can_execute_in_place"]
+                          else "HELD_NOT_EXECUTABLE_IN_PLACE" if f["holds"] else "NOT_HELD")
             h["answered_by"] = r.get("run_id")
         if h.get("node") in authorized:
             holders.append(h)
@@ -281,7 +287,9 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
         system = "AVAILABLE_ON_AUTHORIZED_PEER"
     elif any(h.get("channel") for h in unasked):
         system = "RECOVERY_EXECUTABLE"
-    elif unasked or not binding.get("peers_enumerated_evidence"):
+    elif (unasked or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
+        # a holder that cannot run the operation in place is neither availability nor exhaustion
         system = "UNKNOWN_SYSTEM_WIDE"
     else:
         system = "EXHAUSTED_SYSTEM_WIDE_VERIFIED"
@@ -290,7 +298,9 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             "system_wide": system,
             "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
             "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
-            "unaskable": sorted(h["node"] for h in unasked if not h.get("channel"))}
+            "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "held_not_executable_in_place": sorted(h["node"] for h in holders
+                                                   if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
 
 
 def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
