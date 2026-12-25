@@ -47,4 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           py=$(command -v python3 || command -v python)
+          # Windows on ARM: the preinstalled MinGW emits x86-64 code (run under
+          # emulation); clang targets the ARM64 machine natively when present.
+          if [[ "${{ matrix.runner }}" == windows-11-arm ]] && command -v clang >/dev/null; then
+            export CC=clang
+          fi
           "$py" -B tools/qikvrt_qkc_platform_check.py

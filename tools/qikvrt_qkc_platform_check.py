@@ -44,6 +44,7 @@ def main() -> int:
                  "-I" + str(ROOT / "include"), str(ROOT / "src/qkc.c"), str(ROOT / "src/qkc_cli.c"), "-o", str(exe)]
         subprocess.run(build, check=True)
         version = subprocess.run([*cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+        target = subprocess.run([*cc, "-dumpmachine"], capture_output=True, text=True).stdout.strip()
         (d / "in").write_bytes(data)
         (d / "ref").write_bytes(reference)
         subprocess.run([str(exe), "compress", str(d / "in"), str(d / "out"), "4"], check=True)
@@ -52,7 +53,7 @@ def main() -> int:
     result = {
         "schema": "qikvrt_qkc_platform_check_v1",
         "system": platform.system(), "machine": platform.machine(), "processor": platform.processor(),
-        "byteorder": sys.byteorder, "compiler": version,
+        "byteorder": sys.byteorder, "compiler": version, "code_target": target,
         "input_sha256": hashlib.sha256(data).hexdigest(),
         "specification_sha256": hashlib.sha256(reference).hexdigest(),
         "native_sha256": hashlib.sha256(out).hexdigest(),
