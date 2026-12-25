@@ -5,10 +5,37 @@
    "id": "D1",
    "title": "a BLOCK of the self-heal tool names its reason in the log",
    "goal": "In main() of tools/qikvrt_autonomous_self_heal.py the except branch prints the BLOCK receipt as JSON to stdout. The workflow redirects stdout to a file, so the log stays empty. Additionally print one short line with the reason, str(exc), to stderr. The JSON on stdout and the return code 2 stay exactly as they are.",
-   "allowed_paths": ["tools/qikvrt_autonomous_self_heal.py"],
-   "focus": {"tools/qikvrt_autonomous_self_heal.py": ["main"]},
+   "allowed_paths": [
+    "tools/qikvrt_autonomous_self_heal.py"
+   ],
+   "focus": {
+    "tools/qikvrt_autonomous_self_heal.py": [
+     "main"
+    ]
+   },
    "acceptance_test": "self_development/acceptance/d1_block_reason_in_log.py",
-   "regression": ["tests.test_qikvrt_autonomous_self_heal"]
+   "regression": [
+    "tests.test_qikvrt_autonomous_self_heal"
+   ]
+  },
+  {
+   "id": "D2",
+   "title": "joining the integration queue drops closed pull requests",
+   "goal": "In tools/qikvrt_integration_queue.py give enqueue() a fourth optional parameter is_open=None. If it is given, first remove every entry from state[\"queue\"] whose is_open(entry[\"pr\"]) is false, keeping the order. Everything else in enqueue() stays unchanged. In main(), the enqueue command passes lambda n: _pr_open(api, n) as this parameter, like the admit command does.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "enqueue",
+     "admit",
+     "main"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d2_queue_counts_open_only.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ]
   }
  ]
 }
