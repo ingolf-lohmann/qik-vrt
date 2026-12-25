@@ -42,7 +42,14 @@ def walk_admission(participant: Mapping[str, Any], effect_kind: str, receipt: An
     """Walk the admission path once. Returns a traceable participation record
     (admitted, verdict, full gate trace, bindings) and, if a durable record_sink
     is given, persists it. The same path for every participant; fail-closed."""
-    admitted, verdict, gates = admission.authoritative_effect_admitted(effect_kind, receipt, ctx)
+    # Bind the receipt to the participant actually walking: one cannot present
+    # another participant's receipt (client-switch / receipt theft). Read-only
+    # effects skip this (no receipt needed).
+    if (effect_kind in admission.AUTHORITATIVE_EFFECTS and isinstance(receipt, Mapping)
+            and receipt.get("participant_id") != participant.get("id")):
+        admitted, verdict, gates = False, "PARTICIPANT_MISMATCH", {}
+    else:
+        admitted, verdict, gates = admission.authoritative_effect_admitted(effect_kind, receipt, ctx)
     record: dict[str, Any] = {
         "schema": PARTICIPATION_SCHEMA,
         "participant_id": participant.get("id"),
@@ -99,3 +106,53 @@ def verify_participation_record(record: Mapping[str, Any]) -> bool:
     must match, so a stored traversal cannot be silently altered after the fact."""
     return isinstance(record, Mapping) and record.get("schema") == PARTICIPATION_SCHEMA \
         and record.get("record_digest") == _record_digest(record)
+
+
+def verify_ledger(path: str) -> dict[str, Any]:
+    """Verify an append-only participation ledger end to end: every line parses,
+    every record is tamper-evident, and the set of participants that actually
+    APPLIED the shared reference is reported. Read-only."""
+    total, intact, applied, broken = 0, 0, set(), []
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return {"ledger": path, "present": False, "total": 0, "intact": 0, "all_intact": False, "applied_participants": []}
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        total += 1
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            broken.append(i)
+            continue
+        if verify_participation_record(rec):
+            intact += 1
+            if rec.get("admitted"):
+                applied.add(rec.get("participant_id"))
+        else:
+            broken.append(i)
+    return {"ledger": path, "present": True, "total": total, "intact": intact,
+            "all_intact": total > 0 and intact == total, "broken_lines": broken,
+            "applied_participants": sorted(applied)}
+
+
+def main(argv: list[str]) -> int:
+    """Operable entry point: the same admission path, reachable for every
+    participant. `inventory` prints the participant roster; `verify-ledger <path>`
+    audits a participation ledger. Read-only."""
+    import qikvrt_participant_inventory as inventory_tool
+    if argv and argv[0] == "verify-ledger" and len(argv) > 1:
+        print(json.dumps(verify_ledger(argv[1]), indent=2, ensure_ascii=False))
+        return 0
+    root = argv[1] if len(argv) > 1 else "."
+    inv = inventory_tool.build_inventory(
+        inventory_tool._read_json(f"{root}/registry/NODEMESH_INDEX.json"),
+        inventory_tool._read_text(f"{root}/.github/CODEOWNERS"))
+    print(json.dumps(inv, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main(sys.argv[1:]))

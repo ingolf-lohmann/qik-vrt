@@ -50,9 +50,11 @@ class AdmissionWalk(unittest.TestCase):
         self.assertTrue(rec["admitted"])
 
     def test_same_path_for_every_participant(self):
-        a = W.walk_admission({"id": "ingolf", "kind": "NATURAL"}, "MERGE", good_receipt(), ctx())
-        b = W.walk_admission({"id": "node-x", "kind": "NODE"}, "MERGE", good_receipt(), ctx())
-        self.assertEqual(a["admitted"], b["admitted"])  # identical gate, identical outcome
+        a = W.walk_admission({"id": "ingolf", "kind": "NATURAL"}, "MERGE",
+                             dict(good_receipt(), participant_id="ingolf", participant_kind="NATURAL"), ctx())
+        b = W.walk_admission({"id": "node-x", "kind": "NODE"},
+                             "MERGE", dict(good_receipt(), participant_id="node-x", participant_kind="NODE"), ctx())
+        self.assertTrue(a["admitted"] and b["admitted"])  # identical gate admits every participant with their own receipt
 
     def test_persisted_record_is_tamper_evident(self):
         with tempfile.TemporaryDirectory() as d:
@@ -83,3 +85,44 @@ class AdmissionWalk(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LedgerAndContinuity(unittest.TestCase):
+    def test_ledger_verifies_intact_and_reports_applied_participants(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = f"{d}/ledger.jsonl"
+            sink = W.file_record_sink(path)
+            W.walk_admission(PART, "MERGE", good_receipt(), ctx(), record_sink=sink)
+            W.walk_admission({"id": "p2", "kind": "NODE"}, "MERGE", None, ctx(), record_sink=sink)  # refused
+            report = W.verify_ledger(path)
+            self.assertEqual(report["total"], 2)
+            self.assertTrue(report["all_intact"])
+            self.assertEqual(report["applied_participants"], ["claude-session-7"])  # only the admitted traversal
+
+    def test_ledger_detects_post_hoc_tampering(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            path = f"{d}/ledger.jsonl"
+            W.walk_admission(PART, "MERGE", good_receipt(), ctx(), record_sink=W.file_record_sink(path))
+            rec = json.loads(open(path, encoding="utf-8").read().splitlines()[0])
+            rec["admitted"] = False  # someone rewrites history
+            open(path, "w", encoding="utf-8").write(json.dumps(rec) + "\n")
+            self.assertFalse(W.verify_ledger(path)["all_intact"])
+
+    def test_replay_after_authority_moves_is_refused(self):
+        r = good_receipt()  # issued against authority head 'aaaa...'
+        # authority advances -> the same receipt replayed against the new head is refused
+        self.assertFalse(W.walk_admission(PART, "MERGE", r, ctx(authority_head="b" * 40))["admitted"])
+
+    def test_recovery_path_stays_open_under_fail_closed(self):
+        # even with NO valid receipt, read-only recovery is admitted -> persistent
+        # continuation, never a deadlock
+        self.assertTrue(W.walk_admission(PART, "RECOVER", None, ctx())["admitted"])
+        self.assertTrue(W.walk_admission(PART, "OBSERVE", None, ctx())["admitted"])
+
+class ClientSwitch(unittest.TestCase):
+    def test_cannot_present_another_participants_receipt(self):
+        thief = {"id": "thief", "kind": "ARTIFICIAL"}
+        out = W.walk_admission(thief, "MERGE", good_receipt(), ctx())  # receipt is claude-session-7's
+        self.assertFalse(out["admitted"])
+        self.assertEqual(out["verdict"], "PARTICIPANT_MISMATCH")
