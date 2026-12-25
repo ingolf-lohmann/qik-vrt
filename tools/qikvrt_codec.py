@@ -27,9 +27,9 @@ own learning?") is measured, not assumed: `measure` codes the stream in
 independent slices of growing length. It reports the bits per byte and the
 excess over coding the whole stream at once.
 
-Only operations that IEEE 754 rounds exactly are used in the model (+, *, /
-on floats, and int()). There is no log or exp, so the encoder and the
-decoder compute bit-identical probabilities on every platform.
+The model uses integers only: no floating point anywhere. Logarithm and
+sigmoid are two ROM tables, computed exactly from integer arithmetic. Every
+implementation (Python, C, a circuit) therefore codes bit-identically.
 """
 from __future__ import annotations
 
@@ -47,8 +47,8 @@ STORED, MODELLED, DICTIONARY, BLOCK_SORT = 0, 1, 2, 3
 # coder (LZMA2, Python's own lzma) catches it. Fixed filters, no container.
 LZMA_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME}]
 DEFAULT_ORDER = 4          # contexts of 0..4 preceding bytes
-DEFAULT_LIMIT = 1 << 16    # count limit: halving beyond it = finite memory
-BETA_MAX = 2.0 ** 60   # bounded ratio: at most 60 bits lost per switch
+LIMIT_MAX = 32767          # keeps (2 n + 1) * 65536 inside 32 bits
+DEFAULT_LIMIT = LIMIT_MAX  # count limit: halving beyond it = finite memory
 HEADER_MAX = 4 + 1 + 5 + 5 + 10 + 4  # magic, mode, order, limit, length, crc
 
 
@@ -75,52 +75,88 @@ def _read_varint(data: bytes, pos: int) -> tuple[int, int]:
             return value, pos
 
 
+def _log_table() -> tuple[int, ...]:
+    """L[i] = floor(16 * log2(i / 4096)) for i in 1..4095, exactly:
+    floor(16 * log2 i) is the bit length of i**16 minus one."""
+    return (0,) + tuple((i ** 16).bit_length() - 1 - 192 for i in range(1, 4096))
+
+
+def _squash_table() -> tuple[int, ...]:
+    """S[lb] = floor(65536 * t / (1 + t)), t = 2**(lb/16), lb in -LB..LB,
+    exactly: s qualifies iff s**16 * 2**-lb <= (65536 - s)**16."""
+    table = []
+    for lb in range(-LB_MAX, LB_MAX + 1):
+        lo, hi = 0, 65535
+        while lo < hi:                      # largest s that qualifies
+            mid = (lo + hi + 1) // 2
+            left, right = mid ** 16, (65536 - mid) ** 16
+            ok = left <= (right << lb) if lb >= 0 else (left << -lb) <= right
+            lo, hi = (mid, hi) if ok else (lo, mid - 1)
+        table.append(lo)
+    return tuple(table)
+
+
+LB_MAX = 960                 # |log2 beta| <= 60 bits, in 1/16 bit
+LOG = _log_table()           # ROM 1: 4096 x 9 bit
+SQUASH = _squash_table()     # ROM 2: 1921 x 16 bit
+
+
+def _clamp(p: int) -> int:
+    return 1 if p < 1 else 65535 if p > 65535 else p
+
+
+def _mul16(r: int, p: int) -> int:
+    """floor(r * p / 65536) with no product wider than 32 bits."""
+    return (r >> 16) * p + (((r & 0xFFFF) * p) >> 16)
+
+
 class _Model:
     """Context-tree weighting (Willems, Shtarkov, Tjalkens 1995) along the
-    suffix path of the last `order` bytes; KT estimate in every node.
+    suffix path of the last `order` bytes, in integers only.
 
-    For every node d on the path, beta = P_e(d) / P_w(d+1) of the bits that
-    node has seen. The coding probability is
-        p_K = kt_K,  p_d = (beta_d * kt_d + p_{d+1}) / (beta_d + 1).
-    The redundancy over the best tree source of depth <= order is the
-    model-cost term (about 2 bits per used context) plus the KT term
-    (1/2) log2 n + 1 per parameter."""
+    Every node holds the counts n0, n1 and lb = log2 of beta in 1/16 bit,
+    where beta = P_e(node) / P_w(child) over the bits it has seen.
+        kt_d = (2 n1 + 1) * 65536 // (2 (n0 + n1) + 2)
+        pw_K = kt_K
+        pw_d = pw_{d+1} + (kt_d - pw_{d+1}) * SQUASH[lb_d] // 65536
+    which is (beta kt_d + pw_{d+1}) / (beta + 1). After the bit,
+        lb_d += LOG[e >> 4] - LOG[w >> 4]
+    with e and w the probabilities that kt_d and pw_{d+1} gave that bit.
+    Adders, one multiplier, shifts and two ROM tables: nothing else."""
 
     def __init__(self, order: int, limit: int):
-        if not 0 <= order <= 16 or limit < 2:
+        if not 0 <= order <= 16 or not 2 <= limit <= LIMIT_MAX:
             raise ValueError("QKC_PARAMETERS_INVALID")
         self.order, self.limit = order, limit
-        self.nodes: list[dict[tuple[bytes, int], list]] = [{} for _ in range(order + 1)]
+        self.nodes: list[dict[tuple[bytes, int], list[int]]] = [{} for _ in range(order + 1)]
         self.history = bytearray()
         self.node = 1          # position in the bit tree of the current byte
-        self._path: list[list] = []
-        self._kt: list[float] = []
-        self._pw: list[float] = []
+        self._path: list[list[int]] = []
+        self._kt: list[int] = []
+        self._pw: list[int] = []
 
     def p1(self) -> int:
-        """Probability of a 1 bit, scaled to 1..65535."""
-        h, node = self.history, self.node
+        """Probability of a 1 bit, 1..65535 of 65536."""
+        h, node, order = self.history, self.node, self.order
         path = []
-        for k in range(self.order + 1):
-            context = bytes(h[-k:]) if 0 < k <= len(h) else (
-                b"" if k == 0 else b"\x00" * (k - len(h)) + bytes(h))
-            path.append(self.nodes[k].setdefault((context, node), [0, 0, 1.0]))
-        kt = [(n[1] + 0.5) / (n[0] + n[1] + 1.0) for n in path]
-        pw = [0.0] * (self.order + 1)
-        pw[self.order] = kt[self.order]
-        for d in range(self.order - 1, -1, -1):
-            beta = path[d][2]
-            pw[d] = (beta * kt[d] + pw[d + 1]) / (beta + 1.0)
+        for k in range(order + 1):
+            context = (bytes(h[-k:]) if k <= len(h) else b"\x00" * (k - len(h)) + bytes(h)) if k else b""
+            path.append(self.nodes[k].setdefault((context, node), [0, 0, 0]))
+        kt = [_clamp((2 * c[1] + 1) * 65536 // (2 * (c[0] + c[1]) + 2)) for c in path]
+        pw = [0] * (order + 1)
+        pw[order] = kt[order]
+        for d in range(order - 1, -1, -1):
+            pw[d] = _clamp(pw[d + 1] + (kt[d] - pw[d + 1]) * SQUASH[path[d][2] + LB_MAX] // 65536)
         self._path, self._kt, self._pw = path, kt, pw
-        return min(65535, max(1, int(pw[0] * 65536.0)))
+        return pw[0]
 
     def update(self, bit: int) -> None:
         path, kt, pw = self._path, self._kt, self._pw
         for d in range(self.order):
-            e = kt[d] if bit else 1.0 - kt[d]
-            w = pw[d + 1] if bit else 1.0 - pw[d + 1]
-            beta = path[d][2] * e / w
-            path[d][2] = min(BETA_MAX, max(1.0 / BETA_MAX, beta))
+            e = kt[d] if bit else 65536 - kt[d]
+            w = pw[d + 1] if bit else 65536 - pw[d + 1]
+            lb = path[d][2] + LOG[(e >> 4) or 1] - LOG[(w >> 4) or 1]
+            path[d][2] = -LB_MAX if lb < -LB_MAX else LB_MAX if lb > LB_MAX else lb
         for cell in path:
             cell[bit] += 1
             if cell[0] + cell[1] > self.limit:
@@ -139,7 +175,7 @@ def _encode(data: bytes, order: int, limit: int) -> bytes:
     for byte in data:
         for i in range(7, -1, -1):
             bit = (byte >> i) & 1
-            xmid = x1 + ((x2 - x1) * model.p1() >> 16)
+            xmid = x1 + _mul16(x2 - x1, model.p1())
             if bit:
                 x2 = xmid
             else:
@@ -160,7 +196,7 @@ def _decode(code: bytes, length: int, order: int, limit: int) -> bytes:
     for _ in range(length):
         byte = 0
         for _ in range(8):
-            xmid = x1 + ((x2 - x1) * model.p1() >> 16)
+            xmid = x1 + _mul16(x2 - x1, model.p1())
             bit = 1 if x <= xmid else 0
             if bit:
                 x2 = xmid
@@ -287,6 +323,24 @@ def shortest_sufficient_slice(report: dict, tolerance: float = 0.05) -> int | No
     return None
 
 
+def c_tables() -> str:
+    """include/qikvrt/qkc_tables.h, generated from the exact tables above."""
+    def rows(values):
+        values = list(values)
+        return ",\n".join("    " + ", ".join(str(v) for v in values[i:i + 16])
+                           for i in range(0, len(values), 16))
+    return ("/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */\n"
+            "/* Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic). */\n"
+            "/* Generated by: python3 -B tools/qikvrt_codec.py c-tables. Do not edit. */\n"
+            "#ifndef QIKVRT_QKC_TABLES_H\n#define QIKVRT_QKC_TABLES_H\n\n"
+            "#define QKC_LB_MAX %d\n\n"
+            "/* ROM 1: LOG[i] = floor(16 * log2(i / 4096)), i = 1..4095 */\n"
+            "static const short QKC_LOG[4096] = {\n%s\n};\n\n"
+            "/* ROM 2: SQUASH[lb + LB_MAX] = floor(65536 * t / (1 + t)), t = 2^(lb/16) */\n"
+            "static const unsigned short QKC_SQUASH[%d] = {\n%s\n};\n\n#endif\n"
+            % (LB_MAX, rows(LOG), len(SQUASH), rows(SQUASH)))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -294,6 +348,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd = sub.add_parser(name)
         cmd.add_argument("source")
         cmd.add_argument("target")
+    sub.add_parser("c-tables")
     m = sub.add_parser("measure")
     m.add_argument("source")
     m.add_argument("--slices", default="256,1024,4096,16384,65536")
@@ -302,6 +357,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--order", type=int, default=DEFAULT_ORDER)
         cmd.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     args = parser.parse_args(argv)
+    if args.command == "c-tables":
+        sys.stdout.write(c_tables())
+        return 0
     with open(args.source, "rb") as handle:
         data = handle.read()
     if args.command == "measure":

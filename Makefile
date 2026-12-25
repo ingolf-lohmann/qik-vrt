@@ -319,3 +319,9 @@ roundtrip-chain-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_autonomy_cycle tests.test_qikvrt_watchdog_checkpoint_ref tests.test_qikvrt_watchdog_readback tests.test_qikvrt_widening_waits tests.test_qikvrt_devops_ring
 
 test: roundtrip-chain-test
+
+.PHONY: qkc-test
+# QKC1 universal lossless codec: ANSI C (C90) core, bit-identical to tools/qikvrt_codec.py
+qkc-test:
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -Iinclude -fsyntax-only src/qkc.c src/qkc_cli.c
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 CC="$(CC)" $(PYTHON) -B -m unittest tests.test_qikvrt_codec tests.test_qikvrt_codec_c
