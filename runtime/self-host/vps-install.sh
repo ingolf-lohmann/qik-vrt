@@ -87,6 +87,19 @@ raw = pathlib.Path("/w/context/package/MANIFEST.json"); raw.write_bytes(pathlib.
 print(len(m["files"]), "Dateien geprüft, alle gleich")' || hold "Eine Datei weicht vom Manifest ab."
 
 step "4/6 Terminal bauen und starten"
+# The native journal admits its writer for one system start only (writer seal: boot and file identity). That guard
+# stays: after a restart of the server the old journal is kept unchanged under archive/ and a new one begins.
+cat > "$WORK/context/start.py" <<'EOF'
+import os, pathlib, sys, time
+base = pathlib.Path("/var/lib/qikvrt"); node, mark = base / "node", base / "started-on"
+now = pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip() + " %d" % base.stat().st_dev
+if node.exists() and (not mark.exists() or mark.read_text() != now):
+    kept = base / "archive" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    kept.parent.mkdir(mode=0o700, exist_ok=True); node.rename(kept)
+    print("Neuer Systemstart: früheres Journal aufbewahrt unter", kept, flush=True)
+node.mkdir(mode=0o700, exist_ok=True); mark.write_text(now)
+os.execv(sys.executable, [sys.executable, "/opt/qikvrt/tools/qikvrt_self_host.py", "run", "--root", "/opt/qikvrt", *sys.argv[1:]])
+EOF
 cat > "$WORK/context/Dockerfile" <<EOF
 FROM $NODE_IMAGE AS node
 FROM $PYTHON_IMAGE
@@ -94,11 +107,12 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/lib/x86_64-linux-gnu/libstdc++.so.6 /usr/lib/x86_64-linux-gnu/libstdc++.so.6
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
 COPY --chown=10001:10001 package /opt/qikvrt
+COPY start.py /usr/local/lib/qikvrt-start.py
 WORKDIR /opt/qikvrt
 USER 10001:10001
 RUN python3 -B tools/qikvrt_self_host.py verify --root /opt/qikvrt --manifest-sha256 $MANIFEST_SHA256 >/dev/null
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["python3", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8080/api/terminal',timeout=4))['state']=='NATIVE_TEMDD_READY'"]
-ENTRYPOINT ["python3", "/opt/qikvrt/tools/qikvrt_self_host.py", "run", "--root", "/opt/qikvrt"]
+ENTRYPOINT ["python3", "-B", "/usr/local/lib/qikvrt-start.py"]
 EOF
 docker build -q -t "$IMAGE" "$WORK/context" >/dev/null
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
@@ -120,7 +134,7 @@ docker rm -f "$NODE" >/dev/null 2>&1 || true
 docker run -d --name "$NODE" --init --restart unless-stopped --network "$NET" --user 10001:10001 --read-only \
     --cap-drop ALL --security-opt no-new-privileges:true --memory 1g --pids-limit 256 \
     --log-opt max-size=10m --log-opt max-file=3 --tmpfs /tmp:rw,noexec,nosuid,size=256m,mode=1777 \
-    -v qikvrt-s1-config:/run/qikvrt:ro -v qikvrt-s1-state:/var/lib/qikvrt/node \
+    -v qikvrt-s1-config:/run/qikvrt:ro -v qikvrt-s1-state:/var/lib/qikvrt \
     "$IMAGE" --config /run/qikvrt/config.json --manifest-sha256 "$MANIFEST_SHA256" >/dev/null
 pause=1; waited=0   # widening wait, two minutes at most
 until status | grep -q NATIVE_TEMDD_READY; do

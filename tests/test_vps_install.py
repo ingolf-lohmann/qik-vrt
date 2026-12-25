@@ -36,6 +36,29 @@ class VpsInstallTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.text)
         self.assertEqual(self.text.count("--cap-drop ALL"), 2)
 
+    def test_a_server_restart_keeps_the_old_journal_and_starts_a_new_one(self):
+        import os
+        import tempfile
+        from unittest import mock
+        source = self.text.split("start.py\" <<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            source = source.replace("/var/lib/qikvrt", directory)
+            base = pathlib.Path(directory)
+
+            def start():
+                with mock.patch("os.execv") as run, mock.patch("builtins.print"):
+                    exec(compile(source, "start.py", "exec"), {})
+                self.assertTrue(run.called)
+            start()
+            (base / "node/journal").write_text("first")
+            start()                                                        # same system start: same journal
+            self.assertEqual((base / "node/journal").read_text(), "first")
+            (base / "started-on").write_text("another boot")
+            start()
+            self.assertFalse((base / "node/journal").exists())
+            self.assertEqual([p.read_text() for p in (base / "archive").glob("*/journal")], ["first"])
+            self.assertEqual(os.stat(base / "node").st_mode & 0o777, 0o700)
+
     def test_the_older_stack_keeps_its_passwordless_browser_private(self):
         edge = (ROOT / "deploy/universal-terminal/Caddyfile").read_text(encoding="utf-8")
         self.assertIn("respond @operator 403", edge)

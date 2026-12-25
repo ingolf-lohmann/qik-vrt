@@ -15,4 +15,6 @@
 
 **Adresse:** `217.160.163.62` ist eine Angabe des Owners vom 26.10.2026 (`evidence/native-runtime-acceptance/raumzeitterminal-dns-20261026.json`), nicht unabhängig bestätigt. Maßgeblich ist, was das Skript auf dem Server ausgibt.
 
+**Neustart des Servers:** Das native Journal lässt seinen Schreiber nur für einen Systemstart zu. Dieser Schutz bleibt. Nach einem Neustart wird das bisherige Journal unverändert unter `archive/` im Datenvolumen aufbewahrt und ein neues begonnen; die Seite kommt von selbst wieder. Gefunden wurde das am 25.12.2026, als die Testumgebung selbst neu startete.
+
 **Abgrenzung:** Dieser Weg braucht weder die mTLS-Host-Bindung der CI noch Zugangsdaten in GitHub. Aktualisiert wird durch erneutes Ausführen einer neueren Fassung. Das native Journal beginnt auf dem VPS neu; die Übernahme früherer Originaljournale bleibt eine eigene Aufgabe.
