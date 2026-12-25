@@ -232,12 +232,19 @@ class Chain(Fixture):
             if method == "POST":
                 posts.append(path)
                 return {}
+            if path.startswith(("git/", "compare/")):
+                return {"object": {"sha": "m"}, "behind_by": 0}
             return prs.pop(0) if path.startswith("pulls/") else observed.pop(0)
         out = chain.land(call, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)
         self.assertEqual((out["state"], posts), ("MERGED", ["actions/workflows/qikvrt_auto_merge.yml/dispatches"]))
-        red = lambda r, m, path, p=None: ({"state": "open", "head": {"sha": "h"}} if path.startswith("pulls/")
-                                          else runs(("test", "completed", "failure")))
+        def red(repository, method, path, payload=None, behind=0):
+            if path.startswith("pulls/"):
+                return {"state": "open", "head": {"sha": "h"}}
+            return {"object": {"sha": "m"}, "behind_by": behind, **runs(("test", "completed", "failure"))}
         self.assertEqual(chain.land(red, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)["state"], "TEST_RED")
+        # 25 December 2026: the chain waited for D3 although main had moved and it could no longer merge.
+        moved = chain.land(lambda *a: red(*a, behind=1), "o/r", {"pull_request": 5, "head": "h"}, wait=self.fail)
+        self.assertEqual(moved["state"], "MAIN_MOVED")
 
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
         def call(repository, method, path, payload=None):
