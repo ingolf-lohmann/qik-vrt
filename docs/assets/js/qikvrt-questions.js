@@ -49,8 +49,41 @@
       : "Quellenorientierung, keine allgemeine KI-Antwort.");
   }
 
+  function renderComparison(result) {
+    if (!result || result.schema !== "qikvrt-wise-web/1") throw new Error("INVALID_PROJECTION");
+    const lines = [];
+    const assessment = { CONFLICT: "Widerspruch", UNCERTAIN: "Ungeklärt", CONCORDANT: "Übereinstimmung" };
+    const position = { SUPPORT: "stützt", DISPUTE: "widerspricht", UNCERTAIN: "offen" };
+    for (const item of result.claims) {
+      lines.push(assessment[item.assessment] + " · " + item.claim);
+      for (const source of item.sources) {
+        const channel = source.channel === "DARK_WEB" ? "Dark Web" : "Reguläres Internet";
+        lines.push(channel + " · " + position[source.stance],
+          "Quellenkennung " + source.origin_sha256, "Auszug SHA-256 " + source.excerpt_sha256);
+      }
+      lines.push("");
+    }
+    if (result.subject) {
+      lines.push("Digital Twin · Version " + result.subject.version + " · " + result.subject.head,
+        "Angezeigt " + result.claims.length + " von " + result.total_matches);
+    }
+    status.textContent = result.status + " · Wise Web";
+    output.textContent = (lines.length ? lines.join("\n") : "Keine gültige Freigabe verfügbar.") +
+      "\nQuellenpositionen sind keine unabhängige Bestätigung.";
+  }
+
+  let active;
+  function clearRequest() {
+    active?.abort();
+    active = null;
+    output.textContent = "Die QIK-VRT-Quellenprüfung startet nach deiner Eingabe.";
+    status.textContent = "LOCAL_ONLY · Noch keine Frage bearbeitet.";
+  }
+
+  document.getElementById("wise-web")?.addEventListener("change", clearRequest);
   form.addEventListener("submit", async function (event) {
     event.preventDefault();
+    clearRequest();
     const value = question.value.trim();
     if (!value || value.length > 2000) {
       status.textContent = "CONTINUE · Bitte eine Frage von 1 bis 2.000 Zeichen eingeben.";
@@ -59,30 +92,39 @@
     }
     status.textContent = "SOURCE_CHECK_PENDING · Gesicherten Antwortdienst prüfen …";
     output.textContent = "Bitte warten. Keine Aussage wird ohne Quelle als verifiziert ausgegeben.";
+    const compare = Boolean(document.getElementById("wise-web")?.checked);
     const controller = new AbortController();
+    active = controller;
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
-      const response = await fetch("/api/ask", {
+      const options = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: value }),
         credentials: "same-origin",
         cache: "no-store",
         signal: controller.signal
-      });
+      };
+      const response = compare ? await fetch("/api/wise-web", options) : await fetch("/api/ask", options);
       if (!response.ok) throw new Error("ANSWER_API_UNAVAILABLE");
       const result = await response.json();
+      if (active !== controller) return;
+      if (compare) return renderComparison(result);
       if (!result || result.schema !== "qikvrt-public-qa/1") throw new Error("INVALID_ANSWER_CONTRACT");
       renderEvidence(result);
     } catch (_error) {
-      localFallback(value, "Antwortdienst nicht erreichbar.");
+      if (active !== controller) return;
+      if (compare) {
+        status.textContent = "HOLD_WISE_WEB";
+        output.textContent = "Kein Quellenvergleich verfügbar.";
+      } else {
+        localFallback(value, "Antwortdienst nicht erreichbar.");
+      }
     } finally {
       clearTimeout(timeout);
+      if (active === controller) active = null;
     }
   });
 
-  form.addEventListener("reset", function () {
-    output.textContent = "Die QIK-VRT-Quellenprüfung startet nach deiner Eingabe.";
-    status.textContent = "LOCAL_ONLY · Noch keine Frage bearbeitet.";
-  });
+  form.addEventListener("reset", clearRequest);
 })();
