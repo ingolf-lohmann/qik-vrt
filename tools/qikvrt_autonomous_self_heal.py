@@ -1034,9 +1034,31 @@ def rank_prs(prs: Sequence[Mapping[str, Any]], repository: str,
     return sorted(result, key=lambda item: (tuple(item["rank"]), item["pull_request"]))
 
 
+def without_content(api: GitHubREST, candidates: Sequence[Mapping[str, Any]]) -> list[int]:
+    """Opted-in drafts whose diff against their merge base is empty.
+
+    Such a PR delivers nothing: continuing it only re-integrates main and makes
+    workflow runs (observed 24.12.: #459, 99 commits and 30 comments in 24 h at
+    changed_files=0). Only an explicit integer 0 from GitHub excludes a PR; an
+    unknown or unreadable count keeps the existing behaviour."""
+    empty = []
+    for pr in candidates:
+        try:
+            detail = api.call("GET", f"pulls/{int(pr['number'])}")
+        except SelfHealBlock:
+            continue
+        count = (detail or {}).get("changed_files")
+        if isinstance(count, int) and not isinstance(count, bool) and count == 0:
+            empty.append(int(pr["number"]))
+    return sorted(empty)
+
+
 def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
     prs = api.pages("pulls?state=open&per_page=100")
     candidates = [pr for pr in prs if eligible_pr(pr, api.repository)]
+    no_content = without_content(api, candidates)
+    prs = [pr for pr in prs if int(pr["number"]) not in no_content]
+    candidates = [pr for pr in candidates if int(pr["number"]) not in no_content]
     comments = {int(pr["number"]): api.pages(f"issues/{pr['number']}/comments?per_page=100")
                 for pr in candidates}
     attempts = api.pages("git/matching-refs/qikvrt/pr-continuation/attempts/")
@@ -1056,7 +1078,7 @@ def observe_pr_plan(api: GitHubREST) -> dict[str, Any]:
     ranked, authority_verdicts = _apply_ready_reconcile_authority(api, ranked, prs, comments, main_sha)
     return {"schema": "qikvrt_pr_continuation_selection_v1", "repository": api.repository,
             "base_sha": main_sha, "strategy": "LEAST_RECENTLY_ATTEMPTED_THEN_PR_NUMBER",
-            "ranked": ranked, "selected": ranked[0] if ranked else None,
+            "ranked": ranked, "selected": ranked[0] if ranked else None, "no_content": no_content,
             "turn_number": max(turn_numbers, default=0) + 1, "workflow_tree": workflows, "revalidation_period": period,
             "authority_verdicts": authority_verdicts, "state": "READ_ONLY_PLAN", "main_activation": False}
 
@@ -1806,6 +1828,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sort_keys=True,
             )
         )
+        print(str(exc), file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True, indent=2))
     return 0

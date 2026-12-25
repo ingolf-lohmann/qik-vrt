@@ -265,7 +265,9 @@ class Wiring(unittest.TestCase):
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
-        self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
+        # One event, one receiver: no subscription to watchdog completions.
+        self.assertIn('workflows: ["QIKVRT watchdog periodic wakeup"]', wf)
+        self.assertNotIn('"QIKVRT reflexive repository watchdog"', wf)
         self.assertIn("persist-credentials: false", wf)
         self.assertIn("|| github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'", wf)
         self.assertIn('"QIKVRT watchdog periodic wakeup"]', wf)

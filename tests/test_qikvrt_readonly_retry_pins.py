@@ -72,6 +72,19 @@ class ReadonlyRetryPins(unittest.TestCase):
         container = (ROOT / "tests/fixtures/qikvrt_self_host_container_native_api_20261104.py").read_text()
         self.assertIn('require(bool(token), "ACTIONS_READ_BINDING_REQUIRED")', container)
         self.assertIn('"https://api.github.com/repos/" + REPOSITORY + "/actions/artifacts/"', container)
+    def test_event_driven_watchdog_observation_yields_to_more_important_work(self):
+        # docs/QIKVRT_GOVERN_ROUTINE_OBSERVERS_20261224.md
+        jobs = yaml.safe_load((ROOT / WATCHDOG).read_text(encoding="utf-8"))["jobs"]
+        self.assertEqual(jobs["quota"]["uses"], "./.github/workflows/qikvrt_quota_governor.yml")
+        self.assertEqual(jobs["quota"]["with"], {"reserve_percent": 60})
+        self.assertTrue(jobs["quota"]["if"].startswith(
+            "(github.event_name == 'workflow_run' || github.event_name == 'push') &&"))
+        observation = jobs["pre-deadlock-observation"]
+        self.assertEqual(observation["needs"], "quota")
+        self.assertIn("!cancelled()", observation["if"])
+        # explicit start, pull request and issue events skip the governor and are always observed
+        self.assertIn("needs.quota.result == 'skipped' || needs.quota.outputs.admit == 'true'", observation["if"])
+
 
 if __name__ == "__main__":
     unittest.main()

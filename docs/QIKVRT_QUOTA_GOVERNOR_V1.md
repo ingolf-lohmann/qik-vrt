@@ -28,13 +28,17 @@ mindestens so groß ist wie
 
 | Workflow | Reserve |
 |---|---|
-| CI, Prüf-Gates, Watchdog, Rundlaufkette | ungeregelt |
+| CI, Prüf-Gates, Rundlaufkette | ungeregelt |
+| Watchdog bei ausdrücklichem Start, PR-Ereignis oder Issue | ungeregelt |
+| Watchdog bei `workflow_run` und `push` (seit 24.12.2026) | 60 % |
 | Promotion | 30 % |
 | Draft-PR-Fortsetzung | 40 % |
 | Issue-Agent-Abschluss | 50 % |
 | Backlog-Executor | folgt nach PR #833 |
 
 Ein ausdrücklicher Start von Hand wird immer zugelassen. Ist das Kontingent nicht lesbar, wird gedrosselt.
+
+**Seit 24.12.2026:** Nach der ersten Ablehnung merkt sich der Regler deren Rücksetzzeitpunkt im Actions-Cache und lässt bis dahin keine geregelte Arbeit zu, ohne eigenen Messaufruf (`docs/QIKVRT_GOVERNOR_REFUSAL_MEMORY_20261224.md`).
 
 **Befund vom 2026-12-24:** Der kostenlose Endpunkt `rate_limit` meldete 2900 freie Aufrufe, während GitHub dreieinhalb
 Minuten lang ablehnte. Der Regler ließ deshalb weiter zu. Seitdem misst er an einem echten Aufruf.

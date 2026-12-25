@@ -149,9 +149,21 @@ def technical_update_plan(snapshot, reviews, statuses, marker):
                and (x.get("creator") or {}).get("login") == "github-actions[bot]"]
     latest = max(trusted, key=lambda x: (str(x.get("created_at", "")), int(x.get("id", 0))), default={})
     same = latest.get("state") == state and latest.get("description") == description
-    action = "NOOP" if same and not review_required else "REVIEW_AND_STATUS" if review_required else "STATUS_ONLY"
+    # GitHub dismisses stale approvals on push, never stale change requests, and
+    # this executor records a non-adverse disposition only as COMMENT. Without
+    # this its own REQUEST_CHANGES on a superseded head (e.g. from an API-quota
+    # 403) would block the pull request forever. Only this executor's own
+    # marked change requests on other heads, only after APPROVE on this head.
+    dismiss = sorted(int(x["id"]) for x in reviews
+                     if decision["state"] == "APPROVE" and x.get("state") == "CHANGES_REQUESTED"
+                     and (x.get("user") or {}).get("login") == "github-actions[bot]"
+                     and x.get("commit_id") != snapshot["head_sha"]
+                     and isinstance(x.get("body"), str) and x["body"].startswith(f"<!-- {marker} head=")
+                     and isinstance(x.get("id"), int))
+    action = ("NOOP" if same and not review_required and not dismiss
+              else "REVIEW_AND_STATUS" if review_required else "STATUS_ONLY")
     return {"schema": "qikvrt_technical_review_update/v1", "action": action,
-            "review_required": review_required, "evidence_sha256": key,
+            "review_required": review_required, "evidence_sha256": key, "dismiss_review_ids": dismiss,
             "status_state": state, "status_description": description, "decision": decision}
 
 
@@ -209,6 +221,10 @@ def evaluate(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             return _result(snapshot, "WAIT", "REQUIRED_GATE_MISSING", f"required exact-head gate is absent: {gate}")
         if run.get("status") != "completed":
             return _result(snapshot, "WAIT", "REQUIRED_GATE_NOT_TERMINAL", f"required exact-head gate is not terminal: {gate}")
+        if run.get("conclusion") == "action_required":
+            # The platform holds the run back; nothing was tested, so nothing failed and nothing passed.
+            # Repository-authored pull requests start this way (#912, run 51706107261).
+            return _result(snapshot, "WAIT", "REQUIRED_GATE_AWAITS_APPROVAL", f"required exact-head gate has not started, the platform awaits approval: {gate}")
         if run.get("conclusion") not in SUCCESS:
             return _result(snapshot, "REQUEST_CHANGES", "REQUIRED_GATE_FAILED", f"required exact-head gate failed: {gate}={run.get('conclusion')}")
 
@@ -217,6 +233,8 @@ def evaluate(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             continue
         if run.get("status") != "completed":
             return _result(snapshot, "WAIT", "APPLICABLE_GATE_NOT_TERMINAL", f"applicable exact-head gate is not terminal: {name}")
+        if run.get("conclusion") == "action_required":
+            return _result(snapshot, "WAIT", "APPLICABLE_GATE_AWAITS_APPROVAL", f"applicable exact-head gate has not started, the platform awaits approval: {name}")
         if run.get("conclusion") not in NON_ADVERSE:
             return _result(snapshot, "REQUEST_CHANGES", "APPLICABLE_GATE_FAILED", f"applicable exact-head gate is adverse: {name}={run.get('conclusion')}")
 
