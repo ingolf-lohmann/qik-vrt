@@ -226,6 +226,20 @@ def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
     return [n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
 
 
+def observe_nodes(nodes: Sequence[Mapping[str, Any]], view: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A node with `observed_by` takes its reachability from that obligation: reachable
+    exactly when it is done (by a valid receipt for its current digest), never from a
+    hand-kept flag. Other nodes keep their recorded, evidenced reachability."""
+    status = {it["id"]: it.get("status") for it in view}
+    out = []
+    for n in nodes:
+        n = dict(n)
+        if n.get("observed_by"):
+            n["reachable"] = status.get(n["observed_by"]) == "done"
+        out.append(n)
+    return out
+
+
 def reachable_capabilities(nodes: Sequence[Mapping[str, Any]]) -> set[str]:
     """Capabilities of authorized nodes that are reachable now. Selection only: every
     execution still passes the exclusive lease (claim) and the allow-listed handler."""
@@ -253,7 +267,7 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
-    made = established(view) | reachable_capabilities(load_nodes() if nodes is None else nodes)
+    made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
@@ -292,8 +306,8 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     need for a human. A policy gate is reported as POLICY_GATE. A chain that returns to
     itself is a cycle and never selected. Idle classification writes nothing.
     """
-    nodes = load_nodes() if nodes is None else nodes
     view = backlog.overlay(items, list(receipts.values()))
+    nodes = observe_nodes(load_nodes() if nodes is None else nodes, view)
     index = backlog.selector._by_id(view)
     made = established(view) | reachable_capabilities(nodes)
     known = {c for n in nodes if n.get("authorized") is True for c in n.get("capabilities", [])}

@@ -426,6 +426,23 @@ class IdleClassification(unittest.TestCase):
         host = {"id": "s1", "authorized": True, "reachable": True, "capabilities": ["needs_host"]}
         self.assertEqual(self.ids(items, nodes=[host]), ["O2"])                # and taken up when possible
 
+    def test_reachability_of_an_observed_node_is_the_state_of_its_observation(self):
+        n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
+        o2 = self.it("O2", runner_handler=self.H)
+        node = {"id": "s1", "authorized": True, "reachable": True,             # a stale hand-kept flag
+                "capabilities": ["needs_host"], "observed_by": "N1"}
+        self.assertEqual(self.ids([o2, n1], nodes=[node]), ["N1"])              # flag ignored: observe first
+        self.assertEqual(self.ids([o2, n1], self.done(n1), nodes=[node]), ["O2"])  # observed reachable: continue
+
+    def test_an_unchanged_diagnosis_is_not_repeated_before_its_backoff(self):
+        n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
+        attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
+                          "item_digest": M.backlog.item_digest(n1), "attempts": 3,
+                          "observed_at": "2026-12-25T17:30:00Z"}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 h of the 3rd attempt
+        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(hours=4), nodes=[])
+        self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
+
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
         o1 = next(i for i in items if i["id"] == "O1")           # DONE since 24.12. (Mega ST receipt)

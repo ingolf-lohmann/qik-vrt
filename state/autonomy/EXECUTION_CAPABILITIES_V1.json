@@ -3,14 +3,38 @@
  "owner": "Ingolf Lohmann",
  "purpose": "Execution nodes, their authorization, observed reachability and the backlog capabilities they provide. The virtual Mega ST selects an obligation when an authorized node that provides its capability is reachable; execution still passes the exclusive lease and the allow-listed handler (tools/qikvrt_megast_executor.py). Unreachable is never read as a need for a human.",
  "nodes": [
-  {"id": "github-actions-runner", "authorized": true, "reachable": true,
-   "capabilities": ["needs_unproxied_vantage", "needs_cross_client_tool", "needs_megast"],
-   "observed_at": "2026-12-25T17:55:59Z", "evidence": "backlog executor run 51825279640 (claim step ran)"},
-  {"id": "s1-origin-vps", "authorized": true, "reachable": false,
-   "capabilities": ["needs_host"],
-   "observed_at": "2026-12-25T18:03:00Z", "evidence": "native REST admission: HTTP 525 on four S1 endpoints (relayed by the Owner); Mega ST O1 2026-12-24: ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME"},
-  {"id": "owner-device-browser-profile", "authorized": true, "reachable": false,
-   "capabilities": ["needs_owner_device_session"],
-   "observed_at": "2026-12-25T18:05:00Z", "evidence": "profile 'QIK-VRT IONOS Domainverwaltung' named by the Owner; no checked node reaches it (cloud session without device link)"}
+  {
+   "id": "github-actions-runner",
+   "authorized": true,
+   "reachable": true,
+   "capabilities": [
+    "needs_unproxied_vantage",
+    "needs_cross_client_tool",
+    "needs_megast"
+   ],
+   "observed_at": "2026-12-25T17:55:59Z",
+   "evidence": "backlog executor run 51825279640 (claim step ran)"
+  },
+  {
+   "id": "s1-origin-vps",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_host"
+   ],
+   "observed_at": "2026-12-25T18:03:00Z",
+   "evidence": "native REST admission: HTTP 525 on four S1 endpoints (relayed by the Owner); Mega ST O1 2026-12-24: ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME; from now on reachability is the state of backlog obligation N1",
+   "observed_by": "N1"
+  },
+  {
+   "id": "owner-device-browser-profile",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_owner_device_session"
+   ],
+   "observed_at": "2026-12-25T18:05:00Z",
+   "evidence": "profile 'QIK-VRT IONOS Domainverwaltung' named by the Owner; no checked node reaches it (cloud session without device link)"
+  }
  ]
 }

@@ -331,6 +331,10 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
     if endpoint_valid:
         state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
                         else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+    if (item.get("runner_args") or {}).get("observe") and not (state == "DONE" and bound):
+        # observation of reachability: a finished diagnosis is not a reachable,
+        # bound origin; the obligation stays open and is tried again on a later event
+        state = "ATTEMPTED"
     return {"state": state, "cause": cause,
             "findings": {"probes": probes, "origin_direct": origin_direct,
                          "origin_binding": binding, "origin_identity_bound": bound,
