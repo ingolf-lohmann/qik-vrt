@@ -293,11 +293,14 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
 def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any = time.sleep, rounds: int = 40) -> dict[str, Any]:
     """Wait until every check of the published head has ended, then start the automatic merge once."""
     number, head = published["pull_request"], published["head"]
-    started, remaining = False, 12
+    started, remaining = False, 6
     for _ in range(rounds):
         pr = call(repository, "GET", f"pulls/{number}")
         if pr["state"] != "open" or pr["head"]["sha"] != head:
             return {"state": "MERGED" if pr.get("merged") else "SUBJECT_CHANGED", "pull_request": number}
+        main = call(repository, "GET", "git/ref/heads/main")["object"]["sha"]
+        if call(repository, "GET", f"compare/{main}...{head}").get("behind_by"):
+            return {"state": "MAIN_MOVED", "pull_request": number}   # can no longer merge; the next run brings it up to date
         if not started:
             runs = call(repository, "GET", f"commits/{head}/check-runs?filter=latest&per_page=100")["check_runs"]
             if test_state(runs) == "REQUIRED_TEST_NOT_GREEN":
