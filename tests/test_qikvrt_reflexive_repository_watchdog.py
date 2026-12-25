@@ -940,6 +940,7 @@ class JobReadbackBudgetTests(unittest.TestCase):
         # Older than the latest terminal runs, but still active: must be read.
         runs[0]["status"] = "in_progress"
         runs[0]["conclusion"] = None
+        runs.reverse()   # GitHub returns the newest run first
         return [{"total_count": 213, "workflow_runs": runs[start:start + 100]}
                 for start in range(0, 213, 100)]
 

@@ -10,10 +10,13 @@ item. It never executes or mutates anything; it only reads the backlog and
 decides what comes next.
 
 Invariant: only items with actor == "assistant" AND gate == "none" are eligible
-for autonomous execution. Owner-gated items (credentialed, production, host, or
-cross-client) are surfaced for the human, never auto-run. This keeps the loop
-self-advancing within an authorized session without becoming an unattended
-writer or crossing a production boundary.
+for autonomous execution. Items the host-independent Mega-ST executor admits
+(its own runner_executable: granted, no gate, runner capability, allow-listed
+handler) are routed to it as "megast_executor" instead of being held (#924); a
+missing physical host never holds them. Owner-gated items (credentialed,
+production, host) and anything the executor refuses are surfaced for the human,
+never auto-run. The selector executes nothing; the executor's single writer
+lease, receipts and retry timing stay where they are.
 """
 from __future__ import annotations
 
@@ -55,6 +58,39 @@ def is_auto_executable(item):
             and item.get("gate", "none") == "none")
 
 
+_EXECUTOR = None
+
+
+def _executor():
+    """The backlog executor, loaded once; its admission rule is reused, never copied."""
+    global _EXECUTOR
+    if _EXECUTOR is None:
+        import importlib.util
+        import sys as _sys
+        name = "qikvrt_backlog_executor_admission"
+        spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "tools", "qikvrt_backlog_executor.py"))
+        module = importlib.util.module_from_spec(spec)
+        _sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            _sys.modules.pop(name, None)
+            raise
+        _EXECUTOR = module
+    return _EXECUTOR
+
+
+def megast_routable(item):
+    """True when the host-independent Mega-ST executor admits the item (#924).
+
+    The decision is the executor's own runner_executable: granted authorization, no gate, a runner
+    capability and an allow-listed handler. Dependencies are checked by is_actionable, durable receipts
+    by overlay, retry timing and the single writer lease by the executor's claim -- this selector only
+    routes, it never executes.
+    """
+    return bool(_executor().runner_executable(item))
+
+
 def surface_reason(item):
     """Why an actionable item is NOT auto-executable -- one precise axis, never a blunt bucket."""
     if item.get("gate", "none") == "human_production":
@@ -63,6 +99,8 @@ def surface_reason(item):
         return "requires_owner_decision"
     cap = item.get("capability", "in_session")
     if cap != "in_session":
+        if megast_routable(item):
+            return "routed_to_megast:" + cap
         return "blocked_capability:" + cap
     return "ready"
 
@@ -75,11 +113,16 @@ def select(items):
     index = _by_id(items)
     actionable = [it for it in items if is_actionable(it, index)]
     auto = sorted((it for it in actionable if is_auto_executable(it)), key=_rank)
-    surfaced = sorted((it for it in actionable if not is_auto_executable(it)), key=_rank)
+    pending = [it for it in actionable if not is_auto_executable(it)]
+    routed = sorted((it for it in pending if megast_routable(it)), key=_rank)
+    surfaced = sorted((it for it in pending if not megast_routable(it)), key=_rank)
     next_auto = auto[0] if auto else None
+    next_megast = routed[0] if routed else None
     next_surfaced = surfaced[0] if surfaced else None
     if next_auto:
         dispatch = "assistant_may_proceed"
+    elif next_megast:
+        dispatch = "megast_executor"
     elif next_surfaced:
         dispatch = surface_reason(next_surfaced)
     else:
@@ -88,17 +131,21 @@ def select(items):
         "schema": "qikvrt_backlog_selection_v2",
         "dispatch": dispatch,
         "next_auto_item": next_auto,
+        "next_megast_item": next_megast,
+        "routed": [{"id": it["id"], "title": it.get("title"), "reason": surface_reason(it)} for it in routed],
         "next_surfaced_item": next_surfaced,
         "next_surfaced_reason": surface_reason(next_surfaced) if next_surfaced else None,
         "surfaced": [{"id": it["id"], "title": it.get("title"), "reason": surface_reason(it)} for it in surfaced],
         "counts": {
             "open": sum(1 for it in items if it.get("status") == "open"),
             "actionable_auto": len(auto),
+            "actionable_megast": len(routed),
             "actionable_surfaced": len(surfaced),
             "done": sum(1 for it in items if it.get("status") == "done"),
         },
         "invariant": ("Auto-execution requires authorization=granted AND capability=in_session AND gate=none, "
-                      "in an authorized session. A human_production gate needs human authorization at execution "
+                      "in an authorized session. Items the Mega-ST executor admits (runner_executable) are routed "
+                      "to it, never held. A human_production gate needs human authorization at execution "
                       "time; prior authorization alone never satisfies it. No unattended out-of-session writer."),
     }
 
@@ -165,6 +212,9 @@ def main(argv):
         print(f"  next (autonomous): {na['id']} — {na['title']}")
     else:
         print("  next (autonomous): none")
+    nm = sel["next_megast_item"]
+    if nm:
+        print(f"  next (Mega ST):    {nm['id']} — {nm['title']} [{surface_reason(nm)}]")
     if ns:
         print(f"  next (surfaced):   {ns['id']} — {ns['title']} [{sel['next_surfaced_reason']}]")
     for s in sel["surfaced"]:

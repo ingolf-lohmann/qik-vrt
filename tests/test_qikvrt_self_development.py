@@ -28,6 +28,7 @@ class Fixture(unittest.TestCase):
                            "tools/qikvrt_integrity.py": "",
                            chain.TASKS: json.dumps({"schema": chain.SCHEMA, "tasks": [
                                {"id": "T", "title": "t", "goal": "f returns 2", "allowed_paths": ["tools/x.py"],
+                                "importance": 3, "importance_reason": "r",
                                 "acceptance_test": "self_development/acceptance/t.py"}]}),
                            **{g: "old\n" for g in chain.GENERATED}}.items():
             target = self.root / path
@@ -106,9 +107,9 @@ class Chain(Fixture):
         self.assertEqual(chain.select(self.root, {}, 7)["task"]["branch"], name)
         for state in ("closed", "none"):    # a closed pull request is a decision, not an outdated one
             self.assertEqual(chain.select(self.root, {name: state}, 0),
-                             {"tasks": {"T": "PUBLISHED_" + state.upper()}, "task": None, "more": False})
+                             {"tasks": {"T": "PUBLISHED_" + state.upper()}, "task": None, "more": False, "ranking": []})
         (self.root / "tools/x.py").write_text("def f():\n    return 2\n")
-        self.assertEqual(chain.select(self.root, {name: "open"}, 0), {"tasks": {"T": "FULFILLED"}, "task": None, "more": False})
+        self.assertEqual(chain.select(self.root, {name: "open"}, 0), {"tasks": {"T": "FULFILLED"}, "task": None, "more": False, "ranking": []})
 
     def test_outdated_pull_request_is_brought_to_the_new_main_without_a_model(self):
         opened = lambda r, m, path, p=None: [] if m == "GET" else {"number": 5, "html_url": "u"}
@@ -140,6 +141,37 @@ class Chain(Fixture):
         self.assertEqual(self.git("diff", "--name-only", main, again["head"]).split(), ["tools/x.py"])
         self.git("reset", "-q", "--hard", main)
         self.assertEqual(chain.select(self.root, {name: "open"}, 0)["tasks"], {"T": "PUBLISHED_OPEN"})
+
+    def test_order_follows_importance_times_measured_urgency(self):
+        tasks = [{"id": i, "importance": n, "importance_reason": "r", **({"signal": s} if s else {})}
+                 for i, n, s in (("A", 3, None), ("B", 5, "w"), ("C", 3, "v"), ("D", 5, None), ("E", 1, "w"))]
+        ranked = chain.rank(tasks, {"w": 444, "v": 7})
+        self.assertEqual([(t["id"], t["priority"]["score"]) for t in ranked], [("B", 25), ("C", 9), ("D", 5), ("E", 5), ("A", 3)])
+        self.assertEqual([chain.urgency(n) for n in (None, 0, 1, 5, 20, 100, 444)], [0, 0, 1, 2, 3, 4, 4])
+        # The same tasks, a calm repository: importance alone decides.
+        self.assertEqual([t["id"] for t in chain.rank(tasks, {"w": 0, "v": 0})], ["B", "D", "A", "C", "E"])
+
+    def test_a_new_assessment_does_not_make_published_work_new(self):
+        name = chain.branch(self.root, self.task)
+        self.assertEqual(chain.branch(self.root, dict(self.task, importance=5, importance_reason="x", signal="w")), name)
+        self.assertNotEqual(chain.branch(self.root, dict(self.task, goal="another")), name)
+
+    def test_a_hard_task_gives_way_after_a_failed_attempt(self):
+        conclusions = lambda *c: lambda *_: {"workflow_runs": [{"conclusion": x} for x in c]}
+        self.assertEqual(chain.failed_in_a_row(conclusions("failure", "cancelled", "failure", "success", "failure"), "o/r"), 2)
+        self.assertEqual(chain.failed_in_a_row(conclusions("success"), "o/r"), 0)
+        data = json.loads((self.root / chain.TASKS).read_text())
+        data["tasks"].append(dict(data["tasks"][0], id="U", importance=5))
+        (self.root / chain.TASKS).write_text(json.dumps(data))
+        self.assertEqual([chain.select(self.root, {}, n)["task"]["id"] for n in (0, 1, 2)], ["U", "T", "U"])
+
+    def test_unmeasured_urgency_is_said_not_invented(self):
+        def refuse(*_):
+            raise chain.Hold("403")
+        self.assertEqual(chain.measured_failures(refuse, "o/r", [{"signal": "w"}, {}], chain.dt.datetime(2026, 12, 25)), {"w": None})
+        text = chain.table(json.dumps([t["priority"] for t in chain.rank(
+            [{"id": "A", "importance": 2, "importance_reason": "r", "signal": "w"}], {"w": None})]))
+        self.assertIn("nicht gemessen", text)
 
     def test_closed_pull_request_is_never_reopened(self):
         with self.assertRaisesRegex(chain.Hold, "PULL_REQUEST_WAS_CLOSED"):
@@ -188,6 +220,25 @@ class Chain(Fixture):
         self.assertEqual(calls[1][2], {"ref": result["branch"]})
         self.assertNotIn("```x", calls[0][2]["body"])
 
+    def test_landing_waits_for_all_checks_and_starts_the_merge_once(self):
+        def runs(*items):
+            return {"check_runs": [{"name": n, "status": s, "conclusion": c, "app": {"id": 15368}} for n, s, c in items]}
+        observed = [runs(("test", "in_progress", None)), runs(("test", "completed", "success"), ("s1", "in_progress", None)),
+                    runs(("test", "completed", "success"), ("s1", "completed", "success"))]
+        prs = [{"state": "open", "head": {"sha": "h"}}] * 4 + [{"state": "closed", "merged": True, "head": {"sha": "h"}}]
+        posts = []
+
+        def call(repository, method, path, payload=None):
+            if method == "POST":
+                posts.append(path)
+                return {}
+            return prs.pop(0) if path.startswith("pulls/") else observed.pop(0)
+        out = chain.land(call, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)
+        self.assertEqual((out["state"], posts), ("MERGED", ["actions/workflows/qikvrt_auto_merge.yml/dispatches"]))
+        red = lambda r, m, path, p=None: ({"state": "open", "head": {"sha": "h"}} if path.startswith("pulls/")
+                                          else runs(("test", "completed", "failure")))
+        self.assertEqual(chain.land(red, "o/r", {"pull_request": 5, "head": "h"}, wait=lambda s: None)["state"], "TEST_RED")
+
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
         def call(repository, method, path, payload=None):
             if method == "GET":
@@ -219,7 +270,7 @@ class Repository(unittest.TestCase):
             if name != "select":                      # reads the state of its own pull requests
                 self.assertNotIn("github.token", part)
         self.assertIn("contents: write", jobs["publish"])
-        for forbidden in ("schedule:", "push:", "/merge", "secrets.", "pull_request:"):
+        for forbidden in ("secrets.", "schedule:", "push:", "/merge", "pull_request:"):
             self.assertNotIn(forbidden, text)
 
 

@@ -20,9 +20,21 @@ def items(*it):
 
 
 def I(id, authorization="granted", capability="in_session", gate="none",
-      status="open", prio=1, blocked_by=None):
-    return {"id": id, "authorization": authorization, "capability": capability, "gate": gate,
-            "status": status, "priority": prio, "blocked_by": blocked_by or [], "title": id}
+      status="open", prio=1, blocked_by=None, handler=None, activation=None):
+    it = {"id": id, "authorization": authorization, "capability": capability, "gate": gate,
+          "status": status, "priority": prio, "blocked_by": blocked_by or [], "title": id}
+    if handler:
+        it["runner_handler"] = handler
+    if activation:
+        it["activation"] = activation
+    return it
+
+
+def _load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_REPO, *rel.split("/")))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class TestSelector(unittest.TestCase):
@@ -72,7 +84,7 @@ class TestRealBacklog(unittest.TestCase):
     def test_selects_without_error(self):
         d = sel.select(self.items)["dispatch"]
         self.assertTrue(
-            d in ("assistant_may_proceed", "human_production_gate",
+            d in ("assistant_may_proceed", "megast_executor", "human_production_gate",
                   "requires_owner_decision", "backlog_complete")
             or d.startswith("blocked_capability:"),
             f"unexpected dispatch: {d}")
@@ -89,6 +101,76 @@ class TestRealBacklog(unittest.TestCase):
     def test_cross_client_is_capability_blocked(self):
         self.assertEqual(self.ix["O4"]["authorization"], "granted")
         self.assertEqual(self.ix["O4"]["capability"], "needs_cross_client_tool")
+
+
+class MegaSTRouting(unittest.TestCase):
+    """#924: host-independent work the Mega-ST executor admits is routed there, never held."""
+
+    def setUp(self):
+        self.bx = _load("bx_routing", "tools/qikvrt_backlog_executor.py")
+        self.mx = _load("mx_routing", "tools/qikvrt_megast_executor.py")
+
+    def test_admitted_megast_item_is_routed_while_the_host_is_down(self):
+        r = sel.select(items(I("H", prio=1, capability="needs_host"),
+                             I("E", prio=2, capability="needs_megast", handler="m68k_program_conformance")))
+        self.assertEqual(r["dispatch"], "megast_executor")
+        self.assertEqual(r["next_megast_item"]["id"], "E")
+        self.assertEqual([x["id"] for x in r["routed"]], ["E"])
+        self.assertEqual(sel.surface_reason(r["next_megast_item"]), "routed_to_megast:needs_megast")
+        self.assertEqual(r["next_surfaced_item"]["id"], "H")  # the host item is still surfaced, not hidden
+
+    def test_every_runner_capability_routes_with_an_admitted_handler(self):
+        for cap in sorted(self.bx.RUNNER_CAPABILITIES):
+            handler = sorted(self.bx.HANDLERS)[0]
+            self.assertEqual(sel.surface_reason(I("X", capability=cap, handler=handler)), "routed_to_megast:" + cap)
+
+    def test_unknown_handler_stays_blocked(self):
+        it = I("E", capability="needs_megast", handler="not_a_handler")
+        self.assertEqual(sel.surface_reason(it), "blocked_capability:needs_megast")
+        self.assertEqual(sel.select(items(it))["dispatch"], "blocked_capability:needs_megast")
+
+    def test_missing_handler_stays_blocked(self):
+        self.assertEqual(sel.surface_reason(I("E", capability="needs_megast")), "blocked_capability:needs_megast")
+
+    def test_missing_authorization_is_never_routed(self):
+        it = I("E", authorization="owner_decision_required", capability="needs_megast", handler="m68k_program_conformance")
+        self.assertEqual(sel.select(items(it))["dispatch"], "requires_owner_decision")
+
+    def test_human_production_gate_is_never_routed(self):
+        it = I("E", gate="human_production", capability="needs_megast", handler="m68k_program_conformance")
+        self.assertEqual(sel.select(items(it))["dispatch"], "human_production_gate")
+
+    def test_open_dependency_is_never_routed(self):
+        r = sel.select(items(I("R2", capability="needs_megast", handler="falsification_probe", blocked_by=["R1"]),
+                             I("R1", capability="needs_host")))
+        self.assertNotIn("R2", [x["id"] for x in r["routed"]])
+        self.assertNotEqual(r["dispatch"], "megast_executor")
+
+    def test_stale_receipt_does_not_complete_a_changed_item(self):
+        it = I("E", capability="needs_megast", handler="m68k_program_conformance")
+        receipt = {"schema": self.bx.RECEIPT_SCHEMA, "state": "DONE", "item_id": "E",
+                   "item_digest": self.bx.item_digest(dict(it, title="before the change"))}
+        view = self.bx.overlay([it], [receipt])
+        self.assertEqual(sel.select(view)["dispatch"], "megast_executor")
+
+    def test_in_session_work_still_comes_first(self):
+        r = sel.select(items(I("A", prio=9), I("E", prio=1, capability="needs_megast", handler="m68k_program_conformance")))
+        self.assertEqual(r["dispatch"], "assistant_may_proceed")
+        self.assertEqual(r["next_megast_item"]["id"], "E")
+
+    def test_routing_is_exactly_what_the_executor_accepts(self):
+        # The selector reuses runner_executable; it never routes what the executor would refuse, nor holds what it takes.
+        with open(sel.DEFAULT_BACKLOG, encoding="utf-8") as fh:
+            real = json.load(fh)["items"]
+        synthetic = [I("E", capability="needs_megast", handler="m68k_program_conformance"),
+                     I("U", capability="needs_megast", handler="unknown"),
+                     I("G", gate="human_production", capability="needs_megast", handler="falsification_probe"),
+                     I("C", capability="needs_megast", handler="falsification_probe", activation="clock")]
+        now = self.mx.parse_time("2026-12-25T12:00:00Z")
+        for backlog in (real, synthetic):
+            routed = {x["id"] for x in sel.select(backlog)["routed"]}
+            accepted = {x["id"] for x in self.mx.ready_items(backlog, {}, now, clock=True)}
+            self.assertEqual(routed, accepted)
 
 
 if __name__ == "__main__":
