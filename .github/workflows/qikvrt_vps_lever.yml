@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+name: QIKVRT VPS lever
+
+# The Owner's production lever (Owner, 25.12.2026 18:38: "du bist mein
+# Produktionshebel"): runs runtime/self-host/vps-install.sh of exact main on
+# the Owner's VPS over SSH and reads the result back from outside.
+#
+# Started explicitly only. Protected inputs come from the environment
+# qikvrt-production and never reach the log:
+#   secret   QIKVRT_VPS_SSH_KEY        private key authorised for root on the VPS, or
+#   secret   QIKVRT_VPS_ROOT_PASSWORD  the root password (used only if no key is set)
+# Address and host-key pin come from the repository (runtime/self-host/vps-target.json:
+# the Owner's address of 26.10.2026 and the SSH host-key fingerprint observed from a
+# GitHub runner) unless the variables QIKVRT_VPS_HOST / QIKVRT_VPS_HOST_KEY_SHA256 override them.
+# It never sends anything to a host whose key does not match the pin.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "fingerprint | status | install | remove"
+        required: true
+        default: status
+        type: choice
+        options: [fingerprint, status, install, remove]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-vps-lever-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  lever:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: qikvrt-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Pull the lever
+        env:
+          OPERATION: ${{ inputs.operation }}
+          VPS_HOST: ${{ vars.QIKVRT_VPS_HOST }}
+          VPS_FPR: ${{ vars.QIKVRT_VPS_HOST_KEY_SHA256 }}
+          VPS_KEY: ${{ secrets.QIKVRT_VPS_SSH_KEY }}
+          VPS_PASSWORD: ${{ secrets.QIKVRT_VPS_ROOT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          hold() { echo "HOLD $*"; exit 2; }
+          target=runtime/self-host/vps-target.json
+          [ -n "$VPS_HOST" ] || VPS_HOST=$(python3 -c "import json;print(json.load(open('$target'))['host'])")
+          [ -n "$VPS_FPR" ] || VPS_FPR=$(python3 -c "import json;print(json.load(open('$target')).get('host_key_sha256') or '')")
+          [[ "$VPS_HOST" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || hold "VPS_HOST_INVALID"
+          test -f runtime/self-host/vps-install.sh || hold "VPS_INSTALL_SCRIPT_NOT_ON_MAIN"
+          private="$RUNNER_TEMP/vps"; mkdir -m 700 "$private"; trap 'rm -rf "$private"' EXIT
+          # host key: scan, then accept only the pinned fingerprint
+          ssh-keyscan -T 15 -t ed25519 "$VPS_HOST" 2>/dev/null > "$private/scan" || true
+          test -s "$private/scan" || hold "VPS_SSH_UNREACHABLE $VPS_HOST:22"
+          seen=$(ssh-keygen -lf "$private/scan" -E sha256 | awk '{print $2}')
+          echo "VPS_HOST_KEY_SHA256 $seen"
+          if [ "$OPERATION" = fingerprint ]; then echo "Pin it as host_key_sha256 in $target."; exit 0; fi
+          [ -n "$VPS_FPR" ] || hold "VPS_HOST_KEY_NOT_PINNED (run operation fingerprint, then pin it in $target)"
+          [ "$seen" = "$VPS_FPR" ] || hold "VPS_HOST_KEY_MISMATCH: pinned $VPS_FPR, seen $seen; nothing was sent"
+          cp "$private/scan" "$private/known_hosts"
+          opts=(-o UserKnownHostsFile="$private/known_hosts" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o BatchMode=no)
+          if [ -n "$VPS_KEY" ]; then
+            printf '%s\n' "$VPS_KEY" > "$private/key"; chmod 600 "$private/key"
+            ssh_run() { ssh "${opts[@]}" -o BatchMode=yes -i "$private/key" "root@$VPS_HOST" "$@"; }
+            scp_put() { scp "${opts[@]}" -o BatchMode=yes -i "$private/key" "$1" "root@$VPS_HOST:$2"; }
+          elif [ -n "$VPS_PASSWORD" ]; then
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$VPS_PASSWORD"
+            ssh_run() { sshpass -e ssh "${opts[@]}" -o PubkeyAuthentication=no "root@$VPS_HOST" "$@"; }
+            scp_put() { sshpass -e scp "${opts[@]}" -o PubkeyAuthentication=no "$1" "root@$VPS_HOST:$2"; }
+          else
+            hold "NO_VPS_CREDENTIAL (secret QIKVRT_VPS_SSH_KEY or QIKVRT_VPS_ROOT_PASSWORD in environment qikvrt-production)"
+          fi
+          head=$(git rev-parse HEAD); echo "MAIN_HEAD $head"
+          scp_put runtime/self-host/vps-install.sh /root/qikvrt-vps-install.sh
+          case "$OPERATION" in
+            status)  ssh_run sh /root/qikvrt-vps-install.sh --status ;;
+            install) ssh_run sh /root/qikvrt-vps-install.sh ;;
+            remove)  ssh_run sh /root/qikvrt-vps-install.sh --remove ;;
+          esac
+          # independent readback from outside, by address (DNS may still point elsewhere)
+          if [ "$OPERATION" = install ] || [ "$OPERATION" = status ]; then
+            code=$(curl -s -o "$private/page" -w '%{http_code}' --max-time 20 -H 'Host: raumzeitterminal.de' "http://$VPS_HOST/" || true)
+            echo "READBACK http://$VPS_HOST/ (Host raumzeitterminal.de): HTTP $code, $(wc -c < "$private/page" 2>/dev/null || echo 0) bytes"
+            dns=$(getent ahostsv4 raumzeitterminal.de | awk 'NR==1{print $1}')
+            echo "DNS raumzeitterminal.de -> ${dns:-none} (VPS $VPS_HOST)"
+          fi
