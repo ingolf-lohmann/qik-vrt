@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
                     out["status_refusal"] = str(exc)[:120]
         else:
             out = promote(api, args.pr, _sha(args.head, "head"))
-    except QueueHold as exc:
+    except (QueueHold, ApiError) as exc:
         print(json.dumps({"state": "HOLD", "reason": str(exc)}))
         return 1
     print(json.dumps({k: v for k, v in out.items() if k != "state"} | (
