@@ -153,8 +153,12 @@ def from_eap_receipt(eap_receipt: Mapping[str, Any], emp_receipt: Mapping[str, A
     delivered = eap_receipt.get("durable_persisted") is True
     received = eap_receipt.get("independent_sqlite_readback") is True
     applied = bool(emp_receipt) and emp_receipt.get("effect_ack_done") is True
+    # The independent issuer is the EAP LEDGER (which durably persisted and
+    # independently read the event back), never the submitting principal -- the
+    # principal is the participant, so using it would be self-certification.
     return {"schema": RECEIPT_SCHEMA, "participant_id": participant_id,
-            "participant_kind": participant_kind, "issuer_id": eap_receipt.get("principal") or eap_receipt.get("ledger_id"),
+            "participant_kind": participant_kind,
+            "issuer_id": eap_receipt.get("ledger_id") or "qikvrt-eap-ledger",
             "rule_version": rule_version, "rule_digest": rule_digest,
             "authority_head": authority_head, "authority_tree": authority_tree,
             "source_refs": list(source_refs), "issued_at": issued_at, "work_unit_id": work_unit_id,
