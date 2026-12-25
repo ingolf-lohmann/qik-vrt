@@ -113,7 +113,9 @@ def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) ->
     try:
         claim = fence.acquire(api, plan, run_id)
     except RuntimeError as exc:
-        raise RequestBlocked("WRITER_ADMISSION_REFUSED:" + str(exc)) from exc
+        cause = getattr(exc, "cause", None)
+        raise RequestBlocked("WRITER_ADMISSION_REFUSED:" + str(exc)
+                             + (f";cause={cause}" if cause else "")) from exc
     plan.update(writer_claim=claim["writer_claim"], control_sha=claim["control_sha"])
     effect_ref = EFFECT_PREFIX + f"{plan['selected']['pull_request']}/{run_id}"
     try:

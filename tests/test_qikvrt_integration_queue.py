@@ -289,22 +289,25 @@ class GitTransportTests(unittest.TestCase):
                                  check=True, capture_output=True, text=True).stdout.strip()
             self.assertEqual(tip, second)
 
-    def test_a_runner_without_git_identity_can_write_the_queue(self):
+
+
+    def test_publish_needs_no_git_identity_on_the_runner(self):
+        """2026-12-25 11:27 UTC: commit-tree on a runner failed with "empty ident name"."""
         import os
         import subprocess
         import tempfile
+        from unittest import mock
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            (root / "config").write_text("[user]\n\tuseConfigOnly = true\n[init]\n\tdefaultBranch = main\n", encoding="utf-8")
-            env = {"PATH": os.environ["PATH"], "HOME": directory, "GIT_CONFIG_GLOBAL": str(root / "config"), "GIT_CONFIG_NOSYSTEM": "1"}
-            with mock.patch.dict(os.environ, env, clear=True):
-                subprocess.run(["git", "init", "-q", "--bare", str(root / "remote")], check=True)
-                subprocess.run(["git", "clone", "-q", str(root / "remote"), str(root / "work")], check=True, capture_output=True)
-                commit = q.GhApi("o/r", str(root / "work")).publish(None, "state")
-                who = subprocess.run(["git", "-C", str(root / "work"), "log", "-1", "--format=%cn", commit],
-                                     check=True, capture_output=True, text=True).stdout.strip()
-        self.assertEqual(who, "github-actions[bot]")
-
+            subprocess.run(["git", "init", "-q", "--bare", str(root / "origin.git")], check=True)
+            subprocess.run(["git", "init", "-q", str(root / "a")], check=True)
+            self.git(root / "a", "remote", "add", "origin", str(root / "origin.git"))
+            bare = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR", "GIT_COMMITTER", "EMAIL"))}
+            bare.update(HOME=str(root), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            with mock.patch.dict(os.environ, bare, clear=True):
+                commit = q.GhApi("o/r", str(root / "a")).publish(None, '{"epoch":1}')
+            self.assertEqual(self.git(root / "a", "log", "-1", "--format=%an <%ae>", commit),
+                             "%s <%s>" % q.QUEUE_IDENTITY)
 
 if __name__ == "__main__":
     unittest.main()

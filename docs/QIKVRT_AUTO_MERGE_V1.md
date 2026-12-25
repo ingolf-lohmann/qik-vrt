@@ -35,4 +35,4 @@ Bei PR 914 setzte der Ausführer den Pflichtstatus selbst, der Merge scheiterte 
 
 ## Stand
 
-`AUTO_MERGE_VERIFIED=false`, bis ein Merge dieses Ausführers auf `main` zurückgelesen ist.
+`AUTO_MERGE_VERIFIED=true` für einen Fall: PR 922 hat der Ausführer am 25.12.2026 um 12:10 UTC als `github-actions[bot]` nach der stehenden Regel gemergt, `main` = `fbc2c1d9`, Tree gleich dem geprüften Head. Den Platz in der Schlange hatte zuvor eine Sitzung belegt; einen PR, den das Repository selbst eröffnet hat, hat der Ausführer noch nicht gemergt.
