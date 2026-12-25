@@ -1,0 +1,45 @@
+name: QIKVRT automatic merge
+
+# Executes the Owner's standing decision OWNER-CONFLICT-FREE-GREEN-MERGE-20261028: what is conflict-free and
+# green is merged without asking again (docs/QIKVRT_AUTO_MERGE_V1.md). The ruleset of main stays in force.
+
+on:
+  workflow_run:
+    workflows: ["QIKVRT CI", "QIKVRT requested review executor", "QIKVRT watchdog periodic wakeup"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qikvrt-auto-merge${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    # A red run cannot have made a pull request green; idle completions did nothing.
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'ingolf-lohmann/qik-vrt' &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write # asks the gate for its status, wakes the self-development chain
+      checks: read
+      contents: write # the merge and the integration queue
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Merge the oldest pull request the standing rule covers
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_auto_merge.py execute
+      - name: Let the repository continue on the new main
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main

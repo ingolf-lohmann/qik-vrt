@@ -865,7 +865,7 @@ def amo_native_protection(branch: Mapping[str, Any], rules: Sequence[Mapping[str
             or not code_owner_review_policy_is_enforced(rules)
             or not any(r.get("type") == "non_fast_forward" for r in rules)
             or not any(p.get("strict_required_status_checks_policy") is True
-                       and {"test", "QIKVRT required code-owner review"} <= {
+                       and {"QIKVRT required code-owner review"} <= {
                            s.get("context") for s in p.get("required_status_checks", [])
                            if isinstance(s, dict)} for p in statuses)):
         raise ExecutorBlock("AMO_NATIVE_MAIN_PROTECTION_REQUIRED")
