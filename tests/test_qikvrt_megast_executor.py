@@ -541,6 +541,23 @@ class RecursiveBindingRecovery(unittest.TestCase):
         idle = M.classify_idle([item], stale_yes, self.NOW, nodes=self.nodes(), bindings=[b])
         self.assertFalse([p for p in idle["proposed_recovery"] if p["id"].startswith("DELEGATE:")])
 
+    def test_second_observation_compares_in_place_executability(self):
+        # the cause only carries `holds`; an answer that loses in-place execution between
+        # execute and verify must not become a DONE receipt that triggers a delegation
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        item = M.backlog.recovery_item(b, b["holders"][0])
+
+        def ctx(holds, in_place):
+            raw = json.dumps({"schema": M.backlog.REPLY_SCHEMA, "binding": b["id"], "peer": "codex",
+                              "query_sha256": item["runner_args"]["query_sha256"],
+                              "holds": holds, "can_execute_in_place": in_place}).encode()
+            return {"peer_refs": lambda channel: [("r", "1" * 40)], "peer_file": lambda commit, path: raw}
+
+        for first in ((True, True), (True, False), (False, False)):
+            receipt = M.backlog.handle_peer_binding_readback(item, ctx(*first))
+            for second in ((True, True), (True, False), (False, False)):
+                self.assertEqual(M.backlog.reobserve(item, receipt, ctx(*second))["same"], first == second)
+
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])
         self.assertEqual(self.state(b)["system_wide"], "EXHAUSTED_SYSTEM_WIDE_VERIFIED")

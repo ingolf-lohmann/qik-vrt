@@ -489,7 +489,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
-            "falsification_probe": ("probe_sha256",)}.get(name, ())
+            "falsification_probe": ("probe_sha256",),
+            "peer_binding_readback": ("holds", "can_execute_in_place")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
