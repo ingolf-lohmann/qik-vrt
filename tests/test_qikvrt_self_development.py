@@ -219,7 +219,9 @@ class Repository(unittest.TestCase):
             if name != "select":                      # reads the state of its own pull requests
                 self.assertNotIn("github.token", part)
         self.assertIn("contents: write", jobs["publish"])
-        for forbidden in ("schedule:", "push:", "/merge", "secrets.", "pull_request:"):
+        self.assertEqual(text.count("secrets."), 1)
+        self.assertIn("secrets.QIKVRT_APP_PRIVATE_KEY", jobs["publish"])      # never near the model
+        for forbidden in ("schedule:", "push:", "/merge", "pull_request:"):
             self.assertNotIn(forbidden, text)
 
 

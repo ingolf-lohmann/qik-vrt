@@ -216,6 +216,8 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
         return result
     # GitHub holds the pull_request runs of the workflow token until a person with write access admits them.
     # The dispatched run shows the result before that decision; it does not satisfy the ruleset (#912).
+    if os.environ.get("QIKVRT_APP") == "true":
+        return result   # the App's pull request starts its own checks
     for workflow, inputs in (("qikvrt_ci.yml", None), ("qikvrt_requested_review_executor.yml", {"pr": str(opened["number"])})):
         try:
             call(repository, "POST", f"actions/workflows/{workflow}/dispatches",
