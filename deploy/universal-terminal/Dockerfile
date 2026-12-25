@@ -6,8 +6,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /src
 COPY deploy/universal-terminal/qikvrt_ip_bootstrap.c /src/qikvrt_ip_bootstrap.c
 COPY src/cloud_transputer/m68k_contract_probe.c /src/m68k_contract_probe.c
+# QKC1 codec core (ANSI C, C90): native tool and library, and a 68000 build.
+# The 68000 is 32-bit big-endian; the core codes bit-identically there.
+COPY include/qikvrt/qkc.h include/qikvrt/qkc_tables.h /src/include/qikvrt/
+COPY src/qkc.c src/qkc_cli.c /src/
 RUN set -eux; \
     mkdir -p /out/m68k; \
+    gcc -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 -I/src/include /src/qkc.c /src/qkc_cli.c -o /out/qkc; \
+    gcc -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 -fPIC -shared -I/src/include /src/qkc.c -o /out/libqkc.so; \
+    m68k-linux-gnu-gcc -m68000 -static -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 -I/src/include /src/qkc.c /src/qkc_cli.c -o /out/m68k/qkc; \
+    /out/qkc compress /src/qkc.c /tmp/qkc.qkc; /out/qkc decompress /tmp/qkc.qkc /tmp/qkc.back; cmp /src/qkc.c /tmp/qkc.back; \
+    (cd /out && sha256sum qkc libqkc.so m68k/qkc > /out/m68k/qkc.sha256)
+RUN set -eux; \
     gcc -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 /src/qikvrt_ip_bootstrap.c -o /out/qikvrt-ip-bootstrap; \
     m68k-linux-gnu-gcc -m68000 -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 -c /src/qikvrt_ip_bootstrap.c -o /out/m68k/qikvrt_ip_bootstrap.o; \
     m68k-linux-gnu-gcc -m68000 -static -std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 /src/m68k_contract_probe.c -o /out/qikvrt-m68k-selftest; \
@@ -39,6 +49,9 @@ RUN python3 -B tools/qikvrt_self_host.py firefox-release-provision \
 COPY --from=qikvrt-m68k-builder /out/qikvrt-ip-bootstrap /usr/local/bin/qikvrt-ip-bootstrap
 COPY --from=qikvrt-m68k-builder /out/qikvrt-m68k-selftest /usr/local/bin/qikvrt-m68k-selftest
 COPY --from=qikvrt-m68k-builder /out/m68k /opt/qikvrt/runtime/m68k
+COPY --from=qikvrt-m68k-builder /out/qkc /usr/local/bin/qkc
+# tools/qikvrt_codec.py uses the C core when <repository>/build/libqkc.so exists
+COPY --from=qikvrt-m68k-builder /out/libqkc.so /opt/qikvrt/build/libqkc.so
 RUN mkdir -p /opt/qikvrt/runtime/bootstrap-profile/extensions /opt/qikvrt/runtime/logs \
     /var/lib/qikvrt/profile /var/lib/qikvrt/state /var/lib/qikvrt/smtp /var/lib/qikvrt/ssh \
     /var/lib/qikvrt/postgres /var/lib/qikvrt/mirror /var/lib/qikvrt/personal-posix \

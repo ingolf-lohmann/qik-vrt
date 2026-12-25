@@ -392,6 +392,12 @@ def c_tables() -> str:
             % (LB_MAX, rows(LOG), len(SQUASH), rows(SQUASH)))
 
 
+def hex_tables() -> dict[str, str]:
+    """ROM images for rtl/qkc/: one 16-bit hex word per line ($readmemh)."""
+    return {"qkc_log.hex": "".join("%04x\n" % (v & 0xFFFF) for v in LOG),
+            "qkc_squash.hex": "".join("%04x\n" % v for v in SQUASH)}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -400,6 +406,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("source")
         cmd.add_argument("target")
     sub.add_parser("c-tables")
+    hx = sub.add_parser("hex-tables")
+    hx.add_argument("directory")
     m = sub.add_parser("measure")
     m.add_argument("source")
     m.add_argument("--slices", default="256,1024,4096,16384,65536")
@@ -408,6 +416,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--order", type=int, default=DEFAULT_ORDER)
         cmd.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     args = parser.parse_args(argv)
+    if args.command == "hex-tables":
+        import os
+        for name, text in hex_tables().items():
+            with open(os.path.join(args.directory, name), "w") as handle:
+                handle.write(text)
+        return 0
     if args.command == "c-tables":
         sys.stdout.write(c_tables())
         return 0
