@@ -40,7 +40,8 @@ class FakeAPI:
 
 def ctx(api=None, probe=None):
     c = {"repository": "o/r", "run_id": "1", "main_sha": "s" * 40, "api": api or FakeAPI(),
-         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200}}
+         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200},
+         "origin_direct": lambda host: {"host": host, "addresses": [], "results": [], "all_valid": False}}
     if probe:
         c["probe"] = probe
     return c
@@ -120,6 +121,84 @@ class Origin(unittest.TestCase):
         new = X.run_loop([item], [], ctx(probe=probe))
         self.assertEqual(seen, ["example.test"])
         self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
+
+    def test_endpoint_cert_valid_but_origin_unbound_is_not_done(self):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True, "not_after": "Jan 1 2027"}],
+                                        "all_valid": True}
+        new = X.run_loop([item], [], c)  # valid cert, no provider binding attestation
+        self.assertEqual((new[0]["state"], new[0]["cause"]),
+                         ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+        self.assertFalse(new[0]["findings"]["origin_identity_bound"])
+
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+        cls._sk = Ed25519PrivateKey.generate()
+        cls.PUB = cls._sk.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+
+    def _attest(self, **overrides):
+        att = {"verified": True, "issuer": "ionos", "key_id": "k1", "resource": "vps-42",
+               "addresses": ["203.0.113.9"], "host": "example.test", "obligation": "O1",
+               "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z"}
+        att.update(overrides)
+        att["signature"] = self._sk.sign(X.attest_signing_payload(att)).hex()  # Ed25519 by the issuer's private key
+        return att
+
+    def _run_with_binding(self, binding):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
+        c["origin_binding"] = binding
+        c["origin_trust"] = {"k1": self.PUB}
+        c["now"] = __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc)
+        return X.run_loop([item], [], c)[0]
+
+    def test_fully_verified_attestation_promotes_to_done(self):
+        new = self._run_with_binding(self._attest())
+        self.assertEqual((new["state"], new["cause"]), ("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND"))
+        self.assertTrue(new["findings"]["origin_identity_bound"])
+        self.assertEqual(new["findings"]["origin_binding_reason"], "ORIGIN_BINDING_VERIFIED")
+
+    def test_attestation_fails_closed_per_defect(self):
+        import datetime as _dt
+        cases = {
+            "ATTEST_SIGNATURE_INVALID": {**self._attest(), "signature": "deadbeef"},
+            "ATTEST_CAUSAL_BINDING_MISMATCH": self._attest(obligation="O9"),
+            "ATTEST_EXPIRED_OR_NOT_YET_VALID": self._attest(not_after="2026-02-01T00:00:00Z"),
+            "ATTEST_FIELDS_MISSING": {k: v for k, v in self._attest().items() if k != "resource"},
+            "ATTEST_NOT_ASSERTED_VERIFIED": self._attest(verified=False),
+        }
+        for expected, binding in cases.items():
+            new = self._run_with_binding(binding)
+            self.assertEqual((new["state"], new["cause"]),
+                             ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"), expected)
+            self.assertEqual(new["findings"]["origin_binding_reason"], expected)
+
+    def test_no_trust_root_fails_closed(self):
+        # a valid attest but no reachable trust root (producer) -> not a closed chain
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
+        c["origin_binding"] = self._attest()  # no origin_trust in ctx
+        new = X.run_loop([item], [], c)[0]
+        self.assertEqual(new["findings"]["origin_binding_reason"], "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT")
+        self.assertEqual(new["state"], "ATTEMPTED")
+
+    def test_address_coverage_incomplete_fails_closed(self):
+        ok, reason = X.verify_origin_binding(self._attest(), [{"addresses": ["203.0.113.9", "203.0.113.10"]}],
+                                             "example.test", "O1", {"k1": self.PUB},
+                                             __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc))
+        self.assertEqual((ok, reason), (False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"))
 
 
 class NodeReadback(unittest.TestCase):
