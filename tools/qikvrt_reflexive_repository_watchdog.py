@@ -365,7 +365,8 @@ def collect_runs(*, repository: str, expected_head: str, directory: Path) -> dic
     try:
         first = read(endpoint, 1)
         reported = first["total_count"]
-        visit(None, None, first)
+        newest = max(created(run) for run in first["workflow_runs"]) if first["workflow_runs"] else None
+        visit(None, newest, first)
         if (reported > MAX_RUN_READBACK_PAGES * READBACK_PAGE_SIZE
                 and read(endpoint, 1) != first):
             raise ValueError("READBACK_INVENTORY_CHANGED_OR_TRUNCATED")
