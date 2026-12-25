@@ -27,19 +27,24 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       work: ${{ steps.select.outputs.work }}
+      refresh: ${{ steps.select.outputs.refresh }}
+      more: ${{ steps.select.outputs.more }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Take one task that is red on main and not published yet
+      - name: Take an outdated pull request of its own, else one task that is red on main and not published yet
         id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_self_development.py select --directory "$RUNNER_TEMP/self" --turn "$GITHUB_RUN_NUMBER"
       - if: steps.select.outputs.work == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: self-development-task
+          name: ${{ steps.select.outputs.refresh == 'true' && 'self-development-proposal' || 'self-development-task' }}
           path: ${{ runner.temp }}/self
           if-no-files-found: error
           retention-days: 90
@@ -47,7 +52,7 @@ jobs:
   propose:
     # The only job in which a model runs: read access, and no token in its environment.
     needs: select
-    if: needs.select.outputs.work == 'true'
+    if: needs.select.outputs.work == 'true' && needs.select.outputs.refresh != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -94,7 +99,8 @@ jobs:
 
   verify:
     # Another machine repeats red -> green and the regression, still without write access.
-    needs: propose
+    needs: [select, propose]
+    if: ${{ !cancelled() && (needs.propose.result == 'success' || needs.select.outputs.refresh == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -118,12 +124,13 @@ jobs:
 
   publish:
     # Write access, but nothing the model wrote is executed here.
-    needs: verify
+    needs: [select, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       actions: write # starts the required checks: events of the workflow token start none
-      contents: write # one new branch qikvrt-self/*
+      contents: write # branches qikvrt-self/* only, never forced
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,3 +144,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
+      - name: Continue while there is more work
+        # Only after a publication, so a task the model cannot solve starts no loop.
+        if: needs.select.outputs.more == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main

@@ -36,6 +36,41 @@
    "regression": [
     "tests.test_qikvrt_integration_queue"
    ]
+  },
+  {
+   "id": "D3",
+   "title": "the queue command names a refused GitHub call instead of a traceback",
+   "goal": "In main() of tools/qikvrt_integration_queue.py only QueueHold is handled; an ApiError ends in a traceback. Handle ApiError in the same except clause, so that it also prints the JSON with state HOLD and reason str(exc) and returns 1. Nothing else changes.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "ApiError",
+     "main"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d3_queue_names_api_refusal.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ]
+  },
+  {
+   "id": "D4",
+   "title": "joining the queue twice answers with the place already held",
+   "goal": "In enqueue() of tools/qikvrt_integration_queue.py the result ALREADY_QUEUED has no position. Add the key \"position\" to that returned dict: 0 if the pull request holds the lease, otherwise its 1-based index in state[\"queue\"]. Nothing else changes.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "enqueue"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d4_queue_position_when_already_queued.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ]
   }
  ]
 }
