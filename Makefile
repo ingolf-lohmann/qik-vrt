@@ -336,3 +336,8 @@ qkc-test:
 # coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
 qkc-hw-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+.PHONY: qkc-targets
+# The C core as machine code of each target CPU (cross toolchains + qemu-user)
+qkc-targets:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_codec_targets
