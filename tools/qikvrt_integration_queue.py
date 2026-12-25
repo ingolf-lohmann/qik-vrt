@@ -225,7 +225,8 @@ def _live(lease: Mapping[str, Any] | None, now: dt.datetime) -> bool:
 
 def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[[int], bool] | None = None) -> dict[str, Any]:
     if any(entry["pr"] == pr for entry in state["queue"]) or (state["lease"] or {}).get("pr") == pr:
-        return {"state": state, "result": "ALREADY_QUEUED"}
+        position = 0 if (state["lease"] or {}).get("pr") == pr else state["queue"].index(next(e for e in state["queue"] if e["pr"] == pr)) + 1
+        return {"state": state, "result": "ALREADY_QUEUED", "position": position}
     if is_open is not None:
         state["queue"] = [e for e in state["queue"] if is_open(e["pr"])]
     state["queue"].append({"pr": pr, "enqueued_at": _iso(now)})
