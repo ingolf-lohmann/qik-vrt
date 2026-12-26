@@ -157,7 +157,7 @@ class Control:
 
 def valid_state(state: Any) -> dict[str, Any]:
     if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
-            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "IDLE")
+            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "OPEN", "IDLE")
             or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
         raise Hold("CONTROL_STATE_INVALID")
     if state["phase"] == "CLAIMED":
@@ -367,6 +367,25 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     return sorted(ready, key=backlog.selector._rank)[:limit]
 
 
+def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                  nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
+    # ready_items at the end of time and on a clock tick: everything else that may run at all
+    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
+              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
+              else iso(next_attempt(receipts[it["id"]]))}
+             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
+                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
+    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+
+
+def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
+    """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
+    view = backlog.overlay(items, list(receipts.values()))
+    return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
+
+
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
     if holder["run_id"] == run_id:
         return holder["run_attempt"] < attempt  # an older attempt of this very run is over
@@ -533,22 +552,15 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
     receipts = (state or {}).get("receipts", {})
     ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
     view = backlog.overlay(items, list(receipts.values()))
-    chosen = {it["id"] for it in ready}
-    # ready_items at the end of time and on a clock tick: only the retry interval or the clock holds these back
-    waiting = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
-                "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
-                else iso(next_attempt(receipts[it["id"]]))}
-               for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
-                                     clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
     held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
     return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
             "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
-                        "phase": (state or {}).get("phase"), "writer_active": held},
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
             "next_step": None if not ready else {
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
-            "waiting": sorted(waiting, key=lambda w: (w["not_before"] or "", w["id"])),
+            "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
                              "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
@@ -609,7 +621,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
-        following["phase"] = "IDLE"
+        following["phase"] = resting_phase(items, state["receipts"])
     commit = write(control, before, following)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
@@ -829,7 +841,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
     failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE", "failures": failures,
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
+                                   "phase": resting_phase(items, receipts), "failures": failures,
                                    "receipts": receipts})
     more = bool(ready_items(items, receipts, now))
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,

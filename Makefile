@@ -336,3 +336,11 @@ qkc-test:
 # coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
 qkc-hw-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+# Optional original-user-host adapter: inherited private env must not weaken bind policy.
+.PHONY: original-adapter-systemd-test
+original-adapter-systemd-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_original_adapter_systemd
+
+test: original-adapter-systemd-test
+self-host-test: original-adapter-systemd-test

@@ -156,6 +156,19 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(q.take_turn(self.api, 2, main), "WAITS_BEHIND_PR_1")
         self.assertEqual(q.take_turn(self.api, 1, main), "LEASE_HELD")
 
+    def test_an_unknown_conflict_state_is_asked_again(self):
+        # 26 December 2026, 08:43 UTC: just after a merge #928 read null and held up #959 (run 51923317332).
+        self.api.prs[1]["mergeable"] = None
+        waited = []
+
+        def wait(seconds):
+            waited.append(seconds)
+            self.api.prs[1]["mergeable"] = False
+        self.assertTrue(q._pr_conflicted(self.api, 1, wait))
+        self.assertEqual(len(waited), 1)
+        self.api.prs[1]["mergeable"] = None
+        self.assertFalse(q._pr_conflicted(self.api, 1, waited.append))      # still unknown: nobody is passed
+
     def test_no_self_grant_admission_ignores_the_caller(self):
         self.assertNotIn("caller", inspect.signature(q.admit).parameters)
         self.enqueue(2)
