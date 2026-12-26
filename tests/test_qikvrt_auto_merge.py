@@ -64,16 +64,19 @@ class Fake:
 
 
 class RequiredTest(unittest.TestCase):
-    # These need PyYAML, which the required test does not have.
-    NOT_RUN = {"test_qikvrt_readonly_retry_pins", "test_qikvrt_storm_consumer_guards",
-               "test_qikvrt_storm_noop_credential_hold"}
+    # They need xml2rfc, Node 24 with Python 3.12, or minutes of their own; each has a workflow that provides it.
+    OWN_WORKFLOW = {"test_delivery_reporting_proof", "test_ietf_revision_02", "test_ietf_revision_03",
+                    "test_pypdf_runtime_contract", "test_self_host_capture", "test_self_host_firefox",
+                    "test_self_host_systemd", "test_vrtcore_h3_e1_recovery"}
 
-    def test_no_module_of_the_repository_is_missing_from_the_required_test(self):
-        """Merging on green means something only if green ran the tests (26 December 2026: 21 modules were missing)."""
+    def test_no_test_module_is_missing_from_the_required_test(self):
+        """Merging on green means something only if green ran the tests (26 December 2026: 65 modules were missing)."""
         make = (subject.ROOT / "Makefile").read_text(encoding="utf-8")
-        missing = {p.stem for p in (subject.ROOT / "tests").glob("test_qikvrt_*.py")
-                   if not re.search(rf"\btests\.{p.stem}\b", make)}
-        self.assertEqual(missing, self.NOT_RUN)
+        flows = "".join(p.read_text(encoding="utf-8") for p in (subject.ROOT / ".github/workflows").glob("*.yml"))
+        named = lambda name, text: re.search(rf"\btests[./]{name}\b", text)
+        modules = {p.stem for p in (subject.ROOT / "tests").glob("test_*.py")}
+        self.assertEqual({m for m in modules if not named(m, make)}, self.OWN_WORKFLOW)
+        self.assertEqual({m for m in self.OWN_WORKFLOW if not named(m, flows)}, set())
 
 
 class Decision(unittest.TestCase):

@@ -32,7 +32,7 @@ class TestAIEntrypointContinuousOptimization(unittest.TestCase):
 
     def test_each_conforming_bootstrap_runs_one_bounded_pass(self) -> None:
         self.assertIn("Every conforming artificial-cognitive client", self.ai)
-        self.assertIn("one bounded repository-internal optimization pass", self.ai)
+        self.assertIn("a bounded repository-internal optimization pass only after boot readiness and the complete backlog gate", self.ai)
         self.assertIn("qikvrt_autonomous_pre_effect_controller.py check", self.ai)
         self.assertIn("qikvrt_autonomous_pre_effect_controller.py apply", self.ai)
 

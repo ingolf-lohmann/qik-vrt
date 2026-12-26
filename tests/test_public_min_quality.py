@@ -59,9 +59,15 @@ class TestMinimumQuality(unittest.TestCase):
                 problems.append(f"{rel}: missing/empty <title>")
         self.assertEqual(problems, [], "minimum-quality violations:\n" + "\n".join(problems))
 
+    # Frozen bytes bound by the service worker; decision PREDECESSOR_BYTES_RESTORED in
+    # evidence/publication/succession/LEGAL_NOTICE_SUCCESSION_20261222.json: the notice belongs to a regenerated client.
+    FROZEN = {"docs/monitor/offline/index.html"}
+
     def test_every_served_page_has_press_law_footer(self):
         problems = []
         for p in _served_pages():
+            if os.path.relpath(p, _REPO).replace("\\", "/") in self.FROZEN:
+                continue
             with open(p, encoding="utf-8", errors="replace") as fh:
                 s = fh.read()
             rel = os.path.relpath(p, _REPO)
