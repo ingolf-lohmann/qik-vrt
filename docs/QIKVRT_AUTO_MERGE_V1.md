@@ -29,6 +29,12 @@ Stattdessen prüft das Tor den Test selbst: Es meldet für **jede** Grundlage, a
 
 Grenzen: Das Vertrauen liegt damit beim Tor-Status allein; wer Statusmeldungen schreiben darf, könnte ihn setzen, wie bisher. Das Workflow-Token darf keine PRs mergen, die Workflow-Dateien ändern; sie brauchen weiter einen Benutzer.
 
+## Ein Schreiber zur Zeit
+
+Hält ein anderer PR den gültigen Platz in der Integrationsschlange, meldet das Tor `LEASE_HELD_BY_PR_<n>` statt Erfolg. Der Platz endet nach spätestens 45 Minuten ohne Verlängerung; danach entscheidet ein neuer Lauf des Tors. Anlass: Am 26.12.2026 überholten #954, #960 und #962 an der Schlange vorbei geprüfte PRs, die dadurch ihren Test verloren.
+
+Grenze: Ein Erfolg, den das Tor vor der Vergabe des Platzes gemeldet hat, bleibt stehen.
+
 ## Erster Einsatz, 25.12.2026
 
 Bei PR 914 setzte der Ausführer den Pflichtstatus selbst, der Merge scheiterte dann an ihm selbst: Dem Runner fehlte eine Git-Identität für die Integrationsschlange (Lauf 51777715717), und zwei Läufe gaben bei erschöpftem Stundenkontingent von GitHub auf (51778022989, 51778030123). Beides ist behoben: Der Ausführer schreibt als `github-actions[bot]` und wartet bis zur angekündigten Erneuerung des Kontingents. PR 914 hat danach eine beauftragte Sitzung gemergt, nicht der Ausführer.
