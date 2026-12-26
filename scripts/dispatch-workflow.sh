@@ -40,7 +40,8 @@ printf 'DISPATCH_ACCEPTED http_status=204 workflow=%s ref=%s started_at=%s\n' "$
 # The dispatch endpoint does not return a run ID. Correlate the new run using
 # workflow, event, branch, and a start timestamp captured before POST.
 DEADLINE=$(( $(date +%s) + ${POLL_TIMEOUT_SECONDS:-180} ))
-while (( $(date +%s) < DEADLINE )); do
+gap=3 # widening wait: doubling gaps, last probe at the deadline
+while :; do
   if api "$API/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?event=workflow_dispatch&branch=$REF&per_page=20" > "$TMP"; then
     RUN="$(jq -c --arg started "$STARTED_AT" --arg ref "$REF" '
       [.workflow_runs[]
@@ -55,7 +56,10 @@ while (( $(date +%s) < DEADLINE )); do
       exit 0
     fi
   fi
-  sleep 3
+  left=$(( DEADLINE - $(date +%s) ))
+  if (( left <= 0 )); then break; fi
+  sleep "$(( gap < left ? gap : left ))"
+  gap=$(( gap * 2 ))
 done
 
 printf 'RUN_NOT_OBSERVED timeout_seconds=%s workflow=%s ref=%s started_at=%s\n' "${POLL_TIMEOUT_SECONDS:-180}" "$WORKFLOW_ID" "$REF" "$STARTED_AT" >&2

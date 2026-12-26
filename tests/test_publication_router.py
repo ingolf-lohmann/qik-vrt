@@ -15,6 +15,17 @@ ROOT = Path(__file__).resolve().parents[1] / "docs/publications/2026-08-04-pre-s
 ROUTER = Path(__file__).resolve().parents[1] / "tools/qikvrt_publication_router.py"
 
 class PublicationRouterTests(unittest.TestCase):
+    def test_authority_publisher_retains_original_protected_environment(self):
+        workflow_root = ROUTER.parents[1] / '.github/workflows'
+        original = (workflow_root / 'qikvrt_observer_relative_retrocausality_zenodo_publish.yml').read_text()
+        current = (workflow_root / 'qikvrt_publication_router.yml').read_text()
+        original_job = original.split('  publish:\n', 1)[1]
+        requested_job = current.split('  requested-zenodo:\n', 1)[1]
+        self.assertIn('    environment: zenodo-production\n', original_job)
+        self.assertIn('    environment: zenodo-production\n', requested_job)
+        self.assertIn('ZENODO_ACCESS_TOKEN: ${{ secrets.ZENODO_ACCESS_TOKEN }}', requested_job)
+        self.assertIn('GITHUB_TOKEN: ${{ github.token }}', requested_job)
+
     def test_router_is_fail_closed_and_effect_free(self) -> None:
         cp = subprocess.run(
             [sys.executable, "-B", str(ROUTER), str(ROOT), "--json"],
@@ -95,6 +106,18 @@ class RequestedAuthorityPublicationTests(unittest.TestCase):
     def assert_no_effect(self):
         self.publisher.publish.assert_not_called()
         self.editor.edit_published_metadata.assert_not_called()
+
+    def test_failure_reason_is_a_closed_code_and_never_echoes_input(self):
+        reason = self.router._requested_failure_reason
+        secret = "s3cr3tValue" * 6
+        base = "ZENODO_ACCESS_TOKEN is missing or structurally invalid: "
+        self.assertEqual(reason(ValueError(base + "contains whitespace")), "ZENODO_TOKEN_CONTAINS_WHITESPACE")
+        self.assertEqual(reason(ValueError(base + "empty")), "ZENODO_TOKEN_EMPTY")
+        self.assertEqual(reason(ValueError("GitHub Git-Data API rejected POST (HTTP 403)")), "GITHUB_API_HTTP_403")
+        for text in (secret, "Zenodo rejected " + secret + " (HTTP 401)", base + secret, "upload " + secret):
+            code = reason(ValueError(text))
+            self.assertNotIn(secret, code)
+            self.assertRegex(code, r"^[A-Z0-9_]+$")
 
     def test_preflight_is_read_only_even_with_a_valid_candidate(self):
         result = self.request()

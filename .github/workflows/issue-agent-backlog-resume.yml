@@ -1,8 +1,12 @@
 name: Issue agent backlog resume
 
+# Event-driven only: no scheduled polling. Dispatch requires a causally new input.
 on:
-  schedule:
-    - cron: '7,37 * * * *'
+  issues:
+    types: [opened, edited, reopened, labeled]
+  workflow_run:
+    workflows: ["QIKVRT CI"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -22,6 +26,9 @@ concurrency:
 
 jobs:
   resume:
+    # Native workflow completion is a causal event, not a timer.
+    # The admission check below rejects unchanged issue inputs.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'issues' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -56,6 +63,7 @@ jobs:
           skipped_unchanged=0
           skipped_final=0
           blocked_missing_status=0
+          held_conflict=0
 
           for issue in $issues; do
             [[ "$issue" =~ ^[1-9][0-9]*$ ]]
@@ -103,6 +111,16 @@ jobs:
               continue
             fi
 
+            # A conflict outside the generated projections ends every attempt the same way
+            # (more than 100 identical failures by 2026-12-23). It needs new content, not a restart.
+            conflict=0
+            paths="$(python3 -B scripts/issue_agent/branch_conflict.py --branch "refs/remotes/origin/$branch" --base "$GITHUB_SHA")" || conflict=$?
+            if [ "$conflict" -eq 3 ]; then
+              echo "issue=$issue state=HOLD reason=branch_conflict paths=$(printf '%s' "$paths" | tr '\n' ' ')"
+              held_conflict=$((held_conflict + 1))
+              continue
+            fi
+
             jq -n --arg issue "$issue" '{ref:"main",inputs:{issue_number:$issue}}' > "$input/DISPATCH.json"
             gh api --method POST "repos/$REPOSITORY/actions/workflows/issue-autonomous-processing.yml/dispatches" \
               --input "$input/DISPATCH.json"
@@ -115,6 +133,7 @@ jobs:
             echo
             echo "- resumed: $resumed"
             echo "- unchanged causal inputs: $skipped_unchanged"
+            echo "- held, branch conflict needs new content: $held_conflict"
             echo "- final/awaiting auto-finish: $skipped_final"
             echo "- missing status blockers: $blocked_missing_status"
           } >> "$GITHUB_STEP_SUMMARY"

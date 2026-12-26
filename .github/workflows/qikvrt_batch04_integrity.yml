@@ -38,23 +38,26 @@ permissions:
   contents: write
 
 concurrency:
-  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}
+  group: qikvrt-repository-evidence-${{ github.head_ref || github.ref_name }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   materialize:
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
     # A completed CI run is an independent repository-native admission carrier
     # for the same exact PR head when GitHub leaves the materializer check
     # pending with zero jobs. Ignore the materializer's own workflow_run events
     # by listening only to QIKVRT CI above.
     if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) && (
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.event == 'pull_request' &&
        github.event.workflow_run.head_repository.full_name == github.repository) ||
       (github.event_name != 'workflow_run' &&
        (github.event_name != 'pull_request' ||
         (github.event.pull_request.head.repo.full_name == github.repository &&
-         github.actor != 'dependabot[bot]')))
+         github.actor != 'dependabot[bot]'))))
 
     # Bot-authored synchronize events are legitimate successors when this
     # materializer or another bounded repository writer advances the same PR.
@@ -72,9 +75,10 @@ jobs:
       QIKVRT_ARCHIVE_RETRY_EVIDENCE_FILE: ${{ inputs.archive_retry_evidence_path || '' }}
     steps:
       - name: Set up standalone Node runtime
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+          package-manager-cache: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
@@ -91,7 +95,7 @@ jobs:
           remote_head="$(git ls-remote --heads origin "refs/heads/$TARGET_REF" | awk 'NR == 1 { print $1 }')"
           test "$local_head" = "$EXPECTED_HEAD"
           test "$remote_head" = "$EXPECTED_HEAD"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         id: python
         with:
           python-version: "3.12"
@@ -437,12 +441,18 @@ jobs:
           # Explicitly re-run those exact-successor workflow runs through the
           # Actions API so the bot-authored successor is actually executed.
           successor="$(git rev-parse --verify HEAD^{commit})"
-          sleep 3
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$successor&event=pull_request&per_page=100" \
-            --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id' |
-          while read -r run_id; do
-            test -n "$run_id" || continue
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/rerun"
-            echo "QIKVRT_SUCCESSOR_REENTRY requested run_id=$run_id head=$successor"
+          # Runs appear one by one. A single look after 3 s could lose late ones, so
+          # look after 3, 9, 21 and 45 s (widening wait); each run is requested once.
+          requested=" "
+          for gap in 3 6 12 24; do
+            sleep "$gap"
+            run_ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$successor&event=pull_request&per_page=100" \
+              --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id')"
+            for run_id in $run_ids; do
+              case "$requested" in *" $run_id "*) continue;; esac
+              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/rerun"
+              requested="$requested$run_id "
+              echo "QIKVRT_SUCCESSOR_REENTRY requested run_id=$run_id head=$successor"
+            done
           done
 

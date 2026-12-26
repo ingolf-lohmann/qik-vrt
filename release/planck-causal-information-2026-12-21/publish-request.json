@@ -1,0 +1,212 @@
+{
+  "schema": "qikvrt_zenodo_publication_manifest_v2",
+  "state": "publish",
+  "confirm": "PUBLISH_TO_PRODUCTION_ZENODO",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "b4662a409b17c3ea56955f09753ae8f9a3be3fdc",
+  "metadata": {
+    "title": "Von der Planck-Skala zur kausalen Informationsverarbeitung: Unterschied, Kausaldiamant und Löschgrenze – die Fusion von Mathematik, Physik und Informatik mit der Metaphysik",
+    "upload_type": "publication",
+    "publication_type": "workingpaper",
+    "publication_date": "2026-12-21",
+    "version": "1.0.0-candidate.1",
+    "language": "deu",
+    "access_right": "open",
+    "license": "cc-by-nc-nd-4.0",
+    "creators": [
+      {
+        "name": "Lohmann, Ingolf"
+      }
+    ],
+    "description": "Die Arbeit führt den ontologischen Vorrang des Unterschieds über Mathematik und Physik bis zu einer Grenze des Rechnens. Ein Planck-Skala-Element wird als Kausaldiamant modelliert (Hypothese). Daraus folgen höchstens 4,53 Bit Kapazität, 4,20e43 Bit/s Durchsatz und eine vom Radius unabhängige Löschgrenze von 1/2. Sieben Lean-4-Sätze prüfen den algebraischen und ontologischen Kern. IceCube-Daten begrenzen das Modell. Die Fusion mit der Metaphysik ist als These des Autors ausgewiesen. Keine Behauptung von Peer Review, empirischer Bestätigung oder bewiesener Diskretheit der Raumzeit.",
+    "keywords": [
+      "QIK-VRT",
+      "Ontologie des Unterschieds",
+      "Metaphysik",
+      "Planck scale",
+      "causal diamond",
+      "spacetime emergence",
+      "Landauer principle",
+      "IceCube",
+      "Lean 4"
+    ],
+    "notes": "Prepared by Claude (Anthropic) on the author's instruction; disclosed in the paper. PHYSICAL_HYPOTHESIS_OPEN; EMPIRICAL_CONFIRMATION=false; PEER_REVIEW=false; INDEPENDENT_REPRODUCTION=false.",
+    "related_identifiers": [
+      {
+        "identifier": "10.5281/zenodo.22955727",
+        "relation": "continues",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21804399",
+        "relation": "continues",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21582781",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.22907018",
+        "relation": "continues",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21482023",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.22527889",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.22283396",
+        "relation": "continues",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.22216916",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21888130",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21983644",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21711193",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21515074",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "arXiv:2610.14144",
+        "relation": "references",
+        "scheme": "arxiv"
+      },
+      {
+        "identifier": "https://github.com/ingolf-lohmann/qik-vrt",
+        "relation": "isSupplementTo",
+        "scheme": "url"
+      }
+    ],
+    "prereserve_doi": true
+  },
+  "files": [
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/QIK-VRT_Planck_Kausale_Information_DE_2026-12-21.pdf",
+      "name": "QIK-VRT_Planck_Kausale_Information_DE_2026-12-21.pdf",
+      "git_blob_sha": "bffa8a4de051bcfc5adceecc5ebb623f5616d788"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "git_blob_sha": "ea54cbdff9671bd9c31b09292b3edba0256fe86d"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/KERNEL_RECEIPT.json",
+      "name": "KERNEL_RECEIPT.json",
+      "git_blob_sha": "037668f7a09a4215a8e2fce0753335445c8373da"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/NATIVE_RUN.json",
+      "name": "NATIVE_RUN.json",
+      "git_blob_sha": "f89fc8417ac7f1c4c081a17a8b86ab73f3eeff84"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "git_blob_sha": "dc2b4cf78b72f5f9193c0ba71cf8be986d48616e"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "git_blob_sha": "9cd69a155822aef077381329e94f9ab23bc36ee6"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "git_blob_sha": "85c70e94106be194ede6fef5ec3b5be76d2f1ef5"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "git_blob_sha": "36534df8021a5e19ea08f5201bbe5c0446624800"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/QIK-VRT_Planck_Kausale_Information_DE_2026-12-21.tex",
+      "name": "QIK-VRT_Planck_Kausale_Information_DE_2026-12-21.tex",
+      "git_blob_sha": "bd07c63e2d0e2728e58d08837015698616b2ae41"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformation.lean",
+      "name": "PlanckCausalInformation.lean",
+      "git_blob_sha": "cd333226cf59255efcc36f3c26e269cf613dc344"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationAxiomAudit.lean",
+      "name": "PlanckCausalInformationAxiomAudit.lean",
+      "git_blob_sha": "ce0bd7a2ebe99e1541f5a1cdc761161bcbc56f63"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/negative/FullErasure.lean",
+      "name": "FullErasure.lean",
+      "git_blob_sha": "a0b97e0d5b033003d20e20ae07da92dcb251b04f"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/negative/OneTick.lean",
+      "name": "OneTick.lean",
+      "git_blob_sha": "4fe2273208868b985ca15ab92b400ae3787926ec"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/verify_package.py",
+      "name": "verify_package.py",
+      "git_blob_sha": "52f1c58bb6830b32e02043ff25cf3e8c7b07fb24"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/build_pdf.sh",
+      "name": "build_pdf.sh",
+      "git_blob_sha": "6234a6e57ca77f5ff863035be85f182d88e2472f"
+    },
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/CITATION.cff",
+      "name": "CITATION.cff",
+      "git_blob_sha": "c7dda7633bee0e31b3869d2e97362c60d2d8ab26"
+    },
+    {
+      "path": "LICENSES/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "release/planck-causal-information-2026-12-21/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "git_blob_sha": "9dfeba72f2720c6ce95e3fca9f0b90680c6fb73c"
+    }
+  ],
+  "machine_proof": {
+    "path": "release/planck-causal-information-2026-12-21/MACHINE_PROOF_BUNDLE.json",
+    "git_blob_sha": "9dfeba72f2720c6ce95e3fca9f0b90680c6fb73c",
+    "policy_id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "owner_authorization": {
+    "path": "release/planck-causal-information-2026-12-21/OWNER_ZENODO_AUTHORIZATION.json",
+    "bytes": 8518,
+    "sha256": "80c3a09999fb8542d39d327346c440b6ff9e0ee1e4a72dae91cdd97d6b506835",
+    "git_blob_sha": "99cf5302facb0f242714a44a71dd6de4b054dcc9"
+  },
+  "evidence_path": "release/planck-causal-information-2026-12-21/zenodo-publication.json"
+}

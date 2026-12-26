@@ -583,6 +583,18 @@ def validate_registration_request(document: Mapping[str, Any], node: NodeRecord)
     _require_exact(document, "no_further_human_machine_interaction_after_setup", True, label)
     _require_exact(document, "authorized_manifest_graph_only", True, label)
     _validate_boundaries(document, label)
+    if "full_node" in document:
+        if type(document["full_node"]) is not bool:
+            raise SeedError(f"{label}: full_node must be boolean")
+        if document["full_node"]:
+            # Seed registration does not verify the complete offline closure,
+            # live runtime or fenced authority recovery. Remote self-reports
+            # and offline receipts cannot establish those effects.
+            raise SeedError(
+                f"{label}: FULL_NODE_ADMISSION_BLOCKED: independent closure, "
+                "runtime and fenced recovery evidence required by "
+                "policy/QIKVRT_FULL_NODE_RECOVERY_AND_DERIVATION_V1.json"
+            )
     if node.source_path.startswith("registry/node_request_queue/"):
         return workflow_executor.validate_node_continuity_declaration(
             document,
@@ -1201,7 +1213,17 @@ def run_revalidation(
     return result
 
 
-def validate_revalidation(root: Path, source_status: Mapping[str, Any], seed_repository: str) -> dict[str, Any]:
+def only_acknowledgement_pending(status: Mapping[str, Any]) -> bool:
+    """Every active node is alive and renewed; nothing but its acknowledgement is missing."""
+    nodes = [node for node in status["nodes"] if node.get("policy_status") == "ACTIVE"]
+    errors = [error.get("source") for node in status["nodes"] for error in node["errors"]]
+    return (bool(nodes) and bool(errors) and set(errors) == {"ack"}
+            and all(node.get("heartbeat_status") == "FRESH" and node.get("node_health_visible") is True
+                    and node.get("node_renewal_visible") is True for node in nodes))
+
+
+def validate_revalidation(root: Path, source_status: Mapping[str, Any], seed_repository: str,
+                          *, acknowledgement_pending: bool = False) -> dict[str, Any]:
     result = read_json(root / "registry/NODEMESH_REVALIDATION.json")
     _require_exact(result, "schema", "qikvrt_nodemesh_revalidation_v2", "mesh revalidation")
     _require_exact(result, "seed_repository", seed_repository, "mesh revalidation")
@@ -1217,7 +1239,8 @@ def validate_revalidation(root: Path, source_status: Mapping[str, Any], seed_rep
     ):
         if result.get(key) != source_status.get(key):
             raise SeedError(f"mesh revalidation: {key} disagrees with source status")
-    if result.get("status") != "PASS":
+    if result.get("status") != "PASS" and not (
+            acknowledgement_pending and result.get("status") == "CONTINUE" and only_acknowledgement_pending(source_status)):
         raise SeedError("mesh revalidation is not PASS")
     return result
 

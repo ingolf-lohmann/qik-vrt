@@ -2,6 +2,7 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: OpenAI Codex.
 """Actual recovered daemon in a Git-free S1 export, never a substitute fixture."""
 from __future__ import annotations
+from tools import qikvrt_artifact_succession as succession
 import hashlib
 import contextlib
 import http.client
@@ -50,6 +51,26 @@ def recovery_evidence(instance, name, snapshot_receipt, native_events, monitor_e
 
 
 class SourceRecoveryTests(unittest.TestCase):
+    def test_streaming_repair_preserves_original_recovery_and_prior_bindings(self):
+        current = json.loads((ROOT/'evidence/self_host/SOURCE_RECOVERY_SUCCESSOR_20261013.json').read_bytes())
+        transition = current['context_memory_streaming_20261024']
+        previous_raw = (ROOT/transition['previous_receipt_path']).read_bytes()
+        self.assertEqual(hashlib.sha256(previous_raw).hexdigest(), transition['previous_receipt_sha256'])
+        self.assertEqual(hashlib.sha1(b'blob '+str(len(previous_raw)).encode()+b'\0'+previous_raw).hexdigest(),
+                         transition['previous_receipt_git_blob'])
+        previous = json.loads(previous_raw)
+        self.assertEqual(previous['historical_receipt_sha256'], current['historical_receipt_sha256'])
+        self.assertFalse(transition['predecessor_pass_transferred'])
+        self.assertFalse(transition['production_host_admitted'])
+        prior = {e['restored_path']: e for e in previous['changed_originals']}
+        selected = transition['preserved_previous_successor_bindings']
+        self.assertEqual({e['restored_path'] for e in selected},
+                         {'src/qikvrt_temdd_event_ledger.py', 'tests/test_temdd_event_ledger.py'})
+        for entry in selected:
+            self.assertEqual(entry, prior[entry['restored_path']])
+        # The old source and prior recovery transitions remain independently readable.
+        self.assertEqual(previous['temdd_explicit_subject_20261018'], current['temdd_explicit_subject_20261018'])
+
     def test_novnc_startup_reads_actual_loopback_bytes_under_a_dead_inherited_proxy(self):
         raw = b'<!doctype html><title>actual local noVNC asset fixture</title>'
         class Handler(BaseHTTPRequestHandler):
@@ -88,17 +109,28 @@ class SourceRecoveryTests(unittest.TestCase):
         for entry in update['preserved_previous_successor_bindings']:
             self.assertEqual(entry, previous_bindings[entry['restored_path']])
         changed = {entry['restored_path']:entry for entry in successor['changed_originals']}
+        # Changes recorded by an authorized artifact succession are not unrecorded drift.
         self.assertEqual(set(changed), {f['restored_path'] for f in r['files'] if
-            hashlib.sha256((ROOT/f['restored_path']).read_bytes()).hexdigest() != f['sha256']})
+            hashlib.sha256((ROOT/f['restored_path']).read_bytes()).hexdigest() != f['sha256']
+            and (succession.satisfies(f['restored_path'], f['sha256'], root=ROOT) or {}).get('state') != 'SUCCEEDED'})
         self.assertEqual(r['result'], 'EXACT_HISTORICAL_ORIGINAL_BLOBS_RECOVERED')
         self.assertFalse(r['boundaries']['effect_ack_done'])
+        succeeded = succession.succeeded_paths(ROOT)
         for f in r['files']:
             current = (ROOT / f['restored_path']).read_bytes()
             if f['restored_path'] in changed:
                 entry = changed[f['restored_path']]
-                self.assertEqual(hashlib.sha256(current).hexdigest(), entry['successor_sha256'])
-                self.assertEqual(host.git_blob_digest(current), entry['successor_git_blob'])
+                # A recorded recovery successor may itself be succeeded under the shared
+                # artifact-succession rule; anything else is unrecorded drift.
+                if hashlib.sha256(current).hexdigest() != entry['successor_sha256']:
+                    self.assertEqual((succession.satisfies(f['restored_path'], entry['successor_sha256'],
+                                                           root=ROOT) or {}).get('state'), 'SUCCEEDED',
+                                     f['restored_path'])
+                else:
+                    self.assertEqual(host.git_blob_digest(current), entry['successor_git_blob'])
                 raw = (ROOT / entry['historical_archive_path']).read_bytes()
+            elif f['restored_path'] in succeeded:
+                raw = (ROOT / succeeded[f['restored_path']]['predecessor']['reconstruction_copy']).read_bytes()
             else: raw = current
             self.assertEqual(len(raw), f['bytes'], f['restored_path'])
             self.assertEqual(hashlib.sha256(raw).hexdigest(), f['sha256'])

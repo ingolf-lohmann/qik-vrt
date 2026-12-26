@@ -1,47 +1,41 @@
 {
   "active_count": 0,
-  "error_count": 3,
+  "error_count": 1,
   "fixed_node_count": false,
-  "generated_utc": "2026-10-18T05:30:39Z",
+  "generated_utc": "2026-12-24T16:17:49Z",
   "node_count": 1,
   "nodes": [
     {
-      "effective_expires_utc": "",
+      "effective_expires_utc": "2026-12-25T17:16:58Z",
       "effective_status": "STALE",
       "errors": [
         {
-          "error": "public lifecycle unavailable: RECORDED_HTTP_404_PUBLIC_LIFECYCLE_REF_UNAVAILABLE",
-          "source": "health"
-        },
-        {
-          "error": "public lifecycle unavailable: RECORDED_HTTP_404_PUBLIC_LIFECYCLE_REF_UNAVAILABLE",
+          "error": "seed acknowledgement for a84f157a-cef2-4c47-bca9-8f407085bdbe: status must equal 'ACCEPTED_BY_SEED'",
           "source": "ack"
-        },
-        {
-          "error": "public lifecycle unavailable: RECORDED_HTTP_404_PUBLIC_LIFECYCLE_REF_UNAVAILABLE",
-          "source": "renewal"
         }
       ],
       "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
-      "heartbeat_status": "MISSING",
+      "heartbeat_status": "FRESH",
       "heartbeat_ttl_minutes": 1500,
-      "heartbeat_utc": "",
+      "heartbeat_utc": "2026-12-24T16:16:58Z",
       "node_ack_visible": false,
-      "node_health_visible": false,
-      "node_renewal_visible": false,
+      "node_health_visible": true,
+      "node_renewal_visible": true,
       "policy_status": "ACTIVE",
       "registry_status": "ACCEPTED",
       "remote_evidence": {
         "ack_sha256": null,
-        "health_sha256": null,
-        "renewal_sha256": null
+        "health_sha256": "8ff1581f7112ceafe644aa5be62be7cc112a9e3a38517dfdca5155ad12fa3a72",
+        "lifecycle_review_state": "UNREVIEWED_TELEMETRY",
+        "lifecycle_snapshot_head": "f8610b09cabe8eb35b865a73bb5ee0b3e611767b",
+        "renewal_sha256": "450fc523b468f5fc12a34c429b68061acef0cbc124808ac0b44a90c7eeb8447c"
       },
       "repository": "ingolf-lohmann/qik-vrt"
     }
   ],
   "qikvrt_event": "NODEMESH_STATUS_AGGREGATE_OPEN_REGISTRY",
   "revoked_count": 0,
-  "run_id": "owner-seed-role-migration-20261018-e0ad3755",
+  "run_id": "51623053179-1",
   "schema": "qikvrt_nodemesh_status_v2",
   "seed_repository": "ingolf-lohmann/qik-vrt",
   "stale_count": 1,

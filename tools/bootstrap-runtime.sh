@@ -19,6 +19,10 @@ VENV_PATH=
 VENV_BACKUP=
 INSTALL_IN_PROGRESS=0
 OVERALL=0
+JSON_OUTPUT=0
+RECOVERY=0
+CHECK_EXPLICIT=0
+INSTALL_EXPLICIT=0
 
 usage() {
     cat <<'EOF'
@@ -26,7 +30,8 @@ Usage: tools/bootstrap-runtime.sh [--check-only] [--install]
        [--accept-third-party]
        [--profile core|ietf|formal|audio|publication|all|self-host|self-host-firefox|self-host-systemd]
        [--adapter none|github]
-       [--cache-dir PATH]
+       [--cache-dir PATH] [--json]
+       --recovery-readback --profile self-host-systemd --adapter none --json
 
 Existing profiles check GitHub CLI first. self-host defaults to adapter none;
 it requires GitHub CLI only with --adapter github. Existing profiles cannot
@@ -34,6 +39,9 @@ disable their GitHub contract. Only the verified GitHub CLI and
 xml2rfc environments have an automatic install path. Other profile tools are
 operator-managed and produce a precise CONTINUE when absent. Default: check.
 
+JSON is an opt-in self-host check or recovery result, never an install result.
+Recovery requires independently admitted manifest SHA-256 and source HEAD/TREE
+via QIKVRT_S1_MANIFEST_SHA256, QIKVRT_S1_SOURCE_HEAD, QIKVRT_S1_SOURCE_TREE.
 Exit status: 0 PASS, 20 CONTINUE (runtime absent), 1 BLOCK, 2 usage error.
 EOF
 }
@@ -75,8 +83,10 @@ reject_symlink_chain() {
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --check-only) MODE=check ;;
-        --install) MODE=install ;;
+        --check-only) MODE=check; CHECK_EXPLICIT=1 ;;
+        --install) MODE=install; INSTALL_EXPLICIT=1 ;;
+        --json) JSON_OUTPUT=1 ;;
+        --recovery-readback) RECOVERY=1 ;;
         --accept-third-party) ACCEPT_THIRD_PARTY=1 ;;
         --profile)
             shift
@@ -112,6 +122,45 @@ if [ "$PROFILE" != self-host ] && [ "$PROFILE" != self-host-firefox ] && [ "$PRO
 fi
 if [ "$MODE" = install ] && [ "$ACCEPT_THIRD_PARTY" -ne 1 ]; then
     fail "--install requires --accept-third-party"
+fi
+
+# JSON/recovery are additive self-host-only observations. Never redirect an
+# install, or let recovery override explicitly requested legacy check/install.
+if [ "$JSON_OUTPUT" = 1 ] || [ "$RECOVERY" = 1 ]; then
+    case "$PROFILE" in self-host|self-host-firefox|self-host-systemd) ;; *) usage >&2; exit 2 ;; esac
+    [ "$ADAPTER" = none ] && [ "$MODE" = check ] && [ "$INSTALL_EXPLICIT" = 0 ] || { usage >&2; exit 2; }
+    if [ "$RECOVERY" = 1 ]; then
+        [ "$PROFILE" = self-host-systemd ] && [ "$JSON_OUTPUT" = 1 ] && [ "$CHECK_EXPLICIT" = 0 ] && [ "$ACCEPT_THIRD_PARTY" = 0 ] || { usage >&2; exit 2; }
+    fi
+    exec 3>&1 1>&2
+    if [ "$RECOVERY" = 0 ]; then
+        finish_json() {
+            rc=$1
+            cleanup
+            next=null
+            case "$rc" in
+                0) state=PREREQUISITES_ONLY; next='"verify"' ;;
+                20) state=CONTINUE ;;
+                *) state=BLOCK ;;
+            esac
+            printf '{"schema":"qikvrt_bootstrap_check_v1","profile":"%s","adapter":"none","exit_code":%s,"state":"%s","next_operation":%s,"execution_verified":false,"effect_ack_done":false}\n'                 "$PROFILE" "$rc" "$state" "$next" >&3
+        }
+        trap 'finish_json $?' EXIT
+        trap 'exit 1' HUP INT TERM
+    else
+        # Only the precheck owns this fallback. The established helper (or
+        # missing-Python branch) owns the result after the precheck completes.
+        recovery_precheck_pending=1
+        finish_recovery_precheck() {
+            rc=$1
+            cleanup
+            if [ "$recovery_precheck_pending" = 1 ]; then
+                printf '{"schema":"qikvrt_s1_recovery_readback_v1","profile":"self-host-systemd","package":"BLOCK_PREREQUISITES","ssh":{"state":"NOT_ATTEMPTED"},"systemd":{"state":"NOT_ATTEMPTED"},"independent_client":"NOT_ATTEMPTED","automatic_retry":false,"writer_admitted":false,"execution_verified":false,"restart_verified":false,"effect_ack_done":false,"exit_code":%s,"state":"BLOCK"}\n' "$rc" >&3
+            fi
+        }
+        trap 'finish_recovery_precheck $?' EXIT
+        trap 'exit 1' HUP INT TERM
+    fi
 fi
 
 reject_symlink_chain "$CACHE_DIR"
@@ -424,6 +473,41 @@ check_publication_profile() {
     printf '%s\n' "PASS: publication XeLaTeX + Poppler command contract"
 }
 
+systemd_supported() {
+    case "$1" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$1" -ge 252 ]
+}
+check_active_systemd() {
+    if [ "$(uname -s)" != Linux ]; then
+        mark_continue 'self-host-systemd: Linux required'
+        return
+    fi
+    if [ ! -x /usr/bin/systemctl ] || [ ! -x /usr/bin/systemd-analyze ]; then
+        mark_continue 'self-host-systemd: systemctl and systemd-analyze required'
+        return
+    fi
+    client=$(/usr/bin/systemctl --version | awk 'NR==1 && $1=="systemd" {print $2}')
+    if ! systemd_supported "$client"; then
+        mark_continue 'self-host-systemd: systemctl >= 252 required'
+        return
+    fi
+    if [ "$(cat /proc/1/comm 2>/dev/null || true)" != systemd ]; then
+        mark_continue 'self-host-systemd: ACTIVE_HOST_SYSTEMD_REQUIRED (PID 1)'
+        return
+    fi
+    # Query the local system manager only. Never infer readiness from env or CLI version.
+    if ! version=$(/usr/bin/timeout 5 /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/systemctl --system --no-pager show --property=Version --value 2>/dev/null); then
+        mark_continue 'self-host-systemd: local manager unavailable'
+        return
+    fi
+    manager=$(printf '%s\n' "$version" | sed -n '1s/^\([0-9][0-9]*\)\([. +~-].*\)\{0,1\}$/\1/p')
+    if ! systemd_supported "$manager"; then
+        mark_continue 'self-host-systemd: running systemd >= 252 required'
+        return
+    fi
+    printf 'PASS: self-host-systemd manager=%s client=%s (prerequisites only)\n' "$manager" "$client"
+}
+
 case "$PROFILE" in
     self-host|self-host-firefox|self-host-systemd)
         if ! node_24_is_available; then
@@ -458,6 +542,7 @@ case "$PROFILE" in
                 fi
             done
             printf '%s\n' "self-host-systemd: unit syntax can be checked locally; native active supervisor/control-plane admission remains separate"
+            check_active_systemd
         fi
         ;;
     core) check_core_profile ;;
@@ -474,4 +559,13 @@ case "$PROFILE" in
         ;;
 esac
 
+if [ "$RECOVERY" = 1 ]; then
+    recovery_precheck_pending=0
+    if [ -z "$node_python" ]; then
+        printf '%s\n' '{"schema":"qikvrt_s1_recovery_readback_v1","profile":"self-host-systemd","package":"HOLD_PYTHON_REQUIRED","ssh":{"state":"NOT_ATTEMPTED"},"systemd":{"state":"NOT_ATTEMPTED"},"independent_client":"NOT_ATTEMPTED","automatic_retry":false,"writer_admitted":false,"execution_verified":false,"restart_verified":false,"effect_ack_done":false,"exit_code":20,"state":"HOLD"}' >&3
+        exit 20
+    fi
+    "$node_python" -I -B -S "$SCRIPT_DIR/qikvrt_bootstrap_recovery_readback.py" "$OVERALL" >&3
+    exit $?
+fi
 exit "$OVERALL"
