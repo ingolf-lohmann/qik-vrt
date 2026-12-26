@@ -9,7 +9,7 @@
 1. **Entscheiden** (`tools/qikvrt_auto_merge.py decide`, nur lesend): offen, kein Entwurf, Branch aus diesem Repository, enthält den aktuellen `main`, konfliktfrei, alle Checks am exakten Head beendet und grün, `test` vorhanden, keine Änderungsanforderung eines Menschen. Die Worte des Owners werden über ihren SHA-256 geprüft. Wird die Regel zurückgezogen oder verändert, gilt sie nicht.
 2. **Status:** Das Tor `qikvrt_required_review_gate.yml` bleibt einziger Schreiber des Pflichtstatus. Grundlage `OWNER_STANDING_MERGE_RULE`, ausdrücklich keine unabhängige Prüfung. Eine Einzelfreigabe hat Vorrang.
 3. **Mergen** (`.github/workflows/qikvrt_auto_merge.yml`): über die Integrationsschlange, gebunden an den Head, mit Rücklesung des Trees, höchstens ein Merge je Lauf. Eine Ablehnung durch das Ruleset wird genannt, nie umgangen.
-4. **Weitermachen:** Nach dem Merge zieht die Selbstentwicklung ihre offenen PRs nach und nimmt die nächste Aufgabe.
+4. **Weitermachen:** Nach dem Merge zieht die Selbstentwicklung ihre offenen PRs nach und nimmt die nächste Aufgabe. Zusätzlich startet jeder Merge des Ausführers den vorhandenen Mega-ST-Executor, weil ein Merge mit `GITHUB_TOKEN` keinen Push-Workflow auslöst (Freigabe des Owners vom 26.12.2026, 06:48). Der Aufruf gibt keinen Schritt vor; Zulassung und Auswahl bleiben beim Job `claim`.
 
 ## Entscheidung des Owners vom 25.12.2026, 11:55
 

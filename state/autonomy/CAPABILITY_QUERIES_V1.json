@@ -6,6 +6,33 @@
  "queries": [
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:github-release-publication:codex",
+   "binding": "github-release-publication",
+   "establishes": "needs_release_publisher",
+   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/github-release-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "195139020112778bd1bbd3d7b4d958931d29c04d152db44c2a79b47a6bd12a18"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-dns-api-key:codex",
    "binding": "ionos-dns-api-key",
    "establishes": "needs_dns_provider_write",

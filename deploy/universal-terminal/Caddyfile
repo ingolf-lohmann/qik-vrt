@@ -23,8 +23,17 @@
 	# The gateway's Firefox session has no password (x11vnc -nopw) and its daemon accepts writes: neither is public.
 	@operator path /qik-vrt/mesh/v1/terminal /qik-vrt/mesh/v1/terminal/*
 	respond @operator 403
-	@write not method GET HEAD
+	@write {
+		not method GET HEAD
+		not path /api/mesh-work/executor-dispatch
+	}
 	respond @write 405
+	# P2 (Owner, 26.12.2026 05:27): the one public write; the monitor admits only a signed peer with grant executor:dispatch.
+	@dispatch_method {
+		path /api/mesh-work/executor-dispatch
+		not method POST
+	}
+	respond @dispatch_method 405
 	reverse_proxy 10.73.0.2:8080 {
 		header_up X-Forwarded-Proto https
 	}

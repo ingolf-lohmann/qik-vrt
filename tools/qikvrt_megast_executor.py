@@ -208,8 +208,13 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
         return True
     if receipt["state"] == "DONE":
         return False
+    return now >= next_attempt(receipt)
+
+
+def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
+    """When an unfulfilled receipt may be tried again at the earliest."""
     wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 10), RETRY_MAX)
-    return now >= parse_time(receipt["observed_at"]) + wait
+    return parse_time(receipt["observed_at"]) + wait
 
 
 NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
@@ -360,14 +365,15 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 
 
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
-                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
+                limit: int | None = backlog.MAX_ITEMS_PER_RUN) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
-    return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
+    return sorted(ready, key=backlog.selector._rank)[:limit]
 
 
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
@@ -540,7 +546,15 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
     grants nothing: execution starts only through the existing workflow, whose claim
     admits one owner by compare-and-swap."""
     receipts = (state or {}).get("receipts", {})
-    ready = ready_items(items, receipts, now, nodes=nodes)
+    ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
+    view = backlog.overlay(items, list(receipts.values()))
+    chosen = {it["id"] for it in ready}
+    # ready_items at the end of time and on a clock tick: only the retry interval or the clock holds these back
+    waiting = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
+                "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
+                else iso(next_attempt(receipts[it["id"]]))}
+               for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
+                                     clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
     held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
     return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
             "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
@@ -549,12 +563,27 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
+            "waiting": sorted(waiting, key=lambda w: (w["not_before"] or "", w["id"])),
+            "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
                              "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
             "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
                          for k, r in sorted(receipts.items())},
             "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
             "authority": False, "scheduler": False, "grants_execution": False}
+
+
+VIEW_PATH = ROOT / "docs/monitor/operative-view.html"
+VIEW_SLOT = '<script type="application/json" id="projection">null</script>'
+
+
+def render_view(seen: Mapping[str, Any], template: str | None = None) -> str:
+    """The projection inside the page for humans: one file, no network access, no own selection."""
+    page = VIEW_PATH.read_text(encoding="utf-8") if template is None else template
+    if page.count(VIEW_SLOT) != 1:
+        raise Hold("VIEW_TEMPLATE_INVALID")
+    data = json.dumps(seen, ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
+    return page.replace(VIEW_SLOT, VIEW_SLOT.replace("null", data))
 
 
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
@@ -856,6 +885,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
     parser.add_argument("--directory", type=Path, default=Path("/exchange"))
+    parser.add_argument("--html", type=Path, help="project: also write the page for humans to this file")
     args = parser.parse_args(argv)
     if args.step == "queries":   # regenerate the published capability queries (pure function of the registry)
         QUERIES_PATH.write_text(queries_document(), encoding="utf-8")
@@ -872,11 +902,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
             items = all_items(ROOT)
-            if args.step == "project":   # read-only: writes neither the control ref nor a file
+            if args.step == "project":   # read-only: never writes the control ref
                 commit, state = read(control)
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
-                print(json.dumps(projection(items, state, commit, head, now_utc()), indent=2, sort_keys=True, ensure_ascii=False))
+                seen = projection(items, state, commit, head, now_utc())
+                if args.html:
+                    args.html.write_text(render_view(seen), encoding="utf-8")
+                print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))
                 return 0
             if args.step == "claim":
                 clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
