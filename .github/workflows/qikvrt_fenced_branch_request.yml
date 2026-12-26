@@ -3,6 +3,9 @@
 # candidate to a new qikvrt-request/... branch and dispatches this workflow; the
 # trusted code from main admits it and publishes it through the existing writer
 # fence (one lease, atomic updateRefs CAS). Branch rulesets reject direct pushes.
+# Every push to main also re-admits the oldest pending request anchor from
+# scratch (--resume), so a request survives an unavailable writer without a new
+# message from anyone; the anchor is never a standing permission.
 name: QIKVRT fenced branch request
 
 on:
@@ -20,6 +23,8 @@ on:
       request_ref:
         description: refs/heads/qikvrt-request/... or refs/qikvrt/requests/... pointing at candidate_head
         required: true
+  push:
+    branches: [main]
 
 permissions:
   actions: read
@@ -33,7 +38,7 @@ concurrency:
 jobs:
   publish:
     name: Admit and publish through the writer fence
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -58,4 +63,22 @@ jobs:
         run: |
           set -euo pipefail  # a HOLD must fail the run, never pass through tee
           python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" "$RUNNER_TEMP/request.json" | tee "$RUNNER_TEMP/result.json"
+          { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  resume:
+    name: Re-admit the oldest pending request anchor
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Re-admit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail  # a HOLD must fail the run, never pass through tee
+          python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" --resume | tee "$RUNNER_TEMP/result.json"
           { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
