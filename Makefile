@@ -85,10 +85,28 @@ owner-reminders-test:
 
 test: owner-reminders-test issue-agent-test
 
-# What lets the repository continue by itself. Until 26 December 2026 the required test ran none of these.
-.PHONY: repository-autonomy-test
+# Every module under tests/ that no other target names runs here by itself: a new one needs no entry and cannot be
+# forgotten (until 26 December 2026, 65 modules were). OWN_WORKFLOW_TESTS need xml2rfc, Node 24 with Python 3.12, or
+# minutes of their own, and have a workflow that provides it. SCRIPT_TESTS are programs without unittest.
+# The packages come from the pinned wheels, unless this Python has them. A missing package is an error, never a skip.
+OWN_WORKFLOW_TESTS = test_delivery_reporting_proof test_ietf_revision_02 test_ietf_revision_03 test_pypdf_runtime_contract test_self_host_capture test_self_host_firefox test_self_host_systemd test_vrtcore_h3_e1_recovery
+SCRIPT_TESTS = test_adversarial_properties test_effect_ack_hardening_temdd test_reconciliation_temdd test_runtime_enforcement test_shared_core
+NAMED_TESTS = $(shell grep -ohE 'tests[./]test_[A-Za-z0-9_]+' Makefile | sed 's/^tests.//' | sort -u)
+REMAINING_TESTS = $(filter-out $(OWN_WORKFLOW_TESTS) $(SCRIPT_TESTS) $(NAMED_TESTS),$(patsubst tests/%.py,%,$(sort $(wildcard tests/test_*.py))))
+
+.PHONY: repository-autonomy-test remaining-tests
+remaining-tests:
+	@printf '%s\n' $(REMAINING_TESTS)
+
 repository-autonomy-test:
-	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_artifact_succession tests.test_qikvrt_auto_merge tests.test_qikvrt_backlog_executor tests.test_qikvrt_effect_ack_http_terminal tests.test_qikvrt_fenced_branch_request tests.test_qikvrt_gemini_adapter tests.test_qikvrt_integration_queue tests.test_qikvrt_k7_observation tests.test_qikvrt_megast_executor tests.test_qikvrt_megast_rehearsal tests.test_qikvrt_obligation_inventory tests.test_qikvrt_publication_overview tests.test_qikvrt_pr_sync tests.test_qikvrt_self_development tests.test_qikvrt_sequence_mirror tests.test_qikvrt_temdd_public_proxy tests.test_qikvrt_writer_bootstrap tests.test_qikvrt_writer_fence tests.test_qikvrt_writer_fencing_temdd
+	set -eu; py="$(PYTHON)"; \
+	if ! PYTHONNOUSERSITE=1 $$py -c 'import cryptography, yaml' 2>/dev/null; then \
+	  venv=$$(mktemp -d); trap 'rm -rf "$$venv"' EXIT; $$py -m venv "$$venv"; py="$$venv/bin/python"; \
+	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
+	fi; \
+	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
+	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
+	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
 
 test: repository-autonomy-test
 
