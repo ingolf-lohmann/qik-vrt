@@ -670,6 +670,15 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual((out["state"], out["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
         self.assertTrue(calls[1].startswith("repos/ingolf-lohmann/qik-vrt/contents/capability-replies/prov.json?ref=c1"))
 
+    def test_a_handler_fault_is_not_a_delivery_attempt(self):
+        # Owner 26.12.2026 02:10: the readbacks that failed for lack of gh must not count
+        src = (M.ROOT / "tools/qikvrt_megast_executor.py").read_text(encoding="utf-8")
+        self.assertIn('and prior.get("cause") != "HANDLER_FAULT" else 0)', src)
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        digest = M.backlog.item_digest(M.backlog.recovery_item(b, b["holders"][0]))
+        fault = {"Q:prov:codex": {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "attempts": 5, "item_digest": digest}}
+        self.assertEqual(self.state(b, fault)["system_wide"], "RECOVERY_EXECUTABLE")
+
 
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not

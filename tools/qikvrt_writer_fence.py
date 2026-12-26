@@ -334,8 +334,14 @@ def publish(api: Any, plan: Mapping[str, Any], candidate: str,
         {"name": branch, "beforeOid": source, "afterOid": candidate},
         {"name": effect_ref, "beforeOid": ZERO, "afterOid": candidate},
     ], operation_id=f"publish-{claim['run_id']}-{claim['fencing_epoch']}")
-    if (api.ref("refs/heads/main") or {}).get("object", {}).get("sha") != plan["base_sha"]:
-        raise FenceBlocked("MAIN_DRIFT_DURING_PUBLICATION")
+    # Authority binding (Owner 26.12.2026 02:10): a candidate-branch update is not an authority
+    # mutation. Promotion into main is linearized by the main ruleset itself: pull request plus
+    # strict required status checks, no bypass actor. If main advanced meanwhile, the PR is out of
+    # date and cannot merge until its head is updated (again through this fence) and qualified
+    # anew. The drift is therefore recorded, not hidden and not raised after the effect.
+    main_after = (api.ref("refs/heads/main") or {}).get("object", {}).get("sha")
+    authority = ("MAIN_UNCHANGED" if main_after == plan["base_sha"]
+                 else "MAIN_ADVANCED_REQUALIFICATION_REQUIRED_BY_STRICT_CHECKS")
     verified = _read_control(api)
     if (verified is None or verified[0] != new_control or verified[1] != new or
         (api.ref(branch) or {}).get("object", {}).get("sha") != candidate or
@@ -343,7 +349,7 @@ def publish(api: Any, plan: Mapping[str, Any], candidate: str,
         raise FenceBlocked("PUBLICATION_READBACK_UNVERIFIED")
     return {"state": "FENCED_BRANCH_PUBLISHED", "control_sha": new_control,
             "fencing_epoch": claim["fencing_epoch"], "candidate_head": candidate,
-            "effect_ack_done": False}
+            "authority_binding": authority, "effect_ack_done": False}
 
 
 def _digest(value: Any) -> str:

@@ -781,7 +781,10 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
             prior = receipts.get(name)
-            attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
+            # a fault of the execution mechanism is not an attempt at the subject (Owner 26.12.2026
+            # 02:10: the readbacks without gh must not count as delivery attempts)
+            attempts = (prior["attempts"] if prior and prior["item_digest"] == digest
+                        and prior.get("cause") != "HANDLER_FAULT" else 0)
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
                               "state": result["state"], "cause": result["receipt"]["cause"], "attempts": attempts + 1,
                               "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],

@@ -29,6 +29,9 @@ class FakeAPI:
             return self.pulls
         if path.startswith("compare/"):
             return self.compare
+        if path.startswith("git/commits/"):
+            sha = path.rsplit("/", 1)[1]
+            return {"sha": sha, "tree": {"sha": getattr(self, "trees", {}).get(sha, "t-" + sha)}}
         raise AssertionError(path)
 
 
@@ -87,10 +90,37 @@ class FencedBranchRequestTests(unittest.TestCase):
         again = request(obligation_id="Q:prov:codex", expected_head=NEW, candidate_head=OTHER,
                         request_ref="refs/qikvrt/requests/pathb/x/2")
         fence = FakeFence(self.api)
-        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_ALREADY_APPLIED"):
-            F.run(self.api, again, 9002, fence=fence)
+        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_PAYLOAD_CONFLICT"):
+            F.run(self.api, again, 9002, fence=fence)                 # other payload, same identity
         self.assertEqual(fence.calls, [])                            # refused before any lease
         self.assertEqual(self.api.refs["refs/heads/" + BRANCH], NEW)
+
+    def test_same_payload_redelivered_reconstructs_the_existing_effect(self):
+        # process abort after the atomic commit, or EAP not yet published: acknowledge, never mutate again
+        F.run(self.api, request(obligation_id="O-2"), 9010, fence=self.fence)
+        self.api.pulls[0]["head"]["sha"] = NEW
+        self.api.refs["refs/qikvrt/requests/pathb/x/3"] = OTHER
+        self.api.trees = {OTHER: "t-" + NEW}                          # same content, new commit
+        fence = FakeFence(self.api)
+        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_ALREADY_APPLIED:effect=" + NEW):
+            F.run(self.api, request(obligation_id="O-2", expected_head=NEW, candidate_head=OTHER,
+                                    request_ref="refs/qikvrt/requests/pathb/x/3"), 9011, fence=fence)
+        self.assertEqual(fence.calls, [])
+
+    def test_the_effect_survives_writer_succession_and_never_means_done(self):
+        result = F.run(self.api, request(obligation_id="O-3"), 9020, fence=self.fence)
+        self.assertIs(result["effect_ack_done"], False)
+        successor = FakeFence(self.api)                               # another writer, later epoch
+        self.api.pulls[0]["head"]["sha"] = NEW
+        self.api.refs["refs/qikvrt/requests/pathb/x/4"] = OTHER
+        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_"):
+            F.run(self.api, request(obligation_id="O-3", expected_head=NEW, candidate_head=OTHER,
+                                    request_ref="refs/qikvrt/requests/pathb/x/4"), 9021, fence=successor)
+        self.assertEqual(successor.calls, [])
+
+    def test_partial_effects_have_distinct_identities(self):
+        self.assertNotEqual(F.obligation_effect_ref("O-4:part-a"), F.obligation_effect_ref("O-4:part-b"))
+        F.validate_inputs(request(obligation_id="O-4:part-a"))
 
     def test_a_concurrent_duplicate_fails_atomically_at_publication(self):
         key = F.obligation_effect_ref("O-1")

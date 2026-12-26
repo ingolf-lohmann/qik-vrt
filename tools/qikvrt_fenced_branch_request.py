@@ -42,7 +42,10 @@ def obligation_effect_ref(obligation_id: str) -> str:
 
     The writer fence creates the effect ref with beforeOid=0 in the same atomic updateRefs
     as the branch update, so an obligation delivered again -- under a new lease and a new
-    head -- cannot take effect twice: the second creation fails and nothing is written."""
+    head -- cannot take effect twice: the second creation fails and nothing is written.
+    Several legitimate partial effects of one obligation use distinct ids ("<id>:<part>").
+    The effect ref proves at most-once mutation only; it never completes the obligation:
+    DONE(o) needs the verified effect and the EAP/EMP verification as well."""
     return OBLIGATION_EFFECT_PREFIX + hashlib.sha256(obligation_id.encode("utf-8")).hexdigest()[:40]
 
 
@@ -70,6 +73,11 @@ def _load(name: str):
             sys.modules[name] = previous
         raise
     return module
+
+
+def _tree(api: Any, commit: str) -> str | None:
+    data = api.call("GET", f"git/commits/{commit}")
+    return (data.get("tree") or {}).get("sha") if isinstance(data, dict) else None
 
 
 def validate_inputs(request: Mapping[str, Any]) -> dict[str, str]:
@@ -115,8 +123,15 @@ def admit(api: Any, request: Mapping[str, Any]) -> dict[str, Any]:
     if (not isinstance(compare, dict) or compare.get("status") != "ahead"
             or compare.get("behind_by") != 0 or not compare.get("ahead_by")):
         raise RequestBlocked("CANDIDATE_NOT_STRICT_FAST_FORWARD")
-    if r.get("obligation_id") and api.ref(obligation_effect_ref(r["obligation_id"])):
-        raise RequestBlocked("OBLIGATION_ALREADY_APPLIED")
+    if r.get("obligation_id"):
+        existing = (api.ref(obligation_effect_ref(r["obligation_id"])) or {}).get("object", {}).get("sha")
+        if existing:
+            # the obligation already took effect: never mutate again. Same payload (same tree):
+            # the existing effect is reconstructed for acknowledgement; another payload under the
+            # same identity is an integrity conflict.
+            same = _tree(api, existing) == _tree(api, r["candidate_head"])
+            raise RequestBlocked(("OBLIGATION_ALREADY_APPLIED:effect=" + existing) if same
+                                 else "OBLIGATION_PAYLOAD_CONFLICT")
     main = (api.ref("refs/heads/main") or {}).get("object", {}).get("sha")
     if not isinstance(main, str) or not SHA.fullmatch(main):
         raise RequestBlocked("MAIN_UNREADABLE")

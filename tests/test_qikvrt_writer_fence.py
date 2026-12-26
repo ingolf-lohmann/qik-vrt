@@ -118,6 +118,21 @@ class FenceTEMDD(unittest.TestCase):
         # outside a pull request, also a no-op one (claims UNPROCESSABLE since 24.12.2026)
         for changes, *_ in self.api.atomic_calls:
             self.assertNotIn("refs/heads/main", [c["name"] for c in changes])
+        self.assertEqual(res["authority_binding"], "MAIN_UNCHANGED")
+
+    def test_main_advancing_during_publication_is_recorded_for_requalification(self):
+        c = self.claim()
+        plan = dict(self.plan, **c)
+        effect = "refs/qikvrt/pr-continuation/effects/756/x/successor"
+        original = self.api.atomic_refs
+        def advance_main(changes, **kw):
+            result = original(changes, **kw)
+            self.api.refs["refs/heads/main"] = "e" * 40              # another promotion meanwhile
+            return result
+        self.api.atomic_refs = advance_main
+        res = fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
+        self.assertEqual(res["authority_binding"], "MAIN_ADVANCED_REQUALIFICATION_REQUIRED_BY_STRICT_CHECKS")
+        self.assertEqual(self.api.refs["refs/heads/repair"], CANDIDATE)
 
     def test_atomic_claim_failure_no_partial_ref(self):
         self.api.fail_atomic = True
