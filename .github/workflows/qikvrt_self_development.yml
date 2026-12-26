@@ -28,11 +28,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90 # may wait for GitHub's hourly allowance
     permissions:
-      actions: read # measures the urgency: failures of the last 24 hours
+      actions: read # measures the urgency and derives tasks from its own failed runs
       contents: read
       pull-requests: read
     outputs:
       ranking: ${{ steps.select.outputs.ranking }}
+      derived: ${{ steps.select.outputs.derived }}
       work: ${{ steps.select.outputs.work }}
       refresh: ${{ steps.select.outputs.refresh }}
       more: ${{ steps.select.outputs.more }}
@@ -119,7 +120,9 @@ jobs:
         with:
           name: self-development-proposal
           path: ${{ runner.temp }}/self
-      - run: python3 -B tools/qikvrt_self_development.py verify --directory "$RUNNER_TEMP/self"
+      - env:
+          QIKVRT_DERIVED: ${{ needs.select.outputs.derived }}
+        run: python3 -B tools/qikvrt_self_development.py verify --directory "$RUNNER_TEMP/self"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: self-development-verified
@@ -150,6 +153,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QIKVRT_RANKING: ${{ needs.select.outputs.ranking }}
+          QIKVRT_DERIVED: ${{ needs.select.outputs.derived }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
       - name: Wait for the test and hand over to the automatic merge
         id: land
