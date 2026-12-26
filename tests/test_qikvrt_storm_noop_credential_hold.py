@@ -159,7 +159,7 @@ class TriggerGraphTests(unittest.TestCase):
         import hashlib
         data = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "5e89191dc65857efdb094e9fb6d4c10106a8e9925d45d160e7a804d605fd2049")
+                         "fcee4a7e65718d0ed39d2674feb9f11c0f3300cbe5fa70cb0c9ef14e4f806d13")
 
     def test_model_credential_preflight_precedes_admission_and_the_model_call(self):
         steps = _load("claude.yml")["jobs"]["obligation-think"]["steps"]

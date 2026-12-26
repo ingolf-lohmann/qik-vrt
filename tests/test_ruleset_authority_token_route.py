@@ -128,7 +128,7 @@ class AuthorityTokenRouteTests(unittest.TestCase):
             'RULESET_NAME': 'QIK-VRT main protection',
             'RULESET_ADMIN_TOKEN': 'fixture-only',
             'AUTHORITY_ROUTE': 'direct',
-            'EXPECTED_POST_SHA256': '59b80123aee14fd0f82a0af8a7e3265a2a5782f786785cf09be35f251b9c6999',
+            'EXPECTED_POST_SHA256': '3f797f79d41cbcaa51d07b9f7ec84ebf1be96e9558683b118cd30fdd541b029c',
         }
         environment.update(token_env or {})
         output = io.StringIO()
@@ -215,7 +215,7 @@ class AuthorityTokenRouteTests(unittest.TestCase):
         self.assertTrue(review['dismiss_stale_reviews_on_push'])
         self.assertEqual(review['required_approving_review_count'], 0)
         self.assertEqual({check['context'] for check in rules['required_status_checks']['parameters']['required_status_checks']},
-                         {'test', 'QIKVRT required code-owner review'})
+                         {'QIKVRT required code-owner review'})
         self.assertIn('non_fast_forward', rules)
         self.assertTrue(json.loads(output)['effect_observed'])
 
@@ -404,7 +404,6 @@ class RequiredReviewContextContractTests(unittest.TestCase):
             'do_not_enforce_on_create': False,
             'required_status_checks': [
                 {'context': self.context, 'integration_id': 15368},
-                {'context': 'test', 'integration_id': 15368},
             ],
             'strict_required_status_checks_policy': True,
         })

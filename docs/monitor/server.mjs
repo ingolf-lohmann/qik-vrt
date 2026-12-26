@@ -100,6 +100,37 @@ function verifyReplication(raw, signature, method, path, secret) {
     Buffer.from(replicationSignature(raw, method, path, secret).slice(7), 'hex'));
 }
 
+// P2 (docs/QIKVRT_OPERATIVE_SITE_V1.md, rules 2 and 3): the only thing a site may ask for is a run of
+// the existing executor. Workflow, repository and ref are fixed here; the request carries no step.
+const EXECUTOR_REPOSITORY = 'ingolf-lohmann/qik-vrt';
+const EXECUTOR_WORKFLOW = 'qikvrt_backlog_executor.yml';
+const EXECUTOR_GRANT = 'executor:dispatch';
+const EXECUTOR_REQUEST_SKEW_MS = 5 * 60 * 1000;
+
+function ownerOnlySecret(file, error) {
+  const path=resolve(file),info=lstatSync(path);
+  let parent=path;
+  while(true) {if(lstatSync(parent).isSymbolicLink()) throw Error(error); const next=dirname(parent);if(next===parent)break;parent=next;}
+  if (path!==file || !info.isFile() || info.nlink!==1 || (info.mode & 0o777)!==0o600 || info.uid!==process.geteuid()) throw Error(error);
+  return readFileSync(path,'utf8').trim();
+}
+
+async function dispatchExecutor(dispatch) {
+  const base = 'https://api.github.com/repos/' + EXECUTOR_REPOSITORY + '/actions/workflows/' + EXECUTOR_WORKFLOW;
+  const headers = {authorization: 'Bearer ' + dispatch.token, accept: 'application/vnd.github+json',
+    'x-github-api-version': '2022-11-28', 'user-agent': 'qikvrt-monitor'};
+  const listed = await dispatch.fetch(base + '/runs?per_page=20', {method: 'GET', headers, signal: AbortSignal.timeout(15000)});
+  if (!listed.ok) return [502, {error: 'EXECUTOR_RUNS_UNREADABLE', github_status: listed.status, effect_ack_done: false}];
+  const pending = ((await listed.json()).workflow_runs || []).filter(run => run.status !== 'completed').map(run => run.id);
+  if (pending.length) return [409, {error: 'EXECUTOR_RUN_ALREADY_PENDING', pending_runs: pending, effect_ack_done: false}];
+  const sent = await dispatch.fetch(base + '/dispatches', {method: 'POST', headers: {...headers, 'content-type': 'application/json'},
+    body: JSON.stringify({ref: 'main'}), signal: AbortSignal.timeout(15000)});
+  if (sent.status !== 204) return [502, {error: 'EXECUTOR_DISPATCH_REFUSED', github_status: sent.status, effect_ack_done: false}];
+  return [202, {schema: 'qikvrt-executor-dispatch/v1', dispatched: true, repository: EXECUTOR_REPOSITORY,
+    workflow: '.github/workflows/' + EXECUTOR_WORKFLOW, ref: 'main', selection: 'claim job of the executor',
+    effect: 'receipt in refs/qikvrt/megast-executor/control', effect_ack_done: false}];
+}
+
 async function readBody(request, limit) {
   const chunks = []; let size = 0;
   for await (const chunk of request) {
@@ -313,13 +344,13 @@ export function createMonitor(options = {}) {
   const replicaId = env.QIKVRT_MONITOR_REPLICA_NODE_ID;
   const replicaUrl = env.QIKVRT_MONITOR_REPLICA_URL;
   const replicationSecret = env.QIKVRT_MONITOR_REPLICATION_SECRET;
-  const meshPeers = options.meshWorkPeers || JSON.parse(env.QIKVRT_MESH_WORK_PEERS || '[]').map(peer=>{
-    const path=resolve(peer.secret_file),info=lstatSync(path);
-    let parent=path;
-    while(true) {if(lstatSync(parent).isSymbolicLink()) throw Error('MESH_WORK_OWNER_ONLY_KEY_REQUIRED'); const next=dirname(parent);if(next===parent)break;parent=next;}
-    if (path!==peer.secret_file || !info.isFile() || info.nlink!==1 || (info.mode & 0o777)!==0o600 || info.uid!==process.geteuid()) throw Error('MESH_WORK_OWNER_ONLY_KEY_REQUIRED');
-    return {...peer,secret:readFileSync(path,'utf8').trim()};
-  });
+  const meshPeers = options.meshWorkPeers || JSON.parse(env.QIKVRT_MESH_WORK_PEERS || '[]').map(peer=>
+    ({...peer,secret:ownerOnlySecret(peer.secret_file,'MESH_WORK_OWNER_ONLY_KEY_REQUIRED')}));
+  if (Array.isArray(meshPeers) && meshPeers.some(p=>p.grants!==undefined && (!Array.isArray(p.grants) || p.grants.some(g=>g!==EXECUTOR_GRANT))))
+    throw Error('MESH_WORK_UNKNOWN_GRANT');
+  const executorDispatch = options.executorDispatch || (env.QIKVRT_EXECUTOR_DISPATCH_TOKEN_FILE ?
+    {token: ownerOnlySecret(env.QIKVRT_EXECUTOR_DISPATCH_TOKEN_FILE,'EXECUTOR_DISPATCH_OWNER_ONLY_TOKEN_REQUIRED'), fetch: globalThis.fetch} : null);
+  const dispatchNonces = new Map();
   if (!Array.isArray(meshPeers) || new Set(meshPeers.map(p=>p.node_id)).size!==meshPeers.length || new Set(meshPeers.map(p=>p.secret)).size!==meshPeers.length || meshPeers.some(p=>
       !identity(p.node_id) || ['__proto__','constructor','prototype'].includes(p.node_id) ||
       typeof p.repository!=='string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(p.repository) ||
@@ -514,6 +545,25 @@ export function createMonitor(options = {}) {
         const raw=await readBody(request,MAX_REPLICATION_BODY);
         if (!verifyReplication(raw,request.headers['x-qikvrt-replication-signature'],request.method,path,peer.secret)) return reply(401,{error:'MESH_WORK_SIGNATURE_REQUIRED'});
         if (role==='replica') return reply(409,{error:'MESH_WORK_READ_ONLY_REPLICA'});
+        if (path==='/api/mesh-work/executor-dispatch') {
+          if (request.method!=='POST') return reply(405,{error:'MESH_WORK_OPERATION_NOT_ALLOWED'});
+          if (!(peer.grants||[]).includes(EXECUTOR_GRANT)) return reply(403,{error:'EXECUTOR_DISPATCH_GRANT_REQUIRED'});
+          if (peer.repository!==EXECUTOR_REPOSITORY) return reply(403,{error:'EXECUTOR_REPOSITORY_MISMATCH'});
+          let ask;
+          try {ask=JSON.parse(raw);} catch {ask=null;}
+          if (!ask || typeof ask!=='object' || Array.isArray(ask) || Object.keys(ask).sort().join()!=='issued_at,nonce' ||
+              !/^[a-f0-9]{32}$/.test(ask.nonce) || typeof ask.issued_at!=='string' || Number.isNaN(Date.parse(ask.issued_at)))
+            return reply(400,{error:'EXECUTOR_DISPATCH_REQUEST_INVALID'});
+          const now=Date.now();
+          for (const [nonce,at] of dispatchNonces) if (now-at>2*EXECUTOR_REQUEST_SKEW_MS) dispatchNonces.delete(nonce);
+          if (Math.abs(now-Date.parse(ask.issued_at))>EXECUTOR_REQUEST_SKEW_MS) return reply(409,{error:'EXECUTOR_DISPATCH_STALE'});
+          if (dispatchNonces.has(peer.node_id+':'+ask.nonce)) return reply(409,{error:'EXECUTOR_DISPATCH_REPLAY'});
+          if (!executorDispatch) return reply(503,{error:'EXECUTOR_DISPATCH_NOT_CONFIGURED'});
+          dispatchNonces.set(peer.node_id+':'+ask.nonce,now);
+          const [code,value]=await enqueue(()=>dispatchExecutor(executorDispatch));
+          console.log(JSON.stringify({at: iso(), stage: 'EXECUTOR_DISPATCH', peer: peer.node_id, status: code, cause: value.error || null}));
+          return reply(code,value);
+        }
         try {
           if (path==='/api/mesh-work/batch' && request.method==='POST' && /^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) {
             const packet=JSON.parse(raw);

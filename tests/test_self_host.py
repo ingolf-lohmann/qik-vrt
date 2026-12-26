@@ -1352,7 +1352,7 @@ print('PACKAGED_FALLBACK_SOURCE_VERIFIED; NATIVE_EFFECT_NOT_EXECUTED')
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         path = '/repos/ingolf-lohmann/qik-vrt/qikvrt/ruleset-authority?' + urllib.parse.urlencode({
             'request_id': 'frozen-package-bootstrap', 'expected_main_sha': '0' * 40,
-            'writer_version': 'principal-review-v4'})
+            'writer_version': 'gate-observed-test-v5'})
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             deadline = time.monotonic() + 8

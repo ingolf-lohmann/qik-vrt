@@ -1,0 +1,230 @@
+{
+ "schema": "qikvrt_capability_queries_v1",
+ "owner": "Ingolf Lohmann",
+ "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
+ "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+ "queries": [
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:github-release-publication:codex",
+   "binding": "github-release-publication",
+   "establishes": "needs_release_publisher",
+   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/github-release-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "6c2485605498eaca9ab95271fe08e98f57916abd1f28bada4e7f91288c6217cb",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-dns-api-key:codex",
+   "binding": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-dns-api-key.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "3f6bb7d98ab40b340655289af29b6e1732390fecf0471c46a0eac9ec437212f6",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-provider-binding:codex",
+   "binding": "ionos-provider-binding",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "IONOS read-only resource inventory: which resource carries 217.160.163.62 (R3.4)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-provider-binding.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "87539d04ceef962d04f8b8fef30ae58c6dc5e23febeb54a7463de13cd37f0468",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-sso-session:codex",
+   "binding": "ionos-sso-session",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-sso-session.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "c240882fa6877187c19416a9f389f44674e550dc839e5fe16ac233dd5eb5ee6f",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:linux-host-mtls:codex",
+   "binding": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/linux-host-mtls.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "7b27cc283cad9bbd25a233eefc3790497cd8bd69ff56ce5020e99124d84f5374",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:openai-site-project:codex",
+   "binding": "openai-site-project",
+   "establishes": "needs_site_provider_access",
+   "operation": "read the custom-domain status, required DNS records and backend/origin configuration of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa), read-only",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/openai-site-project.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "7dfc465ab8db397f4fe3247f5579560cfec1a0f84754a71690ee5377a25730c7",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  }
+ ]
+}

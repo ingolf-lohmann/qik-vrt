@@ -86,6 +86,16 @@ class RequestedReviewExecutorTests(unittest.TestCase):
         self.assertEqual(result["state"], "REQUEST_CHANGES")
         self.assertEqual(result["first_blocker"], "REQUIRED_GATE_FAILED")
 
+    def test_run_held_back_by_the_platform_waits_and_never_approves(self):
+        for name, blocker in (("QIKVRT CI", "REQUIRED_GATE_AWAITS_APPROVAL"), ("Another gate", "APPLICABLE_GATE_AWAITS_APPROVAL")):
+            with self.subTest(name):
+                snap = self.snapshot()
+                snap["workflow_runs"].append(
+                    {"name": name, "status": "completed", "conclusion": "action_required", "run_number": 11}
+                )
+                result = MODULE.evaluate(snap)
+                self.assertEqual((result["state"], result["first_blocker"]), ("WAIT", blocker))
+
     def test_head_drift_blocks(self):
         result = MODULE.evaluate(self.snapshot(observed_head_sha="d" * 40))
         self.assertEqual(result["state"], "COMMENT_WITH_BLOCKER")
@@ -153,6 +163,25 @@ class RequestedReviewExecutorTests(unittest.TestCase):
         again = MODULE.technical_update_plan(snapshot, [self.technical_review()], [status], "fixture-review")
         self.assertEqual(again["action"], "NOOP")
         self.assertEqual(again["evidence_sha256"], plan["evidence_sha256"])
+
+    def test_own_superseded_change_requests_are_withdrawn_only_after_exact_head_approve(self):
+        snapshot = self.snapshot(); head = snapshot["head_sha"]
+        old = {"id": 7, "state": "CHANGES_REQUESTED", **self.technical_review(head="c" * 40)}
+        same_head = {"id": 8, "state": "CHANGES_REQUESTED", **self.technical_review(head=head)}
+        foreign = {"id": 9, "state": "CHANGES_REQUESTED", **self.technical_review(head="c" * 40, actor="Goldkelch")}
+        unmarked = {"id": 10, "state": "CHANGES_REQUESTED", "commit_id": "c" * 40,
+                    "user": {"login": "github-actions[bot]"}, "body": "other automation"}
+        comment = {"id": 11, "state": "COMMENTED", **self.technical_review(head="c" * 40)}
+        reviews = [self.technical_review(), old, same_head, foreign, unmarked, comment]
+        plan = MODULE.technical_update_plan(snapshot, reviews, [], "fixture-review")
+        self.assertEqual(plan["decision"]["state"], "APPROVE")
+        self.assertEqual(plan["dismiss_review_ids"], [7])
+        # An otherwise unchanged state is not NOOP while a superseded request stands.
+        again = MODULE.technical_update_plan(snapshot, reviews, [self.status_for(plan)], "fixture-review")
+        self.assertEqual((again["action"], again["dismiss_review_ids"]), ("STATUS_ONLY", [7]))
+        snapshot["workflow_runs"][0]["conclusion"] = "failure"
+        adverse = MODULE.technical_update_plan(snapshot, reviews, [], "fixture-review")
+        self.assertEqual(adverse["dismiss_review_ids"], [])
 
     def test_regression_and_unavailable_execution_do_not_keep_stale_success(self):
         snapshot = self.snapshot(); reviews = [self.technical_review()]
