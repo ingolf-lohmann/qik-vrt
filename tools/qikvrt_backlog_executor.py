@@ -415,12 +415,31 @@ def _http_json(path: str, token: bool) -> tuple[int, Any]:
         return 0, {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+def failed_nodes(root: pathlib.Path) -> dict[str, dict[str, Any]]:
+    """Roles the normative policy records as failed, with their evidence (Owner rule of 16.10.2026).
+
+    A node counts as failed only with node_status FAILED and non-empty failure_evidence; a bare
+    mark without evidence retires nothing, so the node stays registered and is still read.
+    """
+    policy = json.loads((root / "policy" / "CANONICAL_UPSTREAM_REMOTE_V1.json").read_text(encoding="utf-8"))
+    failed = {}
+    for key, role in (("canonical_upstream", "AUTHORITY"), ("mirror", "MIRROR")):
+        entry = policy.get(key) or {}
+        evidence = entry.get("failure_evidence")
+        if entry.get("node_status") == "FAILED" and isinstance(evidence, list) and evidence:
+            failed[str(entry.get("role") or role)] = {"repository": entry.get("repository"),
+                                                      "since": entry.get("failed_since"), "evidence": evidence}
+    return failed
+
+
 def registered_nodes(root: pathlib.Path) -> dict[str, str]:
-    """Dynamic node discovery from the normative role policy (role -> owner/name)."""
+    """Dynamic node discovery from the normative role policy (role -> owner/name), without failed nodes."""
     spec = importlib.util.spec_from_file_location("qikvrt_workflow_executor_roles", root / "tools" / "qikvrt_workflow_executor.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.load_repository_roles(root)
+    roles = module.load_repository_roles(root)
+    failed = failed_nodes(root)
+    return {role: repo for role, repo in roles.items() if role not in failed}
 
 
 def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
@@ -434,6 +453,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     root = pathlib.Path(ctx.get("root", ROOT))
     http_get: Callable[[str, bool], tuple[int, Any]] = ctx.get("http", _http_json)
     nodes = ctx.get("nodes") or registered_nodes(root)
+    failed = ctx.get("failed_nodes", {}) if ctx.get("nodes") else failed_nodes(root)
     observed, unreadable = {}, []
     for role, repository in sorted(nodes.items()):
         entry: dict[str, Any] = {"repository": repository, "clients": {}}
@@ -461,7 +481,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     ok = not unreadable
     return {"state": "DONE" if ok else "ATTEMPTED",
             "cause": "ALL_REGISTERED_NODES_OBSERVED" if ok else "NODE_UNREADABLE " + " ".join(unreadable),
-            "findings": {"nodes": observed,
+            "findings": {"nodes": observed, "failed_nodes": failed,
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
