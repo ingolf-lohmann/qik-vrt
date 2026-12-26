@@ -13,6 +13,10 @@ und lässt die Wirkung unabhängig prüfen.
 Ausführungssystem. Sie ist keine Authority und kein Scheduler. Offene Verpflichtungen laufen auch
 bei geschlossener Site weiter.
 
+Verbindliche Spezifikation und Umsetzung (P1, P2) stehen in
+[`QIKVRT_SITE_OPERATIVE_PROJECTION_V1.md`](QIKVRT_SITE_OPERATIVE_PROJECTION_V1.md). Diese Seite
+beschreibt dazu nur den Lesebefehl `project` und die Nachweise; bei Abweichung gilt die Spezifikation.
+
 ## Phasen und vorhandene Träger
 
 | Phase | Verpflichtung | Vorhandener Träger | Stand |
