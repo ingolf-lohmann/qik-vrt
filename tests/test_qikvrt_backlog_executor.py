@@ -40,7 +40,8 @@ class FakeAPI:
 
 def ctx(api=None, probe=None):
     c = {"repository": "o/r", "run_id": "1", "main_sha": "s" * 40, "api": api or FakeAPI(),
-         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200}}
+         "dig": lambda name, rtype: [], "http_probe": lambda host: {"host": host, "http80_status": 200},
+         "origin_direct": lambda host: {"host": host, "addresses": [], "results": [], "all_valid": False}}
     if probe:
         c["probe"] = probe
     return c
@@ -121,6 +122,123 @@ class Origin(unittest.TestCase):
         self.assertEqual(seen, ["example.test"])
         self.assertEqual(new[0]["cause"], "CLOUDFLARE_EDGE_TO_ORIGIN_TLS_HANDSHAKE_FAILED")
 
+    def test_endpoint_cert_valid_but_origin_unbound_is_not_done(self):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True, "not_after": "Jan 1 2027"}],
+                                        "all_valid": True}
+        new = X.run_loop([item], [], c)  # valid cert, no provider binding attestation
+        self.assertEqual((new[0]["state"], new[0]["cause"]),
+                         ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+        self.assertFalse(new[0]["findings"]["origin_identity_bound"])
+
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+        cls._sk = Ed25519PrivateKey.generate()
+        cls.PUB = cls._sk.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+
+    def _attest(self, **overrides):
+        att = {"verified": True, "issuer": "ionos", "key_id": "k1", "resource": "vps-42",
+               "addresses": ["203.0.113.9"], "host": "example.test", "obligation": "O1",
+               "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z"}
+        att.update(overrides)
+        att["signature"] = self._sk.sign(X.attest_signing_payload(att)).hex()  # Ed25519 by the issuer's private key
+        return att
+
+    def _run_with_binding(self, binding):
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
+        c["origin_binding"] = binding
+        c["origin_trust"] = {"k1": self.PUB}
+        c["now"] = __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc)
+        return X.run_loop([item], [], c)[0]
+
+    def test_fully_verified_attestation_promotes_to_done(self):
+        new = self._run_with_binding(self._attest())
+        self.assertEqual((new["state"], new["cause"]), ("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND"))
+        self.assertTrue(new["findings"]["origin_identity_bound"])
+        self.assertEqual(new["findings"]["origin_binding_reason"], "ORIGIN_BINDING_VERIFIED")
+
+    def test_attestation_fails_closed_per_defect(self):
+        import datetime as _dt
+        cases = {
+            "ATTEST_SIGNATURE_INVALID": {**self._attest(), "signature": "deadbeef"},
+            "ATTEST_CAUSAL_BINDING_MISMATCH": self._attest(obligation="O9"),
+            "ATTEST_EXPIRED_OR_NOT_YET_VALID": self._attest(not_after="2026-02-01T00:00:00Z"),
+            "ATTEST_FIELDS_MISSING": {k: v for k, v in self._attest().items() if k != "resource"},
+            "ATTEST_NOT_ASSERTED_VERIFIED": self._attest(verified=False),
+        }
+        for expected, binding in cases.items():
+            new = self._run_with_binding(binding)
+            self.assertEqual((new["state"], new["cause"]),
+                             ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"), expected)
+            self.assertEqual(new["findings"]["origin_binding_reason"], expected)
+
+    def test_no_trust_root_fails_closed(self):
+        # a valid attest but no reachable trust root (producer) -> not a closed chain
+        item = I("O1", capability="needs_unproxied_vantage", handler="origin_tls_diagnosis",
+                 args={"hosts": ["example.test"]})
+        c = ctx(probe=lambda h: {"host": h, "edge_tls_error": "TLSV1_UNRECOGNIZED_NAME", "addresses": ["203.0.113.9"]})
+        c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
+                                        "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
+        c["origin_binding"] = self._attest()  # no origin_trust in ctx
+        new = X.run_loop([item], [], c)[0]
+        self.assertEqual(new["findings"]["origin_binding_reason"], "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT")
+        self.assertEqual(new["state"], "ATTEMPTED")
+
+    def test_address_coverage_incomplete_fails_closed(self):
+        ok, reason = X.verify_origin_binding(self._attest(), [{"addresses": ["203.0.113.9", "203.0.113.10"]}],
+                                             "example.test", "O1", {"k1": self.PUB},
+                                             __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc))
+        self.assertEqual((ok, reason), (False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"))
+
+
+class NodeReadback(unittest.TestCase):
+    NODES = {"AUTHORITY": "a/qik-vrt", "MIRROR": "b/qik-vrt"}
+
+    def http(self, table):
+        def get(path, token):
+            repo = "/".join(path.split("/")[1:3])
+            mode = table[repo][1 if token else 0]
+            if mode != 200:
+                return mode, None
+            rid = 1 if repo.startswith("a/") else 2
+            if path == f"repos/{repo}":
+                return 200, {"id": rid, "private": False, "default_branch": "main"}
+            if "/git/ref/" in path:
+                return 200, {"object": {"sha": f"{rid}" * 40}}
+            return 200, {"tree": {"sha": f"{rid}" * 40}}
+        return get
+
+    def run_with(self, table):
+        item = I("O7", capability="needs_unproxied_vantage", handler="node_readback", args={})
+        return X.run_loop([item], [], dict(ctx(), nodes=self.NODES, http=self.http(table)))[0]
+
+    def test_equally_named_nodes_are_bound_by_owner_and_id(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (200, 200)})
+        self.assertEqual((r["state"], r["cause"]), ("DONE", "ALL_REGISTERED_NODES_OBSERVED"))
+        self.assertEqual(r["findings"]["identities"], [["github.com", "a/qik-vrt", 1], ["github.com", "b/qik-vrt", 2]])
+
+    def test_unreadable_mirror_is_attempted_with_both_client_statuses(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (404, 404)})
+        self.assertEqual(r["state"], "ATTEMPTED")
+        self.assertEqual(r["cause"], "NODE_UNREADABLE MIRROR:anonymous=404,vantage_token=404")
+
+    def test_private_node_readable_only_with_token_counts(self):
+        r = self.run_with({"a/qik-vrt": (200, 200), "b/qik-vrt": (404, 200)})
+        self.assertEqual(r["state"], "DONE")
+
+    def test_real_registry_is_discovered(self):
+        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY", "MIRROR"})
+
 
 class Wiring(unittest.TestCase):
     def test_real_backlog_binds_runner_items(self):
@@ -130,12 +248,26 @@ class Wiring(unittest.TestCase):
         self.assertTrue(X.runner_executable(ix["O4"]))
         self.assertFalse(X.runner_executable(ix["O3"]))
 
-    def test_workflow_is_read_only_unscheduled_and_woken_by_watchdog(self):
+    def test_handlers_have_no_write_right_and_the_workflow_is_woken_by_the_watchdog(self):
         wf = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
         perms = wf.split("permissions:", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("write", perms)
+        jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
+        self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
+        # The no-op group is exactly the complement of the job condition.
+        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
+                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
+        successor = jobs["release"].split("- name: Start the successor", 1)[1]
+        self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
+        self.assertEqual(wf.count("/dispatches"), 2)  # the sentinel and the successor
+        for name in ("execute", "verify"):  # the only jobs that run handlers
+            self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
-        self.assertIn('workflows: ["QIKVRT reflexive repository watchdog", ', wf)
+        # One event, one receiver: no subscription to watchdog completions.
+        self.assertIn('workflows: ["QIKVRT watchdog periodic wakeup"]', wf)
+        self.assertNotIn('"QIKVRT reflexive repository watchdog"', wf)
         self.assertIn("persist-credentials: false", wf)
         self.assertIn("|| github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'", wf)
         self.assertIn('"QIKVRT watchdog periodic wakeup"]', wf)
@@ -151,6 +283,21 @@ class Wiring(unittest.TestCase):
             self.assertEqual(carry, {"schema": X.CARRY_SCHEMA, "receipts": []})
             self.assertEqual(X.load_carry(p / "out/receipts.json"), [])
 
+class OriginObservation(unittest.TestCase):
+    """Owner 25.12.2026: in observe mode a finished diagnosis is not a reachable origin."""
+
+    def run_handler(self, args, valid):
+        from tools import qikvrt_backlog_executor as X
+        ctx = {"probe": lambda h: {"host": h, "status": 525}, "dig": lambda h, t: ["217.160.0.52"] if t == "A" else [],
+               "origin_direct": lambda h: {"host": h, "all_valid": valid},
+               "http_probe": lambda h: {"host": h, "status": 200}, "origin_binding": None}
+        return X.handle_origin_tls_diagnosis({"id": "N1", "runner_args": args}, ctx)
+
+    def test_observation_stays_open_while_the_origin_is_not_bound(self):
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, False)["state"],
+                         "ATTEMPTED")
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, True)["state"],
+                         "ATTEMPTED")                       # valid TLS but unbound is still not done
 
 if __name__ == "__main__":
     unittest.main()

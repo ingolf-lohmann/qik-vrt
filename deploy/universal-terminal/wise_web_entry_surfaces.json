@@ -3,6 +3,16 @@
   "owner": "Ingolf Lohmann",
   "established_on": "2026-12-22",
   "purpose": "Verbindliche Einstiegs-Spezifikation dessen, was der virtuelle VPS (Wise Web / weises Netz) ueber den Universal-Terminal-Firefox-Gateway an die Welt liefert: mehrsprachig, mit Wikipedia-Panpsychismus als metaphysischem Einstiegs-Haken und anschlussfaehiger Weiterfuehrung in die QIK-VRT-Arbeiten.",
+  "knowledge_projection": {
+    "schema": "qikvrt-wise-web/1",
+    "policy": "policy/QIKVRT_ETHICAL_EVOLUTIONARY_DIGITAL_TWIN_MESH_V1.json",
+    "channels_per_claim": ["REGULAR_WEB", "DARK_WEB"],
+    "private_operation": "src.qikvrt_digital_twin_rest.Store.wise_web_projection",
+    "public_read": "POST /api/wise-web",
+    "evidence_class": "DOCUMENTARY_POSITIONS",
+    "arbitrary_web_ingestion": false,
+    "transport_ack_is_effect_ack": false
+  },
   "i18n": {
     "default_language": "en",
     "rtl_languages": ["ar"],

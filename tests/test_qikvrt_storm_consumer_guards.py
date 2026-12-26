@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 NOOP = ("github.event_name == 'workflow_run' && "
         "contains(fromJSON('[\"cancelled\",\"skipped\"]'), github.event.workflow_run.conclusion)")
-PINNED = {"qikvrt_reflexive_repository_watchdog.yml"}
+PINNED: set[str] = set()  # the watchdog is guarded too since 24.12.2026 (re-pinned, see below)
 # Liveness by design: the durable-obligation chain reacts to every wakeup completion
 # (tests/test_qikvrt_widening_waits.py); its job-level group keeps idle runs from displacing.
 LIVENESS_BY_DESIGN = {"qikvrt_watchdog_durable_obligations.yml"}
@@ -64,12 +64,11 @@ class ConsumerGuards(unittest.TestCase):
             group = yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())["concurrency"]["group"]
             self.assertIn(f"({NOOP}) && format('-noop-{{0}}', github.run_id)", group, name)
 
-    def test_watchdog_stays_byte_identical(self):
+    def test_watchdog_pin_is_its_current_bytes(self):
         import hashlib
         data = (WORKFLOWS / "qikvrt_reflexive_repository_watchdog.yml").read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "e67dc7685ed7649e01d1db70452c349e2c209c4ac42b1778799cd7ba6583d10d")
-
+                         "05460c74de3b4124b2a6b84224ffe8298b38ea50a1fd008800dac240e7772552")
 
 if __name__ == "__main__":
     unittest.main()

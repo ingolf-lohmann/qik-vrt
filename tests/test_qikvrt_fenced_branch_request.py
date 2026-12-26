@@ -109,10 +109,32 @@ class FencedBranchRequestTests(unittest.TestCase):
             with self.subTest(step):
                 self.blocked(reason)
 
+    def test_refused_claim_names_the_cause_github_gave(self):
+        """2026-12-24 20:01 MEZ: CLAIM_REJECTED alone did not say why."""
+        refused = RuntimeError("CLAIM_REJECTED")
+        refused.cause = "FORBIDDEN"
+        self.fence.acquire = lambda api, plan, run_id: (_ for _ in ()).throw(refused)
+        self.blocked(r"^WRITER_ADMISSION_REFUSED:CLAIM_REJECTED;cause=FORBIDDEN$")
+
     def test_noop_and_bad_shas_are_refused(self):
         self.blocked("NOOP_REQUEST", request(candidate_head=OLD))
         self.blocked("CANDIDATE_HEAD_INVALID", request(candidate_head="xyz"))
         self.blocked("REQUEST_REF_INVALID", request(request_ref="refs/heads/pathb/x"))
+
+    def test_request_branch_channel_for_branch_only_proxies(self):
+        ref = "refs/heads/qikvrt-request/pathb/x/1"
+        self.api.refs[ref] = NEW
+        self.assertEqual(F.run(self.api, request(request_ref=ref), 9002, fence=self.fence)["head"], NEW)
+
+    def test_request_and_preserve_branches_are_never_targets(self):
+        for branch in ("qikvrt-request/pathb/x/1", "preserve/x"):
+            with self.subTest(branch):
+                self.blocked("TARGET_BRANCH_INVALID", request(target_branch=branch))
+
+    def test_hold_fails_the_workflow_run(self):
+        text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
+        step = text.split("- name: Admit and publish\n", 1)[1]
+        self.assertLess(step.index("set -euo pipefail"), step.index("| tee"))
 
     def test_reuses_the_existing_fence_interface(self):
         import inspect
@@ -120,6 +142,13 @@ class FencedBranchRequestTests(unittest.TestCase):
         self.assertEqual(list(inspect.signature(fence.acquire).parameters), ["api", "plan", "run_id"])
         self.assertEqual(list(inspect.signature(fence.publish).parameters), ["api", "plan", "candidate", "effect_ref"])
         self.assertTrue(F.EFFECT_PREFIX.startswith("refs/qikvrt/pr-continuation/effects/"))
+
+    def test_loads_every_helper_the_workflow_uses(self):
+        # main() loads the REST helper; it defines dataclasses, which need the
+        # module registered in sys.modules while it executes.
+        rest = F._load("qikvrt_autonomous_self_heal")
+        self.assertTrue(callable(rest.GitHubREST))
+        self.assertTrue(callable(F._load("qikvrt_writer_fence").acquire))
 
     def test_workflow_runs_only_trusted_main_code_serially(self):
         text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
