@@ -93,6 +93,7 @@ open checks, controlled isolation, responsible blocking, and a fully bound
 
 | Item | Verified value |
 |---|---|
+| Repository source release | [`v2026.12.26-repository-source-1.0.0`](https://github.com/ingolf-lohmann/qik-vrt/releases/tag/v2026.12.26-repository-source-1.0.0) in the Authority; [notes and known limitations](release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md) |
 | Scientific release | [`v2026.07.22-effect-ack-universality-1.0.0`](https://github.com/Goldkelch/qik-vrt/tree/v2026.07.22-effect-ack-universality-1.0.0) in both repositories |
 | Repository mesh snapshot | [`v2026.07.24-repository-mesh-sync-1.0.0`](https://github.com/Goldkelch/qik-vrt/tree/v2026.07.24-repository-mesh-sync-1.0.0) in [Authority](https://github.com/Goldkelch/qik-vrt) and [Mirror](https://github.com/ingolf-lohmann/qik-vrt); identical content tree with repository-specific commits |
 | Working paper | [DOI 10.5281/zenodo.21498773](https://doi.org/10.5281/zenodo.21498773) |
@@ -103,7 +104,7 @@ open checks, controlled isolation, responsible blocking, and a fully bound
 | Python tests | 128/128 in twelve modules with test cases |
 | ANSI-C90 model | 2,621,440 valid snapshots; 7,864,387 checks |
 | Draft rendering | Python 3.12.13 and `xml2rfc` 3.34.0; XML/TXT/HTML preserved |
-| GitHub Release objects | Intentionally absent; the annotated tags are the repository identities |
+| GitHub Release objects | Intentionally absent for the July 2026 tags; the repository source release has one |
 | IETF Datatracker | Active individual Internet-Draft revision `-01`; not an RFC or IETF consensus |
 
 ## Scope of the claim
@@ -3363,19 +3364,18 @@ ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
 auf den Ausgangsstand zurückgesetzt.
 
 
-## `docs/QIKVRT_GITHUB_APP_TARGET_BLUEPRINT.md`
+## `docs/QIKVRT_MESH_DASHBOARD.md`
 
-# QIK-VRT GitHub App Target Blueprint
+# QIK-VRT Mesh Dashboard
 
-4AV1 still uses owner-provided installation tokens for bootstrapping. Product operation should move to a GitHub App with repository-scoped installation, least privilege, and short-lived installation tokens.
+generated_utc: 2026-07-20T14:06:59Z  
+run_id: 29749197908  
+seed_repository: Goldkelch/qik-vrt  
+node_count: 1  
+active_count: 1  
+stale_count: 0
 
-Required target permissions:
-
-- Contents: read/write
-- Actions: read/write or workflow dispatch capability
-- Metadata: read
-
-The app must not write to foreign repositories. Each installed repository writes only to itself.
+HTML dashboard: docs/qikvrt_mesh_dashboard.html
 
 
 ## `docs/qikvrt_trust_mesh/QIKVRT_4AW_ROLE_MARKER.md`

@@ -45,6 +45,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -456,6 +457,121 @@ def observe_control_plane(path: Path | None, *, now: datetime) -> dict[str, Any]
             "sink_file_sha256": before[0], "read_mode": "FD_BOUND_IMMUTABLE"}
 
 
+# ---------------------------------------------------------------------------
+# K7 (amended 2026-12-23, QIKVRT_K7_FILESYSTEM_PURITY_AMENDMENT_20261223_V1):
+# non-perturbing observation = equal (HEAD, journal frontier, lease, D_FS) before
+# and after, AND no mutation event in the protected directories during the
+# observation (transient mutations that are undone before the second digest are
+# still violations). D_FS is computed through O_NOFOLLOW read-only descriptors.
+# ---------------------------------------------------------------------------
+K7_SCHEMA = "qikvrt_k7_observation_v1"
+FS_DIGEST_SCHEMA = "qikvrt_sealed_fs_digest_v1"
+
+
+def sealed_fs_digest(directory: Path) -> dict[str, Any]:
+    """Deterministic digest of a protected directory: every entry (recursive,
+    symlinks not followed) with type/mode, size, inode, mtime_ns and, for regular
+    files, SHA-256 of the bytes read through a read-only O_NOFOLLOW descriptor."""
+    root = Path(directory)
+    if root.is_symlink() or not root.is_dir():
+        raise ReadbackHold("K7_PROTECTED_DIRECTORY_REQUIRED")
+    entries = []
+    for path in sorted(root.rglob("*"), key=lambda item: str(item.relative_to(root))):
+        info = os.lstat(path)
+        entry = {"path": str(path.relative_to(root)), "mode": info.st_mode, "size": info.st_size,
+                 "inode": info.st_ino, "mtime_ns": info.st_mtime_ns}
+        if stat.S_ISREG(info.st_mode):
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                opened = os.fstat(fd)
+                if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                    raise ReadbackHold("K7_ENTRY_SWAPPED_DURING_DIGEST")
+                digest = hashlib.sha256()
+                while True:
+                    chunk = os.read(fd, 1 << 20)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                entry["sha256"] = digest.hexdigest()
+            finally:
+                os.close(fd)
+        entries.append(entry)
+    body = {"schema": FS_DIGEST_SCHEMA, "entries": entries}
+    return {"schema": FS_DIGEST_SCHEMA, "digest": _sha256(_canonical(body)), "entries": entries}
+
+
+class MutationWatch:
+    """Linux inotify watch on protected directories for the duration of an
+    observation. Reports create/delete/modify/attribute/move/close-write events,
+    so a mutation that is undone before the closing digest is still seen.
+    Reads (open/access) are not reported. Unavailable -> typed HOLD (K7 then
+    cannot be established, it is never assumed)."""
+
+    MASK = 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800  # MODIFY ATTRIB CLOSE_WRITE MOVED_FROM/TO CREATE DELETE DELETE_SELF MOVE_SELF
+
+    def __init__(self, directories):
+        import ctypes
+        import ctypes.util
+        self._libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+        self._fd = self._libc.inotify_init1(os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+        if self._fd < 0:
+            raise ReadbackHold("K7_MUTATION_WATCH_UNAVAILABLE")
+        self.watched = []
+        for directory in directories:
+            for path in [Path(directory)] + sorted(p for p in Path(directory).rglob("*") if p.is_dir() and not p.is_symlink()):
+                if self._libc.inotify_add_watch(self._fd, os.fsencode(str(path)), self.MASK) < 0:
+                    os.close(self._fd)
+                    raise ReadbackHold("K7_MUTATION_WATCH_UNAVAILABLE")
+                self.watched.append(str(path))
+
+    def drain(self) -> list[dict[str, Any]]:
+        import struct
+        events = []
+        while True:
+            try:
+                data = os.read(self._fd, 65536)
+            except BlockingIOError:
+                return events
+            offset = 0
+            while offset + 16 <= len(data):
+                wd, mask, cookie, length = struct.unpack_from("iIII", data, offset)
+                name = data[offset + 16:offset + 16 + length].split(b"\0", 1)[0].decode("utf-8", "replace")
+                events.append({"mask": mask, "name": name})
+                offset += 16 + length
+
+    def close(self) -> None:
+        os.close(self._fd)
+
+
+def k7_observe(directories, observe, *, logical_state=None) -> dict[str, Any]:
+    """Run ``observe()`` under the amended K7 and return the observation with a
+    K7 record. ``logical_state`` returns the (HEAD, journal frontier, lease)
+    tuple, compared before/after when given. Verdicts:
+      K7_ESTABLISHED      states equal, digests equal, no mutation event;
+      K7_VIOLATED         a protected digest/state changed or a mutation event
+                          occurred while no other writer was attributable;
+    The caller decides whether a concurrent writer could explain a change; this
+    function never attributes events, so any event means NOT established."""
+    directories = [Path(d) for d in directories]
+    before = {str(d): sealed_fs_digest(d)["digest"] for d in directories}
+    logical_before = logical_state() if logical_state else None
+    watch = MutationWatch(directories)
+    try:
+        result = observe()
+        events = watch.drain()
+    finally:
+        watch.close()
+    after_full = {str(d): sealed_fs_digest(d) for d in directories}
+    after = {key: value["digest"] for key, value in after_full.items()}
+    logical_after = logical_state() if logical_state else None
+    established = before == after and not events and logical_before == logical_after
+    return {"schema": K7_SCHEMA, "verdict": "K7_ESTABLISHED" if established else "K7_VIOLATED_OR_UNDECIDABLE",
+            "fs_digest_before": before, "fs_digest_after": after,
+            "logical_state_equal": logical_before == logical_after,
+            "mutation_events": events[:50], "mutation_event_count": len(events),
+            "observation": result, "effect_ack_done": False}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -475,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
                      help="SHA-256 of the independent verification evidence of the processed effect")
     plane = commands.add_parser("control-plane")
     plane.add_argument("--control-plane", type=Path)
+    plane.add_argument("--k7", action="store_true",
+                       help="run under amended K7: sealed filesystem digest before/after + mutation watch")
     args = parser.parse_args(argv)
     now = datetime.now(timezone.utc)
     if args.command == "comments":
@@ -495,7 +613,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         configured = args.control_plane or (Path(os.environ["QIKVRT_CONTROL_PLANE"])
                                             if os.environ.get("QIKVRT_CONTROL_PLANE") else None)
-        result = observe_control_plane(configured, now=now)
+        if args.k7 and configured is not None and configured.exists():
+            result = k7_observe([configured.parent], lambda: observe_control_plane(configured, now=now))
+            if result["verdict"] != "K7_ESTABLISHED":
+                result = {**result, "state": "HOLD", "reason": "K7_NOT_ESTABLISHED"}
+            else:
+                result = {**result, "state": result["observation"]["state"]}
+        else:
+            result = observe_control_plane(configured, now=now)
     sys.stdout.write(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
     return 0 if result["state"] in {"READBACK_COMPLETE", "OBSERVED", "ACKNOWLEDGED"} else HOLD_EXIT
 
