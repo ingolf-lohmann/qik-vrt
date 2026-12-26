@@ -53,8 +53,8 @@ jobs:
     # per iteration (0..MAX_SUCCESSORS=4): at most 11 suites. Native PR38625640158
     # needed 17m50s already at iteration 0 and was cancelled by the old 15m limit.
     # Budget 90m for the bounded writer (~65m at measured suite times, plus margin).
-    # Non-writer paths retain 15m; all tests and terminal enforcement stay intact.
-    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 90 || 15 }}
+    # Non-writer paths have 30m: with every module included one suite took 14m (run of #980, 26.12.2026). All tests and terminal enforcement stay intact.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 90 || 30 }}
     steps:
       - name: Set up standalone Python runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
