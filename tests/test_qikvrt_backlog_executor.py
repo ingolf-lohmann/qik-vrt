@@ -299,5 +299,46 @@ class OriginObservation(unittest.TestCase):
         self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, True)["state"],
                          "ATTEMPTED")                       # valid TLS but unbound is still not done
 
+
+from tools import qikvrt_backlog_executor as EX  # noqa: E402
+
+
+class ReleaseReadback(unittest.TestCase):
+    ITEM = {"id": "REL", "runner_handler": "release_readback",
+            "runner_args": {"tag": "v1", "commit": "c" * 40, "tree": "d" * 40}}
+
+    def run_with(self, *, release=True, draft=False, commit="c" * 40, tree="d" * 40, annotated=False, ref=True, fail=None):
+        calls = []
+
+        def api(path):
+            calls.append(path)
+            if fail:
+                raise RuntimeError(f"gh api: HTTP {fail}")
+            if "/releases/tags/" in path and release:
+                return {"id": 5, "draft": draft, "html_url": "u"}
+            if "/git/ref/tags/" in path and ref:
+                return {"object": {"type": "tag" if annotated else "commit", "sha": "a" * 40 if annotated else commit}}
+            if "/git/tags/" in path:
+                return {"object": {"type": "commit", "sha": commit}}
+            if "/git/commits/" in path:
+                return {"tree": {"sha": tree}}
+            raise RuntimeError("gh api: HTTP 404")
+        ctx = {"repository": "o/r", "api": api}
+        return EX.handle_release_readback(self.ITEM, ctx), ctx
+
+    def test_only_a_public_release_at_the_exact_commit_and_tree_is_done(self):
+        for annotated in (False, True):
+            result, ctx = self.run_with(annotated=annotated)
+            self.assertEqual((result["state"], result["cause"]), ("DONE", "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT"))
+            self.assertTrue(EX.reobserve(self.ITEM, result, ctx)["same"])
+        for case in ({"release": False}, {"draft": True}, {"release": False, "ref": False}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_NOT_PUBLISHED")
+        for case in ({"commit": "e" * 40}, {"tree": "e" * 40}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_SUBJECT_MISMATCH")
+
+    def test_quota_is_not_absence(self):
+        with self.assertRaises(RuntimeError):
+            self.run_with(fail=403)
+
 if __name__ == "__main__":
     unittest.main()
