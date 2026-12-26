@@ -499,13 +499,19 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
 def _sni_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
     """TLS to one address with SNI `host` and hostname verification, then one plain
     HTTPS GET with Host `host` over that same connection. Read-only."""
-    out: dict[str, Any] = {"address": address, "host": host}
+    out: dict[str, Any] = {"address": address, "sni": host, "host_header": host, "measured_at": _now(),
+                           "vantage": "github-hosted runner, direct egress (no proxy)"}
     ctx = ssl.create_default_context()
     try:
         with socket.create_connection((address, 443), timeout=timeout) as raw:
             with ctx.wrap_socket(raw, server_hostname=host) as tls:
                 cert = tls.getpeercert()
-                out["tls"] = {"version": tls.version(), "valid_for_host": True,
+                leaf = tls.getpeercert(binary_form=True) or b""
+                out["tls"] = {"version": tls.version(), "valid_for_host": True, "chain_verified": True,
+                              "peer_address": tls.getpeername()[0],
+                              "leaf_sha256": hashlib.sha256(leaf).hexdigest(),
+                              "subject": dict(x[0] for x in cert.get("subject", ())).get("commonName"),
+                              "san": sorted(v for k, v in cert.get("subjectAltName", ()) if k == "DNS")[:20],
                               "issuer": dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
                               "not_after": cert.get("notAfter")}
                 tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
@@ -548,8 +554,10 @@ def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any
     current = sorted(set(dig(host, "A") or []))
     rows = [probe(addr, host) for addr in sorted(set(current) | set(expected))]
     state, cause = classify_fault_domain(rows, current, expected)
+    # diagnostic evidence only: matching edge addresses are not an authenticated route proof
     return {"state": state, "cause": cause,
             "findings": {"host": host, "current_a": current, "current_aaaa": dig(host, "AAAA"),
+                         "route_proof": False,
                          "expected_edge_ipv4": expected, "probes": rows}}
 
 

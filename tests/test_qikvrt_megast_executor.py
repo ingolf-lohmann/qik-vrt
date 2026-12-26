@@ -634,6 +634,26 @@ class RecursiveBindingRecovery(unittest.TestCase):
                                                              "peer_file": lambda c, p: files["c1"]})
         self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
 
+    def test_publication_without_reply_becomes_a_delivery_recovery(self):
+        # Owner 26.12.2026 01:50: addressing Codex is not an execution binding
+        b = self.binding([{"node": "github-actions-runner", "state": "NOT_HELD"},
+                          {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        holder = b["holders"][1]
+        digest = M.backlog.item_digest(M.backlog.recovery_item(b, holder))
+        def tried(n):
+            return {"Q:prov:codex": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "Q:prov:codex",
+                                     "state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL",
+                                     "attempts": n, "item_digest": digest}}
+        self.assertEqual(self.state(b, tried(2))["system_wide"], "RECOVERY_EXECUTABLE")
+        st = self.state(b, tried(3))
+        self.assertEqual((st["system_wide"], st["delivery_unverified"]), ("UNKNOWN_SYSTEM_WIDE", ["codex"]))
+        item = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_authenticated_provider_access", "gate": "none", "blocked_by": []}
+        idle = M.classify_idle([item], tried(3), self.NOW, nodes=self.nodes(), bindings=[b])
+        self.assertIn("REC:deliver:codex", [p["id"] for p in idle["proposed_recovery"]])
+        row = {o["id"]: o for o in idle["obligations"]}["R3.4"]
+        self.assertNotEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
+
 
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not
