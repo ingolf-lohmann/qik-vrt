@@ -136,7 +136,10 @@ class Origin(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        except ImportError:
+            raise unittest.SkipTest("cryptography is not installed") from None
         from cryptography.hazmat.primitives import serialization
         cls._sk = Ed25519PrivateKey.generate()
         cls.PUB = cls._sk.public_key().public_bytes(
@@ -285,7 +288,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
-        self.assertEqual(wf.count("/dispatches"), 2)  # the sentinel and the successor
+        self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")

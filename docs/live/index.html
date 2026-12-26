@@ -26,18 +26,22 @@ a{color:inherit}
 .fig{background:#ffffffcc;border-radius:10px;padding:10px 14px}
 .fig b{display:block;font:600 26px/1.1 Outfit,Inter,sans-serif}
 .fig span{font-size:13px;color:#33475f}
+.fig.bad{background:#b3261e;color:#fff}.fig.bad span{color:#fff}
 .fresh{font-size:13px;margin-top:14px;color:#24364f}
 .fresh button{font:inherit;padding:8px 14px;min-height:44px;border-radius:8px;border:1px solid #10223a;background:#fff;color:#10223a;cursor:pointer;margin-left:8px}
 </style>
 <header class="band">
   <h1 id="finding">Lese den Stand aus GitHub …</h1>
   <p id="lede">Diese Seite liest bei jedem Öffnen und jede Minute, solange sie sichtbar ist, direkt aus dem öffentlichen Repository <code>ingolf-lohmann/qik-vrt</code>. Sie zeigt nur, was der Executor selbst aufgezeichnet hat, und löst nichts aus.</p>
+  <p id="rule">Regel: Solange das Backlog nicht leer ist, ist der Idle-Zustand unzulässig.</p>
   <div class="figs">
     <div class="fig"><b id="f-epoch">–</b><span>Durchgang (Epoch)</span></div>
-    <div class="fig"><b id="f-phase">–</b><span>Phase des Executors</span></div>
+    <div class="fig"><b id="f-phase">–</b><span>Zustand</span></div>
+    <div class="fig"><b id="f-open">–</b><span>offen im Backlog</span></div>
+    <div class="fig" id="k-due"><b id="f-due">–</b><span>fällig, nicht begonnen</span></div>
     <div class="fig"><b id="f-lastrun">–</b><span>letzter Lauf</span></div>
     <div class="fig"><b id="f-done">–</b><span>Quittungen erledigt</span></div>
-    <div class="fig"><b id="f-wait">–</b><span>Quittungen wartend</span></div>
+    <div class="fig"><b id="f-wait">–</b><span>Quittungen unerfüllt</span></div>
   </div>
   <div class="fresh"><span id="fresh">noch nicht gelesen</span><button id="reload" type="button">Jetzt neu lesen</button></div>
 </header>
@@ -60,7 +64,7 @@ th{font-size:13px;color:var(--muted);font-weight:600}
   <section id="receipts">
     <h2>Quittungen des Executors</h2>
     <p class="hint">Aus <code>refs/qikvrt/megast-executor/control</code>, Datei <code>state.json</code>. Erledigt heißt: der Executor hat die Wirkung selbst beobachtet.</p>
-    <table class="stack"><thead><tr><th>Aufgabe</th><th>Zustand</th><th>Versuche</th><th>Ursache</th><th>beobachtet</th><th>Lauf</th></tr></thead><tbody id="t-receipts"></tbody></table>
+    <table class="stack"><thead><tr><th>Aufgabe</th><th>Zustand</th><th>Versuche</th><th>Ursache</th><th>beobachtet</th><th>wieder fällig</th><th>Lauf</th></tr></thead><tbody id="t-receipts"></tbody></table>
   </section>
   <section id="open">
     <h2>Offene Aufgaben im Backlog</h2>
@@ -124,6 +128,31 @@ function rows(tbody, list, cells) {
   }));
 }
 
+// The executor's own rules (tools/qikvrt_megast_executor.py: item_digest, next_attempt). A receipt counts only
+// for the unchanged item; an unfulfilled one is due again after 1, 2, 4 ... minutes, at most a week.
+function canonical(v) {
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+async function digest(item) {
+  const {status, ...rest} = item;
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(rest)));
+  return [...new Uint8Array(raw)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const dueAt = r => r.state === 'DONE' ? null
+  : Date.parse(r.observed_at) + Math.min(2 ** Math.min(r.attempts - 1, 20), 10080) * 60e3;
+
+// What the page says at the top. "Ruht" is said only of an empty backlog.
+function verdict({running, open, due, next, epoch}) {
+  if (running) return {phase: 'arbeitet', bad: false, text: 'Der Executor arbeitet gerade (Durchgang ' + epoch + ').'};
+  if (!open) return {phase: 'Backlog leer', bad: false, text: 'Das Backlog ist leer; der Executor ruht nach Durchgang ' + epoch + '.'};
+  if (due.length) return {phase: 'steht', bad: true, text: 'Unzulässiger Stillstand: ' + (due.length === 1 ? 'Eine Aufgabe ist' : due.length + ' Aufgaben sind')
+    + ' fällig, und niemand führt sie aus, seit ' + local(new Date(due[0].at).toISOString()) + '.'};
+  if (next) return {phase: 'offen', bad: false, text: open + (open === 1 ? ' Aufgabe ist' : ' Aufgaben sind') + ' offen. Nächster Versuch: ' + next.id + ', frühestens ' + local(new Date(next.at).toISOString()) + '.'};
+  return {phase: 'steht', bad: true, text: 'Unzulässiger Stillstand: ' + open + (open === 1 ? ' Aufgabe ist' : ' Aufgaben sind') + ' offen, und kein nächster Versuch ist vorgesehen.'};
+}
+
 async function load() {
   $('fresh').textContent = 'lese …';
   try {
@@ -143,18 +172,26 @@ async function load() {
     const running = (runs.workflow_runs || []).some(r => r.status !== 'completed');
 
     $('f-epoch').textContent = state.epoch;
-    $('f-phase').textContent = running ? 'läuft' : state.phase;
+    const items = backlog.items || [], digests = new Map();
+    await Promise.all(items.map(async i => digests.set(i.id, await digest(i))));
+    const closed = new Set(receipts.filter(r => r.state === 'DONE' && digests.get(r.id) === r.item_digest).map(r => r.id));
+    const open = items.filter(i => i.status !== 'done' && !closed.has(i.id));
+    const timed = receipts.filter(r => !closed.has(r.id) && (!digests.has(r.id) || digests.get(r.id) === r.item_digest) && r.state !== 'DONE')
+      .map(r => ({id: r.id, at: dueAt(r)})).sort((a, b) => a.at - b.at);
+    const due = timed.filter(t => t.at <= Date.now()), next = timed.find(t => t.at > Date.now());
+    const say = verdict({running, open: open.length, due, next, epoch: state.epoch});
+    $('f-phase').textContent = say.phase;
+    $('f-open').textContent = open.length;
+    $('f-due').textContent = due.length;
+    $('k-due').classList.toggle('bad', say.bad);
     $('f-lastrun').textContent = last ? ago(last.created_at) : '–';
     $('f-done').textContent = done;
     $('f-wait').textContent = receipts.length - done;
-    $('finding').textContent = running
-      ? 'Der Executor arbeitet gerade (Durchgang ' + state.epoch + ').'
-      : 'Der Executor ruht nach Durchgang ' + state.epoch + '; ' + (receipts.length - done) + ' Aufgaben warten auf etwas außerhalb des Repositorys.';
+    $('finding').textContent = say.text;
 
     rows($('t-receipts'), receipts, r => [r.id, {cls: 'st st-' + r.state, text: r.state}, r.attempts, r.cause,
-      local(r.observed_at), r.run_id ? {href: 'https://github.com/' + R + '/actions/runs/' + r.run_id, text: String(r.run_id)} : '']);
+      local(r.observed_at), r.state === 'DONE' ? '' : local(new Date(dueAt(r)).toISOString()), r.run_id ? {href: 'https://github.com/' + R + '/actions/runs/' + r.run_id, text: String(r.run_id)} : '']);
     const byId = Object.fromEntries(receipts.map(r => [r.item_id || r.id, r]));
-    const open = (backlog.items || []).filter(i => i.status !== 'done');
     rows($('t-open'), open, i => [i.id, i.title, i.capability, i.authorization, (i.blocked_by || []).join(', ') || (byId[i.id] ? byId[i.id].cause : '')]);
     rows($('t-runs'), real, r => [local(r.created_at), r.event, {cls: 'st st-' + (r.conclusion || r.status), text: r.conclusion || r.status},
       {href: r.html_url, text: String(r.id)}]);

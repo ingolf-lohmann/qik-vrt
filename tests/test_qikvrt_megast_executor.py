@@ -151,17 +151,17 @@ class Lifecycle(unittest.TestCase):
 
     def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
         now, gaps = T0, []
-        for run in range(1, 12):
+        for run in range(1, 18):
             plan = self.claim(run=run, now=now)
             self.assertTrue(plan["work"])
             M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
             receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(hours=1)
+            gap = dt.timedelta(minutes=1)
             while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(hours=1)
-            gaps.append(gap / dt.timedelta(hours=1))
+                gap += dt.timedelta(minutes=1)
+            gaps.append(gap / dt.timedelta(minutes=1))
             now += gap
-        self.assertEqual(gaps, [1, 2, 4, 8, 16, 32, 64, 128, 168, 168, 168])
+        self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
 
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
@@ -441,9 +441,9 @@ class IdleClassification(unittest.TestCase):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
                           "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": "2026-12-25T17:30:00Z"}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 h of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(hours=4), nodes=[])
+                          "observed_at": M.iso(self.NOW - dt.timedelta(minutes=3))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 min of the 3rd attempt
+        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(minutes=1), nodes=[])
         self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):

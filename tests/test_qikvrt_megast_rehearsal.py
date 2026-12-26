@@ -7,7 +7,10 @@ import datetime as dt
 import shutil
 import unittest
 
-import yaml
+try:
+    import yaml
+except ImportError:  # the required test runs without third-party packages
+    yaml = None
 
 from tests.test_qikvrt_megast_executor import DIGEST, IMAGES, MAIN, T0, Memory
 from tools import qikvrt_megast_effect_management as E
@@ -226,6 +229,66 @@ class Rehearsal(unittest.TestCase):
         self.assertFalse(E.fulfilled(forged))
         self.assertTrue(E.fulfilled(good["receipts"]["R1"]))
 
+    def stayed(self, outcome="ATTEMPTED", conclusion="success", seconds=10 ** 6, items=None, failures=None, attempts=None):
+        """An owner ends properly; then the sentinel stays. Time passes only by pausing."""
+        self.setUp()
+        self.items = items or [{**PROBE, "runner_args": {}}]
+        self.github.run(OWNER, "push", "ingolf-lohmann", status="completed", conclusion=conclusion)
+        self.finish(self.claim(OWNER), outcome)
+        if attempts:
+            state = M.read(self.github)[1]
+            state["receipts"]["R1"]["attempts"] = attempts
+            self.github.ref = self.github.store(state, self.github.ref)
+        if failures:
+            self.github.ref = self.github.store({**M.read(self.github)[1], "failures": failures}, self.github.ref)
+        return lambda: S.stay(self.github, self.items, owner=OWNER, attempt=1, own_run=SENTINEL, seconds=seconds,
+                              pause=self.github.wait, now=lambda: T0 + dt.timedelta(seconds=self.github.slept))
+
+    def test_the_sentinel_stays_and_starts_the_executor_when_the_next_obligation_is_due(self):
+        stay = self.stayed()
+        self.assertEqual(M.read(self.github)[1]["phase"], "OPEN")          # never IDLE while something is open
+        self.assertEqual(stay()["state"], "DUE_WORK_STARTED")
+        self.assertTrue(60 <= self.github.slept <= 90, self.github.slept)       # first retry: one minute, not earlier
+        self.assertEqual(self.github.posts, [("actions/workflows/qikvrt_backlog_executor.yml/dispatches",
+                                              {"ref": "main", "inputs": {"origin": str(SENTINEL)}})])
+
+    def test_the_sentinel_leaves_when_there_is_nothing_to_guard(self):
+        stay = self.stayed("DONE")
+        self.assertEqual(M.read(self.github)[1]["phase"], "IDLE")
+        self.assertEqual(stay()["state"], "BACKLOG_EMPTY")
+        self.assertEqual(self.stayed(conclusion="cancelled")()["state"], "STOPPED_BY_CANCELLATION")   # a person's stop
+        self.assertEqual(self.github.posts, [])
+        stay = self.stayed(attempts=7)
+        self.github.after = [lambda: None, lambda: self.claim(SUCCESSOR, now=T0 + dt.timedelta(hours=2))]
+        self.assertEqual(stay()["state"], "NEWER_OWNER")
+        self.assertEqual(self.github.posts, [])
+
+    def test_the_sentinel_hands_over_before_its_own_time_ends(self):
+        self.assertEqual(self.stayed(seconds=2000, attempts=9)()["state"], "HANDED_OVER")
+        self.assertEqual(self.github.posts, [("actions/workflows/qikvrt_megast_sentinel.yml/dispatches",
+                                              {"ref": "main", "inputs": {"owner_run": str(OWNER), "owner_attempt": "1"}})])
+
+    def test_a_tick_without_due_work_replaces_a_missing_sentinel(self):
+        self.stayed()
+        real, sentinels = self.github.call, []
+
+        def call(method, path, body=None):
+            if path.startswith("actions/workflows/qikvrt_megast_sentinel.yml/runs"):
+                return {"workflow_runs": sentinels}
+            return real(method, path, body)
+        self.github.call = call
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "completed"})
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "in_progress"})
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # one stands: no second one
+        self.stayed("DONE")
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # nothing open, nothing to guard
+
+    def test_a_failing_unit_is_not_restarted_in_a_tight_loop(self):
+        self.assertEqual(self.stayed(failures=7)()["state"], "DUE_WORK_STARTED")
+        self.assertGreaterEqual(self.github.slept, 3600)
+
     def test_a_rewritten_history_is_not_accepted(self):
         self.crash_and_recover()
         self.github.ref = self.github.store({**M.read(self.github)[1], "failures": 1}, None)
@@ -234,6 +297,7 @@ class Rehearsal(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
+    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_the_sentinel_is_a_run_of_its_own_and_cannot_write_the_state(self):
         text = (WORKFLOWS / "qikvrt_megast_sentinel.yml").read_text()
         data = yaml.safe_load(text)
@@ -247,7 +311,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
                            S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal
+        self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60, S.STAY + sum(M.OUTWAIT))
 
+    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_a_clock_tick_outwaits_an_exhausted_hour(self):
         self.assertGreaterEqual(sum(M.OUTWAIT), 3600)
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
