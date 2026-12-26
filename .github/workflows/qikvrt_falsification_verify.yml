@@ -27,6 +27,9 @@ concurrency:
 
 jobs:
   verify:
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,12 +42,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail   # a crashed verifier is not a green one
           python3 -B tools/qikvrt_falsification_run.py \
             --repository "${GITHUB_REPOSITORY}" --experiment F0 \
             --main-head "$(git rev-parse HEAD)" | tee verdict.json
       - name: Preserve the verdict
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: qikvrt-falsification-verdict-${{ github.run_id }}
           path: verdict.json
