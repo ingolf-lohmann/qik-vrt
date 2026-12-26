@@ -45,6 +45,10 @@ Der `qikvrt-mc68000`-Dienst (virtueller Mega ST) läuft den C90→MC68000-Code u
 
 ## 2. IONOS-VPS in Betrieb nehmen (Owner-Host-Schritt)
 
+> **Seit 25.12.2026 gilt für `raumzeitterminal.de`:** `runtime/self-host/VPS_DELIVERY.md` (versiegeltes S1-Paket,
+> nur lesend). Dieser größere Stapel ist für den öffentlichen Betrieb nicht freigegeben; sein Firefox-Fernzugang
+> hat kein Passwort und wird von der Caddy-Vorschaltung deshalb gesperrt.
+
 Voraussetzungen auf dem IONOS-Host: Docker + Compose-Plugin, Internet für den
 Build, und — für `public-tls` — ein öffentlicher A-Record, der bereits auf den
 Host zeigt (`raumzeitterminal.de`).

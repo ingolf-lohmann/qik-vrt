@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from runtime.public_qa import wise_web
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_FILES = (
     ("docs/CURRENT_AUTHORITY.md", "QIK-VRT authority and runtime", "REPOSITORY_DOCUMENT"),
@@ -222,6 +224,8 @@ class QAHandler(BaseHTTPRequestHandler):
         if path == "/api/capabilities":
             self.send_json(200, {"schema": "qikvrt-public-qa/1",
                                  "scope": "FIXED_LOCAL_REPOSITORY_SOURCES",
+                                 "wise_web": {"path": "/api/wise-web", "method": "POST",
+                                              "scope": "REVIEWED_TWIN_PROJECTION"},
                                  "inference_ready": inference_ready(), "live_web_search": False,
                                  "independent_verification": False, "effect_ack_done": False})
             return
@@ -237,7 +241,7 @@ class QAHandler(BaseHTTPRequestHandler):
         self.send_json(404, {"status": "NOT_FOUND"})
 
     def do_POST(self):
-        if self.path != "/api/ask":
+        if self.path not in ("/api/ask", "/api/wise-web"):
             self.send_json(404, {"status": "NOT_FOUND"})
             return
         origin = self.headers.get("Origin", "")
@@ -282,6 +286,9 @@ class QAHandler(BaseHTTPRequestHandler):
                 self.send_json(429, {"status": "RATE_LIMITED"})
                 return
             queue.append(now)
+        if self.path == "/api/wise-web":
+            self.send_json(200, wise_web.query(question, tokens, SOURCE_COMMIT))
+            return
         result = answer_question(question)
         self.send_json(200, result)
 

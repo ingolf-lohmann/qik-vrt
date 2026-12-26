@@ -85,6 +85,13 @@ owner-reminders-test:
 
 test: owner-reminders-test issue-agent-test
 
+# What lets the repository continue by itself. Until 26 December 2026 the required test ran none of these.
+.PHONY: repository-autonomy-test
+repository-autonomy-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_artifact_succession tests.test_qikvrt_auto_merge tests.test_qikvrt_backlog_executor tests.test_qikvrt_effect_ack_http_terminal tests.test_qikvrt_fenced_branch_request tests.test_qikvrt_gemini_adapter tests.test_qikvrt_integration_queue tests.test_qikvrt_k7_observation tests.test_qikvrt_megast_executor tests.test_qikvrt_megast_rehearsal tests.test_qikvrt_obligation_inventory tests.test_qikvrt_publication_overview tests.test_qikvrt_pr_sync tests.test_qikvrt_self_development tests.test_qikvrt_sequence_mirror tests.test_qikvrt_temdd_public_proxy tests.test_qikvrt_writer_bootstrap tests.test_qikvrt_writer_fence tests.test_qikvrt_writer_fencing_temdd
+
+test: repository-autonomy-test
+
 repository-terminal-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_repository_terminal
 
@@ -319,3 +326,28 @@ roundtrip-chain-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_autonomy_cycle tests.test_qikvrt_watchdog_checkpoint_ref tests.test_qikvrt_watchdog_readback tests.test_qikvrt_widening_waits tests.test_qikvrt_devops_ring
 
 test: roundtrip-chain-test
+
+.PHONY: qkc-test qkc-lib
+# Shared library of the ANSI C core; tools/qikvrt_codec.py uses it when present.
+qkc-lib:
+	mkdir -p build
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -fPIC -shared -Iinclude src/qkc.c -o build/libqkc.so
+
+# QKC1 universal lossless codec: ANSI C (C90) core, bit-identical to tools/qikvrt_codec.py
+qkc-test:
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -Iinclude -fsyntax-only src/qkc.c src/qkc_cli.c
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 CC="$(CC)" $(PYTHON) -B -m unittest tests.test_qikvrt_codec tests.test_qikvrt_codec_c
+
+.PHONY: qkc-hw-test
+# QKC1 in hardware form: Verilog (Icarus), VHDL-2008 (GHDL), Lean proofs of the
+# coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
+qkc-hw-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+# Optional original-user-host adapter: inherited private env must not weaken bind policy.
+.PHONY: original-adapter-systemd-test
+original-adapter-systemd-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_original_adapter_systemd
+
+test: original-adapter-systemd-test
+self-host-test: original-adapter-systemd-test
