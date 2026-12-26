@@ -353,6 +353,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "land":
             published = read("published.json")
             result = land(api, os.environ["GITHUB_REPOSITORY"], published) if published.get("pull_request") else {"state": "NO_PULL_REQUEST"}
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as stream:
+                    print(f"again={str(result['state'] == 'MAIN_MOVED').lower()}", file=stream)
             result.pop("reason", None) and print("not merged: see the run of the automatic merge", file=sys.stderr)
         else:
             chosen = read("task.json")["id"]   # a pointer only: the task itself is read from trusted main
