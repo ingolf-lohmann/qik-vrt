@@ -13,6 +13,10 @@ from unittest.mock import patch
 
 from tools import qikvrt_writer_fence as fence
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+import qikvrt_shared_reference_admission as sradm  # noqa: E402
+import qikvrt_shared_reference_walk as srwalk  # noqa: E402
+
 MAIN = "a" * 40
 SOURCE = "b" * 40
 CANDIDATE = "c" * 40
@@ -114,6 +118,66 @@ class FenceTEMDD(unittest.TestCase):
         self.assertEqual(self.api.refs[effect], CANDIDATE)
         self.assertFalse(res["effect_ack_done"])
         self.assertEqual(len(self.api.atomic_calls[1][0]), 4)
+
+    def _admitted_record_ledger(self, participant="node-a", work_unit="WU"):
+        """A durable participation ledger holding one genuine admitted traversal for
+        exactly (participant, MERGE, authority a*40/t*40, work_unit)."""
+        now = dt.datetime(2026, 12, 25, 12, 0, tzinfo=dt.timezone.utc)
+        digest = sradm.reference_rule_digest({"id": "R", "version": 1})
+        eap = {"principal": participant, "request_id": "req-1", "ledger_id": "qikvrt-eap-ledger",
+               "durable_persisted": True, "independent_sqlite_readback": True,
+               "durable_readback": {"id": "qikvrt-eap-ledger:1",
+                                    "payload_digest": "sha256:" + "a" * 64, "ledger_digest": "sha256:" + "b" * 64}}
+        emp = {"principal": participant, "request_id": "req-1", "work_unit_id": work_unit, "effect_ack_done": True}
+        receipt = sradm.from_eap_receipt(eap, emp, participant_id=participant, participant_kind="NODE",
+                                         rule_version=1, rule_digest=digest, authority_head="a" * 40,
+                                         authority_tree="t" * 40, work_unit_id=work_unit,
+                                         issued_at="2026-12-25T11:59:30Z", source_refs=["AI"])
+        rctx = {"authority_head": "a" * 40, "authority_tree": "t" * 40, "expected_rule_digest": digest,
+                "min_rule_version": 1, "work_unit_id": work_unit, "now": now, "max_age_seconds": 3600}
+        path = tempfile.mkstemp(suffix=".jsonl")[1]
+        rec = srwalk.walk_admission({"id": participant, "kind": "NODE"}, "MERGE", receipt, rctx,
+                                    record_sink=srwalk.file_record_sink(path))
+        self.assertTrue(rec["admitted"])
+        enforce_ctx = {"authority_head": "a" * 40, "authority_tree": "t" * 40, "work_unit_id": work_unit}
+        return path, {"ledger": path, "participant_id": participant, "effect_kind": "MERGE", "ctx": enforce_ctx}
+
+    def test_publish_refused_without_shared_reference_traversal(self):
+        # Issue #928 defect 3: with enforcement active but NO admitted traversal record,
+        # the productive writer must refuse BEFORE any ref mutation.
+        c = self.claim()
+        before = len(self.api.atomic_calls)
+        missing = tempfile.mkstemp(suffix=".jsonl")[1]
+        os.remove(missing)  # no ledger at all
+        plan = dict(self.plan, **c, shared_reference={
+            "ledger": missing, "participant_id": "node-a", "effect_kind": "MERGE",
+            "ctx": {"authority_head": "a" * 40, "authority_tree": "t" * 40, "work_unit_id": "WU"}})
+        effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
+        with self.assertRaises(fence.FenceBlocked) as caught:
+            fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
+        self.assertIn("SHARED_REFERENCE_TRAVERSAL_REQUIRED", str(caught.exception))
+        self.assertEqual(len(self.api.atomic_calls), before)  # no ref mutation happened
+
+    def test_publish_proceeds_with_admitted_traversal(self):
+        # With a durable admitted traversal record for exactly this effect, the guard
+        # passes and the fenced publication proceeds.
+        c = self.claim()
+        _, enforcement = self._admitted_record_ledger(participant="node-a", work_unit="WU")
+        plan = dict(self.plan, **c, shared_reference=enforcement)
+        effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
+        res = fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
+        self.assertEqual(res["state"], "FENCED_BRANCH_PUBLISHED")
+
+    def test_publish_refused_when_record_is_for_a_different_work_unit(self):
+        # An admitted traversal for another obligation does not authorise THIS effect.
+        c = self.claim()
+        _, enforcement = self._admitted_record_ledger(participant="node-a", work_unit="WU-OTHER")
+        enforcement["ctx"]["work_unit_id"] = "WU"  # the effect is for WU, the record is for WU-OTHER
+        plan = dict(self.plan, **c, shared_reference=enforcement)
+        effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
+        with self.assertRaises(fence.FenceBlocked) as caught:
+            fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
+        self.assertIn("SHARED_REFERENCE_TRAVERSAL_REQUIRED", str(caught.exception))
 
     def test_atomic_claim_failure_no_partial_ref(self):
         self.api.fail_atomic = True
