@@ -316,6 +316,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[self.approval()]])
             if "/statuses?" in path: return json.dumps([self.statuses()])
             self.fail(f"unexpected API read: {command}")
@@ -358,6 +359,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[self.approval()]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
@@ -378,6 +380,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[review]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
@@ -545,6 +548,7 @@ class PrincipalReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/523"): return json.dumps(self.pr())
             if path.endswith("/rules/branches/main"): return "[]"
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[self.review()]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
@@ -557,6 +561,24 @@ class PrincipalReviewGateTests(unittest.TestCase):
             self.assertEqual(len(posts), 2)
             self.assertTrue(all("state=success" in post and any("/statuses/" in part for part in post) for post in posts))
 
+    def test_actual_publisher_keeps_the_approval_pending_without_a_green_test_on_the_head(self):
+        source = RequiredCodeOwnerReviewGateTests.embedded_python(self, "qikvrt_required_review_gate.yml", "python3 -B - <<'PY'\n")
+        posts = []
+        def read(command, **kwargs):
+            path = command[-1]
+            if path.endswith("/pulls/523"): return json.dumps(self.pr())
+            if path.endswith("/rules/branches/main"): return "[]"
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": []})
+            if "/reviews?" in path: return json.dumps([[self.review()]])
+            self.fail(f"unexpected API read: {command}")
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"REPOSITORY": self.repository, "REQUESTED_PR": "523", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]",
+                   "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT,
+                   "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+                namespace = {}; exec(compile(source, "publisher-principal-review", "exec"), namespace)
+            self.assertEqual(namespace["decision"]["first_blocker"], "REQUIRED_TEST_MISSING")
+            self.assertTrue(posts and all("state=pending" in post for post in posts))
 
 if __name__ == "__main__":
     unittest.main()

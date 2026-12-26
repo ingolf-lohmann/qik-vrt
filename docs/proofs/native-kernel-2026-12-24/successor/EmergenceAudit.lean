@@ -1,0 +1,43 @@
+import RecursiveEmergence
+import TransfiniteEmergence
+
+#print axioms RecursiveEmergence.V_zero
+#print axioms RecursiveEmergence.V_succ
+#print axioms RecursiveEmergence.V_one
+#print axioms RecursiveEmergence.empty_ne_singleton
+#print axioms RecursiveEmergence.V_subset_succ
+#print axioms RecursiveEmergence.V_mem_succ
+#print axioms RecursiveEmergence.V_not_mem_self
+#print axioms RecursiveEmergence.V_proper_growth
+#print axioms RecursiveEmergence.V_succ_nonempty
+#print axioms RecursiveEmergence.card_empty
+#print axioms RecursiveEmergence.card_singleton
+#print axioms RecursiveEmergence.card_powerset
+#print axioms RecursiveEmergence.card_zero
+#print axioms RecursiveEmergence.card_one
+#print axioms RecursiveEmergence.card_succ
+#print axioms RecursiveEmergence.card_growth
+#print axioms RecursiveEmergence.card_eq_growth
+#print axioms RecursiveEmergence.growth_strict
+#print axioms RecursiveEmergence.growth_unbounded
+#print axioms RecursiveEmergence.emergence
+#print axioms TransfiniteEmergence.stage_eq
+#print axioms TransfiniteEmergence.mem_stage
+#print axioms TransfiniteEmergence.stage_zero
+#print axioms TransfiniteEmergence.stage_mono
+#print axioms TransfiniteEmergence.stage_mem_of_lt
+#print axioms TransfiniteEmergence.stage_proper
+#print axioms TransfiniteEmergence.stage_succ
+#print axioms TransfiniteEmergence.stage_add_one
+#print axioms TransfiniteEmergence.stage_limit
+#print axioms TransfiniteEmergence.rank_stage
+#print axioms TransfiniteEmergence.mem_stage_iff_rank
+#print axioms TransfiniteEmergence.exhaustive
+#print axioms TransfiniteEmergence.stage_injective
+#print axioms TransfiniteEmergence.size_powerset
+#print axioms TransfiniteEmergence.size_mono
+#print axioms TransfiniteEmergence.size_succ
+#print axioms TransfiniteEmergence.size_strict
+#print axioms TransfiniteEmergence.finite_agreement
+#print axioms TransfiniteEmergence.omega_stage
+#print axioms TransfiniteEmergence.emergence
