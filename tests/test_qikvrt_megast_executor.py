@@ -713,6 +713,83 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
 
 
+class HolderChannelRecovery(unittest.TestCase):
+    """Owner 26.12.2026 14:21: NoReply^n does not imply HumanRequired; the absent reply is
+    the subject of recovery. A holder that cannot write its branch channel answers on a
+    declared comment channel bound to its exact identity."""
+    CHANNEL = {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+
+    def setUp(self):
+        holder = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex",
+                  "comment_channel": self.CHANNEL}
+        self.binding = {"id": "prov", "establishes": "needs_authenticated_provider_access",
+                        "operation": "read inventory", "holders": [holder]}
+        self.item = M.backlog.recovery_item(self.binding, holder)
+        self.args = self.item["runner_args"]
+
+    def reply(self, **over):
+        body = {"schema": M.backlog.REPLY_SCHEMA, "binding": "prov", "peer": "codex",
+                "query_sha256": self.args["query_sha256"], "holds": False, "can_execute_in_place": False,
+                "evidence": "SSO lives in the owner's original Firefox profile"}
+        body.update(over)
+        return "Antwort\n```json\n" + json.dumps(body) + "\n```\n"
+
+    def comment(self, body, user_id=371222110, app="chatgpt-codex-connector", n=1):
+        return {"id": n, "html_url": f"https://x/{n}", "body": body, "user": {"id": user_id},
+                "performed_via_github_app": {"slug": app} if app else None,
+                "created_at": "2026-12-26T14:00:00Z"}
+
+    def read(self, comments):
+        ctx = {"peer_refs": lambda ch: [], "peer_file": lambda c, p: None,
+               "peer_comments": lambda issue: comments}
+        return M.backlog.handle_peer_binding_readback(self.item, ctx)
+
+    def test_query_names_the_comment_channel_and_changes_its_digest(self):
+        plain = M.backlog.capability_query(self.binding, {"node": "codex", "channel": "communication/codex"})
+        self.assertNotEqual(plain["query_sha256"], self.args["query_sha256"])
+        self.assertEqual(self.args["comment_channel"], self.CHANNEL)
+
+    def test_f17_repeated_silence_never_claims_a_human(self):
+        for _ in range(10):
+            out = self.read([])
+            self.assertEqual(out["state"], "ATTEMPTED")
+            self.assertIs(out["findings"]["human_required"], False)
+
+    def test_f18_active_holder_without_answer_is_a_channel_finding(self):
+        out = self.read([self.comment("unrelated report")])
+        self.assertEqual(out["cause"], "HOLDER_ACTIVE_NO_BOUND_REPLY")
+        self.assertEqual(out["findings"]["comment_channel"]["holder_comments"], 1)
+
+    def test_f20_a_late_bound_answer_is_taken_automatically(self):
+        out = self.read([self.comment("first"), self.comment(self.reply(), n=2)])
+        self.assertEqual((out["state"], out["cause"], out["findings"]["comment_id"]),
+                         ("DONE", "PEER_DOES_NOT_HOLD_BINDING", 2))
+
+    def test_f22_no_one_else_can_answer_for_the_holder(self):
+        forged = [self.comment(self.reply(), user_id=1),                      # the Authority's own session
+                  self.comment(self.reply(), app=None),                       # the right user, without the app
+                  self.comment(self.reply(), app="other-app"),
+                  self.comment(self.reply(query_sha256="0" * 64)),             # a stale question
+                  self.comment(self.reply(peer="gemini"))]
+        out = self.read(forged)
+        self.assertEqual(out["state"], "ATTEMPTED")
+        self.assertIs(out["findings"]["human_required"], False)
+
+    def test_an_unreadable_comment_channel_is_not_an_absent_answer(self):
+        def broken(issue):
+            raise RuntimeError("HTTP 403 rate limit")
+        with self.assertRaises(RuntimeError):
+            M.backlog.handle_peer_binding_readback(self.item, {"peer_refs": lambda ch: [],
+                                                               "peer_comments": broken})
+
+    def test_registry_declares_the_channel_for_every_codex_holder(self):
+        registry = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
+        holders = [h for b in registry["bindings"] for h in b["holders"] if h["node"] == "codex"]
+        self.assertTrue(holders)
+        self.assertTrue(all(h.get("comment_channel") == self.CHANNEL for h in holders))
+        self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
+
+
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not
     replace re-attaching the original VPS, and DNS mutation stays gated."""
