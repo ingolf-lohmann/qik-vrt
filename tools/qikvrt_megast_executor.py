@@ -386,6 +386,22 @@ def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
 
 
+def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
+    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
+
+    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
+    _, state = read(control)
+    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
+        return None
+    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
+        return None
+    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
+    if any(run["status"] != "completed" for run in runs):
+        return None
+    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
+    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
+
+
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
     if holder["run_id"] == run_id:
         return holder["run_attempt"] < attempt  # an older attempt of this very run is over
@@ -918,9 +934,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
                                clock=clock)
                 result["repository"] = repository
+                guard = None if result["work"] else unguarded(control, items, now_utc())
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),
-                          main_head=result.get("main_head") or head)
+                          main_head=result.get("main_head") or head,
+                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)
