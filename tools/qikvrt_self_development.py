@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.qikvrt_auto_merge import test_state  # noqa: E402
+from tools import qikvrt_integration_queue as integration  # noqa: E402
 from tools.qikvrt_integration_queue import patient  # noqa: E402
 from tools.qikvrt_local_model import ProposalHold, acceptance, permitted  # noqa: E402
 
@@ -290,6 +291,15 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
     return result
 
 
+def reserve(api: Any, call: Any, repository: str, number: int) -> str:
+    """Take the integration lease before the test, not after it: otherwise main moves meanwhile."""
+    try:
+        integration.transact(api, lambda s, now: integration.enqueue(s, now, number))
+        return integration.take_turn(api, number, call(repository, "GET", "git/ref/heads/main")["object"]["sha"])
+    except (integration.QueueHold, integration.ApiError, Hold) as exc:
+        return f"NOT_RESERVED {str(exc)[:200]}"   # the pull request stays valid; it only waits longer
+
+
 def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any = time.sleep, rounds: int = 40) -> dict[str, Any]:
     """Wait until every check of the published head has ended, then start the automatic merge once."""
     number, head = published["pull_request"], published["head"]
@@ -353,6 +363,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "land":
             published = read("published.json")
             result = land(api, os.environ["GITHUB_REPOSITORY"], published) if published.get("pull_request") else {"state": "NO_PULL_REQUEST"}
+            if result["state"] in {"TEST_RED", "TEST_DID_NOT_END", "NOT_MERGED"}:   # cannot use its turn: give it back
+                try:
+                    integration.transact(integration.GhApi(os.environ["GITHUB_REPOSITORY"], str(ROOT)),
+                                         lambda s, now: integration.release(s, now, published["pull_request"]))
+                except (integration.QueueHold, integration.ApiError) as exc:
+                    print(f"lease not released: {exc}", file=sys.stderr)
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as stream:
                     print(f"again={str(result['state'] == 'MAIN_MOVED').lower()}", file=stream)
@@ -367,6 +383,9 @@ def main(argv: list[str] | None = None) -> int:
                 result = publish(ROOT, here / "change.patch", task, read("verification.json"), read("proposal.json"),
                                  repository=os.environ["GITHUB_REPOSITORY"],
                                  run=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+                if result.get("pull_request"):
+                    queue_api = integration.GhApi(os.environ["GITHUB_REPOSITORY"], str(ROOT))
+                    result["lease"] = reserve(queue_api, api, os.environ["GITHUB_REPOSITORY"], result["pull_request"])
                 (here / "published.json").write_text(json.dumps(result), encoding="utf-8")
     except (Hold, ProposalHold, StopIteration, KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"HOLD SELF_DEVELOPMENT {args.command}: {type(exc).__name__} {exc}", file=sys.stderr)

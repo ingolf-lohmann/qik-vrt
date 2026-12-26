@@ -41,6 +41,16 @@ bei geschlossener Site weiter.
 4. Ergebnis ist erst das Receipt im Steuer-Ref, nicht die Annahme des Aufrufs.
 5. Zustände älter als die letzte Rücklesung heißen „unbekannt“, nie „aktuell“.
 
+## Seite für Menschen
+
+`python3 -B tools/qikvrt_megast_executor.py project --html ablauf.html` schreibt die Ausgabe von `project` in die Vorlage
+`docs/monitor/operative-view.html`. Das Ergebnis ist eine einzelne Datei ohne Netzzugriff. Sie zeigt in normalem Deutsch,
+was ausführbar ist, was frühestens wann erneut versucht wird und was wofür fehlt.
+
+- Die Seite wählt nichts aus und startet nichts. Reihenfolge und Zeitpunkte (`ready`, `waiting`) rechnet der Executor.
+- Sie ist eine Momentaufnahme, nennt ihren Lesezeitpunkt und bezeichnet alles danach als unbekannt (Regel 5).
+- Nicht umgesetzt: laufende Aktualisierung auf einem Host und der Verlauf über die Zeit.
+
 ## Auslöseweg (P2), Quellstand
 
 `docs/monitor/server.mjs`, Route `POST /api/mesh-work/executor-dispatch` (Tests: `docs/monitor/executor-dispatch.test.mjs`):

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QIK-VRT live: was die Maschine gerade tut</title>
+<meta name="description" content="Live-Stand des QIK-VRT-Executors, gelesen direkt aus GitHub bei jedem Öffnen: Durchgang, Phase, Quittungen, offene Aufgaben und letzte Läufe.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7fb,#0b1726);--card:light-dark(#fff,#13233a);--ink:light-dark(#10223a,#e6eef8);--muted:light-dark(#4d5f75,#9fb1c6);--rule:light-dark(#d6dee8,#24364f);--sky:#4fb3e8;--ok:light-dark(#1f7a4d,#6fd19b);--wait:light-dark(#9a6a00,#f0c35a);--bad:light-dark(#b3261e,#ff8a80);--accent:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;overflow-wrap:anywhere}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600&display=swap">
+</head>
+<body>
+<style>
+.band{background:var(--sky);color:#10223a;padding:28px max(16px,calc((100% - 1200px)/2)) 24px}
+.band h1{font-size:clamp(28px,5vw,46px);max-width:24ch}
+.band p{margin:.5em 0 0;max-width:70ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px}
+.fig{background:#ffffffcc;border-radius:10px;padding:10px 14px}
+.fig b{display:block;font:600 26px/1.1 Outfit,Inter,sans-serif}
+.fig span{font-size:13px;color:#33475f}
+.fresh{font-size:13px;margin-top:14px;color:#24364f}
+.fresh button{font:inherit;padding:8px 14px;min-height:44px;border-radius:8px;border:1px solid #10223a;background:#fff;color:#10223a;cursor:pointer;margin-left:8px}
+</style>
+<header class="band">
+  <h1 id="finding">Lese den Stand aus GitHub …</h1>
+  <p id="lede">Diese Seite liest bei jedem Öffnen und jede Minute, solange sie sichtbar ist, direkt aus dem öffentlichen Repository <code>ingolf-lohmann/qik-vrt</code>. Sie zeigt nur, was der Executor selbst aufgezeichnet hat, und löst nichts aus.</p>
+  <div class="figs">
+    <div class="fig"><b id="f-epoch">–</b><span>Durchgang (Epoch)</span></div>
+    <div class="fig"><b id="f-phase">–</b><span>Phase des Executors</span></div>
+    <div class="fig"><b id="f-lastrun">–</b><span>letzter Lauf</span></div>
+    <div class="fig"><b id="f-done">–</b><span>Quittungen erledigt</span></div>
+    <div class="fig"><b id="f-wait">–</b><span>Quittungen wartend</span></div>
+  </div>
+  <div class="fresh"><span id="fresh">noch nicht gelesen</span><button id="reload" type="button">Jetzt neu lesen</button></div>
+</header>
+
+<style>
+main{max-width:1200px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:28px}
+section{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:18px}
+section h2{font-size:22px;margin-bottom:10px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:13px;color:var(--muted);font-weight:600}
+.st{font-weight:600;white-space:nowrap}
+.st-DONE,.st-success{color:var(--ok)}.st-ATTEMPTED,.st-in_progress,.st-queued,.st-skipped{color:var(--wait)}.st-failure,.st-cancelled,.st-error{color:var(--bad)}
+.err{color:var(--bad);font-weight:600}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<main>
+  <section id="receipts">
+    <h2>Quittungen des Executors</h2>
+    <p class="hint">Aus <code>refs/qikvrt/megast-executor/control</code>, Datei <code>state.json</code>. Erledigt heißt: der Executor hat die Wirkung selbst beobachtet.</p>
+    <table class="stack"><thead><tr><th>Aufgabe</th><th>Zustand</th><th>Versuche</th><th>Ursache</th><th>beobachtet</th><th>Lauf</th></tr></thead><tbody id="t-receipts"></tbody></table>
+  </section>
+  <section id="open">
+    <h2>Offene Aufgaben im Backlog</h2>
+    <p class="hint">Aus <code>docs/QIKVRT_BACKLOG.json</code> auf <code>main</code>; die Auswahl des nächsten Schritts trifft allein der Executor.</p>
+    <table class="stack"><thead><tr><th>Aufgabe</th><th>Titel</th><th>braucht</th><th>Freigabe</th><th>wartet auf</th></tr></thead><tbody id="t-open"></tbody></table>
+  </section>
+  <section id="runs">
+    <h2>Letzte Läufe des Executors</h2>
+    <p class="hint">Workflow <code>qikvrt_backlog_executor.yml</code>, ohne übersprungene Läufe.</p>
+    <table class="stack"><thead><tr><th>Start</th><th>Anlass</th><th>Ergebnis</th><th>Lauf</th></tr></thead><tbody id="t-runs"></tbody></table>
+  </section>
+  <section id="head">
+    <h2>Stand von main</h2>
+    <p id="mainhead" class="mono">–</p>
+  </section>
+</main>
+
+<script>
+{
+const R = 'ingolf-lohmann/qik-vrt', API = 'https://api.github.com/repos/' + R, RAW = 'https://raw.githubusercontent.com/' + R + '/';
+const cache = new Map();
+const $ = id => document.getElementById(id);
+
+async function get(url, json = true) {
+  const hit = cache.get(url), headers = {accept: 'application/vnd.github+json'};
+  if (hit && hit.etag) headers['if-none-match'] = hit.etag;
+  const r = await fetch(url, {headers, cache: 'no-store'});
+  if (r.status === 304 && hit) return hit.value;
+  if (!r.ok) {
+    const left = r.headers.get('x-ratelimit-remaining');
+    throw Error(url.replace(/^https:\/\/[^/]+\//, '') + ': HTTP ' + r.status + (left === '0' ? ' (GitHub-Leselimit dieses Anschlusses erreicht)' : ''));
+  }
+  const value = json ? await r.json() : await r.text();
+  cache.set(url, {etag: r.headers.get('etag'), value});
+  return value;
+}
+
+function ago(iso) {
+  if (!iso) return '–';
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return 'vor ' + s + ' s';
+  if (s < 5400) return 'vor ' + Math.round(s / 60) + ' min';
+  if (s < 172800) return 'vor ' + Math.round(s / 3600) + ' h';
+  return 'vor ' + Math.round(s / 86400) + ' Tagen';
+}
+const local = iso => iso ? new Date(iso).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '–';
+
+function rows(tbody, list, cells) {
+  const head = [...tbody.closest('table').tHead.rows[0].cells].map(c => c.textContent);
+  tbody.replaceChildren(...list.map(item => {
+    const tr = document.createElement('tr');
+    cells(item).forEach((c, i) => {
+      const td = document.createElement('td');
+      td.dataset.l = head[i] || '';
+      if (c && c.href) { const a = document.createElement('a'); a.href = c.href; a.textContent = c.text; a.rel = 'noopener'; td.append(a); }
+      else if (c && c.cls) { td.className = c.cls; td.textContent = c.text; }
+      else td.textContent = c == null ? '' : String(c);
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
+
+async function load() {
+  $('fresh').textContent = 'lese …';
+  try {
+    const [ref, runs, head, backlog] = await Promise.all([
+      get(API + '/git/ref/qikvrt/megast-executor/control'),
+      get(API + '/actions/workflows/qikvrt_backlog_executor.yml/runs?per_page=30'),
+      get(API + '/git/ref/heads/main'),
+      get(RAW + 'main/docs/QIKVRT_BACKLOG.json')]);
+    const control = ref.object.sha;
+    const [state, commit] = await Promise.all([get(RAW + control + '/state.json'), get(API + '/git/commits/' + head.object.sha)]);
+    const receipts = Object.entries(state.receipts || {}).map(([id, r]) => ({id, ...r}))
+      .sort((a, b) => (b.observed_at || '').localeCompare(a.observed_at || ''));
+    const done = receipts.filter(r => r.state === 'DONE').length;
+    const real = (runs.workflow_runs || []).filter(r => r.conclusion !== 'skipped').slice(0, 10);
+    const last = real[0];
+    const running = (runs.workflow_runs || []).some(r => r.status !== 'completed');
+
+    $('f-epoch').textContent = state.epoch;
+    $('f-phase').textContent = running ? 'läuft' : state.phase;
+    $('f-lastrun').textContent = last ? ago(last.created_at) : '–';
+    $('f-done').textContent = done;
+    $('f-wait').textContent = receipts.length - done;
+    $('finding').textContent = running
+      ? 'Der Executor arbeitet gerade (Durchgang ' + state.epoch + ').'
+      : 'Der Executor ruht nach Durchgang ' + state.epoch + '; ' + (receipts.length - done) + ' Aufgaben warten auf etwas außerhalb des Repositorys.';
+
+    rows($('t-receipts'), receipts, r => [r.id, {cls: 'st st-' + r.state, text: r.state}, r.attempts, r.cause,
+      local(r.observed_at), r.run_id ? {href: 'https://github.com/' + R + '/actions/runs/' + r.run_id, text: String(r.run_id)} : '']);
+    const byId = Object.fromEntries(receipts.map(r => [r.item_id || r.id, r]));
+    const open = (backlog.items || []).filter(i => i.status !== 'done');
+    rows($('t-open'), open, i => [i.id, i.title, i.capability, i.authorization, (i.blocked_by || []).join(', ') || (byId[i.id] ? byId[i.id].cause : '')]);
+    rows($('t-runs'), real, r => [local(r.created_at), r.event, {cls: 'st st-' + (r.conclusion || r.status), text: r.conclusion || r.status},
+      {href: r.html_url, text: String(r.id)}]);
+    $('mainhead').textContent = head.object.sha.slice(0, 12) + ' · ' + local(commit.committer.date) + ' · ' + commit.message.split('\n')[0];
+    $('fresh').textContent = 'Gelesen ' + new Date().toLocaleTimeString('de-DE') + ' · Steuer-Ref ' + control.slice(0, 8);
+  } catch (e) {
+    $('fresh').textContent = '';
+    const s = document.createElement('span'); s.className = 'err'; s.textContent = 'Lesen fehlgeschlagen: ' + e.message;
+    $('fresh').append(s);
+  }
+}
+
+$('reload').addEventListener('click', load);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+load();
+}
+</script>
+</body>
+</html>

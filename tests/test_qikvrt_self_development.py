@@ -254,9 +254,11 @@ class Chain(Fixture):
                 (here / "published.json").write_text('{"pull_request": 5, "head": "h"}', encoding="utf-8")
                 env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(here / "out")}
                 with mock.patch.dict(os.environ, env), mock.patch.object(chain, "land", return_value={"state": state}), \
+                        mock.patch.object(chain.integration, "transact") as released, \
                         mock.patch("builtins.print", wraps=print):
                     self.assertEqual(chain.main(["land", "--directory", directory]), 0)
                 self.assertEqual((here / "out").read_text(encoding="utf-8"), f"again={again}\n")
+                self.assertEqual(released.called, state == "TEST_RED")
         text = (chain.ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")
         self.assertIn("if: needs.select.outputs.more == 'true' || steps.land.outputs.again == 'true'", text)
 
