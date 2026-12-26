@@ -72,7 +72,7 @@
    "reachable": false,
    "capabilities": [],
    "observed_at": "2026-12-26T00:20:00Z",
-   "evidence": "Codex node of the Authority (former writer); channel refs/heads/communication/codex/* exists (3 refs, latest workspace-intake-b50951b4-20261101). Reachability of its execution is not observed; its reply channel is readable by the runner."
+   "evidence": "Codex node of the Authority (former writer); channel refs/heads/communication/codex/* exists (3 refs, latest workspace-intake-b50951b4-20261101). Reachability of its execution is not observed; its reply channel is readable by the runner. Channel qualification 2026-12-26T13:30Z (Claude Mirror session): the branch channel was last written 2026-11-01; Codex reports its GitHub connection as push=false, so it cannot answer there. It is active as GitHub user id 371222110 via the app chatgpt-codex-connector on issue #765 (latest comment 2026-12-26T10:40:45Z), which is therefore declared as its second reply channel, bound to that exact user id and app."
   },
   {
    "id": "gemini",
@@ -113,7 +113,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
@@ -135,7 +136,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
@@ -157,7 +159,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     }
    ]
   },
@@ -175,7 +178,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     }
    ]
   },
@@ -193,7 +197,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
@@ -215,7 +220,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     }
    ]
   }
