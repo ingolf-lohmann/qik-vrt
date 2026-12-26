@@ -226,12 +226,16 @@ class Rehearsal(unittest.TestCase):
         self.assertFalse(E.fulfilled(forged))
         self.assertTrue(E.fulfilled(good["receipts"]["R1"]))
 
-    def stayed(self, outcome="ATTEMPTED", conclusion="success", seconds=10 ** 6, items=None, failures=None):
+    def stayed(self, outcome="ATTEMPTED", conclusion="success", seconds=10 ** 6, items=None, failures=None, attempts=None):
         """An owner ends properly; then the sentinel stays. Time passes only by pausing."""
         self.setUp()
         self.items = items or [{**PROBE, "runner_args": {}}]
         self.github.run(OWNER, "push", "ingolf-lohmann", status="completed", conclusion=conclusion)
         self.finish(self.claim(OWNER), outcome)
+        if attempts:
+            state = M.read(self.github)[1]
+            state["receipts"]["R1"]["attempts"] = attempts
+            self.github.ref = self.github.store(state, self.github.ref)
         if failures:
             self.github.ref = self.github.store({**M.read(self.github)[1], "failures": failures}, self.github.ref)
         return lambda: S.stay(self.github, self.items, owner=OWNER, attempt=1, own_run=SENTINEL, seconds=seconds,
@@ -241,7 +245,7 @@ class Rehearsal(unittest.TestCase):
         stay = self.stayed()
         self.assertEqual(M.read(self.github)[1]["phase"], "OPEN")          # never IDLE while something is open
         self.assertEqual(stay()["state"], "DUE_WORK_STARTED")
-        self.assertTrue(3600 <= self.github.slept <= 3700, self.github.slept)   # first retry: one hour, not earlier
+        self.assertTrue(60 <= self.github.slept <= 90, self.github.slept)       # first retry: one minute, not earlier
         self.assertEqual(self.github.posts, [("actions/workflows/qikvrt_backlog_executor.yml/dispatches",
                                               {"ref": "main", "inputs": {"origin": str(SENTINEL)}})])
 
@@ -251,19 +255,36 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(stay()["state"], "BACKLOG_EMPTY")
         self.assertEqual(self.stayed(conclusion="cancelled")()["state"], "STOPPED_BY_CANCELLATION")   # a person's stop
         self.assertEqual(self.github.posts, [])
-        stay = self.stayed()
+        stay = self.stayed(attempts=7)
         self.github.after = [lambda: None, lambda: self.claim(SUCCESSOR, now=T0 + dt.timedelta(hours=2))]
         self.assertEqual(stay()["state"], "NEWER_OWNER")
         self.assertEqual(self.github.posts, [])
 
     def test_the_sentinel_hands_over_before_its_own_time_ends(self):
-        self.assertEqual(self.stayed(seconds=2000)()["state"], "HANDED_OVER")
+        self.assertEqual(self.stayed(seconds=2000, attempts=9)()["state"], "HANDED_OVER")
         self.assertEqual(self.github.posts, [("actions/workflows/qikvrt_megast_sentinel.yml/dispatches",
                                               {"ref": "main", "inputs": {"owner_run": str(OWNER), "owner_attempt": "1"}})])
 
+    def test_a_tick_without_due_work_replaces_a_missing_sentinel(self):
+        self.stayed()
+        real, sentinels = self.github.call, []
+
+        def call(method, path, body=None):
+            if path.startswith("actions/workflows/qikvrt_megast_sentinel.yml/runs"):
+                return {"workflow_runs": sentinels}
+            return real(method, path, body)
+        self.github.call = call
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "completed"})
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "in_progress"})
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # one stands: no second one
+        self.stayed("DONE")
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # nothing open, nothing to guard
+
     def test_a_failing_unit_is_not_restarted_in_a_tight_loop(self):
         self.assertEqual(self.stayed(failures=7)()["state"], "DUE_WORK_STARTED")
-        self.assertGreaterEqual(self.github.slept, 7200)
+        self.assertGreaterEqual(self.github.slept, 3600)
 
     def test_a_rewritten_history_is_not_accepted(self):
         self.crash_and_recover()

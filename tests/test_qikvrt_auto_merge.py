@@ -2,6 +2,8 @@
 """The Owner's standing rule: conflict-free and green is merged once; everything unknown is not."""
 import json
 import pathlib
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -60,6 +62,27 @@ class Fake:
         self.ref = f"{len(self.commits) + 1:040x}"
         self.commits[self.ref] = message
         return self.ref
+
+
+class RequiredTest(unittest.TestCase):
+    """Merging on green means something only if green ran the tests (26 December 2026: 65 modules were missing)."""
+
+    @staticmethod
+    def listed(make, variable):
+        return set(re.search(rf"(?m)^{variable} = (.*)$", make).group(1).split())
+
+    def test_every_module_runs_somewhere(self):
+        make = (subject.ROOT / "Makefile").read_text(encoding="utf-8")
+        flows = "".join(p.read_text(encoding="utf-8") for p in (subject.ROOT / ".github/workflows").glob("*.yml"))
+        own, scripts = self.listed(make, "OWN_WORKFLOW_TESTS"), self.listed(make, "SCRIPT_TESTS")
+        named = set(re.findall(r"tests[./](test_[A-Za-z0-9_]+)", make))
+        rest = set(subprocess.run(["make", "-s", "--no-print-directory", "remaining-tests"], cwd=subject.ROOT, check=True,
+                                  capture_output=True, text=True).stdout.split())
+        modules = {p.stem for p in (subject.ROOT / "tests").glob("test_*.py")}
+        self.assertEqual(modules - named - own - scripts, rest)
+        self.assertIn("test_qikvrt_auto_merge", rest)
+        self.assertEqual({m for m in own if not re.search(rf"\btests[./]{m}\b", flows)}, set())
+        self.assertLessEqual(len(own), 8)   # an exception is added deliberately, not by accident
 
 
 class Decision(unittest.TestCase):
