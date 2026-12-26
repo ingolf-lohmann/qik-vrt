@@ -597,10 +597,7 @@ def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> d
                       "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence"]},
             **({"reply_comment": {"where": f"a fenced json block in a comment on issue #{holder['comment_channel']['issue']}",
                                   "author_user_id": holder["comment_channel"]["user_id"],
-                                  "via_app": holder["comment_channel"]["app"],
-                                  **({"also": [{"issue": x["issue"], "author_user_id": x["user_id"], "via_app": x["app"]}
-                                               for x in holder["comment_channel"]["also"]]}
-                                     if holder["comment_channel"].get("also") else {})}}
+                                  "via_app": holder["comment_channel"]["app"]}}
                if holder.get("comment_channel") else {}),
             "forbidden": ["credential values", "copying the binding to another node"]}
     digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
@@ -698,35 +695,23 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     # while it is active on a declared comment channel bound to its exact identity.
     comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
         lambda issue: _issue_comments(issue, repository, api))
-    # A second bound identity of the same holder (Owner 26.12.2026 15:44: the Codex task bot
-    # answers where it was activated) counts only on its own declared issue and only as itself.
-    counts = []
-    for entry in [channel, *channel.get("also", [])]:
-        own, last = 0, None
-        for c in comments(int(entry["issue"])):
-            user = c.get("user") or {}
-            app = c.get("performed_via_github_app") or {}
-            if user.get("id") != entry["user_id"] or app.get("slug") != entry["app"]:
-                continue    # anyone else, the Authority's own sessions included, cannot answer for the holder
-            own += 1
-            last = max(filter(None, (last, c.get("updated_at") or c.get("created_at"))), default=None)
-            for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
-                try:
-                    reply = json.loads(block)
-                except ValueError:
-                    continue
-                if _is_bound(reply, a):
-                    return _bound_reply(reply, block.encode("utf-8"),
-                                        {"comment": c.get("html_url"), "comment_id": c.get("id"),
-                                         "author_user_id": entry["user_id"]})
-        counts.append({"issue": entry["issue"], "user_id": entry["user_id"], "holder_comments": own,
-                       "holder_last_active": last})
-    own = sum(x["holder_comments"] for x in counts)
-    last = counts[0]["holder_last_active"]
+    own, last = 0, None
+    for c in comments(int(channel["issue"])):
+        user = c.get("user") or {}
+        app = c.get("performed_via_github_app") or {}
+        if user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]:
+            continue    # anyone else, the Authority's own sessions included, cannot answer for the holder
+        own += 1
+        last = max(filter(None, (last, c.get("updated_at") or c.get("created_at"))), default=None)
+        for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
+            try:
+                reply = json.loads(block)
+            except ValueError:
+                continue
+            if _is_bound(reply, a):
+                return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
-                 "comment_channel": {"issue": channel["issue"], "holder_comments": counts[0]["holder_comments"],
-                                     "holder_last_active": last},
-                 **({"also_channels": counts[1:]} if counts[1:] else {})}
+                 "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
     if own:
         diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
         return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}

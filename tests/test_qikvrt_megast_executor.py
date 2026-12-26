@@ -717,8 +717,7 @@ class HolderChannelRecovery(unittest.TestCase):
     """Owner 26.12.2026 14:21: NoReply^n does not imply HumanRequired; the absent reply is
     the subject of recovery. A holder that cannot write its branch channel answers on a
     declared comment channel bound to its exact identity."""
-    CHANNEL = {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector",
-               "also": [{"issue": 979, "user_id": 199175422, "app": "chatgpt-codex-connector"}]}
+    CHANNEL = {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
 
     def setUp(self):
         holder = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex",
@@ -740,9 +739,9 @@ class HolderChannelRecovery(unittest.TestCase):
                 "performed_via_github_app": {"slug": app} if app else None,
                 "created_at": "2026-12-26T14:00:00Z"}
 
-    def read(self, comments, bot=()):
+    def read(self, comments):
         ctx = {"peer_refs": lambda ch: [], "peer_file": lambda c, p: None,
-               "peer_comments": lambda issue: list(bot) if issue == 979 else comments}
+               "peer_comments": lambda issue: comments}
         return M.backlog.handle_peer_binding_readback(self.item, ctx)
 
     def test_query_names_the_comment_channel_and_changes_its_digest(self):
@@ -775,16 +774,6 @@ class HolderChannelRecovery(unittest.TestCase):
         out = self.read(forged)
         self.assertEqual(out["state"], "ATTEMPTED")
         self.assertIs(out["findings"]["human_required"], False)
-
-    def test_the_task_bot_answers_only_on_its_own_issue_as_itself(self):
-        BOT = 199175422
-        out = self.read([], bot=[self.comment(self.reply(), user_id=BOT, n=9)])
-        self.assertEqual((out["state"], out["findings"]["author_user_id"]), ("DONE", BOT))
-        # the bot on the primary issue, or a stranger on the bot's issue, does not count
-        self.assertEqual(self.read([self.comment(self.reply(), user_id=BOT)])["state"], "ATTEMPTED")
-        out = self.read([], bot=[self.comment(self.reply(), user_id=1)])
-        self.assertEqual(out["state"], "ATTEMPTED")
-        self.assertEqual(out["findings"]["also_channels"][0]["holder_comments"], 0)
 
     def test_an_unreadable_comment_channel_is_not_an_absent_answer(self):
         def broken(issue):
