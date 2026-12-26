@@ -706,7 +706,7 @@ class RecursiveBindingRecovery(unittest.TestCase):
         calls = []
         def api(path):
             calls.append(path)
-            if "/git/matching-refs/heads/communication/codex/" in path:
+            if "/git/matching-refs/heads/communication/codex" in path:
                 return [{"ref": "refs/heads/communication/codex/a", "object": {"sha": "c1"}}]
             err = OSError("HTTP Error 404: Not Found")
             err.code = 404                                   # as urllib's HTTPError carries it
