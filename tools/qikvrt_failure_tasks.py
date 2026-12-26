@@ -125,8 +125,11 @@ def observe(call: Callable[[str], Any], log: Callable[[int], str], now: dt.datet
         taken[name] = taken.get(name, 0) + 1
         jobs = call(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
         failed = [j for j in jobs if j["conclusion"] in ("failure", "timed_out")]
-        text = plain("\n".join(log(j["id"]) for j in failed[:3]))
-        key = f"{name}: {cause(text)}"
+        try:
+            text = plain("\n".join(log(j["id"]) for j in failed[:3]))
+            key = f"{name}: {cause(text)}"
+        except RuntimeError as exc:         # said, not taken for an empty log (run 52014388510 read none and did not say why)
+            text, key = "", f"{name}: LOG_NOT_READABLE {re.sub(r'[0-9]{5,}', '#', str(exc))[:300]}"
         causes[key] = causes.get(key, 0) + 1
         found = next(({kind: seen_in} for kind, read in (("crash", crash), ("red_test", red_test)) if (seen_in := read(text))), None)
         if found and (mark := json.dumps(found, sort_keys=True)) not in seen:
