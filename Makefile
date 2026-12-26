@@ -85,6 +85,31 @@ owner-reminders-test:
 
 test: owner-reminders-test issue-agent-test
 
+# Every module under tests/ that no other target names runs here by itself: a new one needs no entry and cannot be
+# forgotten (until 26 December 2026, 65 modules were). OWN_WORKFLOW_TESTS need xml2rfc, Node 24 with Python 3.12, or
+# minutes of their own, and have a workflow that provides it. SCRIPT_TESTS are programs without unittest.
+# The packages come from the pinned wheels, unless this Python has them. A missing package is an error, never a skip.
+OWN_WORKFLOW_TESTS = test_delivery_reporting_proof test_ietf_revision_02 test_ietf_revision_03 test_pypdf_runtime_contract test_self_host_capture test_self_host_firefox test_self_host_systemd test_vrtcore_h3_e1_recovery
+SCRIPT_TESTS = test_adversarial_properties test_effect_ack_hardening_temdd test_reconciliation_temdd test_runtime_enforcement test_shared_core
+NAMED_TESTS = $(shell grep -ohE 'tests[./]test_[A-Za-z0-9_]+' Makefile | sed 's/^tests.//' | sort -u)
+REMAINING_TESTS = $(filter-out $(OWN_WORKFLOW_TESTS) $(SCRIPT_TESTS) $(NAMED_TESTS),$(patsubst tests/%.py,%,$(sort $(wildcard tests/test_*.py))))
+
+.PHONY: repository-autonomy-test remaining-tests
+remaining-tests:
+	@printf '%s\n' $(REMAINING_TESTS)
+
+repository-autonomy-test:
+	set -eu; py="$(PYTHON)"; \
+	if ! PYTHONNOUSERSITE=1 $$py -c 'import cryptography, yaml' 2>/dev/null; then \
+	  venv=$$(mktemp -d); trap 'rm -rf "$$venv"' EXIT; $$py -m venv "$$venv"; py="$$venv/bin/python"; \
+	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
+	fi; \
+	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
+	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
+	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
+
+test: repository-autonomy-test
+
 repository-terminal-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_repository_terminal
 
@@ -336,3 +361,11 @@ qkc-test:
 # coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
 qkc-hw-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+# Optional original-user-host adapter: inherited private env must not weaken bind policy.
+.PHONY: original-adapter-systemd-test
+original-adapter-systemd-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_original_adapter_systemd
+
+test: original-adapter-systemd-test
+self-host-test: original-adapter-systemd-test

@@ -1584,8 +1584,10 @@ def pr_cli(argv: Sequence[str]) -> int:
         result = observe_pr_plan(api)
         if args.command == "pr-select":
             checked = local_git(args.root, "rev-parse", "HEAD").decode().strip()
-            if result["base_sha"] != checked: raise SelfHealBlock("checked main is stale")
-            result = claim_pr_plan(api, result, int(os.environ["GITHUB_RUN_ID"]))
+            if result["base_sha"] != checked:
+                result = {**result, "state": "MAIN_MOVED", "selected": None}
+            else:
+                result = claim_pr_plan(api, result, int(os.environ["GITHUB_RUN_ID"]))
         if args.output: args.output.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
         if args.command == "pr-select":
             selected = result["selected"]
