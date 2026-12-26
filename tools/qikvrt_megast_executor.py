@@ -55,7 +55,7 @@ KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
 LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
-RETRY = dt.timedelta(hours=1)             # doubles per unsuccessful attempt, at most a week
+RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
 RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
@@ -213,7 +213,7 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
 
 def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
     """When an unfulfilled receipt may be tried again at the earliest."""
-    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 10), RETRY_MAX)
+    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
     return parse_time(receipt["observed_at"]) + wait
 
 
