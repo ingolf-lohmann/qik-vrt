@@ -49,7 +49,22 @@ was ausführbar ist, was frühestens wann erneut versucht wird und was wofür fe
 
 - Die Seite wählt nichts aus und startet nichts. Reihenfolge und Zeitpunkte (`ready`, `waiting`) rechnet der Executor.
 - Sie ist eine Momentaufnahme, nennt ihren Lesezeitpunkt und bezeichnet alles danach als unbekannt (Regel 5).
-- Nicht umgesetzt: laufende Aktualisierung auf einem Host und der Verlauf über die Zeit.
+- Nicht umgesetzt: laufende Aktualisierung auf einem Host.
+
+## Reihenfolge und Verlauf
+
+`GITHUB_REPOSITORY=ingolf-lohmann/qik-vrt python3 -B tools/qikvrt_sequence_mirror.py --html reihenfolge.html` füllt die
+Vorlage `docs/monitor/sequence-view.html`, ebenfalls eine einzelne Datei ohne Netzzugriff. Sie ergänzt die Seite oben um
+die Reihenfolge des Einbaus in `main` und um einen abspielbaren Verlauf (Vorgabe: 72 Stunden, `--hours`).
+
+- Aufgaben: ausschließlich die Projektion des Executors (Regel 1). Einbau: Zustand der Integrationswarteschlange,
+  `qikvrt/integration-queue`. Verlauf: die Historien beider Zustände und von `main`. Das Programm berechnet keine eigene
+  Auswahl oder Rangfolge.
+- Es liest nur (`git fetch`, `GET`) und braucht `gh` mit Lesezugang. Weicht das Backlog der Arbeitskopie von `main` ab,
+  endet es mit `HOLD`, statt einen gemischten Stand zu zeigen.
+- „Ohne Platz in der Schlange“ heißt: Die Warteschlange verzeichnet um den Zeitpunkt des Merges keine Lease für diesen
+  PR. Für Merges vor dem ersten gelesenen Zustand macht die Seite keine Aussage.
+- Auch diese Seite ist eine Momentaufnahme (Regel 5). Den laufenden Stand des Executors liest `docs/live/index.html`.
 
 ## Auslöseweg (P2), Quellstand
 
