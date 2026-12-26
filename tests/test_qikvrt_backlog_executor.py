@@ -283,6 +283,21 @@ class Wiring(unittest.TestCase):
             self.assertEqual(carry, {"schema": X.CARRY_SCHEMA, "receipts": []})
             self.assertEqual(X.load_carry(p / "out/receipts.json"), [])
 
+class OriginObservation(unittest.TestCase):
+    """Owner 25.12.2026: in observe mode a finished diagnosis is not a reachable origin."""
+
+    def run_handler(self, args, valid):
+        from tools import qikvrt_backlog_executor as X
+        ctx = {"probe": lambda h: {"host": h, "status": 525}, "dig": lambda h, t: ["217.160.0.52"] if t == "A" else [],
+               "origin_direct": lambda h: {"host": h, "all_valid": valid},
+               "http_probe": lambda h: {"host": h, "status": 200}, "origin_binding": None}
+        return X.handle_origin_tls_diagnosis({"id": "N1", "runner_args": args}, ctx)
+
+    def test_observation_stays_open_while_the_origin_is_not_bound(self):
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, False)["state"],
+                         "ATTEMPTED")
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, True)["state"],
+                         "ATTEMPTED")                       # valid TLS but unbound is still not done
 
 if __name__ == "__main__":
     unittest.main()
