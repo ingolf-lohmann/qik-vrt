@@ -23,6 +23,10 @@ on:
     workflows: ["QIKVRT watchdog periodic wakeup"]
     types: [completed]
     branches: [main]
+  # A published release is an outside change a waiting readback (REL1) observes:
+  # the release event wakes the executor, and the wake probe ends that item's back-off.
+  release:
+    types: [published]
   push:
     branches: [main]
     paths:

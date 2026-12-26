@@ -753,3 +753,71 @@ class SiteRouteBranch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExternalChangeWake(unittest.TestCase):
+    """26.12.2026: REL1 was read 07:41:29, the Owner published the release 07:45:50, and the
+    back-off of the second attempt held the readback until 09:41:29 although nothing was missing."""
+
+    NOW = dt.datetime(2026, 12, 26, 8, 50, tzinfo=dt.timezone.utc)
+    TAG = "v2026.12.26-repository-source-1.0.0"
+
+    def rel1(self):
+        items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
+        return next(i for i in items if i["id"] == "REL1")
+
+    def receipt(self, it, **findings):
+        return {"REL1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "REL1", "state": "ATTEMPTED",
+                         "cause": "RELEASE_NOT_PUBLISHED", "item_digest": M.backlog.item_digest(it),
+                         "attempts": 2, "observed_at": "2026-12-26T07:41:29Z",
+                         "findings": {"tag": self.TAG, "published": False, **findings}}}
+
+    class Api:
+        def __init__(self, release=None, fail=None):
+            self.release, self.fail, self.paths = release, fail, []
+
+        def call(self, method, path, body=None):
+            self.paths.append((method, path))
+            if self.fail:
+                raise self.fail
+            if self.release is None:
+                raise RuntimeError(f"REST GET {path}: HTTP 404; no automatic retry")
+            return self.release
+
+    def test_a_published_release_ends_the_backoff(self):
+        it = self.rel1()
+        receipts = self.receipt(it)
+        self.assertNotIn("REL1", [r["id"] for r in M.ready_items([it], receipts, self.NOW)])   # back-off alone
+        api = self.Api({"id": 498167766, "draft": False})
+        wake = M.woken(api, [it], receipts, self.NOW)
+        self.assertEqual(wake, {"REL1"})
+        self.assertEqual(api.paths, [("GET", f"releases/tags/{self.TAG}")])                 # one read, no write
+        self.assertIn("REL1", [r["id"] for r in M.ready_items([it], receipts, self.NOW, woken=wake)])
+
+    def test_no_change_keeps_the_backoff(self):
+        it = self.rel1()
+        receipts = self.receipt(it)
+        for api in (self.Api(None), self.Api({"id": 1, "draft": True}),
+                    self.Api(fail=RuntimeError("REST GET x: HTTP 403; quota")), self.Api(fail=M.Hold("GITHUB_UNAVAILABLE"))):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
+
+    def test_no_probe_for_done_changed_or_already_due_items(self):
+        it = self.rel1()
+        api = self.Api({"id": 1, "draft": False})
+        done = self.receipt(it); done["REL1"]["state"] = "DONE"
+        stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
+        seen_published = self.receipt(it, published=True)
+        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:41:29
+        for receipts, now in ((done, self.NOW), (stale, self.NOW), (seen_published, self.NOW), (self.receipt(it), late)):
+            self.assertEqual(M.woken(api, [it], receipts, now), set())
+        self.assertEqual(api.paths, [])
+        other = item("E1")
+        self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
+                                                            item_digest=M.backlog.item_digest(other))}, self.NOW), set())
+
+    def test_the_wake_never_bypasses_done(self):
+        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", self.NOW, woken=True))
+
+    def test_the_release_event_wakes_the_executor(self):
+        wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        self.assertIn("  release:\n    types: [published]\n", wf)
