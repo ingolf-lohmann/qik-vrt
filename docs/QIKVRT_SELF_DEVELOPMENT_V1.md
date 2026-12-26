@@ -33,6 +33,21 @@ Kette der Weiterentwicklung und was ihr am 24.12. fehlte:
 
 Findet das Modell keine Lösung, wird nichts veröffentlicht. Der nächste Takt versucht es mit anderem Startwert erneut.
 
+## Aufgaben aus eigenen Fehlläufen (seit 26.12.2026)
+
+`tools/qikvrt_failure_tasks.py` liest im Job `select` die neuesten Fehlläufe auf `main` aus 48 Stunden, höchstens 8 je Workflow und 60 insgesamt. Ein Fehllauf wird nur dann eine Aufgabe, wenn sein Protokoll auch den Abnahmetest hergibt, ohne Mensch und ohne Modell:
+
+- **Absturz eines Werkzeugs:** `main()` ließ eine Ausnahme als Traceback durch. Das Protokoll nennt Werkzeug, gerufene Funktion, Ausnahme und Argumente. `self_development/acceptance/derived_crash.py` löst dieselbe Ausnahme an derselben Stelle erneut aus, ohne Netz und ohne fremde Programme. Verlangt wird: Ursache genannt und Ende weiterhin erfolglos. Ein versteckter Fehler ist so rot wie ein Traceback.
+- **Roter Test:** Ein Test ist auf `main` selbst rot, und der Fehler liegt in einem Werkzeug.
+
+Jede Aufgabe wird zuerst auf `main` nachgestellt. Ist sie dort nicht rot, entfällt sie. Danach gilt der gewöhnliche Ablauf. Der Job `verify` und der Job `publish` erhalten die Aufgabe aus `select`, nie aus dem Job, in dem das Modell läuft. Der Commit trägt den Befund (`derived:`), damit ein offener PR auch später nachgezogen werden kann.
+
+Alles andere wird nach Ursache gezählt und im Lauf genannt, aber nicht zur Aufgabe: Ein erschöpftes Stundenkontingent ist kein Programmierfehler.
+
+**Grenze:** Das macht Abstürze benennbar und stellt rote Tests wieder her. Neue Fähigkeiten erfindet es nicht. Programme, die in Workflow-Dateien eingebettet sind, bleiben außen vor, weil die Kette keine Workflows ändert.
+
+**Erste Messung, 26.12.2026:** 160 Fehlläufe eines Tages, eine Aufgabe: `qikvrt_content_disposition_batch_003_remaining_archives.py` nannte eine Ablehnung durch GitHub nicht, sondern stürzte ab (Lauf 51966109684). Niemand hatte das vorher als Aufgabe erfasst.
+
 ## Grenzen, die das Modell nicht überschreiten kann
 
 - Es ändert nur vorhandene Dateien, die die Aufgabe nennt; nie Tests, Workflows, Policies, Zustände, Lizenzen oder die Dateien dieser Kette.
@@ -60,7 +75,7 @@ Zum vollen Nachweis fehlt noch die Rücklesung dieser Änderung auf `main` nach 
 
 ## Was damit noch nicht erreicht ist
 
-- **Neue Aufgaben findet das Repository noch nicht selbst.** V1 arbeitet einen gepflegten Vorrat ab. Jede Aufgabe braucht einen Abnahmetest, den nicht das Modell schreibt.
+- **Neue Aufgaben findet das Repository nur in zwei Arten eigener Fehlläufe** (siehe oben). Alles Weitere steht im gepflegten Vorrat. Jede Aufgabe braucht einen Abnahmetest, den nicht das Modell schreibt.
 - **Der Merge der eigenen PRs** läuft ohne Zulassung durch einen Menschen, sobald das Ruleset den Test über das Tor verlangt statt getrennt (`docs/QIKVRT_AUTO_MERGE_V1.md`). `publish` startet den Test, wartet auf ihn und stößt das automatische Mergen an.
 - **Erster vollständiger Fall, 25.12.2026:** D3 (PR 919). Der Zeittakt um 09:34 UTC weckte die Kette; sie wählte D3, schrieb die Änderung, prüfte sie auf einer zweiten Maschine und eröffnete den PR. Der Ausführer mergte ihn um 13:57 UTC als `github-actions[bot]` nach der stehenden Regel (Lauf 51795768757, `main` = `89f3a641`, Tree gleich dem geprüften Head). Nicht allein geschah: Eine beauftragte Sitzung stieß die Aktualisierung auf neuen `main` an und ließ die angehaltenen Tests zu, weil das Ruleset `test` noch getrennt verlangte.
 - **D5 ohne Zulassung und ohne Eingriff, 25.12.2026:** Nach der Änderung des Rulesets durch den Owner (15:09 Uhr) wählte das Repository D5 als dringendste Aufgabe (Rang 25), löste sie in Runde 1 (Lauf 51800134461), eröffnete PR 932, startete den Test selbst, zog den PR nach einem fremden Merge selbst nach und mergte ihn um 15:34 UTC (`main` = `ccd2b5eb`, Tree gleich dem geprüften Head). Kein angehaltener Lauf wurde zugelassen. Grenze: Der Lauf folgte auf den Merge von D4 in einer Kette, die eine Sitzung um 12:57 UTC angestoßen hatte, nicht auf den Zeittakt; die Aufgabe selbst hatte eine Sitzung in die Liste gestellt.
