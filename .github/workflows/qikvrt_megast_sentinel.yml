@@ -1,0 +1,44 @@
+name: QIK-VRT Mega ST sentinel
+run-name: Mega ST sentinel for run ${{ inputs.owner_run }}
+
+# Started by the claim job of the backlog executor, one run per owner. It outlives a
+# killed owner, detects the lease that was never returned and activates the successor
+# (tools/qikvrt_megast_sentinel.py). No schedule, no content right, no handler.
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_run:
+        description: Run ID of the owner to watch
+        required: true
+        type: string
+      owner_attempt:
+        description: Run attempt of the owner
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-megast-sentinel-${{ inputs.owner_run }}-${{ inputs.owner_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      actions: write # activates the executor; kills a rehearsal owner once
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Watch the owner and start the successor if it died
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_RUN: ${{ inputs.owner_run }}
+          OWNER_ATTEMPT: ${{ inputs.owner_attempt }}
+        run: python3 -B tools/qikvrt_megast_sentinel.py --owner "$OWNER_RUN" --attempt "$OWNER_ATTEMPT"

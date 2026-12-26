@@ -1,0 +1,143 @@
+{
+ "schema": "qikvrt_capability_queries_v1",
+ "owner": "Ingolf Lohmann",
+ "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
+ "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+ "queries": [
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-dns-api-key:codex",
+   "binding": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-dns-api-key.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "0c400c7d222cde12bdfb138e77a7ebb0ab52fa9da5d83687cc5bef63ee598599"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-provider-binding:codex",
+   "binding": "ionos-provider-binding",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "IONOS read-only resource inventory: which resource carries 217.160.163.62 (R3.4)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-provider-binding.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "5388c43af73826c7d621e5270d433d48fab94dff0f740cb7da5d034bd6589c61"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-sso-session:codex",
+   "binding": "ionos-sso-session",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/ionos-sso-session.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "3616957814deba3f866077d59a1a059e0b4127b7175c65e31f667fde4b686ed5"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:linux-host-mtls:codex",
+   "binding": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/linux-host-mtls.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "26c16f5cdc0e90112e4c335d1b832f76da4e4f17b9d6aa3628f3c22a8b3e9461"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:openai-site-project:codex",
+   "binding": "openai-site-project",
+   "establishes": "needs_site_provider_access",
+   "operation": "read the custom-domain status, required DNS records and backend/origin configuration of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa), read-only",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/openai-site-project.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "6dee829a4c6dfcde2e5cbdf95ef3e0402ce7633082d1e4b2406808d7c8d4220f"
+  }
+ ]
+}
