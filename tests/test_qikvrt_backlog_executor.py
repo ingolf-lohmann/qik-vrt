@@ -340,5 +340,22 @@ class ReleaseReadback(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_with(fail=403)
 
+
+class ExecutorAfterBotMerge(unittest.TestCase):
+    """Owner 26.12.2026 06:48: a merge by the repository itself wakes the existing executor."""
+
+    def test_only_a_real_merge_wakes_the_executor_and_names_no_step(self):
+        text = (ROOT / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        steps = [s for s in text.split("      - name: ") if "qikvrt_backlog_executor.yml/dispatches" in s]
+        self.assertEqual(len(steps), 1)
+        self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", steps[0])
+        self.assertIn("-f ref=main", steps[0])
+        self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
+        self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))
+        self.assertNotIn("schedule:", text)
+        executor = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text(encoding="utf-8")
+        self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
+        self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
+
 if __name__ == "__main__":
     unittest.main()

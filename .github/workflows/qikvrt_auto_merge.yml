@@ -43,3 +43,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main
+      - name: Let the existing executor take up obligations of the new main
+        # A merge with GITHUB_TOKEN starts no push workflow, so new obligations waited for GitHub's
+        # rare clock ticks (26.12.2026: #950 merged 05:26 UTC, last tick 01:51). The executor's own
+        # claim admits one owner and selects; this only wakes it (Owner 26.12.2026 06:48).
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
