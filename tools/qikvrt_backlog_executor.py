@@ -574,6 +574,44 @@ def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any
                          "expected_edge_ipv4": expected, "probes": rows}}
 
 
+def _http80_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """Plain TCP 80 with Host `host`: reachability and the first response line, nothing else."""
+    out: dict[str, Any] = {"address": address, "port": 80, "host_header": host, "measured_at": _now()}
+    try:
+        with socket.create_connection((address, 80), timeout=timeout) as raw:
+            raw.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                        f"Connection: close\r\n\r\n".encode())
+            head = raw.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+            out["http_status_line"] = head[0][:80]
+            out["server"] = next((line.split(":", 1)[1].strip()[:80] for line in head[1:]
+                                  if line.lower().startswith("server:")), None)
+    except OSError as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def handle_address_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Probe declared addresses directly, independent of DNS: TCP 80 and TLS 443 with SNI.
+
+    Reachability is not host identity: a certificate valid for the name proves which name the
+    server presents, not who operates the machine; identity stays with R3.4 (authenticated
+    provider readback). DONE means measured, never verified."""
+    a = item.get("runner_args") or {}
+    host, addresses = a.get("host"), list(a.get("addresses") or [])
+    if not host or not addresses:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_OR_ADDRESS_DECLARED", "findings": {}}
+    p80: Callable[[str, str], dict[str, Any]] = ctx.get("http80_probe", _http80_probe)
+    p443: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    rows = [{"address": addr, "port80": p80(addr, host), "port443": p443(addr, host)} for addr in addresses]
+    reachable = [r["address"] for r in rows if "error" not in r["port80"] or "tls" in r["port443"]]
+    valid = [r["address"] for r in rows if (r["port443"].get("tls") or {}).get("valid_for_host")]
+    cause = ("ADDRESS_SERVES_VALID_TLS_FOR_HOST" if valid else
+             "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST" if reachable else "ADDRESS_UNREACHABLE")
+    return {"state": "DONE", "cause": cause,
+            "findings": {"host": host, "probes": rows, "reachable": reachable, "valid_tls_for_host": valid,
+                         "identity_proof": False, "route_proof": False}}
+
+
 # ---------------------------------------------------------------- recursive binding recovery
 
 REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
@@ -722,6 +760,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "peer_binding_readback": handle_peer_binding_readback,
     "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
+    "address_probe": handle_address_probe,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
