@@ -415,12 +415,31 @@ def _http_json(path: str, token: bool) -> tuple[int, Any]:
         return 0, {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+def failed_nodes(root: pathlib.Path) -> dict[str, dict[str, Any]]:
+    """Roles the normative policy records as failed, with their evidence (Owner rule of 16.10.2026).
+
+    A node counts as failed only with node_status FAILED and non-empty failure_evidence; a bare
+    mark without evidence retires nothing, so the node stays registered and is still read.
+    """
+    policy = json.loads((root / "policy" / "CANONICAL_UPSTREAM_REMOTE_V1.json").read_text(encoding="utf-8"))
+    failed = {}
+    for key, role in (("canonical_upstream", "AUTHORITY"), ("mirror", "MIRROR")):
+        entry = policy.get(key) or {}
+        evidence = entry.get("failure_evidence")
+        if entry.get("node_status") == "FAILED" and isinstance(evidence, list) and evidence:
+            failed[str(entry.get("role") or role)] = {"repository": entry.get("repository"),
+                                                      "since": entry.get("failed_since"), "evidence": evidence}
+    return failed
+
+
 def registered_nodes(root: pathlib.Path) -> dict[str, str]:
-    """Dynamic node discovery from the normative role policy (role -> owner/name)."""
+    """Dynamic node discovery from the normative role policy (role -> owner/name), without failed nodes."""
     spec = importlib.util.spec_from_file_location("qikvrt_workflow_executor_roles", root / "tools" / "qikvrt_workflow_executor.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.load_repository_roles(root)
+    roles = module.load_repository_roles(root)
+    failed = failed_nodes(root)
+    return {role: repo for role, repo in roles.items() if role not in failed}
 
 
 def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
@@ -434,6 +453,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     root = pathlib.Path(ctx.get("root", ROOT))
     http_get: Callable[[str, bool], tuple[int, Any]] = ctx.get("http", _http_json)
     nodes = ctx.get("nodes") or registered_nodes(root)
+    failed = ctx.get("failed_nodes", {}) if ctx.get("nodes") else failed_nodes(root)
     observed, unreadable = {}, []
     for role, repository in sorted(nodes.items()):
         entry: dict[str, Any] = {"repository": repository, "clients": {}}
@@ -461,7 +481,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     ok = not unreadable
     return {"state": "DONE" if ok else "ATTEMPTED",
             "cause": "ALL_REGISTERED_NODES_OBSERVED" if ok else "NODE_UNREADABLE " + " ".join(unreadable),
-            "findings": {"nodes": observed,
+            "findings": {"nodes": observed, "failed_nodes": failed,
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
@@ -490,7 +510,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
             "falsification_probe": ("probe_sha256",),
-            "peer_binding_readback": ("holds", "can_execute_in_place")}.get(name, ())
+            "peer_binding_readback": ("holds", "can_execute_in_place"),
+            "release_readback": ("commit", "tree", "release_id")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -665,8 +686,41 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": {"inspected": seen}}
 
 
+def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: is the declared release published, and does its tag carry exactly the
+    qualified commit and tree? Whoever publishes it, only this observation fulfils the
+    obligation. It never creates a tag or a release."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+
+    def get(path: str) -> Any:
+        try:
+            return api(f"{base}/{path}")
+        except (RuntimeError, OSError) as exc:
+            if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
+                return None
+            raise   # quota or transport: not evidence of absence
+
+    release, ref = get(f"releases/tags/{a['tag']}"), get(f"git/ref/tags/{a['tag']}")
+    target = (ref or {}).get("object") or {}
+    if target.get("type") == "tag":     # annotated tag: follow it to the commit
+        target = (get(f"git/tags/{target['sha']}") or {}).get("object") or {}
+    commit = target.get("sha") if target.get("type") == "commit" else None
+    tree = ((get(f"git/commits/{commit}") or {}).get("tree") or {}).get("sha") if commit else None
+    published = isinstance(release, Mapping) and release.get("draft") is False
+    findings = {"tag": a["tag"], "commit": commit, "tree": tree, "published": published,
+                "release_id": (release or {}).get("id"), "release_url": (release or {}).get("html_url")}
+    if ref is not None and (commit, tree) != (a["commit"], a["tree"]):
+        return {"state": "ATTEMPTED", "cause": "RELEASE_SUBJECT_MISMATCH", "findings": findings}
+    if ref is None or not published:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_PUBLISHED", "findings": findings}
+    return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "peer_binding_readback": handle_peer_binding_readback,
+    "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,

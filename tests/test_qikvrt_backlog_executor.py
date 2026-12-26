@@ -136,7 +136,10 @@ class Origin(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        except ImportError:
+            raise unittest.SkipTest("cryptography is not installed") from None
         from cryptography.hazmat.primitives import serialization
         cls._sk = Ed25519PrivateKey.generate()
         cls.PUB = cls._sk.public_key().public_bytes(
@@ -237,7 +240,31 @@ class NodeReadback(unittest.TestCase):
         self.assertEqual(r["state"], "DONE")
 
     def test_real_registry_is_discovered(self):
-        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY", "MIRROR"})
+        # Owner 26.12.2026: Goldkelch/qik-vrt is recorded as failed (rule of 16.10.2026); its role stays as history.
+        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY"})
+        failed = X.failed_nodes(ROOT)
+        self.assertEqual(set(failed), {"MIRROR"})
+        self.assertEqual(failed["MIRROR"]["repository"], "Goldkelch/qik-vrt")
+        self.assertTrue(failed["MIRROR"]["evidence"])
+
+    def test_a_failed_node_is_reported_not_read(self):
+        table = {"a/qik-vrt": (200, 200)}
+        item = I("O7", capability="needs_unproxied_vantage", handler="node_readback", args={})
+        failed = {"MIRROR": {"repository": "b/qik-vrt", "since": "2026-10-15", "evidence": ["404 everywhere"]}}
+        r = X.run_loop([item], [], dict(ctx(), nodes={"AUTHORITY": "a/qik-vrt"}, failed_nodes=failed, http=self.http(table)))[0]
+        self.assertEqual((r["state"], r["cause"]), ("DONE", "ALL_REGISTERED_NODES_OBSERVED"))
+        self.assertEqual(r["findings"]["failed_nodes"], failed)
+
+    def test_a_failure_mark_without_evidence_does_not_retire_a_node(self):
+        import json as _json, tempfile, shutil
+        tmp = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp)
+        for rel in ("tools/qikvrt_workflow_executor.py", "policy/CANONICAL_UPSTREAM_REMOTE_V1.json"):
+            (tmp / rel).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ROOT / rel, tmp / rel)
+        policy = _json.loads((tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").read_text())
+        policy["mirror"]["failure_evidence"] = []
+        (tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").write_text(_json.dumps(policy))
+        self.assertEqual(X.failed_nodes(tmp), {})
+        self.assertIn("MIRROR", X.registered_nodes(tmp))
 
 
 class Wiring(unittest.TestCase):
@@ -261,7 +288,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
-        self.assertEqual(wf.count("/dispatches"), 2)  # the sentinel and the successor
+        self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
@@ -298,6 +325,64 @@ class OriginObservation(unittest.TestCase):
                          "ATTEMPTED")
         self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, True)["state"],
                          "ATTEMPTED")                       # valid TLS but unbound is still not done
+
+
+from tools import qikvrt_backlog_executor as EX  # noqa: E402
+
+
+class ReleaseReadback(unittest.TestCase):
+    ITEM = {"id": "REL", "runner_handler": "release_readback",
+            "runner_args": {"tag": "v1", "commit": "c" * 40, "tree": "d" * 40}}
+
+    def run_with(self, *, release=True, draft=False, commit="c" * 40, tree="d" * 40, annotated=False, ref=True, fail=None):
+        calls = []
+
+        def api(path):
+            calls.append(path)
+            if fail:
+                raise RuntimeError(f"gh api: HTTP {fail}")
+            if "/releases/tags/" in path and release:
+                return {"id": 5, "draft": draft, "html_url": "u"}
+            if "/git/ref/tags/" in path and ref:
+                return {"object": {"type": "tag" if annotated else "commit", "sha": "a" * 40 if annotated else commit}}
+            if "/git/tags/" in path:
+                return {"object": {"type": "commit", "sha": commit}}
+            if "/git/commits/" in path:
+                return {"tree": {"sha": tree}}
+            raise RuntimeError("gh api: HTTP 404")
+        ctx = {"repository": "o/r", "api": api}
+        return EX.handle_release_readback(self.ITEM, ctx), ctx
+
+    def test_only_a_public_release_at_the_exact_commit_and_tree_is_done(self):
+        for annotated in (False, True):
+            result, ctx = self.run_with(annotated=annotated)
+            self.assertEqual((result["state"], result["cause"]), ("DONE", "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT"))
+            self.assertTrue(EX.reobserve(self.ITEM, result, ctx)["same"])
+        for case in ({"release": False}, {"draft": True}, {"release": False, "ref": False}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_NOT_PUBLISHED")
+        for case in ({"commit": "e" * 40}, {"tree": "e" * 40}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_SUBJECT_MISMATCH")
+
+    def test_quota_is_not_absence(self):
+        with self.assertRaises(RuntimeError):
+            self.run_with(fail=403)
+
+
+class ExecutorAfterBotMerge(unittest.TestCase):
+    """Owner 26.12.2026 06:48: a merge by the repository itself wakes the existing executor."""
+
+    def test_only_a_real_merge_wakes_the_executor_and_names_no_step(self):
+        text = (ROOT / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        steps = [s for s in text.split("      - name: ") if "qikvrt_backlog_executor.yml/dispatches" in s]
+        self.assertEqual(len(steps), 1)
+        self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", steps[0])
+        self.assertIn("-f ref=main", steps[0])
+        self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
+        self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))
+        self.assertNotIn("schedule:", text)
+        executor = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text(encoding="utf-8")
+        self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
+        self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
 
 if __name__ == "__main__":
     unittest.main()

@@ -528,7 +528,9 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: qikvrt-amo-unlisted-${{ inputs.amo_readback_only && format('readback-{0}', github.run_id) || 'standard-1.1.0' }}
+      # Only a run that may sign shares the one place. GitHub keeps a single waiting run per group and cancels
+      # the rest, so ordinary runs made each other red (#959, run 51923453718).
+      group: qikvrt-amo-unlisted-${{ (inputs.amo_sign_unlisted && !inputs.amo_readback_only || (github.event_name == 'push' && github.ref == 'refs/heads/integration/515-519-521-522-20261012-eceb9b63')) && 'standard-1.1.0' || format('run-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       signed_binding: ${{ steps.sign.outputs.signed_binding }}

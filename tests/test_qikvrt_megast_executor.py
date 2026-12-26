@@ -151,17 +151,17 @@ class Lifecycle(unittest.TestCase):
 
     def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
         now, gaps = T0, []
-        for run in range(1, 12):
+        for run in range(1, 18):
             plan = self.claim(run=run, now=now)
             self.assertTrue(plan["work"])
             M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
             receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(hours=1)
+            gap = dt.timedelta(minutes=1)
             while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(hours=1)
-            gaps.append(gap / dt.timedelta(hours=1))
+                gap += dt.timedelta(minutes=1)
+            gaps.append(gap / dt.timedelta(minutes=1))
             now += gap
-        self.assertEqual(gaps, [1, 2, 4, 8, 16, 32, 64, 128, 168, 168, 168])
+        self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
 
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
@@ -441,9 +441,9 @@ class IdleClassification(unittest.TestCase):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
                           "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": "2026-12-25T17:30:00Z"}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 h of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(hours=4), nodes=[])
+                          "observed_at": M.iso(self.NOW - dt.timedelta(minutes=3))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 min of the 3rd attempt
+        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(minutes=1), nodes=[])
         self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
@@ -597,6 +597,41 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertFalse(seen["authority"] or seen["scheduler"] or seen["grants_execution"])
         self.assertEqual(json.dumps(state), before)
         self.assertIsNone(M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])["next_step"])
+
+    def view_item(self, name, **more):
+        return {"id": name, "title": name, "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback", **more}
+
+    def test_projection_places_every_open_item_once_and_dates_the_next_attempt(self):
+        items = [self.view_item(f"A{n:02}") for n in range(12)]                       # more than one run takes
+        items += [self.view_item("W"), self.view_item("C", activation="clock"),
+                  self.view_item("B", gate="human_production"), self.view_item("D", status="done")]
+        receipt = {"item_digest": M.backlog.item_digest(items[12]), "state": "ATTEMPTED", "attempts": 2,
+                   "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1}
+        state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {"W": receipt}}
+        seen = M.projection(items, state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        waiting = {w["id"]: w for w in seen["waiting"]}
+        self.assertEqual(waiting["W"]["not_before"], M.iso(self.NOW + 2 * M.RETRY))
+        self.assertEqual((waiting["C"]["clock_only"], waiting["C"]["not_before"]), (True, None))
+        self.assertFalse(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt) - dt.timedelta(seconds=1)))
+        self.assertTrue(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt)))
+        placed = seen["ready"] + list(waiting) + [o["id"] for o in seen["open"]["obligations"]]
+        self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
+        self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
+
+    def test_page_for_humans_only_shows_the_projection(self):
+        hostile = self.view_item("X", title="</script><script>alert(1)</script>")
+        seen = M.projection([hostile], None, None, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        template = M.VIEW_PATH.read_text(encoding="utf-8")
+        page = M.render_view(seen)
+        self.assertEqual(page.count("</script>"), template.count("</script>"))        # data cannot leave its slot
+        embedded = page.split('id="projection">', 1)[1].split("</script>", 1)[0]
+        self.assertEqual(json.loads(embedded), json.loads(json.dumps(seen)))
+        for forbidden in ("fetch(", "XMLHttpRequest", "innerHTML", "setInterval", "setTimeout", "localStorage",
+                          "WebSocket", "EventSource", "<form", "<button", "src="):
+            self.assertNotIn(forbidden, template)
+        with self.assertRaises(M.Hold):
+            M.render_view(seen, "no slot")
 
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])

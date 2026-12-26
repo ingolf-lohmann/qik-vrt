@@ -26,7 +26,7 @@ bei geschlossener Site weiter.
 | S6 | Schritt ausführen | Job `execute` im veröffentlichten Image | vorhanden |
 | S7 | Wirkung unabhängig prüfen | Job `verify`, EAP; Job `manage`, EMP | vorhanden |
 | S8 | Evidenz persistieren | Job `release`, Steuer-Ref | vorhanden |
-| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, GitHub-Uhr | vorhanden |
+| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, GitHub-Uhr; Merge-Ausführer startet den Executor nach jedem eigenen Merge (#955) | für einen Schritt belegt: Uhr-Lauf 51880027358 startete Executor-Lauf 51880046237 (Aufnahme, Ausführung, Prüfung, Persistenz von O7); Ergebnis `ATTEMPTED` |
 | S10 | Produktive End-to-End-Abnahme | über die Site ausgelöster Schritt mit Rücklesung | offen |
 
 „Vorhanden“ bezeichnet den Quellstand. Ein Nachweis gilt nur für den jeweils genannten Lauf.
@@ -41,7 +41,75 @@ bei geschlossener Site weiter.
 4. Ergebnis ist erst das Receipt im Steuer-Ref, nicht die Annahme des Aufrufs.
 5. Zustände älter als die letzte Rücklesung heißen „unbekannt“, nie „aktuell“.
 
-## Abnahmekriterien
+## Seite für Menschen
+
+`python3 -B tools/qikvrt_megast_executor.py project --html ablauf.html` schreibt die Ausgabe von `project` in die Vorlage
+`docs/monitor/operative-view.html`. Das Ergebnis ist eine einzelne Datei ohne Netzzugriff. Sie zeigt in normalem Deutsch,
+was ausführbar ist, was frühestens wann erneut versucht wird und was wofür fehlt.
+
+- Die Seite wählt nichts aus und startet nichts. Reihenfolge und Zeitpunkte (`ready`, `waiting`) rechnet der Executor.
+- Sie ist eine Momentaufnahme, nennt ihren Lesezeitpunkt und bezeichnet alles danach als unbekannt (Regel 5).
+- Nicht umgesetzt: laufende Aktualisierung auf einem Host.
+
+## Reihenfolge und Verlauf
+
+`GITHUB_REPOSITORY=ingolf-lohmann/qik-vrt python3 -B tools/qikvrt_sequence_mirror.py --html reihenfolge.html` füllt die
+Vorlage `docs/monitor/sequence-view.html`, ebenfalls eine einzelne Datei ohne Netzzugriff. Sie ergänzt die Seite oben um
+die Reihenfolge des Einbaus in `main` und um einen abspielbaren Verlauf (Vorgabe: 72 Stunden, `--hours`).
+
+- Aufgaben: ausschließlich die Projektion des Executors (Regel 1). Einbau: Zustand der Integrationswarteschlange,
+  `qikvrt/integration-queue`. Verlauf: die Historien beider Zustände und von `main`. Das Programm berechnet keine eigene
+  Auswahl oder Rangfolge.
+- Es liest nur (`git fetch`, `GET`) und braucht `gh` mit Lesezugang. Weicht das Backlog der Arbeitskopie von `main` ab,
+  endet es mit `HOLD`, statt einen gemischten Stand zu zeigen.
+- „Ohne Platz in der Schlange“ heißt: Die Warteschlange verzeichnet um den Zeitpunkt des Merges keine Lease für diesen
+  PR. Für Merges vor dem ersten gelesenen Zustand macht die Seite keine Aussage.
+- Auch diese Seite ist eine Momentaufnahme (Regel 5). Den laufenden Stand des Executors liest `docs/live/index.html`.
+
+## Auslöseweg (P2), Quellstand
+
+`docs/monitor/server.mjs`, Route `POST /api/mesh-work/executor-dispatch` (Tests: `docs/monitor/executor-dispatch.test.mjs`):
+
+- Zugang nur für einen zugelassenen Mesh-Peer: eigener Schlüssel (Datei nur für den Eigentümer), HMAC über Methode, Pfad und
+  Inhalt. Authentifizierung allein genügt nicht: der Peer braucht die ausdrückliche Berechtigung `grants: ["executor:dispatch"]`
+  und die Repository-Bindung `ingolf-lohmann/qik-vrt`.
+- Der Inhalt besteht genau aus `issued_at` und `nonce`; Schritt, Workflow, Ref und Eingaben sind nicht wählbar. Wiederholte
+  oder mehr als fünf Minuten alte Anfragen werden abgewiesen.
+- Workflow `qikvrt_backlog_executor.yml`, Ref `main` und Repository sind serverseitig fest. `actions: write` gilt bei GitHub für
+  alle Workflows; die Beschränkung auf diesen einen setzt der Server durch.
+- Läuft bereits ein Executor-Lauf oder wartet einer, wird nicht erneut ausgelöst (`EXECUTOR_RUN_ALREADY_PENDING`). Die
+  Bindung an eine Verpflichtung leistet der Job `claim` über Lease und Receipts.
+- Das Token liegt in einer Datei nur für den Eigentümer (`QIKVRT_EXECUTOR_DISPATCH_TOKEN_FILE`) und erscheint in keiner Antwort.
+  Ohne sie antwortet die Route `EXECUTOR_DISPATCH_NOT_CONFIGURED`.
+- Die Antwort ist kein Ergebnis (`effect_ack_done: false`); das Ergebnis ist das Receipt im Steuer-Ref (Regel 4).
+
+**Owner-Autorisierung, 26.12.2026, 05:27 MEZ (Chat mit Claude, Mirror), wörtlich:** „Ich autorisiere die produktive Umsetzung von P2 in der bestehenden QIK-VRT-Infrastruktur, in den genannten Berechtigungsgrenzen, unter Single-Writer, Lease, Fencing, CAS und unabhängiger EAP/EMP-Prüfung!“
+
+Berechtigungsgrenzen dazu: Bereitstellung nur auf dem bestehenden autorisierten Host; serverseitiges Token mit genau
+`actions: write` auf `ingolf-lohmann/qik-vrt`; Site-Peer ausschließlich mit `grants: ["executor:dispatch"]`; an der
+öffentlichen Kante nur diese eine Route, alle anderen Schreibzugriffe bleiben 405.
+
+Umgesetzt im Quellstand:
+
+- Öffentliche Kante (`runtime/self-host/vps-install.sh` und `deploy/universal-terminal/Caddyfile`): genau
+  `POST /api/mesh-work/executor-dispatch` wird durchgereicht; jeder andere Schreibzugriff und jede andere Methode auf dieser
+  Route ergeben 405. Mit Caddy 2.10.0 validiert und gegen einen Stub geprüft. Caddy vergleicht Pfade ohne Groß-/Kleinschreibung;
+  der Monitor nicht, `/API/...` ergibt dort 405.
+- `docs/monitor/self-host.mjs` reicht `executor_dispatch_token_file` aus der privaten Konfiguration als Dateipfad weiter; der
+  Server liest das Token selbst und weist eine Datei ab, die nicht nur dem Eigentümer gehört.
+- Eintrag des Site-Peers in der privaten Host-Konfiguration (`mesh_work_peers`), ohne Schlüssel im Repository:
+  `{"node_id": "site:cognition-workspace", "repository": "ingolf-lohmann/qik-vrt", "secret_file": "<Pfad, 0600>", "grants": ["executor:dispatch"]}`.
+
+Offen, in dieser Reihenfolge (Backlog `P2`):
+
+1. Ein neues, zugelassenes S1-Containerpaket mit diesem Monitor: Der Host betreibt nicht `main`, sondern das gepinnte Paket
+   aus `runtime/self-host/CONTAINER_CARRIER.json`.
+2. Authentifizierter Host-Zugang (`R3`–`R3.6`) und Ausführung von `vps-install.sh` auf dem bestehenden VPS (`O2`).
+3. Token mit genau `actions: write` auf diesem Repository und Peer-Schlüssel der Site, beide als Dateien nur für den
+   Eigentümer auf dem Host; die Site erhält ihren Schlüssel über `S3`.
+4. Abnahme `S10`: ein von der Site ausgelöster Lauf, dessen Receipt im Steuer-Ref unabhängig zurückgelesen wird.
+
+
 
 | Kriterium | Wodurch es entschieden wird |
 |---|---|

@@ -134,6 +134,9 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
         if decision["gate_state"] != "success":
             continue
         head = decision["head_sha"]
+        if other := queue.foreign_lease(api, number):   # the gate would refuse; do not wait for it
+            seen[str(number)] = f"WAITS_FOR_LEASE_OF_PR_{other}"
+            continue
         if _status(call, head) != "success":
             call("POST", "actions/workflows/qikvrt_required_review_gate.yml/dispatches", {"ref": "main", "inputs": {"pr": str(number)}})
             for _ in range(20):
@@ -145,19 +148,10 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
                 continue
         try:
             queue.transact(api, lambda s, now: queue.enqueue(s, now, number))
-            _, state = queue.read(api)
-            lease = state["lease"]
-            if not (lease and lease["pr"] == number):
-                # Without a live lease, one that conflicts with main cannot use its turn (25 Dec 2026: #930 held up #920).
-                passes = lambda n: n != number and queue._pr_conflicted(api, n)
-                first = next((e["pr"] for e in state["queue"] if queue._pr_open(api, e["pr"]) and not passes(e["pr"])), None)
-                if first != number:
-                    seen[str(number)] = f"WAITS_BEHIND_PR_{first}"
-                    continue
-                granted = queue.transact(api, lambda s, now: queue.admit(s, now, main, lambda n: queue._pr_open(api, n), passes))
-                if (granted.get("lease") or {}).get("pr") != number:
-                    seen[str(number)] = "LEASE_HELD"
-                    continue
+            turn = queue.take_turn(api, number, main)
+            if turn != "LEASE_HELD":
+                seen[str(number)] = turn
+                continue
             current = queue._main(api)
             contains = queue._contains(api, current, head)
             queue.transact(api, lambda s, now: queue.bind(s, now, number, head, current, contains))

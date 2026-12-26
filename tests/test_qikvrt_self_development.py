@@ -246,6 +246,22 @@ class Chain(Fixture):
         moved = chain.land(lambda *a: red(*a, behind=1), "o/r", {"pull_request": 5, "head": "h"}, wait=self.fail)
         self.assertEqual(moved["state"], "MAIN_MOVED")
 
+    def test_a_moved_main_continues_the_chain_even_after_the_last_task(self):
+        import os
+        for state, again in (("MAIN_MOVED", "true"), ("MERGED", "false"), ("TEST_RED", "false")):
+            with tempfile.TemporaryDirectory() as directory:
+                here = pathlib.Path(directory)
+                (here / "published.json").write_text('{"pull_request": 5, "head": "h"}', encoding="utf-8")
+                env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(here / "out")}
+                with mock.patch.dict(os.environ, env), mock.patch.object(chain, "land", return_value={"state": state}), \
+                        mock.patch.object(chain.integration, "transact") as released, \
+                        mock.patch("builtins.print", wraps=print):
+                    self.assertEqual(chain.main(["land", "--directory", directory]), 0)
+                self.assertEqual((here / "out").read_text(encoding="utf-8"), f"again={again}\n")
+                self.assertEqual(released.called, state == "TEST_RED")
+        text = (chain.ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")
+        self.assertIn("if: needs.select.outputs.more == 'true' || steps.land.outputs.again == 'true'", text)
+
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
         def call(repository, method, path, payload=None):
             if method == "GET":

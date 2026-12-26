@@ -139,6 +139,36 @@ class QueueTests(unittest.TestCase):
         self.assertTrue(self.gate(1, head1)["admitted"])
         self.assertEqual(self.gate(2, head2)["reason"], "LEASE_HELD_BY_PR_1")
 
+    def test_a_turn_is_taken_only_by_the_one_whose_turn_it_is(self):
+        self.enqueue(1)
+        self.enqueue(2)
+        main = q._main(self.api)
+        self.assertEqual(q.take_turn(self.api, 2, main), "WAITS_BEHIND_PR_1")
+        self.assertIsNone(q.read(self.api)[1]["lease"])          # asking grants nothing to somebody else
+        self.api.prs[1]["mergeable"] = False                     # conflicts with main: passed, keeps its place
+        self.assertEqual(q.take_turn(self.api, 2, main), "LEASE_HELD")
+        self.assertEqual(q.take_turn(self.api, 2, main), "LEASE_HELD")
+        self.assertEqual(q.take_turn(self.api, 1, main), "WAITS_FOR_LEASE_OF_PR_2")
+        self.assertEqual((q.foreign_lease(self.api, 1), q.foreign_lease(self.api, 2)), (2, None))
+        self.clock += dt.timedelta(seconds=q.LEASE_SECONDS + 1)  # an expired lease holds nobody up
+        self.assertIsNone(q.foreign_lease(self.api, 1))
+        self.api.prs[1]["mergeable"] = True
+        self.assertEqual(q.take_turn(self.api, 2, main), "WAITS_BEHIND_PR_1")
+        self.assertEqual(q.take_turn(self.api, 1, main), "LEASE_HELD")
+
+    def test_an_unknown_conflict_state_is_asked_again(self):
+        # 26 December 2026, 08:43 UTC: just after a merge #928 read null and held up #959 (run 51923317332).
+        self.api.prs[1]["mergeable"] = None
+        waited = []
+
+        def wait(seconds):
+            waited.append(seconds)
+            self.api.prs[1]["mergeable"] = False
+        self.assertTrue(q._pr_conflicted(self.api, 1, wait))
+        self.assertEqual(len(waited), 1)
+        self.api.prs[1]["mergeable"] = None
+        self.assertFalse(q._pr_conflicted(self.api, 1, waited.append))      # still unknown: nobody is passed
+
     def test_no_self_grant_admission_ignores_the_caller(self):
         self.assertNotIn("caller", inspect.signature(q.admit).parameters)
         self.enqueue(2)

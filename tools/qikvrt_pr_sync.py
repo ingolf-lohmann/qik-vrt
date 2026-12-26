@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic), Mirror node.
+"""Bring the next queued pull request up to main, so the queue cannot stall (Owner 26.12.2026 10:25).
+
+Why. Every merge regenerates the integrity files, so every other open pull request conflicts the
+moment main moves. The integration queue lets a conflicted pull request pass its turn; when all of
+them conflict, nobody holds a turn and nothing merges: the goal runs away. Sessions brought their
+own pull requests up to date by hand, and pull requests outside the self-development chain waited
+for nobody.
+
+What. One run brings at most one pull request up to date, in queue order (lease holder first).
+A conflict confined to the generated integrity files is resolved by regenerating them; any other
+conflict leaves the pull request to its author and the next one is taken. GitHub performs the merge
+(update-branch, bound to the expected head); this run pushes only the generated files, fast-forward
+only (a moved head refuses it: CAS against every other writer), and starts the tests. The automatic merge then decides as before. Nobody waits for a
+lock held by anybody else: the run is serialized by its concurrency group, the queue lease expires,
+and a pull request that cannot be synchronized is skipped, never waited for.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, Callable, Mapping, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import qikvrt_integration_queue as queue  # noqa: E402
+
+GENERATED = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
+IDENTITY = ("QIK-VRT pull request sync", "pr-sync@qik-vrt.invalid")
+
+
+class SyncHold(RuntimeError):
+    pass
+
+
+def order(state: Mapping[str, Any]) -> list[int]:
+    """Queue order: the live or expired lease holder first, then FIFO."""
+    lease = state.get("lease") or {}
+    first = [lease["pr"]] if lease.get("pr") else []
+    return first + [e["pr"] for e in state.get("queue", []) if e["pr"] not in first]
+
+
+def behind(pr: Mapping[str, Any], main: str) -> bool:
+    return pr["base"]["sha"] != main or pr.get("mergeable") is False
+
+
+def candidates(call: Callable[[str, str], Any], repository: str, state: Mapping[str, Any], main: str) -> list[dict[str, Any]]:
+    """Open, same-repository, non-draft pull requests that lag behind main: the queue's order first,
+    then every other open pull request by number. Enqueueing stays with the automatic merge."""
+    out, queued = [], order(state)
+    others = sorted(p["number"] for p in call("GET", "pulls?state=open&base=main&per_page=100") or []
+                    if p["number"] not in queued)
+    for number in queued + others:
+        try:
+            pr = call("GET", f"pulls/{number}")
+        except queue.ApiError:
+            continue
+        if (pr.get("state") == "open" and not pr.get("draft")
+                and (pr["head"].get("repo") or {}).get("full_name") == repository and behind(pr, main)):
+            out.append(pr)
+    return out
+
+
+def conflicted_paths(merge_tree_output: str) -> list[str]:
+    """`git merge-tree --write-tree --name-only`: the tree id, the conflicted paths, a blank line, messages."""
+    paths = []
+    for line in merge_tree_output.split("\n")[1:]:
+        if not line:
+            break
+        paths.append(line)
+    return sorted(set(paths))
+
+
+def classify(conflicts: Sequence[str]) -> str:
+    """GENERATED_ONLY when regeneration resolves every conflict; otherwise the author decides."""
+    if not conflicts:
+        return "CLEAN"
+    return "GENERATED_ONLY" if all(path in GENERATED for path in conflicts) else "SUBSTANTIVE"
+
+
+def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ, GIT_AUTHOR_NAME=IDENTITY[0], GIT_AUTHOR_EMAIL=IDENTITY[1],
+               GIT_COMMITTER_NAME=IDENTITY[0], GIT_COMMITTER_EMAIL=IDENTITY[1])
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=600, env=env)
+    if check and done.returncode:
+        raise SyncHold(f"git {args[0]}: {done.stderr.strip()[-300:]}")
+    return done
+
+
+def synchronize(root: Path, api: Any, pr: Mapping[str, Any], main: str,
+                regenerate: Callable[[Path], None], *, wait: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """Bring one pull request up to main without ever pushing a change to a workflow file.
+
+    The workflow token may not push commits that touch .github/workflows, and a local merge of main
+    carries main's own workflow changes. So the merge itself is done by GitHub (update-branch);
+    this run only ever pushes the three generated files: once to take main's versions (which makes
+    the server merge clean), once to regenerate them on the merged head. Every push is fast-forward
+    only, and update-branch is bound to the expected head: a writer who moved the head wins."""
+    number, branch, head = pr["number"], pr["head"]["ref"], pr["head"]["sha"]
+    _git(root, "fetch", "-q", "origin", head, main)
+    probe = _git(root, "merge-tree", "--write-tree", "--name-only", head, main, check=False)
+    conflicts = conflicted_paths(probe.stdout) if probe.returncode == 1 else []
+    if probe.returncode not in (0, 1):
+        raise SyncHold("MERGE_TREE_FAILED: " + probe.stderr.strip()[-200:])
+    kind = classify(conflicts)
+    if kind == "SUBSTANTIVE":
+        return {"state": "LEFT_TO_AUTHOR", "conflicts": conflicts}
+    if kind == "GENERATED_ONLY":
+        head = _commit_generated(root, branch, head, lambda: _git(root, "checkout", main, "--", *GENERATED),
+                                 f"sync: take main's generated files {main[:12]} before the update")
+        if head.startswith("PUSH_REFUSED"):
+            return {"state": "PUSH_REFUSED", "reason": head}
+    try:
+        api.call("PUT", f"pulls/{number}/update-branch", {"expected_head_sha": head})
+    except queue.ApiError as exc:
+        return {"state": "UPDATE_REFUSED", "reason": str(exc)[:300]}
+    for _ in range(20):                      # GitHub merges asynchronously
+        merged = api.call("GET", f"pulls/{number}")["head"]["sha"]
+        if merged != head:
+            break
+        wait(3)
+    else:
+        return {"state": "UPDATE_DID_NOT_LAND", "head": head}
+    final = _commit_generated(root, branch, merged, lambda: regenerate(root),
+                              f"sync: regenerate integrity after main {main[:12]}")
+    if final.startswith("PUSH_REFUSED"):
+        return {"state": "PUSH_REFUSED", "reason": final}
+    return {"state": "SYNCHRONIZED", "head": final}
+
+
+def _commit_generated(root: Path, branch: str, base: str, change: Callable[[], Any], message: str) -> str:
+    """Apply `change` on `base`, commit only the generated files, push fast-forward; the new head."""
+    _git(root, "fetch", "-q", "origin", base)
+    _git(root, "checkout", "-q", "--detach", base)
+    change()
+    _git(root, "add", "--", *GENERATED)
+    if not _git(root, "diff", "--cached", "--quiet", check=False).returncode:
+        return base
+    if extra := sorted(set(_git(root, "diff", "--cached", "--name-only").stdout.split()) - set(GENERATED)):
+        raise SyncHold(f"ONLY_GENERATED_FILES_MAY_CHANGE: {extra}")
+    _git(root, "commit", "-q", "-m", message)
+    new = _git(root, "rev-parse", "HEAD").stdout.strip()
+    pushed = _git(root, "push", "-q", "origin", f"{new}:refs/heads/{branch}", check=False)
+    return new if not pushed.returncode else "PUSH_REFUSED " + pushed.stderr.strip()[-300:]
+
+
+def regenerate_integrity(root: Path) -> None:
+    done = subprocess.run([sys.executable, "-B", "tools/qikvrt_integrity.py", "generate"], cwd=root,
+                          capture_output=True, text=True, timeout=900)
+    if done.returncode:
+        raise SyncHold("INTEGRITY_GENERATE_FAILED: " + done.stderr.strip()[-300:])
+
+
+def step(api: Any, repository: str, root: Path, *,
+         sync: Callable[..., dict[str, Any]] = synchronize) -> dict[str, Any]:
+    """One pull request per run, the first in queue order that can be brought up to date."""
+    main = queue._main(api)
+    state = queue.read(api)[1]
+    seen: dict[str, Any] = {}
+    for pr in candidates(api.call, repository, state, main):
+        number = pr["number"]
+        outcome = sync(root, api, pr, main, regenerate_integrity)
+        seen[str(number)] = outcome
+        if outcome["state"] == "SYNCHRONIZED":
+            # Pushes by the workflow token start no workflow; the tests are started explicitly.
+            for workflow in ("qikvrt_ci.yml", "qikvrt_requested_review_executor.yml"):
+                try:
+                    api.call("POST", f"actions/workflows/{workflow}/dispatches", {"ref": pr["head"]["ref"]})
+                except queue.ApiError as exc:
+                    outcome.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}")
+            return {"state": "SYNCHRONIZED", "pull_request": number, "head": outcome["head"], "main": main, "seen": seen}
+    return {"state": "NOTHING_TO_SYNC", "main": main, "seen": seen}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=("step",))
+    args = parser.parse_args(argv)
+    repository = os.environ["GITHUB_REPOSITORY"]
+    try:
+        result = step(queue.GhApi(repository, str(ROOT)), repository, ROOT)
+    except (SyncHold, queue.QueueHold, queue.ApiError) as exc:
+        print(f"HOLD PR_SYNC: {type(exc).__name__} {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
