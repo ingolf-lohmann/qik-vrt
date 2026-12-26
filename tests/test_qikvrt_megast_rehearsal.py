@@ -261,6 +261,23 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(self.github.posts, [("actions/workflows/qikvrt_megast_sentinel.yml/dispatches",
                                               {"ref": "main", "inputs": {"owner_run": str(OWNER), "owner_attempt": "1"}})])
 
+    def test_a_tick_without_due_work_replaces_a_missing_sentinel(self):
+        self.stayed()
+        real, sentinels = self.github.call, []
+
+        def call(method, path, body=None):
+            if path.startswith("actions/workflows/qikvrt_megast_sentinel.yml/runs"):
+                return {"workflow_runs": sentinels}
+            return real(method, path, body)
+        self.github.call = call
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "completed"})
+        self.assertEqual(M.unguarded(self.github, self.items, T0), (OWNER, 1))
+        sentinels.append({"status": "in_progress"})
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # one stands: no second one
+        self.stayed("DONE")
+        self.assertIsNone(M.unguarded(self.github, self.items, T0))          # nothing open, nothing to guard
+
     def test_a_failing_unit_is_not_restarted_in_a_tight_loop(self):
         self.assertEqual(self.stayed(failures=7)()["state"], "DUE_WORK_STARTED")
         self.assertGreaterEqual(self.github.slept, 7200)
