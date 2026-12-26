@@ -134,6 +134,32 @@ class Store:
             self._accept_readback(out)
             return out
 
+    def wise_web_projection(self, raw, *, approved_sha256):
+        """Private in-process projection only. Never expose a new privileged HTTP route."""
+        from runtime.public_qa import wise_web
+
+        with self.lock:
+            if (self.writer is None or self.unresolved_effect_id is not None
+                    or not self.last_effect_id or not self.last_repository_receipt):
+                raise ValueError("VERIFIED_TWIN_REQUIRED")
+            credentials = self.writer_capability, self.permit
+            effect = self.last_effect_id
+            if self.writer.latest_twin_effect(*credentials, self.state.twin_id) != effect:
+                raise ValueError("STALE_TWIN")
+            out = self.writer.recover_twin_transition(*credentials, effect)
+            receipt = out["repository_receipt"]
+            if (receipt != self.last_repository_receipt or not receipt["fresh_byte_readback"]
+                    or out["api_result"]["response"]["state"] != asdict(self.state)):
+                raise ValueError("TWIN_READBACK_MISMATCH")
+            binding = receipt["binding"]
+            subject = {k: binding[k] for k in ("repository", "head", "tree")}
+            subject.update(version=self.state.version, state_sha256=digest(asdict(self.state)),
+                           receipt_sha256=receipt["api_result_sha256"])
+            projection = wise_web.project(raw, approved_sha256, subject)
+            if self.writer.latest_twin_effect(*credentials, self.state.twin_id) != effect:
+                raise ValueError("STALE_TWIN")
+            return projection
+
     def receipt(self):
         with self.lock:
             return {"receipt": self.last_receipt, "repository_receipt": self.last_repository_receipt,

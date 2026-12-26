@@ -20,6 +20,11 @@
 		X-Content-Type-Options "nosniff"
 		-Server
 	}
+	# The gateway's Firefox session has no password (x11vnc -nopw) and its daemon accepts writes: neither is public.
+	@operator path /qik-vrt/mesh/v1/terminal /qik-vrt/mesh/v1/terminal/*
+	respond @operator 403
+	@write not method GET HEAD
+	respond @write 405
 	reverse_proxy 10.73.0.2:8080 {
 		header_up X-Forwarded-Proto https
 	}

@@ -190,3 +190,62 @@ class FenceTEMDD(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnsweringAPI(FakeAPI):
+    """updateRefs refused; the transport journal keeps GitHub's answer."""
+
+    def __init__(self, response):
+        super().__init__()
+        self.response = response
+
+    @staticmethod
+    def record_once(path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_text(json.dumps(value))
+
+    def atomic_refs(self, changes, *, operation_id, journal=None):
+        self.atomic_calls.append((changes, operation_id))
+        if self.response is not None:
+            self.record_once(journal / "response.json", self.response)
+        raise RuntimeError("ATOMIC_REF_CAS_REJECTED_OR_AMBIGUOUS; readback only")
+
+
+class RefusalCauseTEMDD(unittest.TestCase):
+    """A refused claim names what GitHub answered, in the log and the readback."""
+    setUp = FenceTEMDD.setUp
+    claim = FenceTEMDD.claim
+
+    def refuse(self, response):
+        self.api = AnsweringAPI(response)
+        before = dict(self.api.refs)
+        from io import StringIO
+        err = StringIO()
+        with patch("sys.stderr", err), self.assertRaises(fence.FenceBlocked) as raised:
+            self.claim()
+        self.assertEqual("CLAIM_REJECTED", str(raised.exception))  # contract unchanged
+        self.assertEqual(before, self.api.refs)
+        readback = json.loads((raised.exception.journal / "readback.json").read_text())
+        return raised.exception, readback, err.getvalue()
+
+    def test_forbidden_answer_is_named(self):
+        stdout = json.dumps({"errors": [{"type": "FORBIDDEN",
+            "message": "Resource not accessible by integration"}]})
+        exc, readback, log = self.refuse({"returncode": 1, "stdout": stdout, "stderr": "gh: forbidden",
+                                          "transport_error": None})
+        self.assertEqual("FORBIDDEN", exc.cause)
+        self.assertEqual(["FORBIDDEN"], readback["refusal"]["error_types"])
+        self.assertIn("CLAIM_REJECTED; GitHub answered FORBIDDEN: Resource not accessible", log)
+
+    def test_empty_quota_is_told_apart_from_a_conflict(self):
+        exc, readback, log = self.refuse({"returncode": 1, "stdout": "",
+            "stderr": "gh: API rate limit exceeded for installation", "transport_error": None})
+        self.assertEqual("RATE_LIMITED", exc.cause)
+        self.assertIn("rate limit exceeded", readback["refusal"]["message"])
+
+    def test_missing_answer_keeps_the_old_behaviour(self):
+        exc, readback, log = self.refuse(None)
+        self.assertIsNone(exc.cause)
+        self.assertIsNone(readback["refusal"])
+        self.assertEqual("", log)

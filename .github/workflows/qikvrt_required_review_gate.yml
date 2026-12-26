@@ -22,7 +22,8 @@ permissions:
   statuses: write
 
 concurrency:
-  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  # A run asked for one pull request waits in its own line: a newer event run used to displace it (25 Dec 2026, #923, #927).
+  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:

@@ -24,6 +24,7 @@ Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import hashlib
 import http.client
@@ -40,6 +41,33 @@ import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
+
+def _load_verify_sig():
+    """Lazily load the Ed25519 verifier ONLY where a signature is actually
+    checked, so this module (and every minimal node that copies it) loads even
+    without qikvrt_crypto_core or the cryptography package. Absent -> None, and
+    the caller fails closed (HOLD)."""
+    try:
+        from qikvrt_crypto_core import verify_sig
+    except Exception:  # pragma: no cover - minimal node without the signature library
+        src = str(pathlib.Path(__file__).resolve().parents[1] / "src")
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        try:
+            from qikvrt_crypto_core import verify_sig
+        except Exception:
+            return None
+    return verify_sig
+
+
+def attest_signing_payload(binding: Mapping[str, Any]) -> bytes:
+    """Canonical bytes an issuer signs / a verifier checks. Deterministic JSON
+    (sorted keys, no insignificant whitespace), identical to the shared canon but
+    needing no signature library, so building the payload never fails at import."""
+    payload = {field: (sorted(binding[field]) if field == "addresses" else binding[field])
+               for field in _ATTEST_SIGNED_FIELDS}
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
@@ -125,6 +153,98 @@ def _https_probe(host: str, path: str = "/", timeout: float = 20.0) -> dict[str,
     return out
 
 
+def _origin_direct(host: str, timeout: float = 20.0) -> dict[str, Any]:
+    """Direct origin TLS to EACH resolved address with SNI and hostname
+    verification. Unlike a connection to the public name (which can test only a
+    fronting proxy's TLS termination), this confirms that the origin host itself
+    serves a valid, hostname-matching certificate for the name -- the machine
+    check that an O2 fix actually took. Read-only."""
+    out: dict[str, Any] = {"host": host, "results": []}
+    try:
+        out["addresses"] = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
+    except OSError as exc:
+        out["dns_error"] = f"{type(exc).__name__}: {exc}"
+        out["all_valid"] = False
+        return out
+    for ip in out["addresses"]:
+        entry: dict[str, Any] = {"address": ip}
+        try:
+            verify = ssl.create_default_context()  # check_hostname + CA verification against `host`
+            with socket.create_connection((ip, 443), timeout=timeout) as raw:
+                with verify.wrap_socket(raw, server_hostname=host) as tls:
+                    cert = tls.getpeercert()
+                    entry.update(valid=True, tls=tls.version(),
+                                 issuer=dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                                 not_after=cert.get("notAfter"))
+        except (OSError, ssl.SSLError) as exc:
+            entry.update(valid=False, error=f"{type(exc).__name__}: {exc}"[:200])
+        out["results"].append(entry)
+    out["all_valid"] = bool(out["results"]) and all(r.get("valid") for r in out["results"])
+    return out
+
+
+_ATTEST_SIGNED_FIELDS = ("issuer", "key_id", "resource", "addresses", "host", "obligation",
+                         "not_before", "not_after")
+
+
+def _parse_iso(value: Any) -> datetime.datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
+
+
+def verify_origin_binding(binding: Any, origin_direct: Sequence[Mapping[str, Any]], host: str,
+                          obligation: Any, trusted: Any, now: datetime.datetime | None = None
+                          ) -> tuple[bool, str]:
+    """Verify a provider origin-binding attestation (resolved IP <-> IONOS
+    resource). The attestation is PRODUCED by a credentialed provider step
+    performed OUTSIDE this read-only handler; here it is only CONSUMED and never
+    trusted merely because it exists. Every gate fails closed, so a verifier
+    without a reachable trust root (producer) is not a closed causal chain.
+    Returns (bound, reason)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not isinstance(binding, Mapping):
+        return False, "ATTEST_ABSENT_OR_MALFORMED"
+    if binding.get("verified") is not True:
+        return False, "ATTEST_NOT_ASSERTED_VERIFIED"
+    if any(binding.get(field) in (None, "", []) for field in _ATTEST_SIGNED_FIELDS) or "signature" not in binding:
+        return False, "ATTEST_FIELDS_MISSING"
+    not_before, not_after = _parse_iso(binding.get("not_before")), _parse_iso(binding.get("not_after"))
+    if not_before is None or not_after is None or not (not_before <= now <= not_after):
+        return False, "ATTEST_EXPIRED_OR_NOT_YET_VALID"
+    if binding.get("host") != host or str(binding.get("obligation")) != str(obligation):
+        return False, "ATTEST_CAUSAL_BINDING_MISMATCH"  # not bound to this host/obligation
+    attested = {a for a in (binding.get("addresses") or []) if isinstance(a, str)}
+    resolved = {a for o in origin_direct for a in (o.get("addresses") or []) if isinstance(a, str)}
+    if not resolved or not (resolved <= attested):
+        return False, "ATTEST_ADDRESS_COVERAGE_INCOMPLETE"
+    pub_hex = (trusted or {}).get(binding.get("key_id")) if isinstance(trusted, Mapping) else None
+    if not pub_hex:
+        return False, "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT"  # no reachable producer/trust root
+    # Ed25519 (asymmetric): the trust store holds only the issuer's PUBLIC key,
+    # so a verifier cannot mint attestations -- producer and verifier are
+    # cryptographically separated (unlike a symmetric MAC). The verifier is
+    # loaded lazily here; if the signature library is unavailable the attest
+    # cannot be checked, so we fail closed rather than trust it.
+    verify_sig = _load_verify_sig()
+    if verify_sig is None:
+        return False, "ATTEST_VERIFIER_UNAVAILABLE"
+    if not verify_sig(str(pub_hex), attest_signing_payload(binding), str(binding.get("signature"))):
+        return False, "ATTEST_SIGNATURE_INVALID"
+    return True, "ORIGIN_BINDING_VERIFIED"
+
+
+def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, Any]]) -> bool:
+    """Back-compatible boolean form with no trust root supplied: always fails
+    closed on issuer verification (kept for callers that have no attestation)."""
+    return verify_origin_binding(binding, origin_direct, binding.get("host") if isinstance(binding, Mapping) else None,
+                                 binding.get("obligation") if isinstance(binding, Mapping) else None, None)[0]
+
+
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
     """Plain-HTTP read on port 80: does the host serve the name at all?"""
     request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
@@ -187,14 +307,39 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
         return {"state": "ATTEMPTED", "cause": "NO_HOSTS_DECLARED", "findings": {}}
     probe: Callable[[str], dict[str, Any]] = ctx.get("probe", _https_probe)
     dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    direct: Callable[[str], dict[str, Any]] = ctx.get("origin_direct", _origin_direct)
     probes = [probe(h) for h in hosts]
+    origin_direct = [direct(h) for h in hosts]
     dns = {h: {t: dig(h, t) for t in ("A", "AAAA", "CNAME")} for h in hosts}
     zone = ".".join(hosts[0].split(".")[-2:])
     dns["_zone_ns"] = {zone: dig(zone, "NS")}
     plain: Callable[[str], dict[str, Any]] = ctx.get("http_probe", _http_probe)
     http80 = [plain(h) for h in hosts]
     state, cause = classify_origin(probes)
-    return {"state": state, "cause": cause, "findings": {"probes": probes, "http80": http80, "dns": dns}}
+    # A publicly resolved address serving a valid, hostname-matching certificate
+    # proves only that THIS endpoint serves the name -- not that it is the
+    # genuine origin VPS rather than a proxy or load balancer in front of it.
+    # Origin IDENTITY requires a provider-side binding (resolved IP <-> IONOS
+    # resource) that only a credentialed provider step can attest. This
+    # read-only handler consumes such an attestation when one is supplied, but
+    # never performs that credentialed step itself, so cert validity alone is
+    # reported as UNBOUND and never as an O2 completion proof.
+    endpoint_valid = bool(origin_direct) and all(o.get("all_valid") for o in origin_direct)
+    binding = ctx.get("origin_binding")
+    bound, reason = (verify_origin_binding(binding, origin_direct, hosts[0], item.get("id"),
+                                           ctx.get("origin_trust"), ctx.get("now"))
+                     if endpoint_valid else (False, "ENDPOINT_CERT_NOT_VALID"))
+    if endpoint_valid:
+        state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
+                        else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+    if (item.get("runner_args") or {}).get("observe") and not (state == "DONE" and bound):
+        # observation of reachability: a finished diagnosis is not a reachable,
+        # bound origin; the obligation stays open and is tried again on a later event
+        state = "ATTEMPTED"
+    return {"state": state, "cause": cause,
+            "findings": {"probes": probes, "origin_direct": origin_direct,
+                         "origin_binding": binding, "origin_identity_bound": bound,
+                         "origin_binding_reason": reason, "http80": http80, "dns": dns}}
 
 
 def _gh_json(path: str) -> Any:
@@ -344,13 +489,185 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
-            "falsification_probe": ("probe_sha256",)}.get(name, ())
+            "falsification_probe": ("probe_sha256",),
+            "peer_binding_readback": ("holds", "can_execute_in_place")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
 
 
+def _sni_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """TLS to one address with SNI `host` and hostname verification, then one plain
+    HTTPS GET with Host `host` over that same connection. Read-only."""
+    out: dict[str, Any] = {"address": address, "host": host}
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((address, 443), timeout=timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                cert = tls.getpeercert()
+                out["tls"] = {"version": tls.version(), "valid_for_host": True,
+                              "issuer": dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                              "not_after": cert.get("notAfter")}
+                tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                            f"Connection: close\r\n\r\n".encode())
+                head = tls.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+                out["http_status_line"] = head[0][:80]
+                out["headers"] = {k.strip().lower(): v.strip()[:120] for k, v in
+                                  (line.split(":", 1) for line in head[1:] if ":" in line)
+                                  if k.strip().lower() in ("server", "cf-ray", "location", "x-openai-site")}
+    except ssl.SSLCertVerificationError as exc:
+        out["tls_error"] = f"CERT_INVALID_FOR_HOST: {exc.verify_message}"
+    except (OSError, ssl.SSLError) as exc:
+        out["tls_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def classify_fault_domain(rows: Sequence[Mapping[str, Any]], current: Sequence[str],
+                          expected: Sequence[str]) -> tuple[str, str]:
+    """Where TLS for the name fails: at the addresses DNS returns now, at the addresses
+    the bound site expects, or both. A measurement, never a mutation admission."""
+    ok = {r["address"] for r in rows if (r.get("tls") or {}).get("valid_for_host")}
+    cur_ok = bool(current) and all(a in ok for a in current)
+    exp_ok = bool(expected) and all(a in ok for a in expected)
+    if cur_ok:
+        return "DONE", "CURRENT_TARGETS_SERVE_VALID_TLS"
+    if exp_ok:
+        return "DONE", "FAULT_AT_CURRENT_DNS_TARGETS_EXPECTED_EDGE_SERVES_VALID_TLS"
+    if expected and not any(a in ok for a in expected):
+        return "DONE", "FAULT_AT_CURRENT_TARGETS_AND_EXPECTED_EDGE"
+    return "ATTEMPTED", "FAULT_DOMAIN_UNDETERMINED"
+
+
+def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    a = item.get("runner_args") or {}
+    host, expected = a.get("host"), list(a.get("expected_edge_ipv4") or [])
+    if not host:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_DECLARED", "findings": {}}
+    dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    probe: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    current = sorted(set(dig(host, "A") or []))
+    rows = [probe(addr, host) for addr in sorted(set(current) | set(expected))]
+    state, cause = classify_fault_domain(rows, current, expected)
+    return {"state": state, "cause": cause,
+            "findings": {"host": host, "current_a": current, "current_aaaa": dig(host, "AAAA"),
+                         "expected_edge_ipv4": expected, "probes": rows}}
+
+
+# ---------------------------------------------------------------- recursive binding recovery
+
+REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
+QUERY_SCHEMA = "qikvrt_capability_query_v1"
+REPLY_SCHEMA = "qikvrt_capability_reply_v1"
+REPLY_DIR = "capability-replies"
+
+
+def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The published question to one authorized peer, bound by its own digest.
+
+    It asks whether the peer already holds the binding and can run the operation in
+    place. It never asks for the credential: the operation goes to the credentialed
+    node, not the credential to another node (Owner 26.12.2026)."""
+    body = {"schema": QUERY_SCHEMA, "id": f"Q:{binding['id']}:{holder['node']}",
+            "binding": binding["id"], "establishes": binding["establishes"],
+            "operation": binding["operation"], "peer": holder["node"], "channel": holder["channel"],
+            "reply": {"where": f"a branch under {holder['channel']}/ carrying {REPLY_DIR}/{binding['id']}.json",
+                      "schema": REPLY_SCHEMA,
+                      "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence"]},
+            "forbidden": ["credential values", "copying the binding to another node"]}
+    return dict(body, query_sha256=hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
+                                                              separators=(",", ":")).encode()).hexdigest())
+
+
+def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One query per (binding, authorized peer with a channel) whose answer is still open."""
+    authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
+    out = []
+    for b in registry.get("bindings", []):
+        for h in b.get("holders", []):
+            if h.get("state") == "UNQUERIED" and h.get("channel") and h.get("node") in authorized:
+                out.append(capability_query(b, h))
+    return sorted(out, key=lambda q: q["id"])
+
+
+def recovery_item(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The synthesized readback obligation for one (binding, holder); its digest binds
+    every stored answer to the current question."""
+    return _recovery_item(capability_query(binding, holder))
+
+
+def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
+    return {"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
+            "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
+            "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
+            "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
+                            "query_sha256": q["query_sha256"]},
+            "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
+
+
+def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, Any]]:
+    """Recovery obligations derived from the registry, a pure function of the commit:
+    reading each peer's reply is runner work, so the recursion actually executes."""
+    try:
+        registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [_recovery_item(q) for q in capability_queries(registry)]
+
+
+def _peer_refs(channel: str, repository: str, api: Callable[[str], Any]) -> list[tuple[str, str]]:
+    refs = api(f"repos/{repository}/git/matching-refs/heads/{channel}")
+    # prefix match on GitHub's side: only branches below the peer's own channel count
+    return [(r["ref"], r["object"]["sha"]) for r in refs
+            if isinstance(r, dict) and r["ref"].startswith(f"refs/heads/{channel}/")]
+
+
+def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any]) -> bytes | None:
+    """The file's bytes, or None when it does not exist. Any other failure (quota,
+    transport) is raised: an unreadable channel is not an absent answer."""
+    try:
+        data = api(f"repos/{repository}/contents/{path}?ref={commit}")
+    except (RuntimeError, OSError) as exc:
+        if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
+            return None
+        raise
+    return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
+
+
+def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: find the peer's reply on its own channel. Only a reply bound to the
+    current query digest counts; a missing reply keeps the obligation open."""
+    a = item.get("runner_args") or {}
+    # The Mega ST image contains no gh client; it hands its own reader over as ctx["api"].
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    repository = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
+    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
+    read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
+    seen = []
+    for ref, commit in refs(a["channel"]):
+        raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
+        if raw is None:
+            continue
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            seen.append({"ref": ref, "commit": commit, "invalid": "JSON"})
+            continue
+        if not (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
+                and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
+                and reply.get("query_sha256") == a["query_sha256"]
+                and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)):
+            seen.append({"ref": ref, "commit": commit, "invalid": "SHAPE_OR_QUERY_BINDING"})
+            continue
+        return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+                "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"],
+                             "ref": ref, "commit": commit, "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                             "evidence": str(reply.get("evidence", ""))[:400]}}
+    return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": {"inspected": seen}}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "peer_binding_readback": handle_peer_binding_readback,
+    "tls_fault_localization": handle_tls_fault_localization,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
@@ -405,7 +722,9 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--carry", type=pathlib.Path)
     ap.add_argument("--output", type=pathlib.Path, required=True)
     args = ap.parse_args(argv)
-    items = selector.load(str(args.backlog))
+    # recovery obligations come from the registry next to the backlog's repository
+    items = selector.load(str(args.backlog)) + recovery_items(
+        args.backlog.resolve().parents[1] / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json")
     carried = load_carry(args.carry)
     ctx = {"repository": os.environ.get("GITHUB_REPOSITORY", ""), "run_id": os.environ.get("GITHUB_RUN_ID"),
            "main_sha": os.environ.get("GITHUB_SHA")}

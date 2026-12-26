@@ -32,13 +32,17 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
+import random
 import re
 import subprocess
 import sys
+import time
 from typing import Any, Callable, Mapping
 
 SCHEMA = "qikvrt_integration_queue_v1"
 REF = "heads/qikvrt/integration-queue"
+QUEUE_IDENTITY = ("QIK-VRT integration queue", "integration-queue@qik-vrt.invalid")
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git hash-object -t tree /dev/null
 LEASE_SECONDS = 45 * 60
 MAX_RENEWALS = 1
@@ -57,6 +61,31 @@ class ApiError(RuntimeError):
         self.status = status
 
 
+def until_reset() -> float | None:
+    """Seconds until the exhausted hourly allowance renews. Asking for it costs nothing of the allowance."""
+    done = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core"], capture_output=True, timeout=60)
+    core = json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else {}
+    if core.get("remaining", 1) or "reset" not in core:
+        return None
+    return max(0.0, core["reset"] - time.time()) + random.uniform(5, 60)   # not all waiting runs at once
+
+
+def patient(request: Callable[[], Any], *, reset: Callable[[], float | None] = until_reset,
+            wait: Callable[[float], None] = time.sleep) -> Any:
+    """Honour GitHub's hourly limit instead of failing on it: wait for the announced reset, then ask once more.
+
+    A refused request had no effect, so asking again repeats none. Any other refusal passes through."""
+    for attempt in range(3):
+        try:
+            return request()
+        except RuntimeError as exc:
+            pause = reset() if attempt < 2 and "API rate limit exceeded" in str(exc) else None
+            if pause is None:
+                raise
+            print(f"GitHub's hourly allowance is used up; continuing in {pause:.0f} s", file=sys.stderr, flush=True)
+            wait(pause)
+
+
 class GhApi:
     """`gh api` transport bound to one repository; one request, no retry. Writes by `git push`."""
 
@@ -66,8 +95,15 @@ class GhApi:
 
     def publish(self, parent: str | None, message: str) -> str:
         """Create the state commit locally and push it without force: a moved branch rejects it."""
+        # A runner has no git identity; commit-tree then fails with
+        # "empty ident name" (auto-merge of #914, 2026-12-25 11:27 UTC).
+        # The state commit names the queue itself, the same on every node.
+        env = dict(os.environ, GIT_AUTHOR_NAME=QUEUE_IDENTITY[0], GIT_AUTHOR_EMAIL=QUEUE_IDENTITY[1],
+                   GIT_COMMITTER_NAME=QUEUE_IDENTITY[0], GIT_COMMITTER_EMAIL=QUEUE_IDENTITY[1])
+
         def git(*args: str, data: bytes | None = None) -> str:
-            done = subprocess.run(["git", "-C", self.git_dir, *args], input=data, capture_output=True, timeout=120)
+            done = subprocess.run(["git", "-C", self.git_dir, *args], input=data, capture_output=True,
+                                  timeout=120, env=env)
             if done.returncode:
                 raise ApiError(422 if b"rejected" in done.stderr or b"non-fast-forward" in done.stderr
                                or b"fetch first" in done.stderr else None, done.stderr[-200:].decode("utf-8", "replace"))
@@ -189,27 +225,41 @@ def _live(lease: Mapping[str, Any] | None, now: dt.datetime) -> bool:
 
 def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[[int], bool] | None = None) -> dict[str, Any]:
     if any(entry["pr"] == pr for entry in state["queue"]) or (state["lease"] or {}).get("pr") == pr:
-        return {"state": state, "result": "ALREADY_QUEUED"}
+        position = 0 if (state["lease"] or {}).get("pr") == pr else state["queue"].index(next(e for e in state["queue"] if e["pr"] == pr)) + 1
+        return {"state": state, "result": "ALREADY_QUEUED", "position": position}
     if is_open is not None:
         state["queue"] = [e for e in state["queue"] if is_open(e["pr"])]
     state["queue"].append({"pr": pr, "enqueued_at": _iso(now)})
     return {"state": state, "result": "ENQUEUED", "position": len(state["queue"])}
 
 
-def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool]) -> dict[str, Any]:
-    """Grant the lease to the FIFO head once no live lease exists. Never depends on the caller."""
+def _pr_conflicted(api: Any, pr: int) -> bool:
+    return api.call("GET", f"pulls/{pr}").get("mergeable") is False
+
+
+def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool],
+          passes: Callable[[int], bool] = lambda pr: False) -> dict[str, Any]:
+    """Grant the lease to the FIFO head once no live lease exists. Never depends on the caller.
+
+    `passes` names entries that cannot merge now; the next one goes first and they keep their places."""
     lease = state["lease"]
     if lease and _live(lease, now) and is_open(lease["pr"]):
         return {"state": state, "result": "LEASE_HELD", "lease": lease}
     if lease and is_open(lease["pr"]):
         state["queue"].append({"pr": lease["pr"], "enqueued_at": _iso(now)})   # expired: to the back
     state["lease"] = None
+    kept: list[Any] = []
     while state["queue"]:
         entry = state["queue"].pop(0)
         if is_open(entry["pr"]):
+            if passes(entry["pr"]):
+                kept.append(entry)
+                continue
+            state["queue"] = kept + state["queue"]
             state["lease"] = {"pr": entry["pr"], "base": main, "head": None, "granted_at": _iso(now),
                               "expires_at": _iso(now + dt.timedelta(seconds=LEASE_SECONDS)), "renewals": 0}
             return {"state": state, "result": "ADMITTED", "lease": state["lease"]}
+    state["queue"] = kept
     return {"state": state, "result": "QUEUE_EMPTY", "lease": None}
 
 
@@ -343,7 +393,7 @@ def main(argv: list[str] | None = None) -> int:
                     out["status_refusal"] = str(exc)[:120]
         else:
             out = promote(api, args.pr, _sha(args.head, "head"))
-    except QueueHold as exc:
+    except (QueueHold, ApiError) as exc:
         print(json.dumps({"state": "HOLD", "reason": str(exc)}))
         return 1
     print(json.dumps({k: v for k, v in out.items() if k != "state"} | (

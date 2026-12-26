@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.qikvrt_auto_merge import test_state  # noqa: E402
+from tools.qikvrt_integration_queue import patient  # noqa: E402
 from tools.qikvrt_local_model import ProposalHold, acceptance, permitted  # noqa: E402
 
 TASKS = "docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json"
@@ -221,11 +222,15 @@ Begründung des Modells, ungeprüft:
 
 
 def api(repository: str, method: str, path: str, payload: Mapping[str, Any] | None = None) -> Any:
+    return patient(lambda: _request(repository, method, path, payload))
+
+
+def _request(repository: str, method: str, path: str, payload: Mapping[str, Any] | None = None) -> Any:
     body_from = ["--input", "-"] if payload is not None else []
     done = subprocess.run(["gh", "api", "-X", method, f"repos/{repository}/{path}", *body_from],
                           input=json.dumps(payload) if payload is not None else None, capture_output=True, text=True)
     if done.returncode:
-        raise Hold(f"{method} {path}: {done.stderr.strip()[-300:]}")
+        raise Hold(f"{method} {path}: {done.stderr.strip()[:600]}")
     return json.loads(done.stdout) if done.stdout.strip() else {}
 
 
@@ -285,14 +290,17 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
     return result
 
 
-def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any = time.sleep, minutes: int = 75) -> dict[str, Any]:
+def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any = time.sleep, rounds: int = 40) -> dict[str, Any]:
     """Wait until every check of the published head has ended, then start the automatic merge once."""
     number, head = published["pull_request"], published["head"]
-    started, remaining = False, 12
-    for _ in range(minutes):
+    started, remaining = False, 6
+    for _ in range(rounds):
         pr = call(repository, "GET", f"pulls/{number}")
         if pr["state"] != "open" or pr["head"]["sha"] != head:
             return {"state": "MERGED" if pr.get("merged") else "SUBJECT_CHANGED", "pull_request": number}
+        main = call(repository, "GET", "git/ref/heads/main")["object"]["sha"]
+        if call(repository, "GET", f"compare/{main}...{head}").get("behind_by"):
+            return {"state": "MAIN_MOVED", "pull_request": number}   # can no longer merge; the next run brings it up to date
         if not started:
             runs = call(repository, "GET", f"commits/{head}/check-runs?filter=latest&per_page=100")["check_runs"]
             if test_state(runs) == "REQUIRED_TEST_NOT_GREEN":
@@ -304,7 +312,7 @@ def land(call: Any, repository: str, published: Mapping[str, Any], *, wait: Any 
             remaining -= 1
             if not remaining:
                 return {"state": "NOT_MERGED", "pull_request": number, "reason": "see the run of the automatic merge"}
-        wait(60)
+        wait(120)   # the hourly allowance is shared with every other run
     return {"state": "TEST_DID_NOT_END", "pull_request": number}
 
 

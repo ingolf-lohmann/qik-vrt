@@ -1,0 +1,1020 @@
+{
+  "effect_ack_done": false,
+  "files": {
+    ".github/CODEOWNERS": {
+      "bytes": 2555,
+      "mode": "100644",
+      "sha256": "c3d52771eabed6eee3f7f1b9eb15c75533e15c4173a6123b26d727b225e88cc6"
+    },
+    ".well-known/qik-vrt-self-disclosure.json": {
+      "bytes": 4279,
+      "mode": "100644",
+      "sha256": "5e7a89fe9caff35b75c0df5d3bc2cd21baa151808a2c5c15e3b1b224d73b5cf4"
+    },
+    "AI": {
+      "bytes": 46004,
+      "mode": "100644",
+      "sha256": "dfa3044b92cf36598a4d39e0c76d1bfa1d5ed178066cc0696991db75dc0d154d"
+    },
+    "LICENSE": {
+      "bytes": 3279,
+      "mode": "100644",
+      "sha256": "b72bb73f40c5b63f77e4efa80a408d52b64c98ae4f0cb4cc99b86072285258f6"
+    },
+    "LICENSE-CODE-APACHE-2.0.txt": {
+      "bytes": 734,
+      "mode": "100644",
+      "sha256": "2f3e4ba2e1025aa5282ae21a8850863c1a55b7aae983919b51986918a0533d56"
+    },
+    "LICENSES/CC-BY-NC-ND-4.0.txt": {
+      "bytes": 19127,
+      "mode": "100644",
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
+    },
+    "LICENSES/PolyForm-Noncommercial-1.0.0.txt": {
+      "bytes": 4563,
+      "mode": "100644",
+      "sha256": "ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8"
+    },
+    "LICENSE_TRANSITION.md": {
+      "bytes": 2728,
+      "mode": "100644",
+      "sha256": "584ae0da32dabcb68c67a843a87a3d7ac2d56344a5cb5dedd22fa0741ac8bc49"
+    },
+    "README.md": {
+      "bytes": 23610,
+      "mode": "100644",
+      "sha256": "6b6ca8fd3bd4b4561162fd8648c5b2e82de6ff373b48a536a8ecf4d2451e152b"
+    },
+    "STATUS.md": {
+      "bytes": 9525,
+      "mode": "100644",
+      "sha256": "9927c7e58ab6c9214ec75474a2e7cfe9d93da2c319519b7725745841e01d54df"
+    },
+    "api/qikvrt_github_api.openapi.yaml": {
+      "bytes": 42448,
+      "mode": "100644",
+      "sha256": "3f96208def2b9b23d456e309a97f86e7ea01aa9ce2ee98ee058f2430abb32872"
+    },
+    "browser/firefox/qikvrt-terminal/background.js": {
+      "bytes": 14241,
+      "mode": "100644",
+      "sha256": "94c1be28cfac4ad317978373dd8dab11598ae6572b7606f0076a5eac494c0afa"
+    },
+    "browser/firefox/qikvrt-terminal/client.html": {
+      "bytes": 956,
+      "mode": "100644",
+      "sha256": "f1895444f985c1db4e4c3cba4cba64de3237a8ea7266dc930bfc9c4f2876d86b"
+    },
+    "browser/firefox/qikvrt-terminal/content.js": {
+      "bytes": 10519,
+      "mode": "100644",
+      "sha256": "800640c3c727957262e202e60cd0cf808085b84dfc3277c4cce96c14f2390797"
+    },
+    "browser/firefox/qikvrt-terminal/manifest.json": {
+      "bytes": 1528,
+      "mode": "100644",
+      "sha256": "919b7e4c00175fd7e6ffed721f5298d4f852f8e1eed2926ce30b53e420fe47ec"
+    },
+    "browser/firefox/qikvrt-terminal/options.html": {
+      "bytes": 1623,
+      "mode": "100644",
+      "sha256": "c74e5eefda9bcf0f39518e05aa613981d3367b84de9f13304a798ef1abcfaf2d"
+    },
+    "browser/firefox/qikvrt-terminal/options.js": {
+      "bytes": 785,
+      "mode": "100644",
+      "sha256": "fc1008b5208bd1605c4a5db8d5359322bbc4783277176177757e174f93cfa92d"
+    },
+    "browser/firefox/qikvrt-terminal/terminal.css": {
+      "bytes": 4283,
+      "mode": "100644",
+      "sha256": "cd41994713759fc998d164f37a0bca75192fb083fb613767734459d8333c6636"
+    },
+    "deploy/universal-terminal/Dockerfile": {
+      "bytes": 5125,
+      "mode": "100644",
+      "sha256": "04b548338fdfb80a57a6de03636ad3a0fadee3dcde61c84da4d81719c44fccb9"
+    },
+    "deploy/universal-terminal/cloud-entrypoint.sh": {
+      "bytes": 5001,
+      "mode": "100755",
+      "sha256": "97b2507ed2ac3955ed80682403ed482334201511849285c881e5c8739bfc6b9c"
+    },
+    "deploy/universal-terminal/compose.yaml": {
+      "bytes": 6839,
+      "mode": "100644",
+      "sha256": "98d0138a1ca31de488bd36d7d04405fcc57009c5e6c132b4071a9fd091957cba"
+    },
+    "deploy/universal-terminal/db.qik-vrt.mesh": {
+      "bytes": 314,
+      "mode": "100644",
+      "sha256": "2b76539a1a5828fead91905b46dd62113b0a3e97985c5339d0e2077f95a28f95"
+    },
+    "deploy/universal-terminal/entrypoint.sh": {
+      "bytes": 8676,
+      "mode": "100755",
+      "sha256": "4b217944d062fd7b888bd6ea94af7351915a612bb6f56a097ed64623a1b966e4"
+    },
+    "deploy/universal-terminal/mesh-index.html": {
+      "bytes": 1604,
+      "mode": "100644",
+      "sha256": "f1d52c2edee53ebcb546803eb549aa0027121dc7b43fd3f861827612f0f162c6"
+    },
+    "deploy/universal-terminal/mirror-bootstrap.sh": {
+      "bytes": 2310,
+      "mode": "100755",
+      "sha256": "044b5d25358fdb3347ae516cf1a37a1dd975ded62d918b95dd76c6f1212527bd"
+    },
+    "deploy/universal-terminal/named.conf": {
+      "bytes": 357,
+      "mode": "100644",
+      "sha256": "5df23f5a9d0217cbd38a1d86dd6b661f9cbeea72489a577ef1349948165c6d90"
+    },
+    "deploy/universal-terminal/nginx.conf": {
+      "bytes": 4026,
+      "mode": "100644",
+      "sha256": "583491a285112a900cedb5b1e4dc001ddc1df1efd90d13f1f234127f0758489b"
+    },
+    "deploy/universal-terminal/qikvrt_ip_bootstrap.c": {
+      "bytes": 3992,
+      "mode": "100644",
+      "sha256": "73c9c63e410e4e3f0802627473eac9ae19d6c89ca85a07e75a0bd63136482a0e"
+    },
+    "deploy/universal-terminal/qikvrt_smtpd.py": {
+      "bytes": 4396,
+      "mode": "100755",
+      "sha256": "9b68ef0b402ac269418571eebfc9aee5fd33eece849dbe259bd69b73a1e3ce29"
+    },
+    "deploy/universal-terminal/railway-capture-hook.sh": {
+      "bytes": 3000,
+      "mode": "100644",
+      "sha256": "76321bfc22ad40768edd78ea73ca2845d5c91d7611430375f925524025cb077c"
+    },
+    "deploy/universal-terminal/runtime-health.sh": {
+      "bytes": 1620,
+      "mode": "100755",
+      "sha256": "6144300e578aa452b12d838c2787fa08c5310e729b56ba50b09098ba0657a24d"
+    },
+    "deploy/universal-terminal/service-entrypoint.sh": {
+      "bytes": 5285,
+      "mode": "100755",
+      "sha256": "57c34784cf4a82a93a7639cf7917f37bb75e1a4b404e41243f890c5a85f06054"
+    },
+    "deploy/universal-terminal/snmpd.conf": {
+      "bytes": 151,
+      "mode": "100644",
+      "sha256": "3d7caeb6b2f8e0a75f6c66a01b6520ba2403c5ac0b9f64837a11ee2e61e17528"
+    },
+    "deploy/universal-terminal/sshd_config": {
+      "bytes": 468,
+      "mode": "100644",
+      "sha256": "2effb563d95bdb35c9cb22ed144b718dd5ba6df509c70e3db8c4cb44f9b839b3"
+    },
+    "docs/ARCHITECTURE.md": {
+      "bytes": 1451,
+      "mode": "100644",
+      "sha256": "be4b5d9c80094f202b150d6b03cce0a935eb7c4303cda60068e01b11f285204e"
+    },
+    "docs/BOUNDARIES.md": {
+      "bytes": 718,
+      "mode": "100644",
+      "sha256": "52c035de8a9b477599e6616d05922156841702bf105224f422ad65da72792def"
+    },
+    "docs/PRIVACY_PRESERVING_INTERACTION_ARCHIVE.md": {
+      "bytes": 4895,
+      "mode": "100644",
+      "sha256": "19e373f8388bad8fdfdbaefe90341a565915b97297a2cf02786c8269c065b743"
+    },
+    "docs/assets/css/qikvrt-terminal.css": {
+      "bytes": 4819,
+      "mode": "100644",
+      "sha256": "989727fba017a414370f57aecb11fb0205e1c36d1ed23b83cb7256dfb04ac545"
+    },
+    "docs/assets/css/qikvrt.css": {
+      "bytes": 7423,
+      "mode": "100644",
+      "sha256": "701ba8b59b40918d9b4d727ef0cb77dc15bce71c63c92520bbb94d8f082e09ab"
+    },
+    "docs/assets/js/qikvrt-local-engine.js": {
+      "bytes": 4280,
+      "mode": "100644",
+      "sha256": "46586dea61b217a711f105c50efcbf9400d613443eda76f8f42ce7f56ec87f59"
+    },
+    "docs/assets/js/qikvrt-repository-terminal.js": {
+      "bytes": 22526,
+      "mode": "100644",
+      "sha256": "95f8e04d827d464acc5afd796c6fad5e8f8dba9b9a8c1092180cf38940ac126c"
+    },
+    "docs/monitor/REACT_LICENSE.txt": {
+      "bytes": 1088,
+      "mode": "100644",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    "docs/monitor/README.md": {
+      "bytes": 11922,
+      "mode": "100644",
+      "sha256": "5afc63b464462d7f6eb094e23d59adf328df22de937a03ddfcf8bd884bbf01f0"
+    },
+    "docs/monitor/URL_DIRECTORY.json": {
+      "bytes": 4519,
+      "mode": "100644",
+      "sha256": "ad877f9c444a2b4a3bc4e15de95becca1e825b76c5825c172fd5d73efa954677"
+    },
+    "docs/monitor/WORKSPACE.md": {
+      "bytes": 3745,
+      "mode": "100644",
+      "sha256": "3fe9634c811af587727bdab266e35aac9b707ff1b18064db9f8d05d9f0aff135"
+    },
+    "docs/monitor/client-replica.js": {
+      "bytes": 8342,
+      "mode": "100644",
+      "sha256": "e0a22a465f2b30c5dce221a0415a04d101e1174072e17e108955db1b4a3ea472"
+    },
+    "docs/monitor/devops-capture.js": {
+      "bytes": 134041,
+      "mode": "100644",
+      "sha256": "b8df8946bcdc5654537d97d0bffe4c60d0c3dab572307e82607db386cf00b779"
+    },
+    "docs/monitor/devops-projection.js": {
+      "bytes": 7333,
+      "mode": "100644",
+      "sha256": "a50fe4e5226b470653dfb115d2c609769f533806c9c0b607359e4fec492a3a3d"
+    },
+    "docs/monitor/devops-react.js": {
+      "bytes": 21691,
+      "mode": "100644",
+      "sha256": "cda788970ef7784fc49b5c70ab028eacedabf15e6989d80a21dafafb5dec65de"
+    },
+    "docs/monitor/devops-wire.js": {
+      "bytes": 12579,
+      "mode": "100644",
+      "sha256": "b9ace32c5062c91c325fa02d9b84a39218ed1064214791243764eb2b5a0200b3"
+    },
+    "docs/monitor/devops.css": {
+      "bytes": 5718,
+      "mode": "100644",
+      "sha256": "dafff9e5c7ffe4d475cdcd7f54e9e03047b038384117bc1266abf963d2ec0515"
+    },
+    "docs/monitor/devops.html": {
+      "bytes": 1699,
+      "mode": "100644",
+      "sha256": "bf7f37a46a1751251f7cb2727055a4c2cedd3fdd9dfc4ad2038c1b679263a321"
+    },
+    "docs/monitor/health-projection.js": {
+      "bytes": 5299,
+      "mode": "100644",
+      "sha256": "66b3a50734bb7df3b5742892b8683a746e957beaddf3d95590ee627e681ccaee"
+    },
+    "docs/monitor/index-react.html": {
+      "bytes": 1467,
+      "mode": "100644",
+      "sha256": "9835dcb841b30ab62d67c813e052cb1659c05c990102aa86b401ce1f1e9b8400"
+    },
+    "docs/monitor/index.html": {
+      "bytes": 47695,
+      "mode": "100644",
+      "sha256": "53e123ad65909784a6cdede663d51f88f65706886f291078d01de1bae4769092"
+    },
+    "docs/monitor/mesh-file-client.js": {
+      "bytes": 4811,
+      "mode": "100644",
+      "sha256": "b32fac2f319a6269dde98395c5a96f7587f8f99f1d0bdab86fa3df48ed4cc03d"
+    },
+    "docs/monitor/mesh-file-codec.js": {
+      "bytes": 11663,
+      "mode": "100644",
+      "sha256": "8c8d73f45cc8298c765842759451eaa3686541765952a77d05f2f928c7160515"
+    },
+    "docs/monitor/mesh-file-store.mjs": {
+      "bytes": 17901,
+      "mode": "100644",
+      "sha256": "d8d772b89ab82f119bdd2a262479b61db291a7e3bd0ae9c3aa1ba8c7c93a4c5a"
+    },
+    "docs/monitor/mesh-file-view.js": {
+      "bytes": 6716,
+      "mode": "100644",
+      "sha256": "a96865b79496b8227f889abd15bfa163fbf5746664a1821b4c0d62a4adffd1ec"
+    },
+    "docs/monitor/mesh-react.css": {
+      "bytes": 3224,
+      "mode": "100644",
+      "sha256": "d460711f1eb710388565adb626574fea860aa0ff7a3a43dd4633c2f940dc90f7"
+    },
+    "docs/monitor/mesh-react.js": {
+      "bytes": 8404,
+      "mode": "100644",
+      "sha256": "59453c06f117d10881057cd7d1b16244ee39e157fdecddca592ca6db3daec5c0"
+    },
+    "docs/monitor/observer.mjs": {
+      "bytes": 16114,
+      "mode": "100644",
+      "sha256": "56c304ecc9dd2f0715a69d1fecd96359e917c38cf93e5afd61404209ee120dae"
+    },
+    "docs/monitor/origin/index.html": {
+      "bytes": 1434,
+      "mode": "100644",
+      "sha256": "eb95b5d5b14b32c92598ae94b16f4bf0e85fd4b8c1758395ec3d853288e6b62d"
+    },
+    "docs/monitor/origin/origin-store.js": {
+      "bytes": 6252,
+      "mode": "100644",
+      "sha256": "046f2042652885b90674585c1b8474004915d258fe7c57ebe890924936054b4a"
+    },
+    "docs/monitor/origin/origin-terminal.js": {
+      "bytes": 6071,
+      "mode": "100644",
+      "sha256": "2d0a95a0d6c4c0b8517949844d7036afa235b9bb81a6beed60e89e63db730c9f"
+    },
+    "docs/monitor/origin/service-worker.template.js": {
+      "bytes": 2305,
+      "mode": "100644",
+      "sha256": "03c52641a6426614d0e268c2b8bf1fc64836fde6d57bb03c16f1936fa65e328b"
+    },
+    "docs/monitor/origin/sqlite-reader.js": {
+      "bytes": 8871,
+      "mode": "100644",
+      "sha256": "0ba75a47ec95a6ccfceccad8ddb5c7f930ce69526c6ba315807b4f3e2504a213"
+    },
+    "docs/monitor/origin/store-worker.js": {
+      "bytes": 540,
+      "mode": "100644",
+      "sha256": "52dfad6a9870e56c2e0099e72fac646fce7b1067bab0c548bfdc31224e702b71"
+    },
+    "docs/monitor/origin/vendor/SQLJS_LICENSE.txt": {
+      "bytes": 2199,
+      "mode": "100644",
+      "sha256": "60a3f6e4d7b29b4321359e683b36cf198d24f58e24582070f56e6fa89d5ee2be"
+    },
+    "docs/monitor/origin/vendor/sql-wasm.js": {
+      "bytes": 46535,
+      "mode": "100644",
+      "sha256": "f1c84000dbc856c9d87f4f3aabc4d3654bd436165db4be3da13751db3a9c20d7"
+    },
+    "docs/monitor/origin/vendor/sql-wasm.wasm": {
+      "bytes": 658410,
+      "mode": "100644",
+      "sha256": "38c14f6e379210bc942bdc4ebca44e7bfdb4318ecc1c72ca666a28fdce96670a"
+    },
+    "docs/monitor/package.json": {
+      "bytes": 286,
+      "mode": "100644",
+      "sha256": "a4c4ccada7439a9d4c427c099fe5ea62af6bf1492cccabcf8fa5702e8b92eead"
+    },
+    "docs/monitor/react-runtime.js": {
+      "bytes": 571915,
+      "mode": "100644",
+      "sha256": "fb03ce4c32ffbcacd04d55efb547e85610805571ee8025636bd7992c80db9cca"
+    },
+    "docs/monitor/scheibenhard-original.html": {
+      "bytes": 19535,
+      "mode": "100644",
+      "sha256": "1f991d52c2d58905f52b481cc0e2b1b1cd79c107d959429ebeb2954525ee557a"
+    },
+    "docs/monitor/self-host.mjs": {
+      "bytes": 19145,
+      "mode": "100644",
+      "sha256": "b660f27c89cde9dfb1fded7129340529766447a1a8571d937cce92bf7646dfd7"
+    },
+    "docs/monitor/server.mjs": {
+      "bytes": 48863,
+      "mode": "100644",
+      "sha256": "0ce697a4def81310453d54bd64110e1aff414e5dd0ceb29eae0f609597926579"
+    },
+    "docs/monitor/workspace-access.json": {
+      "bytes": 2047,
+      "mode": "100644",
+      "sha256": "0ededd070ac651d775650dcd840b2fc38a9dd3e04b61db89dd1552f0902df0fa"
+    },
+    "docs/monitor/workspace-client.js": {
+      "bytes": 7701,
+      "mode": "100644",
+      "sha256": "086f7b38568fbdd548919e7e440debb8ea2d220770f42df7fd8b627e6a256be6"
+    },
+    "docs/monitor/workspace-original.html": {
+      "bytes": 10398,
+      "mode": "100644",
+      "sha256": "0fd2e3e8f937280bde9dd1afe51085f95661b5731db85ca34708f444d1ad20bb"
+    },
+    "docs/monitor/workspace-react.js": {
+      "bytes": 11878,
+      "mode": "100644",
+      "sha256": "d670da2a17e533cc525798e221c3fa04c7281a039a7d9069da38e370a4f64172"
+    },
+    "docs/monitor/workspace.css": {
+      "bytes": 2743,
+      "mode": "100644",
+      "sha256": "2278a1edf1e234ea806a9db06bf60a780fdc1f7351c3750753ae85d7d65a9693"
+    },
+    "docs/monitor/workspace.html": {
+      "bytes": 1889,
+      "mode": "100644",
+      "sha256": "375f4b30344729058885bf496b2fc50eb9ad4cd2aa8638a6068b8b4c78d5c1f6"
+    },
+    "docs/publications/index.json": {
+      "bytes": 65724,
+      "mode": "100644",
+      "sha256": "331071959dc4c71ab6ff842cad1209d151dcb7dc5b09a27ba35a3c344d8981ba"
+    },
+    "docs/terminal/OWNER_UNIX_DURABLE_TERMINAL_V1.md": {
+      "bytes": 6745,
+      "mode": "100644",
+      "sha256": "f1e582ab7a011a163a60efa35b34f1ecf3d321d6fc55dccfc5e3b67bcf1c0047"
+    },
+    "docs/terminal/index.html": {
+      "bytes": 16540,
+      "mode": "100644",
+      "sha256": "7a28736311e004a1c7eeab7d02ac8870b10f2d01bf152169f99cdf529f828307"
+    },
+    "docs/terminal/temdd/index.html": {
+      "bytes": 11078,
+      "mode": "100644",
+      "sha256": "da68f6cfa8c33ea87192aa8734b4f077dd5cde46bea0267f3e10203485f798b6"
+    },
+    "evidence/self_host/SOURCE_RECOVERY_20261005.json": {
+      "bytes": 120508,
+      "mode": "100644",
+      "sha256": "ac8e345f2b62a562d65cc670274959d41f1df4dbbde4229c2c4af61de815dd7e"
+    },
+    "include/qikvrt/effect_ack.h": {
+      "bytes": 2118,
+      "mode": "100644",
+      "sha256": "bbd62bd4044e0feb7561770cb11cbbb866fdf3c9b5124c0d520637cdd0172580"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/ARGON_REVIEW.md": {
+      "bytes": 4338,
+      "mode": "100644",
+      "sha256": "11dd1c3f74897a6aa6c2b719214d001c69178cd63c62e2e2434ef3b23b275f8a"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/CAPABILITIES.json": {
+      "bytes": 5462,
+      "mode": "100644",
+      "sha256": "833f3479ba8354dc1c563bbb46852e751ece560d817644f0053bf798bb9f766b"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/README.md": {
+      "bytes": 29760,
+      "mode": "100644",
+      "sha256": "74df9f61881101da11289505e722f69f77fa363a7a6d907795355aa3de0e0b84"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/authority.html": {
+      "bytes": 943,
+      "mode": "100644",
+      "sha256": "6bc809994957a95581a8f9394e09ecc11119458656a72a21dc0446620c13c6d8"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/authority.js": {
+      "bytes": 4234,
+      "mode": "100644",
+      "sha256": "8e0871067a9e00e5f10b0032300cd32385ae20fe5d237697f4db95bbeb02690e"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/ui.css": {
+      "bytes": 990,
+      "mode": "100644",
+      "sha256": "7921e5e36bf04307074a3dc98edd77200a79173ecca6520e10ecadd2271a390b"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/ui.html": {
+      "bytes": 2951,
+      "mode": "100644",
+      "sha256": "befab454f8fe69a159641306e12cda9e57fa356ff8c8d2d3a0e87f84ae32df9d"
+    },
+    "personal/ingolf-lohmann/firefox-assistant/ui.js": {
+      "bytes": 13291,
+      "mode": "100644",
+      "sha256": "1ef3458240a05cdf713a3499fced90d4f9593603a364a58fbac9f41904cb018a"
+    },
+    "policy/CANONICAL_UPSTREAM_REMOTE_V1.json": {
+      "bytes": 5363,
+      "mode": "100644",
+      "sha256": "f7d943385ceb64beec29c7902575a257d7fd0daa8fb622b18b0d5b88db0911d7"
+    },
+    "policy/HUMAN_MACHINE_PROGRESS_PROTOCOL.json": {
+      "bytes": 30416,
+      "mode": "100644",
+      "sha256": "05f5c7f061829678af740375caa863c8ecf67dfba65dd30c91866c71625aa9dc"
+    },
+    "policy/QIKVRT_FULL_NODE_RECOVERY_AND_DERIVATION_V1.json": {
+      "bytes": 22714,
+      "mode": "100644",
+      "sha256": "d20dc488feceb457c0d5d736f71c09902f8e4832126ee5ca20369b7966f1eb4d"
+    },
+    "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": {
+      "bytes": 10718,
+      "mode": "100644",
+      "sha256": "c28f213741a9e0abf55c3f227efca00f7ec1e044741ba95231b3023a389949fe"
+    },
+    "policy/qikvrt-prepublication-return-receipt-v1.schema.json": {
+      "bytes": 2864,
+      "mode": "100644",
+      "sha256": "3eefc4213d44c0fee8619e05527649595c3cbe030a7742845a0980ab1e51224a"
+    },
+    "policy/qikvrt-prepublication-return-receipt-v2.schema.json": {
+      "bytes": 3806,
+      "mode": "100644",
+      "sha256": "6390285529eb91f8d52a032d957a5457ebb1419e56c091f961f8d0695d2923c9"
+    },
+    "policy/qikvrt-zenodo-machine-proof-bundle-v1.schema.json": {
+      "bytes": 6143,
+      "mode": "100644",
+      "sha256": "b027b4b9071ae4c8d7b31d22ea94ad4ef647a6be9155152b5468f09bf7010504"
+    },
+    "policy/qikvrt-zenodo-machine-proof-bundle-v2.schema.json": {
+      "bytes": 6311,
+      "mode": "100644",
+      "sha256": "f9ad097a797c5fbe1b794f75930de4fdefc0356bac407012010b30eef87ae73e"
+    },
+    "policy/qikvrt-zenodo-machine-proof-bundle-v3.schema.json": {
+      "bytes": 8118,
+      "mode": "100644",
+      "sha256": "59ea0d0df65a5a6861493a2b999f2e5ceca22391e62f506a59f9ae2363728912"
+    },
+    "policy/zenodo-machine-proof-policy-v1.json": {
+      "bytes": 2985,
+      "mode": "100644",
+      "sha256": "039fe8617a39aaf2b20e99fc30d344f5d879ec26aedbd263647f3308dc19dc60"
+    },
+    "policy/zenodo-machine-proof-policy-v2.json": {
+      "bytes": 4992,
+      "mode": "100644",
+      "sha256": "933d6322a1e294848c6385d1384ab0ec3862c8675ebe35ec2fc4cad3e0baec47"
+    },
+    "policy/zenodo-machine-proof-policy-v3.json": {
+      "bytes": 5608,
+      "mode": "100644",
+      "sha256": "e8163b42acdc26ede6c996f695c4e5362edd580085717264bbf20f5782093f78"
+    },
+    "runtime/capabilities/ZENODO_PUBLICATION_CAPABILITY.json": {
+      "bytes": 9788,
+      "mode": "100644",
+      "sha256": "6d0ca7ee2bbbadb2ef7b2208daf918cc2a5ae6d5ddc242e7ea249c41244e07bd"
+    },
+    "runtime/models/pplx-embed-v2-late-0.6b.lock.json": {
+      "bytes": 2450,
+      "mode": "100644",
+      "sha256": "ba6a234906622eccafa91831c582501bacd54f61ed5ed37229e1911df7785f9f"
+    },
+    "runtime/self-host/CAPTURE.md": {
+      "bytes": 8949,
+      "mode": "100644",
+      "sha256": "67620f371ff29834be238c56d33a5a766f0287354c5d01ac64ece66ee3fe8865"
+    },
+    "runtime/self-host/CAPTURE_REQUEST.example.json": {
+      "bytes": 876,
+      "mode": "100644",
+      "sha256": "8618c00576347cdd7094483e98f9c5a90088ebb2ecbd173d14649e6d309be963"
+    },
+    "runtime/self-host/CONFIG.example.json": {
+      "bytes": 473,
+      "mode": "100644",
+      "sha256": "bae3e7339e0723bc14639c74c47a350b402e1160a5d3a6730eb6d19084753b9b"
+    },
+    "runtime/self-host/CONTAINER_CARRIER.json": {
+      "bytes": 1902,
+      "mode": "100644",
+      "sha256": "07c62791d085892805a74b1aab37e05c1a48b3a786a5926b3c2ce96cd6e46da1"
+    },
+    "runtime/self-host/DEBIAN_PACKAGES.json": {
+      "bytes": 930,
+      "mode": "100644",
+      "sha256": "7e37842ba73cf173fff883ed7965454e9243cc01f71fdc28769463d1d9ae1b86"
+    },
+    "runtime/self-host/Dockerfile": {
+      "bytes": 7358,
+      "mode": "100644",
+      "sha256": "6c052d98cb1e5e9e7f29230ee85398ca59b6416063c307d23831b81a049aaa45"
+    },
+    "runtime/self-host/EAP_HTTP.md": {
+      "bytes": 9928,
+      "mode": "100644",
+      "sha256": "193ee009451957447905fdf4b5734e2fd8a0fbe1ebe8acec297e357c8826a35e"
+    },
+    "runtime/self-host/HOST_ADMISSION.example.json": {
+      "bytes": 412,
+      "mode": "100644",
+      "sha256": "2352b7e337e8405cc1e5911be4be3e9b6a5d7732566b03be1468b1a02517e774"
+    },
+    "runtime/self-host/LINUX_HOST_BINDING.example.json": {
+      "bytes": 429,
+      "mode": "100644",
+      "sha256": "5199223701d7c46152384b075fad31f4a88a791875aa9a7b136d8f08f9a38ebc"
+    },
+    "runtime/self-host/LINUX_PACKAGES.md": {
+      "bytes": 10276,
+      "mode": "100644",
+      "sha256": "07a478ab4e9c87e170a97b45219cc12a18cddd24ae47e41d9c9167768993117b"
+    },
+    "runtime/self-host/MESH_ACTIVATION.json": {
+      "bytes": 23349,
+      "mode": "100644",
+      "sha256": "b36e3123cc37bb18f6a00af9d6bddd396c1a20439e8122363febe7d1f52b5215"
+    },
+    "runtime/self-host/MESH_FILE.md": {
+      "bytes": 7109,
+      "mode": "100644",
+      "sha256": "697b3f41da8f2b9c1355533e07b3f627713e4ed4fd4d463c2b38ecbf628b72ab"
+    },
+    "runtime/self-host/MIGRATION.md": {
+      "bytes": 16512,
+      "mode": "100644",
+      "sha256": "4545cadd9ddaaa848d3dcef63ad74b28df3b6d85971437ce2b28e919469c104a"
+    },
+    "runtime/self-host/MIGRATION_SOURCE.example.json": {
+      "bytes": 887,
+      "mode": "100644",
+      "sha256": "331387cc616a48df37890e0cfffc272d402d972afa543307dd90c44c6d4cebc4"
+    },
+    "runtime/self-host/ORIGIN_SQLITE_LOCK.json": {
+      "bytes": 1063,
+      "mode": "100644",
+      "sha256": "72d8c5cde2a1e3335f45d814a6705743ebe04a94afc4a1cca94649157e065c69"
+    },
+    "runtime/self-host/PACKAGE.json": {
+      "bytes": 11257,
+      "mode": "100644",
+      "sha256": "aa422d4b12b3a4e5fd2336de34dfcdf2547536c871dcdee27213f96b76ca510f"
+    },
+    "runtime/self-host/PROVIDER_ADMISSION.md": {
+      "bytes": 14464,
+      "mode": "100644",
+      "sha256": "8000b85154a58d8c26af3a99f87bd1ebe7f6a59fcba4a08335b768097fb72842"
+    },
+    "runtime/self-host/PROVIDER_AUTHORIZATION.example.json": {
+      "bytes": 352,
+      "mode": "100644",
+      "sha256": "27f51574b621b3b2539314d9587ab902eb0ffad92fcb6901c41cb46cd113898a"
+    },
+    "runtime/self-host/PROVIDER_BINDING.example.json": {
+      "bytes": 83,
+      "mode": "100644",
+      "sha256": "12dd16baf8cb8a8f138959051b1931825115b498a5df4c2e3e397f24e60e6a41"
+    },
+    "runtime/self-host/PROVIDER_REQUEST.example.json": {
+      "bytes": 458,
+      "mode": "100644",
+      "sha256": "a6c2d2af7b8abd4bee7ea78de1151e678d1fb58435e66dfe5653f87138ad89ff"
+    },
+    "runtime/self-host/PUBLICATION.md": {
+      "bytes": 9704,
+      "mode": "100644",
+      "sha256": "81c5044c9cc9416d0d13eae05605970cc292a76c495a15f77bdeed7ecbe09967"
+    },
+    "runtime/self-host/PUBLICATION_CREDENTIAL_REFERENCES.example.json": {
+      "bytes": 827,
+      "mode": "100644",
+      "sha256": "ed01c17a55b5ddaddfddf556c81db586f7ad07da750718eb985193ac4b43832b"
+    },
+    "runtime/self-host/PUBLICATION_REQUEST.example.json": {
+      "bytes": 611,
+      "mode": "100644",
+      "sha256": "a2437fbc962f2afbff5f7ad5f8b03ecf75522ee819fcfb89c52c047aa73d5a88"
+    },
+    "runtime/self-host/REACT_LOCK.json": {
+      "bytes": 2286,
+      "mode": "100644",
+      "sha256": "96f126867217cd7addef20c2a3169cc9cce01492c5b544f0fc656eb996c3ee7f"
+    },
+    "runtime/self-host/README.md": {
+      "bytes": 97176,
+      "mode": "100644",
+      "sha256": "d26c504377738d53aaa8502971fdadf3ae7b3beaf02c1f5d43e151c389e0080a"
+    },
+    "runtime/self-host/RECOVERED_TERMINAL.md": {
+      "bytes": 6028,
+      "mode": "100644",
+      "sha256": "0d63611a9c66aae2751030218028424449478e36560045319657c13adfed1d60"
+    },
+    "runtime/self-host/STATIC_DELIVERY.md": {
+      "bytes": 7967,
+      "mode": "100644",
+      "sha256": "44fd781e630594fb9b5abf282c276fd42c8bcd2bdc106aa4648b367fd7284014"
+    },
+    "runtime/self-host/hello-world/index.html": {
+      "bytes": 219,
+      "mode": "100644",
+      "sha256": "718caf2b823c81c50d3a2d7d26259d9d7025a2d59a4ded449f9eb859aa49b481"
+    },
+    "runtime/self-host/original-firefox/README.md": {
+      "bytes": 6577,
+      "mode": "100644",
+      "sha256": "f71fbf101d2d3a365fc094cd5697493826459688b377a67ca575f01499d2d9c6"
+    },
+    "runtime/self-host/original-firefox/_locales/ar/messages.json": {
+      "bytes": 3955,
+      "mode": "100644",
+      "sha256": "42ec0581a07b76d2c25d227c39151af2caaba7b8883551840db9497207a1672c"
+    },
+    "runtime/self-host/original-firefox/_locales/de/messages.json": {
+      "bytes": 3670,
+      "mode": "100644",
+      "sha256": "56986ec3e64d8e2a6f070bc438bd4c4e0cba1c3b53ccb8e6dc7f453a01abb4cb"
+    },
+    "runtime/self-host/original-firefox/_locales/en/messages.json": {
+      "bytes": 3411,
+      "mode": "100644",
+      "sha256": "ad4403073b812bce47d215ea936b010df68cd8cedaab9f7cc74fddf44c659a6d"
+    },
+    "runtime/self-host/original-firefox/_locales/es/messages.json": {
+      "bytes": 3639,
+      "mode": "100644",
+      "sha256": "1e3037677d0abf91dfc9fb33c81fe81313e745f891e2143e46351e5886246090"
+    },
+    "runtime/self-host/original-firefox/_locales/fr/messages.json": {
+      "bytes": 3765,
+      "mode": "100644",
+      "sha256": "4d2265145bcc645b899b9d43b73e9fd002133ce99a80e78def9792c990fcf225"
+    },
+    "runtime/self-host/original-firefox/_locales/hi/messages.json": {
+      "bytes": 5834,
+      "mode": "100644",
+      "sha256": "231458fdd2cd0a8d43da6382e304a12e548da389767de53f9eb1e4c2b7f13eb0"
+    },
+    "runtime/self-host/original-firefox/_locales/id/messages.json": {
+      "bytes": 3542,
+      "mode": "100644",
+      "sha256": "09fb19851b9e9370524244db6bbc84931a354d942325ac49a6660a4e15f12d95"
+    },
+    "runtime/self-host/original-firefox/_locales/it/messages.json": {
+      "bytes": 3716,
+      "mode": "100644",
+      "sha256": "499086963505889846a271b5f0415d9b52a5884028634086019b88dc6cc10d34"
+    },
+    "runtime/self-host/original-firefox/_locales/ja/messages.json": {
+      "bytes": 4021,
+      "mode": "100644",
+      "sha256": "9e38ac2cdcf822cd21b0d7fdc9c3b915b94aa6770272780450d4a871bdf7ce3b"
+    },
+    "runtime/self-host/original-firefox/_locales/ko/messages.json": {
+      "bytes": 3787,
+      "mode": "100644",
+      "sha256": "5dbfbf3ec9a2a2f7b9ebb217ad26221bbef89ebb203bf7c95be5c88646ca37c3"
+    },
+    "runtime/self-host/original-firefox/_locales/pt_BR/messages.json": {
+      "bytes": 3629,
+      "mode": "100644",
+      "sha256": "f6c849089370d4a13b73cef843fcb39a43c7fa7a402dbfbc16fbd7a8a572b3e5"
+    },
+    "runtime/self-host/original-firefox/_locales/ru/messages.json": {
+      "bytes": 4706,
+      "mode": "100644",
+      "sha256": "f006010304185d32003f0bed98ff42a76a3ad4d5f97b38371b4cb524ab10aea2"
+    },
+    "runtime/self-host/original-firefox/_locales/tr/messages.json": {
+      "bytes": 3513,
+      "mode": "100644",
+      "sha256": "6f442192d324f983ede84f9735ae681e51e6235a6ab7b4dd61cdd9a53daf8775"
+    },
+    "runtime/self-host/original-firefox/_locales/zh_CN/messages.json": {
+      "bytes": 3350,
+      "mode": "100644",
+      "sha256": "e71fa8c582e6f67de441d2128ab4e63d8ad9a2e12c896837010bc618d9c0d8d4"
+    },
+    "runtime/self-host/original-firefox/authenticated_delivery.js": {
+      "bytes": 15796,
+      "mode": "100644",
+      "sha256": "8b62b0dd7beadc24b5d037102d10b3590714e446298e833a5ae41eeeea74ff26"
+    },
+    "runtime/self-host/original-firefox/background.js": {
+      "bytes": 15060,
+      "mode": "100644",
+      "sha256": "d76e058245d216d28c78065031006377b80e6396f102356c3c359e3635961cc3"
+    },
+    "runtime/self-host/original-firefox/content.js": {
+      "bytes": 9424,
+      "mode": "100644",
+      "sha256": "f41f930c6e0600956d1436e7f25c100c8d55200ca6b20e3581bf3aab4f4bcbae"
+    },
+    "runtime/self-host/original-firefox/manifest.json": {
+      "bytes": 1578,
+      "mode": "100644",
+      "sha256": "f17889e6922a1c0eb84f949c49c1ef20ba73e80f10ca8e36c0c23f585d0bed65"
+    },
+    "runtime/self-host/original-firefox/options.html": {
+      "bytes": 1634,
+      "mode": "100644",
+      "sha256": "5c972e6528d43608f5ecf754054ddaa22992e53d9a49d93c3d258b0b7e88c5b3"
+    },
+    "runtime/self-host/original-firefox/options.js": {
+      "bytes": 1154,
+      "mode": "100644",
+      "sha256": "a20467bc0d329369b562a02909412bbbc6596cd9e5e3f27530fcfa4373669f4d"
+    },
+    "runtime/self-host/original-firefox/review_effect.js": {
+      "bytes": 5377,
+      "mode": "100644",
+      "sha256": "a905219e62db17e5a9f355bbcb10e64efdeb9c02472572967cb53dafa0e114be"
+    },
+    "runtime/self-host/original-firefox/terminal.css": {
+      "bytes": 3536,
+      "mode": "100644",
+      "sha256": "769dffd97cb95d995a4b72b073cbef669391421b0c4acabf07f9ef79cb1f99ed"
+    },
+    "runtime/self-host/original-workflows/qikvrt_temdd.yml": {
+      "bytes": 13389,
+      "mode": "100644",
+      "sha256": "5ecd9a8470f02da7e32da16812fe61f2fe42e214b00bec2d08ee139daa5e99c8"
+    },
+    "runtime/toolchains/requirements-github-environment.txt": {
+      "bytes": 299,
+      "mode": "100644",
+      "sha256": "a7c2f70ece0b6f728724e72cfd5ea094185185ea12e5ed6143e73618a9031b47"
+    },
+    "runtime/toolchains/requirements-personal-auth-50.0.2.txt": {
+      "bytes": 237,
+      "mode": "100644",
+      "sha256": "da273a78db2219480c478683bdacbdd535a77c28c649c40f45d8be4ca8d27423"
+    },
+    "scripts/qikvrt_api_client.py": {
+      "bytes": 100070,
+      "mode": "100644",
+      "sha256": "b20d396318eac1c0e7658521e5a7dc484b4d6811a4a78ce4fc7d79c56d145137"
+    },
+    "src/effect_ack_core.c": {
+      "bytes": 3391,
+      "mode": "100644",
+      "sha256": "e55b34fb65d479e48a10123a0c022f9c7849805f6ce08b8d5a9aa684461ce5ac"
+    },
+    "src/qikvrt_api_handler.py": {
+      "bytes": 75942,
+      "mode": "100644",
+      "sha256": "dd2fb68be4b73eceaa833d0256cd93232baf9d933b6e6e0c235b3d0274316e18"
+    },
+    "src/qikvrt_effect_ack.py": {
+      "bytes": 40709,
+      "mode": "100644",
+      "sha256": "046e8703d425f97bab5533b187cfd661df99567c61d395f5f61d5df8e2b7c038"
+    },
+    "src/qikvrt_effect_ack_http_service.py": {
+      "bytes": 14102,
+      "mode": "100644",
+      "sha256": "978aee359d6f7e7cf99daf0ceca6fa3a9a994c72c4ba88b72df78c19bc42f991"
+    },
+    "src/qikvrt_effect_ack_http_terminal.py": {
+      "bytes": 54152,
+      "mode": "100644",
+      "sha256": "213fe3f2b62666df45bd799ee814bd3e74bfc7d70f5e6e3a304e343e5d319c90"
+    },
+    "src/qikvrt_effect_ack_wire.py": {
+      "bytes": 14781,
+      "mode": "100644",
+      "sha256": "e6412924aec21df4a670e8c692b5bbc4557168855d26cc5a430d46081452fccb"
+    },
+    "src/qikvrt_github_api_shim.py": {
+      "bytes": 143025,
+      "mode": "100644",
+      "sha256": "d2843fcb855d4dc19d438ba9aa960412679b58fc7803d9847b3017b0343391e9"
+    },
+    "src/qikvrt_mcp_adapter.py": {
+      "bytes": 15040,
+      "mode": "100644",
+      "sha256": "92297534422aecd80760dce26b4cba6871f4b4fc78c963fd885d4b885d8cb650"
+    },
+    "src/qikvrt_personal_assistant.py": {
+      "bytes": 47729,
+      "mode": "100644",
+      "sha256": "8284eca1a37b0d698a8714f6f8faba2b95b340a9d30000b54a742bef8b5e4cf7"
+    },
+    "src/qikvrt_personal_auth.py": {
+      "bytes": 31503,
+      "mode": "100644",
+      "sha256": "6b37b8db560bd3f72bf9a1549815e6a799edbb6aef351ba60b51982bf20cf030"
+    },
+    "src/qikvrt_personal_retrieval.py": {
+      "bytes": 6158,
+      "mode": "100644",
+      "sha256": "eab234d8d80a403d8b595bac6a95142eb55f10d2104191bfd3278e122cf681cd"
+    },
+    "src/qikvrt_temdd_event_ledger.py": {
+      "bytes": 30483,
+      "mode": "100644",
+      "sha256": "f70e328ae438c6464a051d0aaa247ad7e281812304e3461e1b28f0b9795ba75c"
+    },
+    "state/authorization/delegations/OWNER_AUTONOMOUS_REPOSITORY_CONTINUATION_V2.json": {
+      "bytes": 11978,
+      "mode": "100644",
+      "sha256": "380e5e6a1585672b928c67f30536a6a85d7a04ee7d5519a42162f684de2ee22f"
+    },
+    "state/authorization/delegations/OWNER_END_OF_ACTION_VERIFICATION_GRUNDREGEL_V1.json": {
+      "bytes": 3191,
+      "mode": "100644",
+      "sha256": "598d99efe1605ef7fa5deab70a04fbb5cdc756bd4b368e3394d7c833be58a9d8"
+    },
+    "state/authorization/delegations/OWNER_REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": {
+      "bytes": 7946,
+      "mode": "100644",
+      "sha256": "798bfc42199b9b5c0459cfee3de2470d4074887c12c16b8049b6694a642256e1"
+    },
+    "tools/ai_handoff.py": {
+      "bytes": 109700,
+      "mode": "100644",
+      "sha256": "7862e94738258fe18fa45cf48776f6e2548f9cd7e159516e68d2f92953d258ff"
+    },
+    "tools/qikvrt_authority_credentials.py": {
+      "bytes": 33737,
+      "mode": "100644",
+      "sha256": "d104cc9475aae942df42ca8cbd2b48841e92ddec219e5c5c5bbf4cc6c697fc8d"
+    },
+    "tools/qikvrt_authority_transition.py": {
+      "bytes": 50778,
+      "mode": "100644",
+      "sha256": "c12bf0c22130b24dfe79d77f3e9d1cff45489f49ae30efe9f947d2132b4d6c9b"
+    },
+    "tools/qikvrt_debian.py": {
+      "bytes": 22773,
+      "mode": "100644",
+      "sha256": "411c6a197e27a0047ffe85a77bb8e9307a77ce1cde4b2e05fb0c350ab740fa8d"
+    },
+    "tools/qikvrt_integrity.py": {
+      "bytes": 47602,
+      "mode": "100644",
+      "sha256": "701c7e70808687ecaa9fe84452a7f5e8b4378acb9de8c7e3341215195619c2b0"
+    },
+    "tools/qikvrt_ionos_dns.py": {
+      "bytes": 25176,
+      "mode": "100644",
+      "sha256": "c8685d0f0175803e3fa5e9efa6c283ade1376b5da6a0c7cbfe9328cb6634215d"
+    },
+    "tools/qikvrt_mesh_monitor_readback.mjs": {
+      "bytes": 14458,
+      "mode": "100644",
+      "sha256": "5b2dddd11361e2cf73340d27b8d0e3c96ccb7a823695e7dd07713e037b531e46"
+    },
+    "tools/qikvrt_mesh_recovery.py": {
+      "bytes": 52196,
+      "mode": "100644",
+      "sha256": "a1b48c8a32845c674bbdd9072f41aa9571edcdff5865a26012909c083229afd0"
+    },
+    "tools/qikvrt_required_review_gate.py": {
+      "bytes": 31117,
+      "mode": "100644",
+      "sha256": "537fc938fd2437690525e209e330b94111e16de1ac80f744cd0b7f07a895a9bc"
+    },
+    "tools/qikvrt_seed_common.py": {
+      "bytes": 63944,
+      "mode": "100644",
+      "sha256": "d497432532bdb911a89337ae49fb19f5c733a05ae46099d36ad9eb78a13b8b53"
+    },
+    "tools/qikvrt_self_host.py": {
+      "bytes": 269059,
+      "mode": "100644",
+      "sha256": "f332bd157258cf29f3f574329874d1dba7644f13d730becfe6dec9c8e693fdd7"
+    },
+    "tools/qikvrt_self_host_container.py": {
+      "bytes": 93666,
+      "mode": "100644",
+      "sha256": "f1315fe6e2de1d53dab73952f36e8104e77f16781ada6d599bcb2ef2fa6db65d"
+    },
+    "tools/qikvrt_self_host_migration.py": {
+      "bytes": 54254,
+      "mode": "100644",
+      "sha256": "63a65a34d327de861aecd654ce4a2bc92ed14770dbc9fd3883f6e78d0e4c20a2"
+    },
+    "tools/qikvrt_self_host_provider.py": {
+      "bytes": 76173,
+      "mode": "100644",
+      "sha256": "a53785a371e1e06b8612ae8f13bf2303c9b9c4dd5a1abb8a29ea111ed542225a"
+    },
+    "tools/qikvrt_subprocess.py": {
+      "bytes": 5715,
+      "mode": "100644",
+      "sha256": "8344349b8e5c1827764e595b3ae56b8bdd720acb7feaaaee4abb1ca5656d5807"
+    },
+    "tools/qikvrt_workflow_executor.py": {
+      "bytes": 135525,
+      "mode": "100644",
+      "sha256": "175a3c184125f3fd5590b46eb2717dd31e0f99e6461b577f1e0c5677972bc6c4"
+    },
+    "tools/qikvrt_zenodo_actions.py": {
+      "bytes": 64562,
+      "mode": "100644",
+      "sha256": "68d373d6bdaa833160a5749a9faa21cefc61632607775962ce03795c50990275"
+    },
+    "tools/qikvrt_zenodo_machine_proof.py": {
+      "bytes": 105632,
+      "mode": "100644",
+      "sha256": "2f49e5fdd79b3934a6a3537adac04f4cff9b12143b5dca7bc4fc627896865a2b"
+    },
+    "tools/qikvrt_zenodo_publish.py": {
+      "bytes": 106436,
+      "mode": "100644",
+      "sha256": "4dd83e897ac0dcefa02a39b6986392b46bc918e424fe4d31de731f4ad80510a2"
+    }
+  },
+  "mesh_node_contract_sha256": "b36e3123cc37bb18f6a00af9d6bddd396c1a20439e8122363febe7d1f52b5215",
+  "native_terminal_daemon_included": true,
+  "package_version": "1.15.0",
+  "runtime": {
+    "node": {
+      "executable_sha256": "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c",
+      "version": "v24.21.0"
+    },
+    "platform": "x86_64",
+    "python": {
+      "executable_sha256": "4dbf3143240288fb2170257ffaa7bd030cdda5d2703d1f5f30b627042267e2e3",
+      "version": "Python 3.12.15"
+    },
+    "system": "linux"
+  },
+  "schema": "qikvrt-self-host-package/v1",
+  "source_head": "d5c46d38da9dd3a24ba6278eaf040ca7a9005c7e",
+  "source_repository": "ingolf-lohmann/qik-vrt",
+  "source_tree": "f3d042d65f25d14ec33904672982bed05df59994",
+  "terminal_scope": "RECOVERED_HISTORICAL_TEMDD_DAEMON_AND_FIREFOX_NOVNC_SOURCES; SEALED_S1_ADAPTER"
+}
