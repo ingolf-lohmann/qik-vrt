@@ -1,0 +1,179 @@
+{
+ "schema": "qikvrt_fenced_branch_ruleset_v1",
+ "owner": "Ingolf Lohmann",
+ "source": "docs/QIKVRT_FENCED_BRANCH_REQUESTS.md (a branch ruleset rejects every other update, deletion and non-fast-forward push; only GitHub Actions bypasses; the Owner account only by merging a pull request)",
+ "authorization": "state/authorization/delegations/OWNER_REPOSITORY_GOALS_AND_RULESET_AUTHORIZATION_V1.json (necessary ruleset changes authorized)",
+ "ruleset": {
+  "name": "QIK-VRT fenced branch updates",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+   "ref_name": {
+    "include": [
+     "~ALL"
+    ],
+    "exclude": [
+     "refs/heads/main",
+     "refs/heads/qikvrt-request/**"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "type": "update",
+    "parameters": {
+     "update_allows_fetch_and_merge": false
+    }
+   },
+   {
+    "type": "deletion"
+   },
+   {
+    "type": "non_fast_forward"
+   }
+  ],
+  "bypass_actors": [
+   {
+    "actor_id": "<QIKVRT_FENCED_WRITER_APP installation integration id>",
+    "actor_type": "Integration",
+    "bypass_mode": "always"
+   },
+   {
+    "actor_id": 5,
+    "actor_type": "RepositoryRole",
+    "bypass_mode": "pull_request"
+   }
+  ]
+ },
+ "live_readback_20261226T0055Z": {
+  "rulesets": [
+   {
+    "id": 30434672,
+    "name": "QIK-VRT main protection",
+    "include": [
+     "refs/heads/main"
+    ],
+    "rules": [
+     "pull_request",
+     "non_fast_forward",
+     "deletion",
+     "required_status_checks"
+    ],
+    "bypass_actors": []
+   }
+  ],
+  "finding": "SPEC_NOT_LIVE: no ruleset covers non-main branches, so every session pushing as the Owner account can update a PR branch directly (observed on claude/megast-observe-reachability-20261225: 1c9a168c by another session; 9a8163e2, 36d8a697, 6009859a by this one)."
+ },
+ "apply": {
+  "state": "PENDING",
+  "prerequisites": [
+   "writer identity established (W1.2)",
+   "writer inventory migrated or excluded (W1.3)"
+  ],
+  "gate": "the executing platform's own approval; never bypassed",
+  "operation": "POST /repos/ingolf-lohmann/qik-vrt/rulesets with `ruleset`, actor id filled in",
+  "revert": "DELETE the ruleset or enforcement=disabled"
+ },
+ "ruleset_v1_rejected": {
+  "by": "Owner 26.12.2026 01:55",
+  "reason": "bypass for GitHub Actions (integration 15368, every GITHUB_TOKEN) moves competition from sessions to workflow instances; 25 workflows with contents:write push branches"
+ },
+ "writer_identity": {
+  "kind": "dedicated GitHub App, used by .github/workflows/qikvrt_fenced_branch_request.yml only",
+  "secrets": [
+   "QIKVRT_FENCED_WRITER_APP_ID",
+   "QIKVRT_FENCED_WRITER_APP_PRIVATE_KEY"
+  ],
+  "workflow_file_protection": "main ruleset 30434672 (pull_request, required checks) + code-owner review; tests/test_qikvrt_fenced_branch_ruleset_spec.py fails if any other workflow references the writer secrets",
+  "github_token": "no bypass: every other workflow, with any permissions, is rejected on protected branches",
+  "state": "NOT_ESTABLISHED (existing QIKVRT_RULESET_APP_ID/PRIVATE_KEY reported empty)"
+ },
+ "writer_inventory_20261226": {
+  "note": "workflows with contents: write that push branches or refs; under v2 each must create new branches only or go through the fenced request",
+  "workflows": [
+   "issue-autonomous-processing",
+   "pr653-integrity-repair",
+   "publish_ontology_difference_article_zenodo_v3",
+   "qikvrt_batch003_remaining_disposition",
+   "qikvrt_batch04_integrity",
+   "qikvrt_canonical_temporal_memory_zenodo_publish",
+   "qikvrt_ci",
+   "qikvrt_effect_ack_finalize",
+   "qikvrt_escape_stages_integrity",
+   "qikvrt_expected_head_promotion",
+   "qikvrt_fenced_branch_request",
+   "qikvrt_formalization_v2_alpha3_publish",
+   "qikvrt_formalization_v2_zenodo",
+   "qikvrt_formalization_v2_zenodo_finalize",
+   "qikvrt_global_completion",
+   "qikvrt_physics_bridge_integrity",
+   "qikvrt_pr18_integrity_repair",
+   "qikvrt_proof_persistence_integrity",
+   "qikvrt_repository_mesh_sync_tag",
+   "qikvrt_round_trip_zenodo_publish",
+   "qikvrt_status_report_finalize",
+   "qikvrt_status_report_reserve",
+   "qikvrt_survival_connectability_zenodo_publish",
+   "qikvrt_versioned_corrected_candidates",
+   "qikvrt_zenodo_reserve"
+  ],
+  "classification_preliminary": {
+   "method": "static scan of push targets in each workflow file (2026-12-26 01:05Z); not yet confirmed by run history",
+   "fixed_historical_branch_update": [
+    "pr653-integrity-repair",
+    "publish_ontology_difference_article_zenodo_v3",
+    "qikvrt_escape_stages_integrity",
+    "qikvrt_physics_bridge_integrity",
+    "qikvrt_pr18_integrity_repair",
+    "qikvrt_proof_persistence_integrity",
+    "qikvrt_formalization_v2_alpha3_publish",
+    "qikvrt_formalization_v2_zenodo",
+    "qikvrt_formalization_v2_zenodo_finalize",
+    "qikvrt_repository_mesh_sync_tag",
+    "qikvrt_zenodo_reserve",
+    "qikvrt_status_report_reserve"
+   ],
+   "dynamic_existing_branch_update": [
+    "issue-autonomous-processing",
+    "qikvrt_batch04_integrity",
+    "qikvrt_canonical_temporal_memory_zenodo_publish",
+    "qikvrt_ci",
+    "qikvrt_round_trip_zenodo_publish",
+    "qikvrt_survival_connectability_zenodo_publish"
+   ],
+   "main_promotion": [
+    "qikvrt_expected_head_promotion"
+   ],
+   "tags_or_non_branch_refs": [
+    "qikvrt_effect_ack_finalize",
+    "qikvrt_status_report_finalize"
+   ],
+   "target_not_found_statically": [
+    "qikvrt_batch003_remaining_disposition",
+    "qikvrt_global_completion",
+    "qikvrt_versioned_corrected_candidates"
+   ],
+   "rule": "only authoritative branch mutations migrate, and they reuse qikvrt_fenced_branch_request (one admission path); main promotion stays under the main ruleset; tags and refs/qikvrt/* are outside branch rulesets and need their own protection (see open_gaps)"
+  }
+ },
+ "dedup": "tools/qikvrt_fenced_branch_request.py obligation_id: deterministic create-only effect ref refs/qikvrt/pr-continuation/effects/fenced-request/obligation/<sha256[:40]>, created atomically with the branch update",
+ "live_acceptance_required": [
+  "interactive session direct push: REJECTED",
+  "unadmitted workflow direct push: REJECTED",
+  "admitted executor with valid lease and generation: ACCEPTED",
+  "expired lease or stale generation: REJECTED",
+  "same obligation delivered again: no second effect",
+  "authorized writer succession: lossless continuation"
+ ],
+ "authority_binding": {
+  "claim": "a candidate-branch update is not an authority mutation; promotion into main is linearized by the main ruleset at merge time",
+  "evidence": "ruleset 30434672: pull_request + required_status_checks with strict_required_status_checks_policy=true, bypass_actors=[] (read 2026-12-26)",
+  "consequence": "if main advances after a fenced publication, the PR is out of date and cannot merge until its head is updated through the fence and qualified anew; the fence records authority_binding=MAIN_ADVANCED_REQUALIFICATION_REQUIRED_BY_STRICT_CHECKS",
+  "depends_on": "the main ruleset keeping strict checks and no bypass; weakening it reopens the TOCTOU window"
+ },
+ "open_gaps": [
+  "effect refs under refs/qikvrt/* are not covered by branch rulesets: protection against deletion or rewrite is not established",
+  "DONE(o) requires the verified effect plus EAP and EMP verification; an effect ref only proves at-most-once mutation",
+  "fenced path recovery is proven only by the first admitted run after the fix is on main"
+ ]
+}

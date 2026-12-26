@@ -712,6 +712,53 @@ class RecursiveBindingRecovery(unittest.TestCase):
                                                              "peer_file": lambda c, p: files["c1"]})
         self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
 
+    def test_publication_without_reply_becomes_a_delivery_recovery(self):
+        # Owner 26.12.2026 01:50: addressing Codex is not an execution binding
+        b = self.binding([{"node": "github-actions-runner", "state": "NOT_HELD"},
+                          {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        holder = b["holders"][1]
+        digest = M.backlog.item_digest(M.backlog.recovery_item(b, holder))
+        def tried(n):
+            return {"Q:prov:codex": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "Q:prov:codex",
+                                     "state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL",
+                                     "attempts": n, "item_digest": digest}}
+        self.assertEqual(self.state(b, tried(2))["system_wide"], "RECOVERY_EXECUTABLE")
+        st = self.state(b, tried(3))
+        self.assertEqual((st["system_wide"], st["delivery_unverified"]), ("UNKNOWN_SYSTEM_WIDE", ["codex"]))
+        item = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_authenticated_provider_access", "gate": "none", "blocked_by": []}
+        idle = M.classify_idle([item], tried(3), self.NOW, nodes=self.nodes(), bindings=[b])
+        self.assertIn("REC:deliver:codex", [p["id"] for p in idle["proposed_recovery"]])
+        row = {o["id"]: o for o in idle["obligations"]}["R3.4"]
+        self.assertNotEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
+
+    def test_readback_uses_the_context_reader_inside_the_image(self):
+        # run 51874475980: the image has no gh client; the handler must use ctx["api"]
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        q = M.backlog.capability_query(b, b["holders"][0])
+        item = {"id": q["id"], "runner_args": {"binding": "prov", "peer": "codex", "channel": "communication/codex",
+                                                "query_sha256": q["query_sha256"]}}
+        calls = []
+        def api(path):
+            calls.append(path)
+            if "/git/matching-refs/heads/communication/codex" in path:
+                return [{"ref": "refs/heads/communication/codex/a", "object": {"sha": "c1"}}]
+            err = OSError("HTTP Error 404: Not Found")
+            err.code = 404                                   # as urllib's HTTPError carries it
+            raise err
+        out = M.backlog.handle_peer_binding_readback(item, {"api": api, "repository": "ingolf-lohmann/qik-vrt"})
+        self.assertEqual((out["state"], out["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
+        self.assertTrue(calls[1].startswith("repos/ingolf-lohmann/qik-vrt/contents/capability-replies/prov.json?ref=c1"))
+
+    def test_a_handler_fault_is_not_a_delivery_attempt(self):
+        # Owner 26.12.2026 02:10: the readbacks that failed for lack of gh must not count
+        src = (M.ROOT / "tools/qikvrt_megast_executor.py").read_text(encoding="utf-8")
+        self.assertIn('and prior.get("cause") != "HANDLER_FAULT" else 0)', src)
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        digest = M.backlog.item_digest(M.backlog.recovery_item(b, b["holders"][0]))
+        fault = {"Q:prov:codex": {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "attempts": 5, "item_digest": digest}}
+        self.assertEqual(self.state(b, fault)["system_wide"], "RECOVERY_EXECUTABLE")
+
 
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not

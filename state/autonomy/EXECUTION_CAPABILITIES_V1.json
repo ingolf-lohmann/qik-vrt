@@ -96,7 +96,8 @@
   "217.160.0.52": "PTR 217-160-0-52.elastic-ssl.ui-r.com: IONOS shared webhosting SSL frontend; current A of raumzeitterminal.de and www",
   "217.160.163.62": "PTR ip217-160-163-62.pbiaas.com; RIPE net es-lgr-pl-ionos-cloud-vit (IONOS SE, IaaS/VPS range); OWNER_ASSERTED VPS",
   "212.227.147.105": "no PTR (NXDOMAIN under rns.ui-dns.com); appears only in test fixtures, withdrawn by the Owner",
-  "cloud_browser_limit": "the cloud browser's own egress proxy answers 'upstream connect error' for every host tested (also 1-1-1-1.sslip.io); it cannot observe the origin"
+  "cloud_browser_limit": "the cloud browser's own egress proxy answers 'upstream connect error' for every host tested (also 1-1-1-1.sslip.io); it cannot observe the origin",
+  "s2_tls_fault_localization_run_51874475980": "github-hosted runner, direct egress, 2026-12-26 ~01:10Z: 217.160.0.52 tlsv1 alert internal error; 162.159.143.30 and 172.66.3.26 (expected site edge, reported 26.10.) sslv3 alert handshake failure for SNI raumzeitterminal.de. The expected edge does not serve the name either: re-pointing DNS alone would not restore TLS; S1 must read the current site binding."
  },
  "bindings": [
   {
@@ -216,6 +217,28 @@
      "node": "codex",
      "state": "UNQUERIED",
      "channel": "communication/codex"
+    }
+   ]
+  },
+  {
+   "id": "qikvrt-fenced-writer-app",
+   "establishes": "needs_github_app_registration",
+   "operation": "register (or reuse) a GitHub App whose installation token is delivered only to qikvrt_fenced_branch_request.yml; report its integration id, never its key",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "QIKVRT_RULESET_APP_ID/PRIVATE_KEY reported empty; a runner cannot register an App"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
     }
    ]
   }

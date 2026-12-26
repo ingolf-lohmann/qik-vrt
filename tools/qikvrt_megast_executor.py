@@ -245,6 +245,7 @@ def queries_document(path: Path | None = None) -> str:
 BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
                   "RECOVERY_EXECUTABLE", "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
 LOCAL_NODE = "github-actions-runner"
+DELIVERY_ATTEMPTS = 3      # bound readbacks without any reply before delivery counts as unverified
 
 
 def load_bindings(path: Path | None = None) -> list[dict[str, Any]]:
@@ -284,6 +285,12 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             h["state"] = ("HOLDS" if f["holds"] and f["can_execute_in_place"]
                           else "HELD_NOT_EXECUTABLE_IN_PLACE" if f["holds"] else "NOT_HELD")
             h["answered_by"] = r.get("run_id")
+        elif (r and h.get("state") == "UNQUERIED" and h.get("channel") and r.get("state") == "ATTEMPTED"
+              and r.get("cause") == "NO_BOUND_REPLY_ON_CHANNEL" and int(r.get("attempts", 1)) >= DELIVERY_ATTEMPTS
+              and r.get("item_digest") == backlog.item_digest(backlog.recovery_item(binding, h))):
+            # publication is not delivery: without any bound reply after repeated readbacks the
+            # peer's acceptance is unverified; that is a further recovery, never a human task
+            h["state"] = "DELIVERY_UNVERIFIED"
         if h.get("node") in authorized:
             holders.append(h)
     local = next((h["state"] for h in holders if h.get("node") == LOCAL_NODE), None)
@@ -293,6 +300,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
     elif any(h.get("channel") for h in unasked):
         system = "RECOVERY_EXECUTABLE"
     elif (unasked or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") == "DELIVERY_UNVERIFIED" for h in holders)
           or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
         # a holder that cannot run the operation in place is neither availability nor exhaustion
         system = "UNKNOWN_SYSTEM_WIDE"
@@ -304,6 +312,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
             "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
             "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "delivery_unverified": sorted(h["node"] for h in holders if h.get("state") == "DELIVERY_UNVERIFIED"),
             "held_not_executable_in_place": sorted(h["node"] for h in holders
                                                    if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
 
@@ -478,6 +487,12 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
         return "CAPABILITY_UNRESOLVED"
 
     rows, waiting, proposed = [], False, {}
+    for st in states:
+        for peer in st.get("delivery_unverified", []):
+            rid = f"REC:deliver:{peer}"
+            proposed.setdefault(rid, {"id": rid, "cause": st["id"], "establishes": "verified_delivery:" + peer,
+                                      "action": f"establish a channel to {peer} whose acceptance is verifiable",
+                                      "for": []})["for"].append(st["id"])
     for it in sorted(open_items, key=backlog.selector._rank):
         missing = missing_of(it)
         if missing is None:
@@ -821,7 +836,10 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
             prior = receipts.get(name)
-            attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
+            # a fault of the execution mechanism is not an attempt at the subject (Owner 26.12.2026
+            # 02:10: the readbacks without gh must not count as delivery attempts)
+            attempts = (prior["attempts"] if prior and prior["item_digest"] == digest
+                        and prior.get("cause") != "HANDLER_FAULT" else 0)
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
                               "state": result["state"], "cause": result["receipt"]["cause"], "attempts": attempts + 1,
                               "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],

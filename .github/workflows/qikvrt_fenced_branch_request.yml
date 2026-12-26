@@ -20,6 +20,10 @@ on:
       request_ref:
         description: refs/heads/qikvrt-request/... or refs/qikvrt/requests/... pointing at candidate_head
         required: true
+      obligation_id:
+        description: Optional obligation identity; the same obligation takes effect at most once
+        required: false
+        default: ""
 
 permissions:
   actions: read
@@ -47,10 +51,11 @@ jobs:
           EXPECTED_HEAD: ${{ inputs.expected_head }}
           CANDIDATE_HEAD: ${{ inputs.candidate_head }}
           REQUEST_REF: ${{ inputs.request_ref }}
+          OBLIGATION_ID: ${{ inputs.obligation_id }}
         run: |
           python3 -B -c '
           import json, os
-          keys = ("TARGET_BRANCH", "EXPECTED_HEAD", "CANDIDATE_HEAD", "REQUEST_REF")
+          keys = ("TARGET_BRANCH", "EXPECTED_HEAD", "CANDIDATE_HEAD", "REQUEST_REF", "OBLIGATION_ID")
           json.dump({k.lower(): os.environ[k] for k in keys}, open(os.environ["RUNNER_TEMP"] + "/request.json", "w"))'
       - name: Admit and publish
         env:

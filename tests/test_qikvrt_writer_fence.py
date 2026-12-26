@@ -105,7 +105,7 @@ class FenceTEMDD(unittest.TestCase):
         c = self.claim()
         self.assertEqual(c["fencing_epoch"], 1)
         self.assertEqual(len(self.api.atomic_calls), 1)
-        self.assertEqual(len(self.api.atomic_calls[0][0]), 7)
+        self.assertEqual(len(self.api.atomic_calls[0][0]), 6)
         plan = dict(self.plan, **c)
         effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
         res = fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
@@ -113,7 +113,26 @@ class FenceTEMDD(unittest.TestCase):
         self.assertEqual(self.api.refs["refs/heads/repair"], CANDIDATE)
         self.assertEqual(self.api.refs[effect], CANDIDATE)
         self.assertFalse(res["effect_ack_done"])
-        self.assertEqual(len(self.api.atomic_calls[1][0]), 4)
+        self.assertEqual(len(self.api.atomic_calls[1][0]), 3)
+        # main is never part of an atomic write: the main ruleset refuses every update of main
+        # outside a pull request, also a no-op one (claims UNPROCESSABLE since 24.12.2026)
+        for changes, *_ in self.api.atomic_calls:
+            self.assertNotIn("refs/heads/main", [c["name"] for c in changes])
+        self.assertEqual(res["authority_binding"], "MAIN_UNCHANGED")
+
+    def test_main_advancing_during_publication_is_recorded_for_requalification(self):
+        c = self.claim()
+        plan = dict(self.plan, **c)
+        effect = "refs/qikvrt/pr-continuation/effects/756/x/successor"
+        original = self.api.atomic_refs
+        def advance_main(changes, **kw):
+            result = original(changes, **kw)
+            self.api.refs["refs/heads/main"] = "e" * 40              # another promotion meanwhile
+            return result
+        self.api.atomic_refs = advance_main
+        res = fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
+        self.assertEqual(res["authority_binding"], "MAIN_ADVANCED_REQUALIFICATION_REQUIRED_BY_STRICT_CHECKS")
+        self.assertEqual(self.api.refs["refs/heads/repair"], CANDIDATE)
 
     def test_atomic_claim_failure_no_partial_ref(self):
         self.api.fail_atomic = True
