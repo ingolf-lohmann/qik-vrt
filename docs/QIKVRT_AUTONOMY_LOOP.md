@@ -75,7 +75,7 @@ zurück und bleibt ein Stopp.
 **Regel des Owners vom 26.12.2026:** „Solange das Backlog nicht leer ist, ist der Idle-Zustand unzulässig.“
 Darum bleibt der Wächter nach einem ordentlichen Ende, schläft bis zur nächsten Fälligkeit und startet dann den
 Executor. Ein neuerer Besitzer hat seinen eigenen Wächter, der ältere geht. Hat ein Mensch den Lauf abgebrochen, startet er nichts. Vor Ablauf seiner Laufzeit übergibt er
-an einen neuen Lauf. Die Phase heißt zwischen zwei Durchgängen `OPEN`, solange etwas offen ist; `IDLE` gibt es nur
+an einen neuen Lauf. Findet ein Lauf nichts Fälliges und steht kein Wächter, startet er einen. Die Phase heißt zwischen zwei Durchgängen `OPEN`, solange etwas offen ist; `IDLE` gibt es nur
 bei leerem Backlog. Anlass: Am 26.12. waren um 10:32 UTC sechs Punkte fällig, um 11:28 UTC hatte sie noch niemand
 gestartet.
 
