@@ -85,9 +85,19 @@ owner-reminders-test:
 
 test: owner-reminders-test issue-agent-test
 
-# What lets the repository continue by itself, and every other module no target ran until 26 December 2026.
+# Every module under tests/ that no other target names runs here by itself: a new one needs no entry and cannot be
+# forgotten (until 26 December 2026, 65 modules were). OWN_WORKFLOW_TESTS need xml2rfc, Node 24 with Python 3.12, or
+# minutes of their own, and have a workflow that provides it. SCRIPT_TESTS are programs without unittest.
 # The packages come from the pinned wheels, unless this Python has them. A missing package is an error, never a skip.
-.PHONY: repository-autonomy-test
+OWN_WORKFLOW_TESTS = test_delivery_reporting_proof test_ietf_revision_02 test_ietf_revision_03 test_pypdf_runtime_contract test_self_host_capture test_self_host_firefox test_self_host_systemd test_vrtcore_h3_e1_recovery
+SCRIPT_TESTS = test_adversarial_properties test_effect_ack_hardening_temdd test_reconciliation_temdd test_runtime_enforcement test_shared_core
+NAMED_TESTS = $(shell grep -ohE 'tests[./]test_[A-Za-z0-9_]+' Makefile | sed 's/^tests.//' | sort -u)
+REMAINING_TESTS = $(filter-out $(OWN_WORKFLOW_TESTS) $(SCRIPT_TESTS) $(NAMED_TESTS),$(patsubst tests/%.py,%,$(sort $(wildcard tests/test_*.py))))
+
+.PHONY: repository-autonomy-test remaining-tests
+remaining-tests:
+	@printf '%s\n' $(REMAINING_TESTS)
+
 repository-autonomy-test:
 	set -eu; py="$(PYTHON)"; \
 	if ! PYTHONNOUSERSITE=1 $$py -c 'import cryptography, yaml' 2>/dev/null; then \
@@ -95,8 +105,8 @@ repository-autonomy-test:
 	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
 	fi; \
 	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
-	for script in tests/test_adversarial_properties.py tests/test_effect_ack_hardening_temdd.py tests/test_reconciliation_temdd.py tests/test_runtime_enforcement.py tests/test_shared_core.py; do $$py -B $$script; done; \
-	$$py -B -m unittest tests.test_qikvrt_artifact_succession tests.test_qikvrt_auto_merge tests.test_qikvrt_backlog_executor tests.test_qikvrt_effect_ack_http_terminal tests.test_qikvrt_fenced_branch_request tests.test_qikvrt_gemini_adapter tests.test_qikvrt_integration_queue tests.test_qikvrt_k7_observation tests.test_qikvrt_megast_executor tests.test_qikvrt_megast_rehearsal tests.test_qikvrt_obligation_inventory tests.test_qikvrt_publication_overview tests.test_qikvrt_pr_sync tests.test_qikvrt_self_development tests.test_qikvrt_sequence_mirror tests.test_qikvrt_temdd_public_proxy tests.test_qikvrt_writer_bootstrap tests.test_qikvrt_writer_fence tests.test_qikvrt_writer_fencing_temdd tests.test_ai_bootstrap_knowledge_corpus tests.test_ai_entrypoint_continuous_optimization tests.test_ai_personal_working_memory_origin_and_attribution tests.test_aphorism_corpus_v2 tests.test_bootstrap_authority_contract tests.test_commissioning_readiness tests.test_completion_certificate_completeness tests.test_content_disposition_batch_003_live_index_append tests.test_content_disposition_batch_003_subject_2581811b342e505d tests.test_continuation_frontier tests.test_continuation_sampler tests.test_corpus_closure_overlay tests.test_corpus_status_temporal_precedence tests.test_effect_ack_attestation_binding tests.test_falsification_probe tests.test_falsification_verify tests.test_formalization_v2_archive_content_regression tests.test_generalprobe_qualification tests.test_golive_preflight tests.test_historical_validity_acceptance tests.test_human_machine_interface_adaptation tests.test_hybrid_logical_clock tests.test_iac_input_check tests.test_load_nfr tests.test_m68k_witness_equivalence tests.test_minimal_recovery_theorem_orientation_and_universalization tests.test_next_backlog_item tests.test_orchestration_manifest tests.test_package_release_store_reproducible tests.test_pdf_link_check tests.test_pre_spacetime_ontology_zenodo_effect_ack tests.test_public_min_quality tests.test_qikvrt_readonly_retry_pins tests.test_qikvrt_storm_consumer_guards tests.test_qikvrt_storm_noop_credential_hold tests.test_r11_read_only_observation_dispatch_contract tests.test_r11_read_only_observation_dispatch_contract_v2 tests.test_reconfiguration_invariant tests.test_refinement_conformance tests.test_round_trip_final_byte_freeze tests.test_round_trip_publication_requirement tests.test_round_trip_zenodo_bundle_freeze tests.test_scale_consolidate_contract tests.test_survival_connectability_kernel_evidence_tool tests.test_survival_connectability_publication tests.test_temdd_time_dimension tests.test_unified_world_formula_consolidation tests.test_universal_ontology_claim_closure tests.test_universal_terminal_compose_temdd tests.test_vps_install tests.test_vrtcore_relational_causality_publication tests.test_wise_web_entry_spec
+	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
+	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
 
 test: repository-autonomy-test
 

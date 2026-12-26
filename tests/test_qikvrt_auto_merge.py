@@ -2,9 +2,10 @@
 """The Owner's standing rule: conflict-free and green is merged once; everything unknown is not."""
 import json
 import pathlib
+import re
+import subprocess
 import sys
 import tempfile
-import re
 import unittest
 from unittest import mock
 
@@ -64,19 +65,24 @@ class Fake:
 
 
 class RequiredTest(unittest.TestCase):
-    # They need xml2rfc, Node 24 with Python 3.12, or minutes of their own; each has a workflow that provides it.
-    OWN_WORKFLOW = {"test_delivery_reporting_proof", "test_ietf_revision_02", "test_ietf_revision_03",
-                    "test_pypdf_runtime_contract", "test_self_host_capture", "test_self_host_firefox",
-                    "test_self_host_systemd", "test_vrtcore_h3_e1_recovery"}
+    """Merging on green means something only if green ran the tests (26 December 2026: 65 modules were missing)."""
 
-    def test_no_test_module_is_missing_from_the_required_test(self):
-        """Merging on green means something only if green ran the tests (26 December 2026: 65 modules were missing)."""
+    @staticmethod
+    def listed(make, variable):
+        return set(re.search(rf"(?m)^{variable} = (.*)$", make).group(1).split())
+
+    def test_every_module_runs_somewhere(self):
         make = (subject.ROOT / "Makefile").read_text(encoding="utf-8")
         flows = "".join(p.read_text(encoding="utf-8") for p in (subject.ROOT / ".github/workflows").glob("*.yml"))
-        named = lambda name, text: re.search(rf"\btests[./]{name}\b", text)
+        own, scripts = self.listed(make, "OWN_WORKFLOW_TESTS"), self.listed(make, "SCRIPT_TESTS")
+        named = set(re.findall(r"tests[./](test_[A-Za-z0-9_]+)", make))
+        rest = set(subprocess.run(["make", "-s", "--no-print-directory", "remaining-tests"], cwd=subject.ROOT, check=True,
+                                  capture_output=True, text=True).stdout.split())
         modules = {p.stem for p in (subject.ROOT / "tests").glob("test_*.py")}
-        self.assertEqual({m for m in modules if not named(m, make)}, self.OWN_WORKFLOW)
-        self.assertEqual({m for m in self.OWN_WORKFLOW if not named(m, flows)}, set())
+        self.assertEqual(modules - named - own - scripts, rest)
+        self.assertIn("test_qikvrt_auto_merge", rest)
+        self.assertEqual({m for m in own if not re.search(rf"\btests[./]{m}\b", flows)}, set())
+        self.assertLessEqual(len(own), 8)   # an exception is added deliberately, not by accident
 
 
 class Decision(unittest.TestCase):
