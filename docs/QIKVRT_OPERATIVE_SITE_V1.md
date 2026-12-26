@@ -41,7 +41,28 @@ bei geschlossener Site weiter.
 4. Ergebnis ist erst das Receipt im Steuer-Ref, nicht die Annahme des Aufrufs.
 5. Zustände älter als die letzte Rücklesung heißen „unbekannt“, nie „aktuell“.
 
-## Abnahmekriterien
+## Auslöseweg (P2), Quellstand
+
+`docs/monitor/server.mjs`, Route `POST /api/mesh-work/executor-dispatch` (Tests: `docs/monitor/executor-dispatch.test.mjs`):
+
+- Zugang nur für einen zugelassenen Mesh-Peer: eigener Schlüssel (Datei nur für den Eigentümer), HMAC über Methode, Pfad und
+  Inhalt. Authentifizierung allein genügt nicht: der Peer braucht die ausdrückliche Berechtigung `grants: ["executor:dispatch"]`
+  und die Repository-Bindung `ingolf-lohmann/qik-vrt`.
+- Der Inhalt besteht genau aus `issued_at` und `nonce`; Schritt, Workflow, Ref und Eingaben sind nicht wählbar. Wiederholte
+  oder mehr als fünf Minuten alte Anfragen werden abgewiesen.
+- Workflow `qikvrt_backlog_executor.yml`, Ref `main` und Repository sind serverseitig fest. `actions: write` gilt bei GitHub für
+  alle Workflows; die Beschränkung auf diesen einen setzt der Server durch.
+- Läuft bereits ein Executor-Lauf oder wartet einer, wird nicht erneut ausgelöst (`EXECUTOR_RUN_ALREADY_PENDING`). Die
+  Bindung an eine Verpflichtung leistet der Job `claim` über Lease und Receipts.
+- Das Token liegt in einer Datei nur für den Eigentümer (`QIKVRT_EXECUTOR_DISPATCH_TOKEN_FILE`) und erscheint in keiner Antwort.
+  Ohne sie antwortet die Route `EXECUTOR_DISPATCH_NOT_CONFIGURED`.
+- Die Antwort ist kein Ergebnis (`effect_ack_done: false`); das Ergebnis ist das Receipt im Steuer-Ref (Regel 4).
+
+Nicht Teil des Quellstands und nicht durch die bestehende Delegation gedeckt (`deployment_to_an_external_runtime`): die
+Bereitstellung auf dem Host, die Hinterlegung des Tokens und die Freigabe dieser einen Route an der öffentlichen Kante
+(`deploy/universal-terminal/Caddyfile` weist Schreibzugriffe bisher mit 405 ab).
+
+
 
 | Kriterium | Wodurch es entschieden wird |
 |---|---|
