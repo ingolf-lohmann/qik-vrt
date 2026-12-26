@@ -490,7 +490,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
             "falsification_probe": ("probe_sha256",),
-            "peer_binding_readback": ("holds", "can_execute_in_place")}.get(name, ())
+            "peer_binding_readback": ("holds", "can_execute_in_place"),
+            "release_readback": ("commit", "tree", "release_id")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -665,8 +666,41 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": {"inspected": seen}}
 
 
+def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: is the declared release published, and does its tag carry exactly the
+    qualified commit and tree? Whoever publishes it, only this observation fulfils the
+    obligation. It never creates a tag or a release."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+
+    def get(path: str) -> Any:
+        try:
+            return api(f"{base}/{path}")
+        except (RuntimeError, OSError) as exc:
+            if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
+                return None
+            raise   # quota or transport: not evidence of absence
+
+    release, ref = get(f"releases/tags/{a['tag']}"), get(f"git/ref/tags/{a['tag']}")
+    target = (ref or {}).get("object") or {}
+    if target.get("type") == "tag":     # annotated tag: follow it to the commit
+        target = (get(f"git/tags/{target['sha']}") or {}).get("object") or {}
+    commit = target.get("sha") if target.get("type") == "commit" else None
+    tree = ((get(f"git/commits/{commit}") or {}).get("tree") or {}).get("sha") if commit else None
+    published = isinstance(release, Mapping) and release.get("draft") is False
+    findings = {"tag": a["tag"], "commit": commit, "tree": tree, "published": published,
+                "release_id": (release or {}).get("id"), "release_url": (release or {}).get("html_url")}
+    if ref is not None and (commit, tree) != (a["commit"], a["tree"]):
+        return {"state": "ATTEMPTED", "cause": "RELEASE_SUBJECT_MISMATCH", "findings": findings}
+    if ref is None or not published:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_PUBLISHED", "findings": findings}
+    return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "peer_binding_readback": handle_peer_binding_readback,
+    "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,

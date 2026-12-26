@@ -12,7 +12,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: qikvrt-auto-merge${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-auto-merge${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
     # A red run cannot have made a pull request green; idle completions did nothing.
     if: >-
       github.ref == 'refs/heads/main' && github.repository == 'ingolf-lohmann/qik-vrt' &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
       !(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # may wait for GitHub's hourly allowance
@@ -43,3 +43,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main
+      - name: Let the existing executor take up obligations of the new main
+        # A merge with GITHUB_TOKEN starts no push workflow, so new obligations waited for GitHub's
+        # rare clock ticks (26.12.2026: #950 merged 05:26 UTC, last tick 01:51). The executor's own
+        # claim admits one owner and selects; this only wakes it (Owner 26.12.2026 06:48).
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"

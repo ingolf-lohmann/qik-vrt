@@ -26,7 +26,7 @@ bei geschlossener Site weiter.
 | S6 | Schritt ausführen | Job `execute` im veröffentlichten Image | vorhanden |
 | S7 | Wirkung unabhängig prüfen | Job `verify`, EAP; Job `manage`, EMP | vorhanden |
 | S8 | Evidenz persistieren | Job `release`, Steuer-Ref | vorhanden |
-| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, GitHub-Uhr | vorhanden |
+| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, GitHub-Uhr; Merge-Ausführer startet den Executor nach jedem eigenen Merge (#955) | für einen Schritt belegt: Uhr-Lauf 51880027358 startete Executor-Lauf 51880046237 (Aufnahme, Ausführung, Prüfung, Persistenz von O7); Ergebnis `ATTEMPTED` |
 | S10 | Produktive End-to-End-Abnahme | über die Site ausgelöster Schritt mit Rücklesung | offen |
 
 „Vorhanden“ bezeichnet den Quellstand. Ein Nachweis gilt nur für den jeweils genannten Lauf.

@@ -200,6 +200,24 @@
      "state": "UNQUERIED"
     }
    ]
+  },
+  {
+   "id": "github-release-publication",
+   "establishes": "needs_release_publisher",
+   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    }
+   ]
   }
  ]
 }
