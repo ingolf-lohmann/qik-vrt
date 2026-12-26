@@ -74,6 +74,9 @@ keine automatische Entscheidung über Wahrheit oder unabhängige Urheberschaft.
   identische Auszüge zählen innerhalb einer Aussage nur einmal und sperren
   bei Duplikaten die gesamte Vorlage. Widerspruch bleibt sichtbar, auch bei
   einer Mehrheit. Unsicherheit wird ausgewiesen. Übereinstimmung ist kein Beweis.
+* Die Bewertung einer Aussage lautet `CONFLICT` bei stützenden und widersprechenden
+  Quellen, sonst `UNCERTAIN` bei mindestens einer offenen Position, `DISPUTED`,
+  wenn alle Quellen widersprechen, und nur `CONCORDANT`, wenn alle stützen.
 * Unter `/fragen/` führt die Option „Wise Web“ zu `POST /api/wise-web` mit
   genau `{"question":"…"}`. Dieselbe Schnittstelle dient maschinellen Clients.
   Die gewöhnliche Repository-Frage bleibt getrennt. Bei fehlender Zulassung
