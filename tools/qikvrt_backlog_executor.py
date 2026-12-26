@@ -622,34 +622,34 @@ def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, 
     return [_recovery_item(q) for q in capability_queries(registry)]
 
 
-def _peer_reader(ctx: Mapping[str, Any]) -> tuple[Callable[[str], list[tuple[str, str]]],
-                                                  Callable[[str, str], bytes | None]]:
-    """Readers over the context's GitHub read function. Inside the Mega ST image there is
-    no gh client (run 51874475980: FileNotFoundError 'gh'); the image passes `api`."""
-    repo = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
-    api: Callable[[str], Any] = ctx.get("api") or _gh_json
+def _peer_refs(channel: str, repository: str, api: Callable[[str], Any]) -> list[tuple[str, str]]:
+    refs = api(f"repos/{repository}/git/matching-refs/heads/{channel}")
+    # prefix match on GitHub's side: only branches below the peer's own channel count
+    return [(r["ref"], r["object"]["sha"]) for r in refs
+            if isinstance(r, dict) and r["ref"].startswith(f"refs/heads/{channel}/")]
 
-    def refs(channel: str) -> list[tuple[str, str]]:
-        found = api(f"repos/{repo}/git/matching-refs/heads/{channel}/")
-        return [(r["ref"], r["object"]["sha"]) for r in found if isinstance(r, dict)]
 
-    def read(commit: str, path: str) -> bytes | None:
-        try:
-            data = api(f"repos/{repo}/contents/{path}?ref={commit}")
-        except (RuntimeError, OSError, ValueError):   # 404 and transport: no reply here
+def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any]) -> bytes | None:
+    """The file's bytes, or None when it does not exist. Any other failure (quota,
+    transport) is raised: an unreadable channel is not an absent answer."""
+    try:
+        data = api(f"repos/{repository}/contents/{path}?ref={commit}")
+    except (RuntimeError, OSError) as exc:
+        if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
             return None
-        return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
-
-    return refs, read
+        raise
+    return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
 
 
 def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only: find the peer's reply on its own channel. Only a reply bound to the
     current query digest counts; a missing reply keeps the obligation open."""
     a = item.get("runner_args") or {}
-    default_refs, default_read = _peer_reader(ctx)
-    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs", default_refs)
-    read: Callable[[str, str], bytes | None] = ctx.get("peer_file", default_read)
+    # The Mega ST image contains no gh client; it hands its own reader over as ctx["api"].
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    repository = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
+    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
+    read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
     seen = []
     for ref, commit in refs(a["channel"]):
         raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")

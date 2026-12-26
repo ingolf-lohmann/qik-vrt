@@ -531,6 +531,32 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
             "human_interventions": human, "bindings": states}
 
 
+def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | None, control: str | None,
+               source_head: str, now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None,
+               bindings: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Read-only view of the executor's own state for any surface (docs/QIKVRT_OPERATIVE_SITE_V1.md).
+
+    It uses the executor's selection functions, so a surface never decides itself. It
+    grants nothing: execution starts only through the existing workflow, whose claim
+    admits one owner by compare-and-swap."""
+    receipts = (state or {}).get("receipts", {})
+    ready = ready_items(items, receipts, now, nodes=nodes)
+    held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
+    return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
+            "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
+                        "phase": (state or {}).get("phase"), "writer_active": held},
+            "next_step": None if not ready else {
+                "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
+                "item_digest": backlog.item_digest(ready[0])},
+            "ready": [it["id"] for it in ready],
+            "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
+                             "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
+            "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
+                         for k, r in sorted(receipts.items())},
+            "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
+            "authority": False, "scheduler": False, "grants_execution": False}
+
+
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
           now: dt.datetime, origin: int | None = None, clock: bool = False) -> dict[str, Any]:
     owner = {"run_id": run_id, "run_attempt": attempt, "origin": origin, "claimed_at": iso(now)}
@@ -828,7 +854,7 @@ def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries"))
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
     parser.add_argument("--directory", type=Path, default=Path("/exchange"))
     args = parser.parse_args(argv)
     if args.step == "queries":   # regenerate the published capability queries (pure function of the registry)
@@ -846,6 +872,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
             items = all_items(ROOT)
+            if args.step == "project":   # read-only: writes neither the control ref nor a file
+                commit, state = read(control)
+                head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                print(json.dumps(projection(items, state, commit, head, now_utc()), indent=2, sort_keys=True, ensure_ascii=False))
+                return 0
             if args.step == "claim":
                 clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
                 if clock:
