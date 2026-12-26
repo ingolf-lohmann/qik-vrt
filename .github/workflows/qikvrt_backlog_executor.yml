@@ -77,6 +77,15 @@ jobs:
           QIKVRT_ORIGIN: ${{ inputs.origin || github.event.workflow_run.id }}
           QIKVRT_ROOT_EVENT: ${{ github.event.workflow_run.event }}
         run: python3 -B tools/qikvrt_megast_executor.py claim --directory "$RUNNER_TEMP/megast"
+      - name: Start a missing sentinel, so that the next due obligation has someone to start it
+        if: steps.claim.outputs.guard_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUARD_RUN: ${{ steps.claim.outputs.guard_run }}
+          GUARD_ATTEMPT: ${{ steps.claim.outputs.guard_attempt }}
+        run: >-
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_megast_sentinel.yml/dispatches" -f ref=main
+          -f "inputs[owner_run]=$GUARD_RUN" -f "inputs[owner_attempt]=$GUARD_ATTEMPT"
       - name: Start the sentinel, a run of its own that survives this one
         if: steps.claim.outputs.work == 'true'
         env:

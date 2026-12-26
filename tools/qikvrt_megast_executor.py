@@ -55,7 +55,7 @@ KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
 LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
-RETRY = dt.timedelta(hours=1)             # doubles per unsuccessful attempt, at most a week
+RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
 RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
@@ -157,7 +157,7 @@ class Control:
 
 def valid_state(state: Any) -> dict[str, Any]:
     if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
-            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "IDLE")
+            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "OPEN", "IDLE")
             or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
         raise Hold("CONTROL_STATE_INVALID")
     if state["phase"] == "CLAIMED":
@@ -213,7 +213,7 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> boo
 
 def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
     """When an unfulfilled receipt may be tried again at the earliest."""
-    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 10), RETRY_MAX)
+    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
     return parse_time(receipt["observed_at"]) + wait
 
 
@@ -365,6 +365,41 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:limit]
+
+
+def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                  nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
+    # ready_items at the end of time and on a clock tick: everything else that may run at all
+    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
+              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
+              else iso(next_attempt(receipts[it["id"]]))}
+             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
+                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
+    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+
+
+def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
+    """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
+    view = backlog.overlay(items, list(receipts.values()))
+    return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
+
+
+def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
+    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
+
+    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
+    _, state = read(control)
+    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
+        return None
+    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
+        return None
+    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
+    if any(run["status"] != "completed" for run in runs):
+        return None
+    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
+    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
 
 
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
@@ -533,22 +568,15 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
     receipts = (state or {}).get("receipts", {})
     ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
     view = backlog.overlay(items, list(receipts.values()))
-    chosen = {it["id"] for it in ready}
-    # ready_items at the end of time and on a clock tick: only the retry interval or the clock holds these back
-    waiting = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
-                "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
-                else iso(next_attempt(receipts[it["id"]]))}
-               for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
-                                     clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
     held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
     return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
             "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
-                        "phase": (state or {}).get("phase"), "writer_active": held},
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
             "next_step": None if not ready else {
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
-            "waiting": sorted(waiting, key=lambda w: (w["not_before"] or "", w["id"])),
+            "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
                              "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
@@ -609,7 +637,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
-        following["phase"] = "IDLE"
+        following["phase"] = resting_phase(items, state["receipts"])
     commit = write(control, before, following)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
@@ -829,7 +857,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
     failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE", "failures": failures,
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
+                                   "phase": resting_phase(items, receipts), "failures": failures,
                                    "receipts": receipts})
     more = bool(ready_items(items, receipts, now))
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
@@ -905,9 +934,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
                                clock=clock)
                 result["repository"] = repository
+                guard = None if result["work"] else unguarded(control, items, now_utc())
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),
-                          main_head=result.get("main_head") or head)
+                          main_head=result.get("main_head") or head,
+                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)

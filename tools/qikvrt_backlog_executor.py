@@ -32,6 +32,7 @@ import importlib.util
 import itertools
 import json
 import os
+import re
 import pathlib
 import socket
 import ssl
@@ -594,9 +595,16 @@ def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> d
             "reply": {"where": f"a branch under {holder['channel']}/ carrying {REPLY_DIR}/{binding['id']}.json",
                       "schema": REPLY_SCHEMA,
                       "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence"]},
+            **({"reply_comment": {"where": f"a fenced json block in a comment on issue #{holder['comment_channel']['issue']}",
+                                  "author_user_id": holder["comment_channel"]["user_id"],
+                                  "via_app": holder["comment_channel"]["app"]}}
+               if holder.get("comment_channel") else {}),
             "forbidden": ["credential values", "copying the binding to another node"]}
-    return dict(body, query_sha256=hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
-                                                              separators=(",", ":")).encode()).hexdigest())
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    out = dict(body, query_sha256=digest)
+    if holder.get("comment_channel"):
+        out["comment_channel"] = dict(holder["comment_channel"])
+    return out
 
 
 def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -621,7 +629,8 @@ def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
             "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
             "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
             "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
-                            "query_sha256": q["query_sha256"]},
+                            "query_sha256": q["query_sha256"],
+                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {})},
             "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
 
 
@@ -673,17 +682,71 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
         except ValueError:
             seen.append({"ref": ref, "commit": commit, "invalid": "JSON"})
             continue
-        if not (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
-                and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
-                and reply.get("query_sha256") == a["query_sha256"]
-                and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)):
+        if not _is_bound(reply, a):
             seen.append({"ref": ref, "commit": commit, "invalid": "SHAPE_OR_QUERY_BINDING"})
             continue
-        return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
-                "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"],
-                             "ref": ref, "commit": commit, "reply_sha256": hashlib.sha256(raw).hexdigest(),
-                             "evidence": str(reply.get("evidence", ""))[:400]}}
-    return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": {"inspected": seen}}
+        return _bound_reply(reply, raw, {"ref": ref, "commit": commit})
+    channel = a.get("comment_channel")
+    if not channel:
+        return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL",
+                "findings": {"inspected": seen, "human_required": False}}
+    # Owner 26.12.2026 14:21: an absent reply is the subject of recovery, not proof that a
+    # human is needed. The holder may be unable to write its branch channel (Codex: push=false)
+    # while it is active on a declared comment channel bound to its exact identity.
+    comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
+        lambda issue: _issue_comments(issue, repository, api))
+    own, last = 0, None
+    for c in comments(int(channel["issue"])):
+        user = c.get("user") or {}
+        app = c.get("performed_via_github_app") or {}
+        if user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]:
+            continue    # anyone else, the Authority's own sessions included, cannot answer for the holder
+        own += 1
+        last = max(filter(None, (last, c.get("updated_at") or c.get("created_at"))), default=None)
+        for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
+            try:
+                reply = json.loads(block)
+            except ValueError:
+                continue
+            if _is_bound(reply, a):
+                return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
+    diagnosis = {"inspected": seen, "human_required": False,
+                 "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
+    if own:
+        diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
+        return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}
+    diagnosis["next"] = "no activity of the holder on any declared channel; qualify the holder's reachability"
+    return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": diagnosis}
+
+
+_JSON_BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
+
+
+def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
+    return (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
+            and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
+            and reply.get("query_sha256") == a["query_sha256"]
+            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool))
+
+
+def _bound_reply(reply: Mapping[str, Any], raw: bytes, where: Mapping[str, Any]) -> dict[str, Any]:
+    return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+            "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"], **where,
+                         "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                         "evidence": str(reply.get("evidence", ""))[:400]}}
+
+
+def _issue_comments(issue: int, repository: str, api: Callable[[str], Any], pages: int = 30) -> list[Mapping[str, Any]]:
+    """All comments of one issue. A failed read is raised: an unreadable channel is not an absent answer."""
+    out: list[Mapping[str, Any]] = []
+    for page in range(1, pages + 1):
+        batch = api(f"repos/{repository}/issues/{issue}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise RuntimeError(f"issue {issue} comments: unexpected reply")
+        out.extend(c for c in batch if isinstance(c, dict))
+        if len(batch) < 100:
+            return out
+    return out
 
 
 def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
