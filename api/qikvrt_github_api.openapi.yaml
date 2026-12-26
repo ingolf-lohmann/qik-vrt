@@ -311,7 +311,7 @@ paths:
                 schema: { type: string, enum: [qikvrt-ruleset-authority-rest/v1] }
                 request_id: { type: string, pattern: '^[A-Za-z0-9_.=-]{1,128}$' }
                 expected_main_sha: { type: string, pattern: '^[0-9a-f]{40}$' }
-                writer_version: { type: string, enum: [legacy-v1, lifecycle-v2, app-renewal-v3, principal-review-v4] }
+                writer_version: { type: string, enum: [legacy-v1, lifecycle-v2, app-renewal-v3, principal-review-v4, gate-observed-test-v5] }
                 effect_accepted: { type: boolean, enum: [true] }
       responses:
         '202': { description: Original dispatch retained; inspect handler_result. Execution, protection, merge and delivery remain unverified. }
@@ -339,7 +339,7 @@ paths:
       parameters:
         - { name: request_id, in: query, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_.=-]{1,128}$' } }
         - { name: expected_main_sha, in: query, required: true, schema: { type: string, pattern: '^[0-9a-f]{40}$' } }
-        - { name: writer_version, in: query, required: true, schema: { type: string, enum: [legacy-v1, lifecycle-v2, app-renewal-v3, principal-review-v4] } }
+        - { name: writer_version, in: query, required: true, schema: { type: string, enum: [legacy-v1, lifecycle-v2, app-renewal-v3, principal-review-v4, gate-observed-test-v5] } }
         - { name: run_id, in: query, required: false, schema: { type: string, pattern: '^[1-9][0-9]{0,31}$' } }
       responses:
         '200': { description: Scoped Ruleset postcondition verified; mutation attribution, native review, merge and release remain separate. }
@@ -513,6 +513,9 @@ paths:
         principal-review-v4:
           workflow_blob_sha: 3b9396f4b6415baff047526bd6ecb193f606863e
           ruleset_post_sha256: 59b80123aee14fd0f82a0af8a7e3265a2a5782f786785cf09be35f251b9c6999
+        gate-observed-test-v5:
+          workflow_blob_sha: 0be9dc229fca87559796bdede0d7d4cfc2f94c9b
+          ruleset_post_sha256: 3f797f79d41cbcaa51d07b9f7ec84ebf1be96e9558683b118cd30fdd541b029c
       parameters:
         - name: owner
           in: path
