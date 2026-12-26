@@ -9,7 +9,7 @@
    "id": "Q:github-release-publication:codex",
    "binding": "github-release-publication",
    "establishes": "needs_release_publisher",
-   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "operation": "replace the description of the published GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt by a reference to release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md, with the node's own, already authorized identity; tag, commit and files stay unchanged",
    "peer": "codex",
    "channel": "communication/codex",
    "reply": {
@@ -29,7 +29,7 @@
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "195139020112778bd1bbd3d7b4d958931d29c04d152db44c2a79b47a6bd12a18"
+   "query_sha256": "1b40979f15392d4a94498e12d7d84777dadeef885fa81dd8f5d9b817c7b22189"
   },
   {
    "schema": "qikvrt_capability_query_v1",

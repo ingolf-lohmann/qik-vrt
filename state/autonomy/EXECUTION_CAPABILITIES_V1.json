@@ -204,7 +204,7 @@
   {
    "id": "github-release-publication",
    "establishes": "needs_release_publisher",
-   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "operation": "replace the description of the published GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt by a reference to release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md, with the node's own, already authorized identity; tag, commit and files stay unchanged",
    "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
    "holders": [
     {
