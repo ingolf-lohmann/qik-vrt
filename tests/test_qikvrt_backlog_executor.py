@@ -237,7 +237,31 @@ class NodeReadback(unittest.TestCase):
         self.assertEqual(r["state"], "DONE")
 
     def test_real_registry_is_discovered(self):
-        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY", "MIRROR"})
+        # Owner 26.12.2026: Goldkelch/qik-vrt is recorded as failed (rule of 16.10.2026); its role stays as history.
+        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY"})
+        failed = X.failed_nodes(ROOT)
+        self.assertEqual(set(failed), {"MIRROR"})
+        self.assertEqual(failed["MIRROR"]["repository"], "Goldkelch/qik-vrt")
+        self.assertTrue(failed["MIRROR"]["evidence"])
+
+    def test_a_failed_node_is_reported_not_read(self):
+        table = {"a/qik-vrt": (200, 200)}
+        item = I("O7", capability="needs_unproxied_vantage", handler="node_readback", args={})
+        failed = {"MIRROR": {"repository": "b/qik-vrt", "since": "2026-10-15", "evidence": ["404 everywhere"]}}
+        r = X.run_loop([item], [], dict(ctx(), nodes={"AUTHORITY": "a/qik-vrt"}, failed_nodes=failed, http=self.http(table)))[0]
+        self.assertEqual((r["state"], r["cause"]), ("DONE", "ALL_REGISTERED_NODES_OBSERVED"))
+        self.assertEqual(r["findings"]["failed_nodes"], failed)
+
+    def test_a_failure_mark_without_evidence_does_not_retire_a_node(self):
+        import json as _json, tempfile, shutil
+        tmp = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp)
+        for rel in ("tools/qikvrt_workflow_executor.py", "policy/CANONICAL_UPSTREAM_REMOTE_V1.json"):
+            (tmp / rel).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ROOT / rel, tmp / rel)
+        policy = _json.loads((tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").read_text())
+        policy["mirror"]["failure_evidence"] = []
+        (tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").write_text(_json.dumps(policy))
+        self.assertEqual(X.failed_nodes(tmp), {})
+        self.assertIn("MIRROR", X.registered_nodes(tmp))
 
 
 class Wiring(unittest.TestCase):
