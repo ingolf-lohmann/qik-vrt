@@ -87,7 +87,8 @@ die Wiederaufnahme ohne Eingriff.
 Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
 Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
 Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
-geschrieben. Erfolglose Versuche warten 1, 2, 4 … Stunden, höchstens eine Woche.
+geschrieben. Erfolglose Versuche warten 1, 2, 4 … Minuten, höchstens eine Woche
+(Owner, 26.12.2026; vorher ab einer Stunde).
 
 Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
 Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,
