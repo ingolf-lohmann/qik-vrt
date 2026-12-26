@@ -127,3 +127,12 @@ test('only POST is accepted on the dispatch route', async t => {
   assert.equal((await call(url, {method: 'GET'})).status, 405);
   assert.equal(gh.calls.length, 0);
 });
+
+test('the edge matches paths without case; the server does not, so /API/... never dispatches', async t => {
+  const gh = github(); const url = await start(t, {token: 'x', fetch: gh.fetch});
+  const raw = body(), path = '/API/mesh-work/executor-dispatch';
+  const r = await fetch(url + path, {method: 'POST', headers: {'content-type': 'application/json', 'x-qikvrt-mesh-node': peers[0].node_id,
+    'x-qikvrt-replication-signature': replicationSignature(raw, 'POST', path, secret)}, body: raw});
+  assert.equal(r.status, 405);
+  assert.equal(gh.calls.length, 0);
+});

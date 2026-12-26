@@ -58,9 +58,31 @@ bei geschlossener Site weiter.
   Ohne sie antwortet die Route `EXECUTOR_DISPATCH_NOT_CONFIGURED`.
 - Die Antwort ist kein Ergebnis (`effect_ack_done: false`); das Ergebnis ist das Receipt im Steuer-Ref (Regel 4).
 
-Nicht Teil des Quellstands und nicht durch die bestehende Delegation gedeckt (`deployment_to_an_external_runtime`): die
-Bereitstellung auf dem Host, die Hinterlegung des Tokens und die Freigabe dieser einen Route an der öffentlichen Kante
-(`deploy/universal-terminal/Caddyfile` weist Schreibzugriffe bisher mit 405 ab).
+**Owner-Autorisierung, 26.12.2026, 05:27 MEZ (Chat mit Claude, Mirror), wörtlich:** „Ich autorisiere die produktive Umsetzung von P2 in der bestehenden QIK-VRT-Infrastruktur, in den genannten Berechtigungsgrenzen, unter Single-Writer, Lease, Fencing, CAS und unabhängiger EAP/EMP-Prüfung!“
+
+Berechtigungsgrenzen dazu: Bereitstellung nur auf dem bestehenden autorisierten Host; serverseitiges Token mit genau
+`actions: write` auf `ingolf-lohmann/qik-vrt`; Site-Peer ausschließlich mit `grants: ["executor:dispatch"]`; an der
+öffentlichen Kante nur diese eine Route, alle anderen Schreibzugriffe bleiben 405.
+
+Umgesetzt im Quellstand:
+
+- Öffentliche Kante (`runtime/self-host/vps-install.sh` und `deploy/universal-terminal/Caddyfile`): genau
+  `POST /api/mesh-work/executor-dispatch` wird durchgereicht; jeder andere Schreibzugriff und jede andere Methode auf dieser
+  Route ergeben 405. Mit Caddy 2.10.0 validiert und gegen einen Stub geprüft. Caddy vergleicht Pfade ohne Groß-/Kleinschreibung;
+  der Monitor nicht, `/API/...` ergibt dort 405.
+- `docs/monitor/self-host.mjs` reicht `executor_dispatch_token_file` aus der privaten Konfiguration als Dateipfad weiter; der
+  Server liest das Token selbst und weist eine Datei ab, die nicht nur dem Eigentümer gehört.
+- Eintrag des Site-Peers in der privaten Host-Konfiguration (`mesh_work_peers`), ohne Schlüssel im Repository:
+  `{"node_id": "site:cognition-workspace", "repository": "ingolf-lohmann/qik-vrt", "secret_file": "<Pfad, 0600>", "grants": ["executor:dispatch"]}`.
+
+Offen, in dieser Reihenfolge (Backlog `P2`):
+
+1. Ein neues, zugelassenes S1-Containerpaket mit diesem Monitor: Der Host betreibt nicht `main`, sondern das gepinnte Paket
+   aus `runtime/self-host/CONTAINER_CARRIER.json`.
+2. Authentifizierter Host-Zugang (`R3`–`R3.6`) und Ausführung von `vps-install.sh` auf dem bestehenden VPS (`O2`).
+3. Token mit genau `actions: write` auf diesem Repository und Peer-Schlüssel der Site, beide als Dateien nur für den
+   Eigentümer auf dem Host; die Site erhält ihren Schlüssel über `S3`.
+4. Abnahme `S10`: ein von der Site ausgelöster Lauf, dessen Receipt im Steuer-Ref unabhängig zurückgelesen wird.
 
 
 
