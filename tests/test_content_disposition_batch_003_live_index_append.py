@@ -25,9 +25,11 @@ class T(unittest.TestCase):
         m.validate_live_index(self.index)
         m.validate_source_blobs()
         result = m.verify()
+        # All 19 subjects have been dispositioned since; the dispatch test binds every earlier stage.
+        self.assertEqual(m.projection_stage(), m.STAGE_FINAL_CORPUS)
         self.assertEqual(
             result["state"],
-            "BATCH_003_DISPATCH_STATUS_PROJECTION_CURRENT",
+            "ALL_19_SUBJECTS_DISPOSITIONED_PROOF_CORPUS_VERIFIED_PUBLICATION_NOT_AUTHORIZED",
         )
         self.assertNotIn(m.LIVE_INDEX, m.EXPECTED_SOURCE_BLOBS)
 
