@@ -43,6 +43,13 @@ AUTHORITATIVE_EFFECTS = frozenset({
 })
 READ_ONLY_EFFECTS = frozenset({"OBSERVE", "DIAGNOSE", "RECOVER", "PLAN"})
 
+
+class ReceiptLaunderingError(ValueError):
+    """Raised when a shared-reference receipt cannot be established from authenticated
+    EAP/EMP source evidence and a caller instead tries to supply the binding directly.
+    Fail-closed: a receipt is never built from caller-asserted authority, work-unit or
+    issuance that the independently-read-back event does not substantiate."""
+
 _REQUIRED_FIELDS = ("schema", "participant_id", "participant_kind", "issuer_id",
                     "rule_version", "rule_digest", "authority_head", "authority_tree",
                     "source_refs", "issued_at", "work_unit_id",
@@ -149,19 +156,76 @@ def from_eap_receipt(eap_receipt: Mapping[str, Any], emp_receipt: Mapping[str, A
     persisted) and RECEIVED (independent readback); only an EMP/effect receipt
     with effect_ack_done supplies APPLIED. A delivery receipt alone is never
     application. The issuer is the EAP principal/ledger, independent of the
-    participant, so a participant cannot self-certify through its own submission."""
+    participant, so a participant cannot self-certify through its own submission.
+
+    Anti-laundering (issue #928 review defect 1): the work-unit and issuance
+    bindings are ESTABLISHED FROM the independently-read-back EAP event and the
+    matching EMP effect receipt, never copied from caller fiat. The caller-supplied
+    work_unit_id is an EXPECTATION checked against the authenticated evidence; a
+    mismatch, or applied-without-authenticated-effect, is rejected fail-closed with
+    ReceiptLaunderingError. authority_head/authority_tree are a separate measurement
+    not carried by the EAP event; they are recorded for the gate, which re-checks
+    them against the live authority context (AUTHORITY_BOUND) rather than trusting
+    the caller, so they cannot be laundered into an admission either."""
+    # The independently-read-back event is the authenticated source. Without it
+    # there is no evidence to establish any binding from: fail closed.
+    event = eap_receipt.get("durable_readback")
+    eap_request_id = eap_receipt.get("request_id")
+    if (not isinstance(event, Mapping) or not isinstance(eap_request_id, str) or not eap_request_id
+            or not isinstance(event.get("payload_digest"), str)
+            or not isinstance(event.get("ledger_digest"), str)
+            or not isinstance(event.get("id"), str)):
+        raise ReceiptLaunderingError("EAP receipt lacks an independently-read-back event; "
+                                     "no authenticated evidence to establish a binding from")
     delivered = eap_receipt.get("durable_persisted") is True
     received = eap_receipt.get("independent_sqlite_readback") is True
-    applied = bool(emp_receipt) and emp_receipt.get("effect_ack_done") is True
+    # APPLIED requires an EMP effect receipt bound by COMPLETE causal identity to the
+    # same request as this EAP delivery (same principal + request_id), with the effect
+    # actually acknowledged done. An EMP for another obligation (defect 2) or a caller
+    # assertion never establishes application.
+    applied = False
+    authenticated_work_unit = None
+    if emp_receipt is not None:
+        if (emp_receipt.get("principal") != participant_id
+                or emp_receipt.get("request_id") != eap_request_id):
+            raise ReceiptLaunderingError(
+                "EMP effect receipt does not bind the same principal+request as the EAP "
+                "delivery; cross-obligation evidence cannot establish application")
+        authenticated_work_unit = emp_receipt.get("work_unit_id")
+        applied = emp_receipt.get("effect_ack_done") is True
+    # The work-unit is taken FROM the authenticated effect when one exists. When no
+    # effect receipt exists (delivery-only), the EAP event carries no work-unit, so a
+    # work-unit claim cannot be authenticated and APPLIED stays false; the caller value
+    # is recorded only as an unauthenticated expectation for the gate's WORK_UNIT_BOUND
+    # check against the live context. A caller value that contradicts an authenticated
+    # effect is laundering and is rejected.
+    if authenticated_work_unit is not None:
+        if work_unit_id is not None and str(work_unit_id) != str(authenticated_work_unit):
+            raise ReceiptLaunderingError(
+                f"caller work_unit_id {work_unit_id!r} contradicts the authenticated "
+                f"effect work_unit_id {authenticated_work_unit!r}")
+        bound_work_unit = authenticated_work_unit
+        work_unit_authenticated = True
+    else:
+        bound_work_unit = work_unit_id
+        work_unit_authenticated = False
     # The independent issuer is the EAP LEDGER (which durably persisted and
     # independently read the event back), never the submitting principal -- the
     # principal is the participant, so using it would be self-certification.
+    issuer_id = eap_receipt.get("ledger_id") or event["id"].split(":", 1)[0] or "qikvrt-eap-ledger"
     return {"schema": RECEIPT_SCHEMA, "participant_id": participant_id,
             "participant_kind": participant_kind,
-            "issuer_id": eap_receipt.get("ledger_id") or "qikvrt-eap-ledger",
+            "issuer_id": issuer_id,
             "rule_version": rule_version, "rule_digest": rule_digest,
             "authority_head": authority_head, "authority_tree": authority_tree,
-            "source_refs": list(source_refs), "issued_at": issued_at, "work_unit_id": work_unit_id,
+            "source_refs": list(source_refs), "issued_at": issued_at,
+            "work_unit_id": bound_work_unit, "work_unit_authenticated": work_unit_authenticated,
+            # Authenticated provenance anchors, carried so any verifier can re-bind the
+            # receipt to the independently-read-back event instead of trusting its fields.
+            "eap_request_id": eap_request_id,
+            "eap_ledger_event_id": event["id"],
+            "eap_payload_digest": event["payload_digest"],
+            "eap_ledger_digest": event["ledger_digest"],
             "delivered": delivered, "received": received, "applied": applied}
 
 

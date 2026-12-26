@@ -16,9 +16,18 @@ CODEOWNERS = "* @ingolf-lohmann\n"
 
 # Real-shaped EAP delivery receipts (delivery + independent readback) and an EMP
 # effect receipt (effect applied) -- cf. qikvrt_eap_mirror_client.verify_receipt.
-EAP = [{"principal": "node-a", "durable_persisted": True, "independent_sqlite_readback": True},
-       {"principal": "ingolf-lohmann", "durable_persisted": True, "independent_sqlite_readback": False}]
-EMP = [{"principal": "node-a", "effect_ack_done": True}]
+EAP = [{"principal": "node-a", "request_id": "req-a", "ledger_id": "qikvrt-eap-ledger",
+        "durable_persisted": True, "independent_sqlite_readback": True,
+        "durable_readback": {"id": "qikvrt-eap-ledger:1",
+                             "payload_digest": "sha256:" + "a" * 64, "ledger_digest": "sha256:" + "b" * 64}},
+       {"principal": "ingolf-lohmann", "request_id": "req-i", "ledger_id": "qikvrt-eap-ledger",
+        "durable_persisted": True, "independent_sqlite_readback": False,
+        "durable_readback": {"id": "qikvrt-eap-ledger:2",
+                             "payload_digest": "sha256:" + "c" * 64, "ledger_digest": "sha256:" + "d" * 64}}]
+# The EMP effect receipt carries the COMPLETE causal identity (principal + request_id +
+# work_unit_id) of the obligation, not just the principal, so it can only satisfy the
+# application of its own obligation.
+EMP = [{"principal": "node-a", "request_id": "req-a", "work_unit_id": "WU", "effect_ack_done": True}]
 
 
 def binding():

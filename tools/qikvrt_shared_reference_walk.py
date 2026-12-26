@@ -31,6 +31,14 @@ import qikvrt_shared_reference_admission as admission
 PARTICIPATION_SCHEMA = "qikvrt_shared_reference_participation_v1"
 
 
+class MandatoryTraversalError(RuntimeError):
+    """Raised by require_participation when a productive writer tries to apply an
+    authoritative effect without a durable, tamper-evident, admitted traversal record
+    for the exact effect being applied (issue #928 review defect 3). The existence of
+    enforce_authoritative_effect() is not enough on its own; this guard makes the
+    traversal MANDATORY at the writer's call site -- no admitted record, no effect."""
+
+
 def _record_digest(record: Mapping[str, Any]) -> str:
     body = {k: v for k, v in record.items() if k != "record_digest"}
     return "sha256:" + hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -99,6 +107,53 @@ def enforce_authoritative_effect(effect_kind: str, prior_admission: tuple[bool, 
     return {"admitted": admitted, "verdict": verdict,
             "prior_admission": {"admitted": prior_ok, "verdict": prior_verdict},
             "shared_reference": walk}
+
+
+def require_participation(ledger_path: str, participant_id: str, effect_kind: str,
+                          ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Mandatory traversal guard for the productive writer (issue #928 review defect 3).
+
+    The writer MUST call this immediately before applying an authoritative effect.
+    It fail-closed RAISES MandatoryTraversalError unless the durable participation
+    ledger holds a tamper-evident record that:
+      - is intact (its digest recomputes), so it was not forged or edited after the fact,
+      - was ADMITTED, and
+      - matches the EXACT effect about to be applied: the same participant, effect_kind,
+        authority HEAD/TREE and work_unit_id as the live decision context.
+    Because the only way to obtain such a record is to have walked walk_admission and
+    had it admit and persist, the traversal cannot be bypassed: a writer that skips the
+    shared-reference walk has no matching record and is refused. Read-only on the ledger.
+
+    Read-only effects need no receipt and are never gated here; the guard admits them."""
+    if effect_kind in admission.READ_ONLY_EFFECTS:
+        return {"required": False, "effect_kind": effect_kind}
+    want = {
+        "participant_id": participant_id,
+        "effect_kind": effect_kind,
+        "authority_head": ctx.get("authority_head"),
+        "authority_tree": ctx.get("authority_tree"),
+        "work_unit_id": ctx.get("work_unit_id"),
+    }
+    try:
+        with open(ledger_path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        raise MandatoryTraversalError(
+            f"no participation ledger at {ledger_path!r}; the writer has not traversed "
+            f"the shared-reference admission path for {effect_kind} on {want['work_unit_id']!r}")
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if (verify_participation_record(rec) and rec.get("admitted") is True
+                and all(rec.get(k) == v for k, v in want.items())):
+            return {"required": True, "satisfied_by": rec["record_digest"], **want}
+    raise MandatoryTraversalError(
+        "no intact, admitted participation record matches this authoritative effect "
+        f"({want}); refusing to apply it -- the shared-reference traversal is mandatory")
 
 
 def verify_participation_record(record: Mapping[str, Any]) -> bool:

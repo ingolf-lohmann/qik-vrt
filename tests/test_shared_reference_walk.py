@@ -68,15 +68,19 @@ class AdmissionWalk(unittest.TestCase):
             self.assertFalse(W.verify_participation_record(rec))
 
     def test_eap_emp_binding_enforces_delivery_is_not_application(self):
-        eap = {"principal": "ledger-authority", "durable_persisted": True, "independent_sqlite_readback": True}
+        eap = {"principal": "claude-session-7", "request_id": "req-7", "ledger_id": "qikvrt-eap-ledger",
+               "durable_persisted": True, "independent_sqlite_readback": True,
+               "durable_readback": {"id": "qikvrt-eap-ledger:7",
+                                    "payload_digest": "sha256:" + "a" * 64, "ledger_digest": "sha256:" + "b" * 64}}
         # EAP delivery receipt only, no EMP -> delivered+received but NOT applied -> refused
         delivery_only = A.from_eap_receipt(eap, None, participant_id="claude-session-7", participant_kind="ARTIFICIAL",
                                            rule_version=1, rule_digest=DIGEST, authority_head="a" * 40,
                                            authority_tree="t" * 40, work_unit_id="WU", issued_at="2026-12-25T11:59:30Z",
                                            source_refs=["AI"])
         self.assertFalse(W.walk_admission(PART, "MERGE", delivery_only, ctx())["admitted"])
-        # with an EMP effect receipt -> applied -> admitted
-        applied = A.from_eap_receipt(eap, {"effect_ack_done": True}, participant_id="claude-session-7",
+        # with an EMP effect receipt bound by complete causal identity -> applied -> admitted
+        emp = {"principal": "claude-session-7", "request_id": "req-7", "work_unit_id": "WU", "effect_ack_done": True}
+        applied = A.from_eap_receipt(eap, emp, participant_id="claude-session-7",
                                      participant_kind="ARTIFICIAL", rule_version=1, rule_digest=DIGEST,
                                      authority_head="a" * 40, authority_tree="t" * 40, work_unit_id="WU",
                                      issued_at="2026-12-25T11:59:30Z", source_refs=["AI"])

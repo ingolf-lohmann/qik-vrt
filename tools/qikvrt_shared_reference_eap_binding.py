@@ -57,9 +57,19 @@ def enrich_inventory(mesh_index: Mapping[str, Any] | None, codeowners_text: str 
                                           participant_status_from_eap(eap_receipts, emp_receipts))
 
 
-def _emp_for(principal: str, emp_receipts: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+def _emp_for(principal: str, request_id: Any, work_unit_id: Any,
+             emp_receipts: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    """Match an EMP effect receipt by COMPLETE causal identity -- principal AND the
+    exact request_id AND the exact work_unit_id of the obligation being acted on --
+    never by principal alone (issue #928 review defect 2). Matching by principal
+    alone let an unrelated completed effect of the same participant satisfy the
+    application condition (cross-obligation replay); the full-identity match closes
+    that. request_id/work_unit_id must be present to match at all (fail-closed)."""
+    if not request_id or not work_unit_id:
+        return None
     for e in emp_receipts:
-        if e.get("principal") == principal and e.get("effect_ack_done") is True:
+        if (e.get("principal") == principal and e.get("request_id") == request_id
+                and e.get("work_unit_id") == work_unit_id and e.get("effect_ack_done") is True):
             return e
     return None
 
@@ -75,7 +85,7 @@ def record_applications(eap_receipts: Sequence[Mapping[str, Any]],
     results = []
     for r in eap_receipts:
         principal = r.get("principal")
-        emp = _emp_for(principal, emp_receipts)
+        emp = _emp_for(principal, r.get("request_id"), binding["work_unit_id"], emp_receipts)
         receipt = admission.from_eap_receipt(
             r, emp, participant_id=principal, participant_kind=binding.get("participant_kind", "ARTIFICIAL"),
             rule_version=binding["rule_version"], rule_digest=binding["rule_digest"],
