@@ -22,7 +22,7 @@ jobs:
   select:
     if: >-
       github.ref == 'refs/heads/main' &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 90 # may wait for GitHub's hourly allowance
     permissions:
