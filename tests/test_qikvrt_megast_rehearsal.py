@@ -7,10 +7,7 @@ import datetime as dt
 import shutil
 import unittest
 
-try:
-    import yaml
-except ImportError:  # the required test runs without third-party packages
-    yaml = None
+import yaml
 
 from tests.test_qikvrt_megast_executor import DIGEST, IMAGES, MAIN, T0, Memory
 from tools import qikvrt_megast_effect_management as E
@@ -297,7 +294,6 @@ class Rehearsal(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_the_sentinel_is_a_run_of_its_own_and_cannot_write_the_state(self):
         text = (WORKFLOWS / "qikvrt_megast_sentinel.yml").read_text()
         data = yaml.safe_load(text)
@@ -313,7 +309,6 @@ class Wiring(unittest.TestCase):
                            S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60, S.STAY + sum(M.OUTWAIT))
 
-    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_a_clock_tick_outwaits_an_exhausted_hour(self):
         self.assertGreaterEqual(sum(M.OUTWAIT), 3600)
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
