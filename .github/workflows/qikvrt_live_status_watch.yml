@@ -68,7 +68,7 @@ jobs:
           EVENT_PR: ${{ github.event_name == 'workflow_dispatch' && inputs.pr || github.event.pull_request.number || github.event.issue.number }}
           WATCH_WORKFLOW: QIKVRT live status watch
           MARKER: '<!-- qikvrt-live-status-watch -->'
-          MAX_CYCLES: "12"
+          WATCH_SECONDS: "55"
           GOVERNANCE_STATUS_CONTEXT: QIKVRT required code-owner review
         run: |
           set -euo pipefail
@@ -95,6 +95,8 @@ jobs:
 
           state_signature=""
           cycle=0
+          waited=0
+          gap=5 # widening wait within WATCH_SECONDS; a changed state narrows it again
           while :; do
             cycle=$((cycle + 1))
             subject="$(gh api "repos/$REPOSITORY/pulls/$pr")"
@@ -181,7 +183,7 @@ jobs:
           - Repository: \`$REPOSITORY\`
           - Branch: \`$branch\`
           - Exact PR HEAD: \`$head\`
-          - Observation cycle: \`$cycle/$MAX_CYCLES\`
+          - Observation cycle: \`$cycle\` (after \`${waited}s\` of at most \`${WATCH_SECONDS}s\` waiting)
           - Observed at: \`$now\`
           - Active external runs: \`$active_count\`
 
@@ -210,10 +212,14 @@ jobs:
                 echo 'Workflow success and completed-step percentages are execution telemetry only.'
               } >> "$GITHUB_STEP_SUMMARY"
               state_signature="$signature"
+              gap=5
             fi
 
-            if [ "$active_count" -eq 0 ] || [ "$cycle" -ge "$MAX_CYCLES" ]; then
+            if [ "$active_count" -eq 0 ] || [ "$waited" -ge "$WATCH_SECONDS" ]; then
               break
             fi
-            sleep 5
+            if [ $((waited + gap)) -gt "$WATCH_SECONDS" ]; then gap=$((WATCH_SECONDS - waited)); fi
+            sleep "$gap"
+            waited=$((waited + gap))
+            gap=$((gap * 2))
           done

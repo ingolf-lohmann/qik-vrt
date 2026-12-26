@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 from typing import Any, Mapping
 
 SCHEMA = "qikvrt_fenced_writer_control_v1"
@@ -114,6 +115,33 @@ def _control_commit(api: Any, *, prior_sha: str | None, base: str,
         [x.get("sha") for x in observed.get("parents", [])] != [parent]):
         raise FenceBlocked("CONTROL_COMMIT_READBACK_MISMATCH")
     return sha
+
+
+def _refusal(journal: pathlib.Path) -> dict[str, Any] | None:
+    """What GitHub answered to this exact acquire's updateRefs call, read
+    from its own journal. A CAS conflict, a missing permission and an empty
+    quota all end as CLAIM_REJECTED; only the answer tells them apart."""
+    try:
+        response = json.loads((journal / "response.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(response, dict):
+        return None
+    try:
+        body = json.loads(response.get("stdout") or "")
+    except (ValueError, TypeError):
+        body = None
+    errors = body.get("errors") if isinstance(body, dict) else None
+    errors = [e for e in errors if isinstance(e, dict)] if isinstance(errors, list) else []
+    types = sorted({str(e.get("type") or "UNTYPED") for e in errors})
+    message = str(errors[0].get("message") or "") if errors else ""
+    if not message:
+        message = str(response.get("stderr") or response.get("transport_error") or "")
+    if not types:
+        lowered = message.lower()
+        types = ["RATE_LIMITED"] if "rate limit" in lowered else (
+            ["TRANSPORT"] if response.get("transport_error") else ["UNTYPED"])
+    return {"error_types": types, "message": " ".join(message.split())[:240]}
 
 
 def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
@@ -241,15 +269,24 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         state = "ATTEMPT_READBACK_MISMATCH"
     else:
         state = "CLAIM_STATE_INCONSISTENT"
+    refusal = _refusal(journal) if ambiguous else None
     if ambiguous:
         api.record_once(journal / "readback.json", {
             "operation_id": operation, "state": state, "errors": errors,
             "control_sha": current[0] if current else None, "control_matches": control_ok,
             "attempt_ref": attempt_ref, "attempt": attempt, "automatic_retry": False,
             "refs_match": refs_ok, "refs": {key: created[key][0] for key in created},
+            "refusal": refusal,
         })
     if state != "CLAIMED":
-        raise FenceBlocked(state)
+        blocked = FenceBlocked(state)
+        blocked.journal = journal  # exact acquire attempt, for cause-bound callers
+        blocked.cause = ",".join(refusal["error_types"]) if refusal else None
+        if refusal:
+            # The journal dies with the runner; the log line is what remains.
+            print(f"writer-fence: {state}; GitHub answered {blocked.cause}: "
+                  f"{refusal['message']}", file=sys.stderr)
+        raise blocked
     return {"writer_claim": record, "control_sha": control_sha,
             "fencing_epoch": epoch, "attempt_ref": attempt_ref,
             "lease_expires_at": record["lease_expires_at"]}

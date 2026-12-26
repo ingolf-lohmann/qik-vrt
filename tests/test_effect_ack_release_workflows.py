@@ -712,6 +712,13 @@ class GeneralCITestedSubjectTests(unittest.TestCase):
                 self.assertIn('test "$(git rev-parse --verify HEAD^{commit})" = "$EXPECTED_HEAD"', block)
                 self.assertIn('test "$(git rev-parse --verify HEAD^{tree})" = "$EXPECTED_TREE"', block)
 
+    def test_only_a_run_that_may_sign_shares_the_signing_place(self):
+        block = GENERAL_CI.read_text().split("\n  amo_unlisted:\n", 1)[1].split("\n  s1_firefox_extension:\n", 1)[0]
+        group = next(line for line in block.splitlines() if line.strip().startswith("group:"))
+        self.assertIn("inputs.amo_sign_unlisted", group)
+        self.assertIn("refs/heads/integration/515-519-521-522-20261012-eceb9b63", group)
+        self.assertIn("&& 'standard-1.1.0' || format('run-{0}', github.run_id)", group)
+
     def test_successful_complete_gate_reuse_requires_the_same_clean_subject_and_checker(self):
         # Execute the actual production branch against real Git refs. The
         # controlled integrity checker exercises its success/failure boundary;

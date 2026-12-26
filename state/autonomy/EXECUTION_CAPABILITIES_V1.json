@@ -1,0 +1,223 @@
+{
+ "schema": "qikvrt_execution_capabilities_v1",
+ "owner": "Ingolf Lohmann",
+ "purpose": "Execution nodes, their authorization, observed reachability and the backlog capabilities they provide. The virtual Mega ST selects an obligation when an authorized node that provides its capability is reachable; execution still passes the exclusive lease and the allow-listed handler (tools/qikvrt_megast_executor.py). Unreachable is never read as a need for a human. Existing access bindings are resolved system-wide before any other route (Owner 26.12.2026): each binding lists its authorized holders with a measured state (HOLDS, NOT_HELD, UNQUERIED); an unasked holder with a channel becomes a synthesized runner obligation that reads its bound reply. The operation is sent to the credentialed node; credentials are never copied between nodes.",
+ "nodes": [
+  {
+   "id": "github-actions-runner",
+   "authorized": true,
+   "reachable": true,
+   "capabilities": [
+    "needs_unproxied_vantage",
+    "needs_cross_client_tool",
+    "needs_megast"
+   ],
+   "observed_at": "2026-12-25T17:55:59Z",
+   "evidence": "backlog executor run 51825279640 (claim step ran)"
+  },
+  {
+   "id": "s1-origin-vps",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_host"
+   ],
+   "observed_at": "2026-12-25T18:03:00Z",
+   "evidence": "native REST admission: HTTP 525 on four S1 endpoints (relayed by the Owner); Mega ST O1 2026-12-24: ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME; from now on reachability is the state of backlog obligation N1",
+   "observed_by": "N1"
+  },
+  {
+   "id": "owner-device-browser-profile",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_owner_device_session"
+   ],
+   "observed_at": "2026-12-25T18:05:00Z",
+   "evidence": "profile 'QIK-VRT IONOS Domainverwaltung' named by the Owner; no checked node reaches it. 2026-12-25T23:10Z Claude cloud session: no device link (list_computer_folders empty), no Chrome or built-in browser tool, no AgentMail browser or vault entry for IONOS"
+  },
+  {
+   "id": "ionos-cloud-v6-readonly",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_authenticated_provider_access"
+   ],
+   "observed_at": "2026-12-25T23:10:00Z",
+   "evidence": "qikvrt_workflow_executor.yml task_mode=ionos-inventory-classify run 51862130060 at main d3ada656: HOLD_IONOS_READONLY_BINDING_UNAVAILABLE before any IONOS request; missing: secrets.IONOS_TOKEN delivery, existing PROVIDER_BINDING secret, its pin (receipt sha256 e0c874614321fb313c494aafa75506abdddec86963f7dfb51253254dea75a5fc)"
+  },
+  {
+   "id": "ionos-dns-api",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_dns_provider_write"
+   ],
+   "observed_at": "2026-12-25T17:40:00Z",
+   "evidence": "qikvrt_ionos_dns.yml readback run 51825218089: HOLD_IONOS_DNS_API_KEY_REQUIRED (ionos-production secret empty)"
+  },
+  {
+   "id": "linux-host-mtls-binding",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [
+    "needs_host"
+   ],
+   "observed_at": "2026-12-25T17:30:00Z",
+   "evidence": "qikvrt_ci.yml run 51819039031: QIKVRT_HOST_BINDING/CA/CERT/KEY and binding pin all empty"
+  },
+  {
+   "id": "codex",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [],
+   "observed_at": "2026-12-26T00:20:00Z",
+   "evidence": "Codex node of the Authority (former writer); channel refs/heads/communication/codex/* exists (3 refs, latest workspace-intake-b50951b4-20261101). Reachability of its execution is not observed; its reply channel is readable by the runner."
+  },
+  {
+   "id": "gemini",
+   "authorized": false,
+   "reachable": false,
+   "capabilities": [],
+   "observed_at": "2026-12-26T00:20:00Z",
+   "evidence": "channel communication/gemini/init-v1-20261102 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
+  },
+  {
+   "id": "meta-ai",
+   "authorized": false,
+   "reachable": false,
+   "capabilities": [],
+   "observed_at": "2026-12-26T00:20:00Z",
+   "evidence": "channel communication/meta-ai/meta-20261103-9ada94609d84df05 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
+  }
+ ],
+ "public_observations_20261225": {
+  "note": "Unauthenticated, read-only, cloud-browser vantage via dns.google and RIPE RDAP. They locate addresses; they do not prove ownership or host identity (R3.4 stays open).",
+  "217.160.0.52": "PTR 217-160-0-52.elastic-ssl.ui-r.com: IONOS shared webhosting SSL frontend; current A of raumzeitterminal.de and www",
+  "217.160.163.62": "PTR ip217-160-163-62.pbiaas.com; RIPE net es-lgr-pl-ionos-cloud-vit (IONOS SE, IaaS/VPS range); OWNER_ASSERTED VPS",
+  "212.227.147.105": "no PTR (NXDOMAIN under rns.ui-dns.com); appears only in test fixtures, withdrawn by the Owner",
+  "cloud_browser_limit": "the cloud browser's own egress proxy answers 'upstream connect error' for every host tested (also 1-1-1-1.sslip.io); it cannot observe the origin"
+ },
+ "bindings": [
+  {
+   "id": "ionos-provider-binding",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "IONOS read-only resource inventory: which resource carries 217.160.163.62 (R3.4)",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "qikvrt_workflow_executor.yml ionos-inventory-classify run 51862130060: IONOS_TOKEN and PROVIDER_BINDING not delivered"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
+    }
+   ]
+  },
+  {
+   "id": "ionos-sso-session",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "runners carry no browser session"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
+    }
+   ]
+  },
+  {
+   "id": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "qikvrt_ci.yml run 51819039031: binding, CA, cert, key and pin empty"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    }
+   ]
+  },
+  {
+   "id": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "qikvrt_ionos_dns.yml run 51825218089: HOLD_IONOS_DNS_API_KEY_REQUIRED"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    }
+   ]
+  },
+  {
+   "id": "openai-site-project",
+   "establishes": "needs_site_provider_access",
+   "operation": "read the custom-domain status, required DNS records and backend/origin configuration of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa), read-only",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "no OpenAI site credential is referenced by any workflow"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
+    }
+   ]
+  },
+  {
+   "id": "github-release-publication",
+   "establishes": "needs_release_publisher",
+   "operation": "publish the GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt at commit 5dc085bf8459cc03bf2a3d70d7c2e320f5b72246 with the node's own, already authorized identity",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    }
+   ]
+  }
+ ]
+}

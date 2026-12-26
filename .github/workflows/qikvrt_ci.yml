@@ -528,7 +528,9 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: qikvrt-amo-unlisted-${{ inputs.amo_readback_only && format('readback-{0}', github.run_id) || 'standard-1.1.0' }}
+      # Only a run that may sign shares the one place. GitHub keeps a single waiting run per group and cancels
+      # the rest, so ordinary runs made each other red (#959, run 51923453718).
+      group: qikvrt-amo-unlisted-${{ (inputs.amo_sign_unlisted && !inputs.amo_readback_only || (github.event_name == 'push' && github.ref == 'refs/heads/integration/515-519-521-522-20261012-eceb9b63')) && 'standard-1.1.0' || format('run-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       signed_binding: ${{ steps.sign.outputs.signed_binding }}
@@ -1551,6 +1553,7 @@ jobs:
           retention-days: 30
       - name: Preserve original frozen carrier separately
         if: always()
+        id: original-carrier-upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: qikvrt-s1-original-carrier-${{ github.event.pull_request.head.sha || github.sha }}
@@ -1558,6 +1561,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Preserve exact OCI image and non-secret original evidence
+        id: container-evidence-upload
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -1569,16 +1573,31 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
-      - name: Read the actual uploaded image artifact back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: qikvrt-s1-container-${{ github.event.pull_request.head.sha || github.sha }}
-          path: ${{ runner.temp }}/container-artifact-readback
-      - name: Read the actual uploaded original carrier back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: qikvrt-s1-original-carrier-${{ github.event.pull_request.head.sha || github.sha }}
-          path: ${{ runner.temp }}/container-artifact-readback
+      # By the exact IDs the uploads returned. Name and ID listings can lag behind a finished
+      # upload (main 22bc34c5, aaec3ac6; four runs on 2026-12-23), so each ID is fetched directly
+      # with widening gaps, 126 s in total, and compared with the digest its upload returned.
+      - name: Read the actual uploaded image and original carrier back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.container-evidence-upload.outputs.artifact-id }} ${{ steps.container-evidence-upload.outputs.artifact-digest }}
+          CARRIER: ${{ steps.original-carrier-upload.outputs.artifact-id }} ${{ steps.original-carrier-upload.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/container-artifact-readback"; mkdir -p "$target"
+          for entry in "$IMAGE" "$CARRIER"; do
+            read -r id digest <<< "$entry"
+            [[ "$id" =~ ^[0-9]+$ && "${digest#sha256:}" =~ ^[0-9a-f]{64}$ ]] || { echo "UPLOAD_IDENTITY_MISSING" >&2; exit 1; }
+            fetched=false
+            for gap in 0 2 4 8 16 32 64; do
+              sleep "$gap"
+              if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/readback.zip"; then fetched=true; break; fi
+            done
+            [ "$fetched" = true ] || { echo "ARTIFACT_NOT_READABLE id=$id" >&2; exit 1; }
+            echo "${digest#sha256:}  $RUNNER_TEMP/readback.zip" | sha256sum --check --strict
+            unzip -q -o "$RUNNER_TEMP/readback.zip" -d "$target"
+            rm -f "$RUNNER_TEMP/readback.zip"
+          done
       - name: Verify the restored consumer inputs after the real archive round trip
         run: |
           python3 -B - <<'PYROUNDTRIP'

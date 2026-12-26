@@ -1,0 +1,956 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+"""The virtual Mega ST as an operative executor of repository obligations.
+
+Four steps, one per job of .github/workflows/qikvrt_backlog_executor.yml:
+
+claim    DISCOVERY of qualified images and ADMISSION of one owner. The control
+         ref holds epoch, lease, unit and receipts; it moves only by an atomic
+         updateRefs with exact predecessor. A crashed owner (lease expired or
+         its run finished) is succeeded with a higher epoch: RECOVERY.
+execute  ACTIVATION of the published OCI image and EXECUTION inside it. The
+         decision per obligation is computed by MC68000 code under qemu-m68k
+         (src/cloud_transputer/m68k_executor_admission.c). If an image cannot be
+         activated, the next older qualified one is tried: SUCCESSION.
+verify   Independent job on the native architecture: recomputes the decision,
+         re-reads the image digest from the registry, observes the effect again
+         and binds the result in an EAP protocol. Only this makes a receipt DONE.
+release  PERSISTENCE of receipts and return of the lease, fenced by the epoch.
+
+No host is needed: neither the IONOS VPS nor any other machine of the Owner.
+Items needing a host, a production credential or a human gate are never
+selected; the MC68000 decision refuses them a second time.
+Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Mapping, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import qikvrt_backlog_executor as backlog  # noqa: E402
+
+SCHEMA = "qikvrt_megast_executor_state_v1"
+CONTROL_REF = "refs/qikvrt/megast-executor/control"
+MESSAGE = "qikvrt megast executor state"
+IMAGE_PATH = "ingolf-lohmann/qik-vrt/universal-terminal"
+IMAGE = "ghcr.io/" + IMAGE_PATH
+PUBLISH_WORKFLOW = "qikvrt_universal_terminal_image_publish.yml"
+KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
+PROBE = "src/cloud_transputer/m68k_contract_probe.c"
+POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
+LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
+RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
+RETRY_MAX = dt.timedelta(days=7)
+MAX_IMAGES = 3
+# GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
+# 51537329911: the lease was not returned). Waits widen; together they fit a job timeout.
+PATIENCE = (5, 30, 60, 120, 240)
+# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim started
+# by the rare clock tick outwait it (24.12., 17:39 UTC: the tick meant for R2 gave up after 455 s).
+OUTWAIT = (5, 30, 60, 120, 240, 480, 900, 900, 900)
+TRANSIENT = re.compile(r": (403|429|5[0-9][0-9]|AMBIGUOUS_TRANSPORT);")
+MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
+ZERO = "0" * 40
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
+CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
+ADMITTED = {"D0": 0, "D4": 1}
+
+
+class Hold(RuntimeError):
+    """Typed, non-terminal stop: nothing was executed or persisted beyond it."""
+
+
+def canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.sleep,
+              patience: Sequence[float] = PATIENCE) -> Any:
+    """Repeat an idempotent GitHub call while its refusal is only transient."""
+    for wait in (*patience, None):
+        try:
+            return action()
+        except RuntimeError as exc:
+            if wait is None or not TRANSIENT.search(str(exc)):
+                raise Hold(f"GITHUB_UNAVAILABLE: {exc}") from exc
+        pause(wait)
+
+
+def sha256(raw: bytes) -> str:
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def now_utc() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso(value: dt.datetime) -> str:
+    return value.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def parse_time(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+# ------------------------------------------------------------ durable state
+
+class Control:
+    """The state ref: a chain of commits, each holding exactly one state.json."""
+
+    def __init__(self, repository: str):
+        from tools import qikvrt_autonomous_self_heal as rest
+        self.api = rest.GitHubREST(repository)
+        self.repository = repository
+
+    ref, message = CONTROL_REF, MESSAGE
+    patience: Sequence[float] = PATIENCE
+    pause = staticmethod(time.sleep)
+
+    def call(self, method: str, path: str, body: Any = None) -> Any:
+        # Reads, and Git objects no ref points to yet: repeating them changes nothing.
+        return patiently(lambda: self.api.call(method, path, body), self.pause, self.patience)
+
+    def head(self) -> str | None:
+        ref = patiently(lambda: self.api.ref(self.ref), self.pause, self.patience)
+        return None if ref is None else ref["object"]["sha"]
+
+    def parents(self, commit: str) -> list[str]:
+        return [p["sha"] for p in self.call("GET", f"git/commits/{commit}")["parents"]]
+
+    def load(self, commit: str) -> Any:
+        record = self.call("GET", f"git/commits/{commit}")
+        entries = self.call("GET", f"git/trees/{record['tree']['sha']}")["tree"]
+        if not record["message"].startswith(self.message) or [e["path"] for e in entries] != ["state.json"]:
+            raise Hold("CONTROL_COMMIT_INVALID")
+        return json.loads(base64.b64decode(self.call("GET", f"git/blobs/{entries[0]['sha']}")["content"]))
+
+    def store(self, state: Mapping[str, Any], parent: str | None) -> str:
+        blob = self.call("POST", "git/blobs", {"content": base64.b64encode(canonical(state)).decode(), "encoding": "base64"})
+        tree = self.call("POST", "git/trees", {"tree": [{"path": "state.json", "mode": "100644", "type": "blob", "sha": blob["sha"]}]})
+        return self.call("POST", "git/commits", {"message": f"{self.message}\n\nepoch {state['epoch']} {state.get('phase', '')}".rstrip() + "\n",
+                                                 "tree": tree["sha"], "parents": [parent] if parent else []})["sha"]
+
+    def swap(self, before: str | None, after: str) -> None:
+        try:
+            self.api.atomic_refs([{"name": self.ref, "beforeOid": before or ZERO, "afterOid": after}],
+                                 operation_id=f"megast-{after[:16]}")
+        except RuntimeError:
+            pass  # the readback in write() is the only decision
+
+
+def valid_state(state: Any) -> dict[str, Any]:
+    if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
+            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "OPEN", "IDLE")
+            or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
+        raise Hold("CONTROL_STATE_INVALID")
+    if state["phase"] == "CLAIMED":
+        holder, unit = state.get("holder"), state.get("unit")
+        if not (isinstance(holder, dict) and isinstance(unit, dict) and isinstance(state.get("lease_expires_at"), str)):
+            raise Hold("CONTROL_STATE_INVALID")
+    return state
+
+
+def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
+    commit = control.head()
+    return (None, None) if commit is None else (commit, valid_state(control.load(commit)))
+
+
+def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
+    commit = control.store(valid_state(dict(state)), before)
+    for wait in (*PATIENCE[:2], None):
+        control.swap(before, commit)
+        observed = control.head()
+        if observed == commit:
+            return commit
+        if observed != before or wait is None:
+            break
+        control.pause(wait)  # not applied; the exact predecessor makes a repetition safe
+    raise Hold("CONTROL_CAS_LOST")  # another owner moved the state; its version stands
+
+
+# ------------------------------------------------------------ claim
+
+def qualified_images(control: Any, main_head: str) -> list[str]:
+    """Newest images published by a successful run from a commit contained in main."""
+    runs = control.call("GET", f"actions/workflows/{PUBLISH_WORKFLOW}/runs?branch=main&status=success&per_page=20")
+    found: list[str] = []
+    for run in runs.get("workflow_runs", []):
+        commit = run.get("head_sha") or ""
+        if (run.get("conclusion") != "success" or run.get("head_branch") != "main" or not SHA.fullmatch(commit)
+                or commit in found):
+            continue
+        if control.call("GET", f"compare/{commit}...{main_head}").get("status") in ("ahead", "identical"):
+            found.append(commit)
+        if len(found) == MAX_IMAGES:
+            break
+    return found
+
+
+def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> bool:
+    if receipt is None or receipt["item_digest"] != digest:
+        return True
+    if receipt["state"] == "DONE":
+        return False
+    return now >= next_attempt(receipt)
+
+
+def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
+    """When an unfulfilled receipt may be tried again at the earliest."""
+    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
+    return parse_time(receipt["observed_at"]) + wait
+
+
+NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
+
+
+def all_items(root: Path = ROOT) -> list[dict[str, Any]]:
+    """The backlog plus the recovery obligations the registry derives (recursive recovery)."""
+    return (backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))
+            + backlog.recovery_items(root / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"))
+
+
+QUERIES_PATH = ROOT / "state/autonomy/CAPABILITY_QUERIES_V1.json"
+
+
+def queries_document(path: Path | None = None) -> str:
+    """The questions the Authority publishes on main to its authorized peers. Peers read
+    main; their answers come back on their own channels and are read by the runner."""
+    try:
+        registry = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        registry = {}
+    return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
+                       "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
+                       "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+                       "queries": backlog.capability_queries(registry)}, indent=1, ensure_ascii=False) + "\n"
+
+
+BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
+                  "RECOVERY_EXECUTABLE", "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+LOCAL_NODE = "github-actions-runner"
+
+
+def load_bindings(path: Path | None = None) -> list[dict[str, Any]]:
+    try:
+        data = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    found = data.get("bindings") if isinstance(data, dict) else None
+    return [b for b in found if isinstance(b, dict)] if isinstance(found, list) else []
+
+
+def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]],
+                  receipts: Mapping[str, Any]) -> dict[str, Any]:
+    """Where an existing access binding is available, distinguishing (Owner 26.12.2026):
+
+    UNAVAILABLE_LOCALLY            the executing node measured that it does not hold it
+    UNKNOWN_SYSTEM_WIDE            some authorized holder is unasked and cannot be asked yet
+    AVAILABLE_ON_AUTHORIZED_PEER   an authorized node holds it and can run the operation in place
+    RECOVERY_EXECUTABLE            an authorized holder is unasked and its channel is readable now
+    EXHAUSTED_SYSTEM_WIDE_VERIFIED every authorized holder answered no and the peer set is
+                                   enumerated with evidence
+
+    A peer's answer counts only from a DONE receipt whose item digest equals the digest
+    of the readback obligation synthesized now (current query). Holding without in-place
+    execution is its own finding (HELD_NOT_EXECUTABLE_IN_PLACE), never NOT_HELD. Even exhaustion is not by itself a need for a human."""
+    authorized = {n.get("id") for n in nodes if n.get("authorized") is True}
+    holders = []
+    for h in binding.get("holders", []):
+        h = dict(h)
+        r = receipts.get(f"Q:{binding['id']}:{h.get('node')}")
+        f = (r or {}).get("findings") or {}
+        if (r and h.get("state") == "UNQUERIED" and h.get("channel") and r.get("state") == "DONE"
+                and isinstance(f.get("holds"), bool) and isinstance(f.get("can_execute_in_place"), bool)
+                and r.get("item_digest") == backlog.item_digest(backlog.recovery_item(binding, h))):
+            # only an answer to the current question counts: the receipt digest must equal
+            # the digest of the obligation synthesized now (a stale yes or no is ignored)
+            h["state"] = ("HOLDS" if f["holds"] and f["can_execute_in_place"]
+                          else "HELD_NOT_EXECUTABLE_IN_PLACE" if f["holds"] else "NOT_HELD")
+            h["answered_by"] = r.get("run_id")
+        if h.get("node") in authorized:
+            holders.append(h)
+    local = next((h["state"] for h in holders if h.get("node") == LOCAL_NODE), None)
+    unasked = [h for h in holders if h.get("state") == "UNQUERIED"]
+    if any(h.get("state") == "HOLDS" for h in holders):
+        system = "AVAILABLE_ON_AUTHORIZED_PEER"
+    elif any(h.get("channel") for h in unasked):
+        system = "RECOVERY_EXECUTABLE"
+    elif (unasked or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
+        # a holder that cannot run the operation in place is neither availability nor exhaustion
+        system = "UNKNOWN_SYSTEM_WIDE"
+    else:
+        system = "EXHAUSTED_SYSTEM_WIDE_VERIFIED"
+    return {"id": binding.get("id"), "establishes": binding.get("establishes"),
+            "local": "UNAVAILABLE_LOCALLY" if local == "NOT_HELD" else local,
+            "system_wide": system,
+            "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
+            "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
+            "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "held_not_executable_in_place": sorted(h["node"] for h in holders
+                                                   if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
+
+
+def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
+    """Execution nodes known to the repository, with authorization, reachability and
+    the capabilities they provide. Absent registry = no node beyond the runner."""
+    try:
+        data = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    return [n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
+
+
+def observe_nodes(nodes: Sequence[Mapping[str, Any]], view: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A node with `observed_by` takes its reachability from that obligation: reachable
+    exactly when it is done (by a valid receipt for its current digest), never from a
+    hand-kept flag. Other nodes keep their recorded, evidenced reachability."""
+    status = {it["id"]: it.get("status") for it in view}
+    out = []
+    for n in nodes:
+        n = dict(n)
+        if n.get("observed_by"):
+            n["reachable"] = status.get(n["observed_by"]) == "done"
+        out.append(n)
+    return out
+
+
+def reachable_capabilities(nodes: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Capabilities of authorized nodes that are reachable now. Selection only: every
+    execution still passes the exclusive lease (claim) and the allow-listed handler."""
+    return {c for n in nodes if n.get("authorized") is True and n.get("reachable") is True
+            for c in n.get("capabilities", [])}
+
+
+def established(view: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Capabilities that a done obligation has established (key `establishes`)."""
+    return {it["establishes"] for it in view if it.get("establishes") and it.get("status") == "done"}
+
+
+def executable(item: Mapping[str, Any], made: set[str]) -> bool:
+    """Runner-executable, or its missing capability has been established by a done
+    obligation: then the dependent continues in the same tick (synchronous continuation).
+    Authorization, gate and the allow-listed handler are never relaxed."""
+    if backlog.runner_executable(item):
+        return True
+    return (item.get("capability") in made and item.get("authorization") == "granted"
+            and item.get("gate", "none") == "none" and item.get("runner_handler") in backlog.HANDLERS)
+
+
+def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
+                limit: int | None = backlog.MAX_ITEMS_PER_RUN) -> list[dict[str, Any]]:
+    """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
+    view = backlog.overlay(items, list(receipts.values()))
+    index = backlog.selector._by_id(view)
+    made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
+    ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
+    return sorted(ready, key=backlog.selector._rank)[:limit]
+
+
+def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                  nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
+    # ready_items at the end of time and on a clock tick: everything else that may run at all
+    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
+              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
+              else iso(next_attempt(receipts[it["id"]]))}
+             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
+                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
+    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+
+
+def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
+    """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
+    view = backlog.overlay(items, list(receipts.values()))
+    return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
+
+
+def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
+    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
+
+    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
+    _, state = read(control)
+    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
+        return None
+    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
+        return None
+    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
+    if any(run["status"] != "completed" for run in runs):
+        return None
+    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
+    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
+
+
+def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
+    if holder["run_id"] == run_id:
+        return holder["run_attempt"] < attempt  # an older attempt of this very run is over
+    try:
+        return control.call("GET", f"actions/runs/{holder['run_id']}").get("status") == "completed"
+    except (RuntimeError, ValueError, OSError):
+        return False
+
+
+CARRIER_CLASSES = ("INTRINSIC_EXECUTABLE", "INTRINSIC_RECOVERABLE", "CAPABILITY_UNREACHABLE",
+                   "CAPABILITY_UNRESOLVED", "HUMAN_INTERVENTION_REQUIRED", "POLICY_GATE")
+
+
+def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+                  now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None,
+                  bindings: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
+
+    NO_OPEN_OBLIGATIONS            nothing is open
+    OPEN_WAITING                   executable obligations exist; their retry time has not come
+    OPEN_PREREQUISITE_RECOVERABLE  a missing prerequisite is established by another open
+                                   obligation (followed transitively) or by a proposed,
+                                   causally bound recovery
+    OPEN_PREREQUISITE_MISSING      a prerequisite is missing and nothing establishes it
+
+    The final carrier of every chain has one of five classes (Owner, 19:15):
+    INTRINSIC_EXECUTABLE a runner or a reachable authorized node provides it;
+    INTRINSIC_RECOVERABLE another operation can establish it; CAPABILITY_UNREACHABLE a
+    known authorized node provides it but is not reachable now; CAPABILITY_UNRESOLVED no
+    known node provides it and whether one exists is open; HUMAN_INTERVENTION_REQUIRED
+    only with recorded proof (`human_required_proof`). Unreachability is never read as a
+    need for a human. A policy gate is reported as POLICY_GATE. A chain that returns to
+    itself is a cycle and never selected. Idle classification writes nothing.
+
+    Existing access bindings (Owner, 26.12.2026) are resolved before any other route:
+    a capability whose binding an authorized peer holds is INTRINSIC_EXECUTABLE there
+    (the operation goes to that node, the credential never moves); one whose binding
+    can still be asked of an authorized peer is INTRINSIC_RECOVERABLE through the
+    synthesized readback obligations. HUMAN_INTERVENTION_REQUIRED additionally needs
+    every binding for the capability to be EXHAUSTED_SYSTEM_WIDE_VERIFIED.
+    """
+    view = backlog.overlay(items, list(receipts.values()))
+    nodes = observe_nodes(load_nodes() if nodes is None else nodes, view)
+    index = backlog.selector._by_id(view)
+    states = [binding_state(b, nodes, receipts) for b in (load_bindings() if bindings is None else bindings)]
+    by_cap: dict[str, list[dict[str, Any]]] = {}
+    for st in states:
+        by_cap.setdefault(st["establishes"], []).append(st)
+    on_peer = {c for c, sts in by_cap.items() if any(x["system_wide"] == "AVAILABLE_ON_AUTHORIZED_PEER" for x in sts)}
+    askable = {c for c, sts in by_cap.items() if any(x["system_wide"] == "RECOVERY_EXECUTABLE" for x in sts)}
+    made = established(view) | reachable_capabilities(nodes)
+    known = {c for n in nodes if n.get("authorized") is True for c in n.get("capabilities", [])}
+    human = sorted(r.get("item_id") or k for k, r in receipts.items() if r.get("human_intervention") is True)
+    open_items = [it for it in view if it.get("status") == "open"]
+    if not open_items:
+        return {"state": "NO_OPEN_OBLIGATIONS", "obligations": [], "open_carriers": [],
+                "proposed_recovery": [], "cycles": [], "human_interventions": human, "bindings": states}
+    establishes = {it["establishes"]: it["id"] for it in open_items if it.get("establishes")}
+
+    def missing_of(it: Mapping[str, Any]) -> str | None:
+        deps = [d for d in it.get("blocked_by", []) if (index.get(d) or {}).get("status") != "done"]
+        if it.get("gate", "none") != "none":
+            return "gate:" + str(it["gate"])
+        if it.get("authorization") != "granted":
+            return "authorization:" + str(it.get("authorization"))
+        if deps:                       # an open dependency comes first: follow the chain
+            return "blocked_by:" + ",".join(deps)
+        if not executable(it, made):
+            return "capability:" + str(it.get("capability"))
+        return None
+
+    def chain(it: Mapping[str, Any]) -> tuple[list[str], str | None, str, bool]:
+        """Recovery chain to the final carrier: (ids, carrier, carrier item, cycle)."""
+        seen, ids, cur = set(), [], it
+        while True:
+            if cur["id"] in seen:
+                return ids, None, cur["id"], True
+            seen.add(cur["id"])
+            missing = missing_of(cur)
+            if missing is None:
+                return ids, None, cur["id"], False
+            nxt = None
+            if missing.startswith("capability:") and missing.split(":", 1)[1] in on_peer | askable:
+                return ids, missing, cur["id"], False   # an existing binding resolves it first
+            if missing.startswith("capability:"):
+                nxt = establishes.get(missing.split(":", 1)[1])
+            elif missing.startswith("blocked_by:"):
+                nxt = missing.split(":", 1)[1].split(",")[0]
+            if nxt is None or nxt not in index or index[nxt].get("status") == "done":
+                return ids, missing, cur["id"], False
+            ids.append(nxt)
+            cur = index[nxt]
+
+    def carrier_class(carrier: str | None, holder: str) -> str:
+        if carrier is None:
+            return "INTRINSIC_EXECUTABLE"
+        if not carrier.startswith("capability:"):
+            return "POLICY_GATE" if carrier.startswith("gate:") else "CAPABILITY_UNRESOLVED"
+        cap = carrier.split(":", 1)[1]
+        if cap in backlog.RUNNER_CAPABILITIES or cap in made or cap in on_peer:
+            return "INTRINSIC_EXECUTABLE"
+        if cap in askable:
+            return "INTRINSIC_RECOVERABLE"
+        if ((index.get(holder) or {}).get("human_required_proof")
+                and all(x["system_wide"] == "EXHAUSTED_SYSTEM_WIDE_VERIFIED" for x in by_cap.get(cap, []))):
+            return "HUMAN_INTERVENTION_REQUIRED"
+        if cap in known:
+            return "CAPABILITY_UNREACHABLE"
+        return "CAPABILITY_UNRESOLVED"
+
+    rows, waiting, proposed = [], False, {}
+    for it in sorted(open_items, key=backlog.selector._rank):
+        missing = missing_of(it)
+        if missing is None:
+            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
+            continue
+        ids, carrier, holder, cycle = chain(it)
+        klass = "CYCLE" if cycle else carrier_class(carrier, holder)
+        if klass == "INTRINSIC_RECOVERABLE" and carrier:
+            cap = carrier.split(":", 1)[1]
+            for st in by_cap.get(cap, []):
+                for q in st["queries"]:
+                    proposed.setdefault(q, {"id": q, "cause": holder, "establishes": cap,
+                                            "action": "read the authorized peer's bound reply (runner obligation)",
+                                            "for": []})["for"].append(it["id"])
+        elif klass == "INTRINSIC_EXECUTABLE" and carrier and carrier.split(":", 1)[1] in on_peer:
+            cap = carrier.split(":", 1)[1]
+            rid = f"DELEGATE:{holder}:{cap}"
+            proposed.setdefault(rid, {"id": rid, "cause": holder, "establishes": cap,
+                                      "action": "run the operation in place on " + ",".join(
+                                          sorted({e for x in by_cap[cap] for e in x["executor"]})),
+                                      "for": []})["for"].append(it["id"])
+        if klass in ("CAPABILITY_UNREACHABLE", "CAPABILITY_UNRESOLVED") and carrier:
+            # the missing capability is itself the subject of recovery: one causally bound,
+            # deterministic proposal per (holder, capability); never duplicated
+            cap = carrier.split(":", 1)[1]
+            rid = f"REC:{holder}:{cap}"
+            proposed.setdefault(rid, {"id": rid, "cause": holder, "establishes": cap,
+                                      "action": ("re-observe the reachability of the known nodes providing it"
+                                                 if klass == "CAPABILITY_UNREACHABLE"
+                                                 else "discover an authorized node or operation providing it"),
+                                      "for": []})["for"].append(it["id"])
+        rows.append({"id": it["id"], "missing": missing, "recovery_chain": ids, "cycle": cycle,
+                     "carrier": carrier, "carrier_item": holder, "carrier_class": klass})
+    recoverable = any((r["recovery_chain"] or r["carrier_class"] in ("CAPABILITY_UNREACHABLE",
+                       "CAPABILITY_UNRESOLVED", "INTRINSIC_RECOVERABLE")) and not r["cycle"] for r in rows)
+    state = ("OPEN_WAITING" if waiting else
+             "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else "OPEN_PREREQUISITE_MISSING")
+    return {"state": state, "obligations": rows,
+            "open_carriers": sorted({r["carrier"] for r in rows if r["carrier"]}),
+            "proposed_recovery": sorted(proposed.values(), key=lambda r: r["id"]),
+            "cycles": sorted(r["id"] for r in rows if r["cycle"]),
+            "human_interventions": human, "bindings": states}
+
+
+def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | None, control: str | None,
+               source_head: str, now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None,
+               bindings: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Read-only view of the executor's own state for any surface (docs/QIKVRT_OPERATIVE_SITE_V1.md).
+
+    It uses the executor's selection functions, so a surface never decides itself. It
+    grants nothing: execution starts only through the existing workflow, whose claim
+    admits one owner by compare-and-swap."""
+    receipts = (state or {}).get("receipts", {})
+    ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
+    view = backlog.overlay(items, list(receipts.values()))
+    held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
+    return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
+            "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
+            "next_step": None if not ready else {
+                "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
+                "item_digest": backlog.item_digest(ready[0])},
+            "ready": [it["id"] for it in ready],
+            "waiting": waiting_items(items, receipts, now, nodes),
+            "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
+            "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
+                             "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
+            "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
+                         for k, r in sorted(receipts.items())},
+            "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
+            "authority": False, "scheduler": False, "grants_execution": False}
+
+
+VIEW_PATH = ROOT / "docs/monitor/operative-view.html"
+VIEW_SLOT = '<script type="application/json" id="projection">null</script>'
+
+
+def render_view(seen: Mapping[str, Any], template: str | None = None) -> str:
+    """The projection inside the page for humans: one file, no network access, no own selection."""
+    page = VIEW_PATH.read_text(encoding="utf-8") if template is None else template
+    if page.count(VIEW_SLOT) != 1:
+        raise Hold("VIEW_TEMPLATE_INVALID")
+    data = json.dumps(seen, ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
+    return page.replace(VIEW_SLOT, VIEW_SLOT.replace("null", data))
+
+
+def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
+          now: dt.datetime, origin: int | None = None, clock: bool = False) -> dict[str, Any]:
+    owner = {"run_id": run_id, "run_attempt": attempt, "origin": origin, "claimed_at": iso(now)}
+    before, state = read(control)
+    state = state or {"schema": SCHEMA, "epoch": 0, "phase": "IDLE", "failures": 0, "receipts": {}}
+    recovered = state["phase"] == "CLAIMED"
+    if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
+        return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
+    failures = state["failures"] + (1 if recovered else 0)
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    interrupted = state.get("unit") if recovered else None
+    if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
+        # Continuation, not replacement: the successor takes over the interrupted
+        # work unit itself -- the same items with their digests, the same anchor
+        # head and the same qualified images -- so obligation identity and state
+        # continuity hold across the crash. A unit that keeps crashing is resumed
+        # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        following.update(phase="CLAIMED", holder=owner,
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
+                               "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
+                               "resumed": True})
+        commit = write(control, before, following)
+        return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
+                "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
+    ready = ready_items(items, state["receipts"], now, clock=clock)
+    if not ready and not recovered:
+        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
+                "idle": classify_idle(items, state["receipts"], now)}
+    images = qualified_images(control, main_head) if ready else []
+    if ready:
+        if not images:
+            raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
+        following.update(phase="CLAIMED", holder=owner,
+                         lease_expires_at=iso(now + LEASE),
+                         unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
+                               "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
+    else:
+        following["phase"] = resting_phase(items, state["receipts"])
+    commit = write(control, before, following)
+    return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
+            "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
+            "holder": following.get("holder"), **following.get("unit", {})}
+
+
+# ------------------------------------------------------------ admission decision
+
+def admission_inputs(item: Mapping[str, Any], *, identity: bool, lease: bool, presented: int, current: int) -> list[int]:
+    return [int(item.get("status") == "open"), int(item.get("authorization") == "granted"),
+            int(item.get("gate", "none") == "none"),
+            int(item.get("capability") in backlog.RUNNER_CAPABILITIES and item.get("runner_handler") in backlog.HANDLERS),
+            int(identity), int(lease), presented, current]
+
+
+def build(source: Path, output: Path, compiler: Sequence[str]) -> Path:
+    done = subprocess.run([*compiler, *CFLAGS, str(source), "-o", str(output)], capture_output=True, text=True, timeout=180)
+    if done.returncode:
+        raise Hold("PROGRAM_BUILD_FAILED: " + done.stderr[-300:])
+    return output
+
+
+def decide(command: Sequence[str], inputs: Sequence[int]) -> dict[str, Any]:
+    done = subprocess.run([*command, *map(str, inputs)], capture_output=True, text=True, timeout=60)
+    match = re.fullmatch(r"ARCH=(\w+)\nD0=([0-3]) D4=([0-4])\n", done.stdout)
+    if done.returncode or match is None:
+        raise Hold("ADMISSION_PROGRAM_FAILED")
+    return {"arch": match[1], "D0": int(match[2]), "D4": int(match[3])}
+
+
+# ------------------------------------------------------------ inside the Mega ST
+
+def machine_identity(root: Path, image_root: Path = Path("/opt/qikvrt"), runner: str = "qemu-m68k",
+                     selftest: Path = Path("/usr/local/bin/qikvrt-m68k-selftest")) -> dict[str, Any]:
+    """The running image is the qualified machine and speaks main's current contract."""
+    recorded = (image_root / "runtime/m68k/qikvrt-m68k-selftest.sha256").read_text().split()[0]
+    observed = hashlib.sha256(selftest.read_bytes()).hexdigest()
+    done = subprocess.run([runner, str(selftest)], capture_output=True, text=True, timeout=60)
+    same = {path: (image_root / path).read_bytes() == (root / path).read_bytes() for path in (POLICY, PROBE)}
+    ok = (recorded == observed and done.returncode == 0 and done.stdout.startswith("ARCH=MC68000_FAMILY\n")
+          and all(same.values()))
+    return {"ok": ok, "selftest_sha256": observed, "contract_sources_current": same}
+
+
+def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
+    identity = machine_identity(root)
+    result: dict[str, Any] = {"schema": "qikvrt_megast_execution_v1", "epoch": plan["epoch"], "identity": identity,
+                              "receipts": []}
+    if not identity["ok"]:
+        raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
+    items = {it["id"]: it for it in all_items(root)}
+    context = {"repository": plan["repository"], "api": public_api, "root": root}
+    with tempfile.TemporaryDirectory() as folder:
+        program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
+        result["admission_program_sha256"] = sha256(program.read_bytes())
+        for name, digest in plan["items"].items():
+            item = items.get(name, {})
+            inputs = admission_inputs(item, identity=identity["ok"] and bool(item) and backlog.item_digest(item) == digest,
+                                      lease=now_utc() < parse_time(plan["lease_expires_at"]),
+                                      presented=plan["epoch"], current=plan["epoch"])
+            decision = decide(["qemu-m68k", str(program)], inputs)
+            receipt = {"item_id": name, "item_digest": digest, "inputs": inputs, "decision": decision}
+            if {k: decision[k] for k in ADMITTED} != ADMITTED:
+                receipt.update(state="REFUSED", cause="ADMISSION_REFUSED", findings={})
+            else:
+                try:
+                    outcome = backlog.HANDLERS[item["runner_handler"]](item, context)
+                except Exception as exc:  # a handler fault is an attempt, never a result
+                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
+                receipt.update(state=outcome["state"], cause=outcome["cause"], findings=outcome.get("findings", {}))
+            receipt["observed_at"] = iso(now_utc())
+            result["receipts"].append(receipt)
+            partial = output.with_suffix(".tmp")
+            partial.write_bytes(canonical(result) + b"\n")
+            partial.replace(output)
+    return result
+
+
+def public_api(path: str) -> Any:
+    """GitHub read without the gh client, which the image does not contain."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "qikvrt-megast"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + path, headers=headers), timeout=60) as reply:
+        return json.load(reply)
+
+
+# ------------------------------------------------------------ activation on the runner
+
+def docker(*arguments: str, timeout: int = 900) -> str:
+    done = subprocess.run(["docker", *arguments], capture_output=True, text=True, timeout=timeout)
+    if done.returncode:
+        raise Hold("DOCKER_FAILED: " + (done.stderr or done.stdout).strip()[-400:])
+    return done.stdout
+
+
+def container_command(reference: str, root: Path, exchange: Path) -> list[str]:
+    return ["run", "--rm", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--pids-limit=256", "--memory=2g", "--tmpfs=/tmp:size=256m,mode=1777",
+            f"--user={os.getuid()}:{os.getgid()}", "--env=GH_TOKEN", "--env=PYTHONDONTWRITEBYTECODE=1", "--env=HOME=/tmp",
+            f"--volume={root}:/work:ro", f"--volume={exchange}:/exchange", "--workdir=/work", "--entrypoint=python3",
+            reference, "-B", "tools/qikvrt_megast_executor.py", "inside"]
+
+
+def execute(plan: Mapping[str, Any], root: Path, exchange: Path, run: Callable[..., str] = docker) -> dict[str, Any]:
+    exchange.mkdir(parents=True, exist_ok=True)
+    (exchange / "plan.json").write_bytes(canonical(plan))
+    output, rejected = exchange / "execution.json", []
+    for commit in plan["images"]:
+        output.unlink(missing_ok=True)
+        try:
+            run("pull", "--quiet", f"{IMAGE}:{commit}")
+            digests = [d.partition("@")[2] for d in json.loads(run("image", "inspect", "--format={{json .RepoDigests}}", f"{IMAGE}:{commit}"))
+                       if d.startswith(IMAGE + "@")]
+            if len(digests) != 1 or not DIGEST.fullmatch(digests[0]):
+                raise Hold("IMAGE_DIGEST_AMBIGUOUS")
+            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange))
+            result = json.loads(output.read_bytes())
+        except (Hold, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
+            continue
+        result["image"] = {"commit": commit, "digest": digests[0], "rejected_predecessors": rejected}
+        output.write_bytes(canonical(result) + b"\n")
+        return result
+    raise Hold("NO_MEGAST_ACTIVATED: " + json.dumps(rejected))
+
+
+# ------------------------------------------------------------ independent verification
+
+def registry_digest(commit: str) -> str:
+    with urllib.request.urlopen(f"https://ghcr.io/token?scope=repository:{IMAGE_PATH}:pull", timeout=60) as reply:
+        token = json.load(reply)["token"]
+    request = urllib.request.Request(f"https://ghcr.io/v2/{IMAGE_PATH}/manifests/{commit}", headers={
+        "Authorization": "Bearer " + token, "Accept": "application/vnd.oci.image.index.v1+json, "
+        "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return sha256(reply.read())
+
+
+def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], subject: str) -> dict[str, Any]:
+    """EAP for exactly this obligation; its state is the engine's, never set here."""
+    from src import qikvrt_effect_ack as eap
+    payload, reference = canonical(receipt), sha256(canonical(evidence))
+    verified = evidence["verified"]
+    result = eap.effect_ack_sync(eap.EffectAckRequest(
+        protocol_root_id=subject, input_id=subject + ":" + receipt["item_id"], payload=payload, transport_ack=True,
+        declared_input_hash=sha256(payload), origin_checked=evidence["origin"], context_checked=evidence["context"],
+        semantics_reconstructed=evidence["decision"], effect_anticipated=evidence["decision"],
+        risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
+        responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
+        connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
+        reasons=("READ_ONLY_OBLIGATION_REOBSERVED",) if verified else ("REOBSERVATION_INCOMPLETE",),
+        evidence_refs=(reference,), required_evidence_refs=(reference,)))
+    eap.verify_protocol(result.protocol)
+    return result.to_dict()
+
+
+def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], root: Path, *,
+           digest_of: Callable[[str], str] = registry_digest, context: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    head, state = read(control)
+    if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
+        raise Hold("STALE_FENCING_EPOCH")
+    if execution.get("epoch") != state["epoch"]:
+        raise Hold("EXECUTION_NOT_OF_THIS_EPOCH")
+    image = execution["image"]
+    origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
+    items = {it["id"]: it for it in all_items(root)}
+    context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
+    executed = {r["item_id"]: r for r in execution["receipts"]}
+    results = {}
+    with tempfile.TemporaryDirectory() as folder:
+        program = build(root / KERNEL, Path(folder) / "admission", ["gcc"])
+        for name, digest in state["unit"]["items"].items():
+            receipt = executed.get(name)
+            if receipt is None:
+                continue
+            item = items.get(name, {})
+            bound = bool(item) and backlog.item_digest(item) == digest == receipt["item_digest"]
+            inputs = admission_inputs(item, identity=bound, lease=True, presented=plan["epoch"], current=state["epoch"])
+            native = decide([str(program)], inputs)
+            decision = (receipt["inputs"] == inputs and receipt["decision"]["arch"] == "MC68000_FAMILY"
+                        and all(receipt["decision"][k] == native[k] == ADMITTED[k] for k in ADMITTED))
+            effect: dict[str, Any] = {"same": False}
+            if origin and bound and decision and receipt["state"] == "DONE":
+                effect = backlog.reobserve(item, receipt, context)
+            evidence = {"origin": origin, "context": bound, "decision": decision, "effect": effect,
+                        "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
+            protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
+            done = evidence["verified"] and protocol["ordinary_release"]
+            results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
+                             "state": "DONE" if done else "ATTEMPTED"}
+    return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
+            "results": results, "general_effect_ack_done": False}
+
+
+# ------------------------------------------------------------ release
+
+def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any] | None,
+            items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
+    head, state = read(control)
+    if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
+        raise Hold("STALE_FENCING_EPOCH")
+    receipts = dict(state["receipts"])
+    complete = False
+    if verification is not None:
+        if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
+            raise Hold("VERIFICATION_NOT_OF_THIS_EPOCH")
+        complete = set(verification["results"]) == set(state["unit"]["items"])
+        for name, result in verification["results"].items():
+            digest = state["unit"]["items"][name]
+            prior = receipts.get(name)
+            attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
+            receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
+                              "state": result["state"], "cause": result["receipt"]["cause"], "attempts": attempts + 1,
+                              "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],
+                              "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
+                              "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
+                              "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
+    failures = 0 if complete else state["failures"] + 1
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
+                                   "phase": resting_phase(items, receipts), "failures": failures,
+                                   "receipts": receipts})
+    more = bool(ready_items(items, receipts, now))
+    return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
+            "done": sorted(backlog.valid_done(items, list(receipts.values()))),
+            "successor": more and failures < MAX_DIRECT_SUCCESSORS}
+
+
+# ------------------------------------------------------------ command line
+
+MAX_HANDOFF = 90_000  # one environment variable; jobs hand over by job outputs
+
+
+def receive(folder: Path, name: str) -> Any:
+    raw = os.environ.get("QIKVRT_" + name.upper(), "")
+    if not raw:
+        return None
+    value = json.loads(base64.b64decode(raw, validate=True))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    return value
+
+
+def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    raw = base64.b64encode(canonical(value)).decode()
+    if len(raw) > MAX_HANDOFF:
+        raise Hold("HANDOFF_TOO_LARGE")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+        for key, text in {name: raw, **more}.items():
+            print(f"{key}={text}", file=stream)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
+    parser.add_argument("--directory", type=Path, default=Path("/exchange"))
+    parser.add_argument("--html", type=Path, help="project: also write the page for humans to this file")
+    args = parser.parse_args(argv)
+    if args.step == "queries":   # regenerate the published capability queries (pure function of the registry)
+        QUERIES_PATH.write_text(queries_document(), encoding="utf-8")
+        return 0
+    folder: Path = args.directory
+    try:
+        if args.step == "inside":
+            plan = json.loads((folder / "plan.json").read_bytes())
+            result: dict[str, Any] = inside(plan, ROOT, folder / "execution.json")
+        elif args.step == "execute":
+            result = execute(receive(folder, "plan"), ROOT, folder)
+            hand_over(folder, "execution", result)
+        else:
+            repository = os.environ["GITHUB_REPOSITORY"]
+            control = Control(repository)
+            items = all_items(ROOT)
+            if args.step == "project":   # read-only: never writes the control ref
+                commit, state = read(control)
+                head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                seen = projection(items, state, commit, head, now_utc())
+                if args.html:
+                    args.html.write_text(render_view(seen), encoding="utf-8")
+                print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))
+                return 0
+            if args.step == "claim":
+                clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
+                if clock:
+                    control.patience = OUTWAIT
+                control.head()  # waits here, before the lease is dated
+                head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
+                               attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc(),
+                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
+                               clock=clock)
+                result["repository"] = repository
+                guard = None if result["work"] else unguarded(control, items, now_utc())
+                # A resumed unit runs at its own anchor head, not at the current main.
+                hand_over(folder, "plan", result, work=str(result["work"]).lower(),
+                          main_head=result.get("main_head") or head,
+                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
+            elif args.step == "verify":
+                result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
+                hand_over(folder, "verification", result)
+            else:
+                result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
+                hand_over(folder, "released", result, successor=str(result["successor"]).lower())
+    except Hold as exc:
+        print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

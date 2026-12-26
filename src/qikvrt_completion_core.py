@@ -161,18 +161,33 @@ def manifest_completion(state: dict, request: dict) -> tuple:
             "attributed_dims": attr_store, "conjuncts": conj_store}
     state["completion_certificate"] = cert
     state.setdefault("completed_work_units", {})[request["work_unit"]] = {
-        "epoch": state["epoch"], "generation": state.get("generation", 0)}
+        "epoch": state["epoch"], "generation": state.get("generation", 0),
+        "accepted_at": now, "certificate_sha256": certificate_digest(cert)}
     return state, {"done": True, "cei": cei, "reasons": []}
+
+def certificate_digest(cert: dict) -> str:
+    return hashlib.sha256(_canon(cert)).hexdigest()
+
+def _accepted_at(state: dict, cert: dict):
+    """The recorded acceptance time of exactly this certificate, or None. This record,
+    not a signer's own signed_at, dates a certificate: a revoked key can sign any time."""
+    record = state.get("completed_work_units", {}).get(cert["work_unit"])
+    if not isinstance(record, dict) or record.get("certificate_sha256") != certificate_digest(cert):
+        return None
+    return record.get("accepted_at")
 
 def is_historically_completed(state: dict, work_unit: str) -> bool:
     return work_unit in state.get("completed_work_units", {})
 
-def is_historically_valid(state: dict) -> bool:
+def _signatures_historically_valid(state: dict) -> bool:
     """Were the certificate's independent attestations valid AT THEIR SIGNING TIME,
     ignoring later revocation? HistoricallyValid=True with CurrentlyApplicable=False
     (verify_completion with a later now) is the intended representable split."""
     cert = state.get("completion_certificate")
     if not isinstance(cert, dict):
+        return False
+    accepted = _accepted_at(state, cert)
+    if accepted is None:
         return False
     B = cert.get("B", {})
     for d, cell in cert.get("independent", {}).items():
@@ -180,7 +195,7 @@ def is_historically_valid(state: dict) -> bool:
         if pub is None:
             return False
         eff = state.get("revoked_verifiers", {}).get(vid)
-        if eff is not None and cell["signed_at"] >= eff:   # already revoked when signed
+        if cell["signed_at"] > accepted or (eff is not None and accepted >= eff):   # already revoked when signed
             return False
         msg = _canon({"dim": d, "value": cell["value"], "B": B})
         if not _verify_sig(pub, msg, cell["sig"]):
@@ -190,7 +205,7 @@ def is_historically_valid(state: dict) -> bool:
         if apub is None:
             return False
         eff = state.get("revoked_asserters", {}).get(aid)
-        if eff is not None and cell["at"] >= eff:        # asserter already revoked when signed
+        if cell["at"] > accepted or (eff is not None and accepted >= eff):        # asserter already revoked when signed
             return False
         if not _verify_sig(apub, conjunct_message(c, B), cell["sig"]):
             return False
@@ -199,13 +214,13 @@ def is_historically_valid(state: dict) -> bool:
         if apub is None:
             return False
         eff = state.get("revoked_asserters", {}).get(aid)
-        if eff is not None and cell["signed_at"] >= eff:
+        if cell["signed_at"] > accepted or (eff is not None and accepted >= eff):
             return False
         if not _verify_sig(apub, _canon({"dim": d, "value": cell["value"], "B": B}), cell["sig"]):
             return False
     return True
 
-def verify_completion(state: dict, work_unit: str | None = None, now=None) -> bool:
+def _signatures_currently_valid(state: dict, work_unit: str | None = None, now=None) -> bool:
     """Acceptance RE-DERIVED from the certificate. With now given, also enforces current
     applicability: validity_window must contain now and no independent verifier may be
     revoked as of now -> a historically valid certificate can be currently inapplicable."""
@@ -255,6 +270,43 @@ def verify_completion(state: dict, work_unit: str | None = None, now=None) -> bo
             if eff is not None and now >= eff:
                 return False
     return True
+
+def _certificate_complete(cert) -> bool:
+    """Every required attestation is present exactly once and the CEI re-derives from the
+    signed values; a certificate cannot pass by omitting parts or by re-scoring."""
+    independent, conjuncts, attributed = cert["independent"], cert["conjuncts"], cert["attributed_dims"]
+    if (set(independent) != set(INDEPENDENT) or set(conjuncts) != set(CONJUNCTS)
+            or set(attributed) != set(DIMENSIONS) - set(INDEPENDENT)):
+        return False
+    prod = 1.0
+    for d in DIMENSIONS:
+        value = (independent if d in INDEPENDENT else attributed)[d]["value"]
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0.0 <= value <= 1.0:
+            return False
+        prod *= float(value)
+    cei = prod ** (1.0 / len(DIMENSIONS))
+    threshold = cert["B"]["P"]["cei_threshold"]
+    if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.0 <= threshold <= 1.0:
+        return False
+    return cert["cei"] == cei and cei >= threshold
+
+def _checked(check, state, *args, **kwargs) -> bool:
+    cert = state.get("completion_certificate")
+    try:
+        return isinstance(cert, dict) and _certificate_complete(cert) and check(state, *args, **kwargs)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+def is_historically_valid(state: dict) -> bool:
+    """Were all required attestations of a complete certificate valid when signed,
+    ignoring later revocation? HistoricallyValid=True with CurrentlyApplicable=False
+    (verify_completion with a later now) is the intended representable split."""
+    return _checked(_signatures_historically_valid, state)
+
+def verify_completion(state: dict, work_unit: str | None = None, now=None) -> bool:
+    """Acceptance re-derived from a complete certificate: all required attestations, their
+    signatures, the CEI and its threshold. With now given, also current applicability."""
+    return _checked(_signatures_currently_valid, state, work_unit, now)
 
 def self_certify(*, now, verifier_id, verifier_pub, verifier_priv, quorum_fn, work_unit,
                  authority="W", epoch="epoch-self", generation=0):

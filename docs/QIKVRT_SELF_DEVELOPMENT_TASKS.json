@@ -1,0 +1,126 @@
+{
+ "schema": "qikvrt_self_development_tasks_v1",
+ "tasks": [
+  {
+   "id": "D1",
+   "title": "a BLOCK of the self-heal tool names its reason in the log",
+   "goal": "In main() of tools/qikvrt_autonomous_self_heal.py the except branch prints the BLOCK receipt as JSON to stdout. The workflow redirects stdout to a file, so the log stays empty. Additionally print one short line with the reason, str(exc), to stderr. The JSON on stdout and the return code 2 stay exactly as they are.",
+   "allowed_paths": [
+    "tools/qikvrt_autonomous_self_heal.py"
+   ],
+   "focus": {
+    "tools/qikvrt_autonomous_self_heal.py": [
+     "main"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d1_block_reason_in_log.py",
+   "regression": [
+    "tests.test_qikvrt_autonomous_self_heal"
+   ],
+   "importance": 3,
+   "importance_reason": "without a named cause every failure of the continuation costs a manual investigation",
+   "signal": "qikvrt_autonomous_pr_continuation.yml"
+  },
+  {
+   "id": "D2",
+   "title": "joining the integration queue drops closed pull requests",
+   "goal": "In tools/qikvrt_integration_queue.py give enqueue() a fourth optional parameter is_open=None. If it is given, first remove every entry from state[\"queue\"] whose is_open(entry[\"pr\"]) is false, keeping the order. Everything else in enqueue() stays unchanged. In main(), the enqueue command passes lambda n: _pr_open(api, n) as this parameter, like the admit command does.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "enqueue",
+     "admit",
+     "main"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d2_queue_counts_open_only.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ],
+   "importance": 2,
+   "importance_reason": "a wrong queue position misleads every waiting writer"
+  },
+  {
+   "id": "D3",
+   "title": "the queue command names a refused GitHub call instead of a traceback",
+   "goal": "In main() of tools/qikvrt_integration_queue.py only QueueHold is handled; an ApiError ends in a traceback. Handle ApiError in the same except clause, so that it also prints the JSON with state HOLD and reason str(exc) and returns 1. Nothing else changes.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "ApiError",
+     "main"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d3_queue_names_api_refusal.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ],
+   "importance": 3,
+   "importance_reason": "a refused merge is the normal case that automatic merging must be able to read"
+  },
+  {
+   "id": "D4",
+   "title": "joining the queue twice answers with the place already held",
+   "goal": "In enqueue() of tools/qikvrt_integration_queue.py the result ALREADY_QUEUED has no position. Add the key \"position\" to that returned dict: 0 if the pull request holds the lease, otherwise its 1-based index in state[\"queue\"]. Nothing else changes.",
+   "allowed_paths": [
+    "tools/qikvrt_integration_queue.py"
+   ],
+   "focus": {
+    "tools/qikvrt_integration_queue.py": [
+     "enqueue"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d4_queue_position_when_already_queued.py",
+   "regression": [
+    "tests.test_qikvrt_integration_queue"
+   ],
+   "importance": 1,
+   "importance_reason": "convenience for repeated calls"
+  },
+  {
+   "id": "D5",
+   "title": "runs that start during the readback no longer invalidate the watchdog's inventory",
+   "goal": "In collect_runs() of tools/qikvrt_reflexive_repository_watchdog.py new workflow runs start while the pages are read, so total_count changes and the inventory is discarded. Bound the snapshot: the call visit(None, None, first) must pass as its second argument the newest created(run) of first[\"workflow_runs\"], or None if that list is empty. visit() then adds created<=... to the later pages. Change only this call.",
+   "allowed_paths": [
+    "tools/qikvrt_reflexive_repository_watchdog.py"
+   ],
+   "focus": {
+    "tools/qikvrt_reflexive_repository_watchdog.py": [
+     "collect_runs"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d5_inventory_while_runs_start.py",
+   "regression": [
+    "tests.test_qikvrt_reflexive_repository_watchdog"
+   ],
+   "importance": 5,
+   "importance_reason": "the watchdog is the repository's own observation; while it is red, no other finding is reliable",
+   "signal": "qikvrt_reflexive_repository_watchdog.yml"
+  },
+  {
+   "id": "D6",
+   "title": "a selection that main has overtaken selects nothing instead of failing",
+   "goal": "In pr_cli() of tools/qikvrt_autonomous_self_heal.py the command pr-select raises SelfHealBlock(\"checked main is stale\") when result[\"base_sha\"] != checked. That is a normal situation: main moved during the run. Instead of raising, set result to {**result, \"state\": \"MAIN_MOVED\", \"selected\": None}. Call claim_pr_plan only in the other case (else). Everything after that stays unchanged.",
+   "allowed_paths": [
+    "tools/qikvrt_autonomous_self_heal.py"
+   ],
+   "focus": {
+    "tools/qikvrt_autonomous_self_heal.py": [
+     "pr_cli"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d6_overtaken_selection_is_no_failure.py",
+   "regression": [
+    "tests.test_qikvrt_autonomous_self_heal",
+    "tests.test_qikvrt_autonomous_pr_continuation"
+   ],
+   "importance": 3,
+   "importance_reason": "a red run without a fault hides the real ones",
+   "signal": "qikvrt_autonomous_pr_continuation.yml"
+  }
+ ]
+}

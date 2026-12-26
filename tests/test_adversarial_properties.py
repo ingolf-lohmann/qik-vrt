@@ -60,11 +60,13 @@ ck("cc_all_mutations_rejected", leaks==0, "trials=%d leaks=%d"%(TRIALS,leaks))
 sk2,pub2=mkkey()
 reg=H.VerifierRegistry(); reg.register_quorum("V1",pub2,authority="PROD",quorum_voters=["X","Y"],quorum_fn=qf_h)
 Bid="adv-obj"; Hh="sha256:"+"a"*64
+def signed(cert, sk, vid):
+    cert["evidence"]={p:{"verifier":vid,"at":100,"sig":sk.sign(H.attestation_message(p,cert,100)).hex()} for p in H.PREDICATES}
+    return cert
 def strong():
-    ev={p:{"verifier":"V1","sig":sk2.sign(H.predicate_message(p,Hh,Bid)).hex(),"at":100} for p in H.PREDICATES}
-    return {"B":Bid,"G":{"s":1},"H":Hh,"R":"r","T":"t","F":{"w":1},
-            "pi":{"policy_id":"P","version":"1","sha256":"c"*64},
-            "tau":{"from":0,"until":1000},"sigma":["V1"],"evidence":ev}
+    return signed({"B":Bid,"G":{"s":1},"H":Hh,"R":"r","T":"t","F":{"w":1},
+                   "pi":{"policy_id":"P","version":"1","sha256":"c"*64},
+                   "tau":{"from":0,"until":1000},"sigma":["V1"],"evidence":{}}, sk2, "V1")
 ck("h_baseline_accepts", H.verify_effect_done_hardened(strong(),registry=reg,now=100,producer_id="PROD") is True)
 
 def rejects_h(cert, now=100, producer_id="PROD"):

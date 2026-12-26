@@ -1,26 +1,22 @@
 {
-  "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
-  "previous_acceptance": {
-    "boundaries": {
-      "no_global_scanning": true,
-      "no_remote_mutation_without_authorization": true,
-      "no_self_propagation": true,
-      "node_writes_only_to_node_repository": true
-    },
-    "checked_utc": "2026-08-18T03:18:00Z",
-    "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
-    "observed_authority_commit": "836a068d42b30f4df496caf4d712dbe8da45c043",
-    "qikvrt_event": "NODE_ACK_OF_SEED_ACCEPTANCE",
-    "repository": "ingolf-lohmann/qik-vrt",
-    "run_id": "role-local-liveness-20260818T031800Z",
-    "seed_index_url": "https://raw.githubusercontent.com/Goldkelch/qik-vrt/main/registry/NODEMESH_INDEX.json",
-    "seed_node_entry_url": "https://raw.githubusercontent.com/Goldkelch/qik-vrt/main/registry/nodes/a84f157a-cef2-4c47-bca9-8f407085bdbe.json",
-    "seed_repository": "Goldkelch/qik-vrt",
-    "status": "ACCEPTED_BY_SEED"
+  "boundaries": {
+    "no_global_scanning": true,
+    "no_remote_mutation_without_authorization": true,
+    "no_self_propagation": true,
+    "node_writes_only_to_node_repository": true
   },
+  "checked_utc": "2026-12-24T17:00:45Z",
+  "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
+  "observed_authority_commit": "caf66dd51ff60da2c4c2f8c222c35c71151d3bb0",
   "qikvrt_event": "NODE_ACK_OF_SEED_ACCEPTANCE",
-  "reason": "Role migration requires a fresh published Seed entry and same-commit acknowledgement; copied historical acceptance is not transferred.",
   "repository": "ingolf-lohmann/qik-vrt",
+  "run_id": "51630003581-1",
+  "schema": "qikvrt_node_seed_acknowledgement_v2",
+  "seed_acceptance_run_id": "51623053179-1",
+  "seed_entry_sha256": "4d3e6ff90e98f851c4426a340040d872595c1f1d93d27dc4e47512f9a642268a",
+  "seed_index_sha256": "ab568547590c64a5ceca14877880bca9122debfa395ce0a66f071edb9ac53134",
+  "seed_index_url": "https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/caf66dd51ff60da2c4c2f8c222c35c71151d3bb0/registry/NODEMESH_INDEX.json",
+  "seed_node_entry_url": "https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/caf66dd51ff60da2c4c2f8c222c35c71151d3bb0/registry/nodes/a84f157a-cef2-4c47-bca9-8f407085bdbe.json",
   "seed_repository": "ingolf-lohmann/qik-vrt",
-  "status": "PENDING_SEED_ACCEPTANCE"
+  "status": "ACCEPTED_BY_SEED"
 }

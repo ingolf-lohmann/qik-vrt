@@ -386,5 +386,14 @@
     "rule_id": "QIKVRT_REMOTE_DELIVERY_REPORTING_R1_R5_20261031",
     "all_nodes_adopted": false,
     "productive_effect_inferred": false
+  },
+  "serialized_integration": {
+    "decision": "OWNER-SERIALIZED-INTEGRATION-20261224",
+    "document": "docs/QIKVRT_INTEGRATION_QUEUE.md",
+    "tool": "tools/qikvrt_integration_queue.py",
+    "state_ref": "refs/heads/qikvrt/integration-queue",
+    "status_context": "QIKVRT integration admission",
+    "platform_enforced": false,
+    "session_write_path": "git push without force (CAS); the session proxy refuses Git Data API and status writes"
   }
 }
