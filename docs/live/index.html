@@ -64,7 +64,7 @@ th{font-size:13px;color:var(--muted);font-weight:600}
   </section>
   <section id="open">
     <h2>Offene Aufgaben im Backlog</h2>
-    <p class="hint">Aus <code>docs/QIKVRT_BACKLOG.json</code> auf <code>main</code>; die Auswahl des nächsten Schritts trifft allein der Executor.</p>
+    <p class="hint">Aus <code>docs/QIKVRT_BACKLOG.json</code> am eben gelesenen Commit von <code>main</code>; die Auswahl des nächsten Schritts trifft allein der Executor.</p>
     <table class="stack"><thead><tr><th>Aufgabe</th><th>Titel</th><th>braucht</th><th>Freigabe</th><th>wartet auf</th></tr></thead><tbody id="t-open"></tbody></table>
   </section>
   <section id="runs">
@@ -127,13 +127,14 @@ function rows(tbody, list, cells) {
 async function load() {
   $('fresh').textContent = 'lese …';
   try {
-    const [ref, runs, head, backlog] = await Promise.all([
+    const [ref, runs, head] = await Promise.all([
       get(API + '/git/ref/qikvrt/megast-executor/control'),
       get(API + '/actions/workflows/qikvrt_backlog_executor.yml/runs?per_page=30'),
-      get(API + '/git/ref/heads/main'),
-      get(RAW + 'main/docs/QIKVRT_BACKLOG.json')]);
-    const control = ref.object.sha;
-    const [state, commit] = await Promise.all([get(RAW + control + '/state.json'), get(API + '/git/commits/' + head.object.sha)]);
+      get(API + '/git/ref/heads/main')]);
+    // Bind every file to the exact commits just read, never to a moving name (one consistent state).
+    const control = ref.object.sha, main = head.object.sha;
+    const [state, commit, backlog] = await Promise.all([get(RAW + control + '/state.json'),
+      get(API + '/git/commits/' + main), get(RAW + main + '/docs/QIKVRT_BACKLOG.json')]);
     const receipts = Object.entries(state.receipts || {}).map(([id, r]) => ({id, ...r}))
       .sort((a, b) => (b.observed_at || '').localeCompare(a.observed_at || ''));
     const done = receipts.filter(r => r.state === 'DONE').length;
@@ -158,7 +159,7 @@ async function load() {
     rows($('t-runs'), real, r => [local(r.created_at), r.event, {cls: 'st st-' + (r.conclusion || r.status), text: r.conclusion || r.status},
       {href: r.html_url, text: String(r.id)}]);
     $('mainhead').textContent = head.object.sha.slice(0, 12) + ' · ' + local(commit.committer.date) + ' · ' + commit.message.split('\n')[0];
-    $('fresh').textContent = 'Gelesen ' + new Date().toLocaleTimeString('de-DE') + ' · Steuer-Ref ' + control.slice(0, 8);
+    $('fresh').textContent = 'Gelesen ' + new Date().toLocaleTimeString('de-DE') + ' · Steuer-Ref ' + control.slice(0, 8) + ' · main ' + main.slice(0, 8);
   } catch (e) {
     $('fresh').textContent = '';
     const s = document.createElement('span'); s.className = 'err'; s.textContent = 'Lesen fehlgeschlagen: ' + e.message;
