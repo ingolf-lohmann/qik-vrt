@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """A failed run becomes a task only with an acceptance test that is red on main for the recorded reason."""
 import datetime as dt
+import io
 import json
 import pathlib
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -139,6 +141,31 @@ class Derivation(unittest.TestCase):
         self.assertEqual(seen["causes"], {"w.yml: CRASH": 2, "w.yml: GITHUB_ALLOWANCE_EXHAUSTED": 1,
                                           "w.yml: NAMED LIFECYCLE_API_403": 1, "w.yml: NO_LOG": 1})
         self.assertEqual([r["run"] for r in seen["records"]], [1])          # the same crash once, the newest run
+
+    def test_an_unreadable_log_says_why(self):
+        def call(path):
+            return {"total_count": 1, "workflow_runs": [{"id": 1, "path": "a.yml", "created_at": "x"}]} if "?branch" in path \
+                else {"jobs": [{"id": 1234567, "conclusion": "failure"}]}
+
+        def log(job):
+            raise chain.Hold(f"job {job}: HTTP 410")
+        self.assertEqual(subject.observe(call, log, dt.datetime(2026, 12, 26, tzinfo=dt.timezone.utc))["causes"],
+                         {"a.yml: LOG_NOT_READABLE job #: HTTP 410": 1})
+
+    def test_the_stored_log_is_read_without_the_credential(self):
+        asked = []
+
+        class Opener:
+            def open(self, request, timeout):
+                asked.append(request)
+                raise urllib.error.HTTPError(request.full_url, 302, "Found", {"Location": "https://store.example/log"}, None)
+
+        def store(request, timeout):
+            asked.append(request)
+            return io.BytesIO(b"text")
+        with mock.patch.dict("os.environ", {"GH_TOKEN": "secret"}), mock.patch.object(chain.urllib.request, "urlopen", store):
+            self.assertEqual(chain.stored_log("o/r", 5, opener=Opener()), "text")
+        self.assertEqual([r.get_header("Authorization") for r in asked], ["Bearer secret", None])
 
     def test_reading_is_bounded_per_workflow(self):
         read = []

@@ -17,6 +17,9 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -158,16 +161,40 @@ def measured_failures(call: Any, repository: str, tasks: list[dict[str, Any]], n
     return out
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
+def stored_log(repository: str, job: int, *, opener: Any = None) -> str:
+    """GitHub answers with the address of the stored log. It is read there without the credential."""
+    opener = opener or urllib.request.build_opener(_Stay())
+    try:
+        opener.open(urllib.request.Request(f"https://api.github.com/repos/{repository}/actions/jobs/{job}/logs", headers={
+            "Authorization": f"Bearer {os.environ.get('GH_TOKEN', '')}", "Accept": "application/vnd.github+json",
+            "User-Agent": "qik-vrt"}), timeout=60)
+        raise Hold("the log address was not announced")
+    except urllib.error.HTTPError as exc:
+        address = exc.headers.get("Location") or ""
+        if exc.code != 302 or urllib.parse.urlsplit(address).scheme != "https":
+            raise Hold(f"HTTP {exc.code} for the log address") from None
+    with urllib.request.urlopen(urllib.request.Request(address, headers={"User-Agent": "qik-vrt"}), timeout=60) as answer:
+        return answer.read(20_000_000).decode("utf-8", "replace")
+
+
 def job_log(repository: str, job: int) -> str:
     def read() -> str:
         done = subprocess.run(["gh", "api", f"repos/{repository}/actions/jobs/{job}/logs"], capture_output=True)
         if done.returncode:
-            raise Hold(f"GET actions/jobs/{job}/logs: {done.stderr.decode('utf-8', 'replace').strip()[:600]}")
+            raise Hold(f"gh: {done.stderr.decode('utf-8', 'replace').strip()[:200]}")
         return done.stdout.decode("utf-8", "replace")
     try:
         return patient(read)
-    except Hold:
-        return ""       # an expired log is counted as such
+    except Hold as first:
+        try:
+            return stored_log(repository, job)
+        except (Hold, OSError, ValueError) as second:
+            raise Hold(f"{first}; stored log: {str(second)[:200]}") from None
 
 
 def from_failures(call: Any, repository: str, now: dt.datetime, log: Any = job_log) -> tuple[list[dict[str, Any]], dict[str, Any]]:
