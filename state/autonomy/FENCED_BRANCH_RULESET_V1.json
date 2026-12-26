@@ -1,0 +1,73 @@
+{
+ "schema": "qikvrt_fenced_branch_ruleset_v1",
+ "owner": "Ingolf Lohmann",
+ "source": "docs/QIKVRT_FENCED_BRANCH_REQUESTS.md (a branch ruleset rejects every other update, deletion and non-fast-forward push; only GitHub Actions bypasses; the Owner account only by merging a pull request)",
+ "authorization": "state/authorization/delegations/OWNER_REPOSITORY_GOALS_AND_RULESET_AUTHORIZATION_V1.json (necessary ruleset changes authorized)",
+ "ruleset": {
+  "name": "QIK-VRT fenced branch updates",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+   "ref_name": {
+    "include": [
+     "~ALL"
+    ],
+    "exclude": [
+     "refs/heads/main",
+     "refs/heads/qikvrt-request/**"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "type": "update",
+    "parameters": {
+     "update_allows_fetch_and_merge": false
+    }
+   },
+   {
+    "type": "deletion"
+   },
+   {
+    "type": "non_fast_forward"
+   }
+  ],
+  "bypass_actors": [
+   {
+    "actor_id": 15368,
+    "actor_type": "Integration",
+    "bypass_mode": "always"
+   },
+   {
+    "actor_id": 5,
+    "actor_type": "RepositoryRole",
+    "bypass_mode": "pull_request"
+   }
+  ]
+ },
+ "live_readback_20261226T0055Z": {
+  "rulesets": [
+   {
+    "id": 30434672,
+    "name": "QIK-VRT main protection",
+    "include": [
+     "refs/heads/main"
+    ],
+    "rules": [
+     "pull_request",
+     "non_fast_forward",
+     "deletion",
+     "required_status_checks"
+    ],
+    "bypass_actors": []
+   }
+  ],
+  "finding": "SPEC_NOT_LIVE: no ruleset covers non-main branches, so every session pushing as the Owner account can update a PR branch directly (observed on claude/megast-observe-reachability-20261225: 1c9a168c by another session; 9a8163e2, 36d8a697, 6009859a by this one)."
+ },
+ "apply": {
+  "state": "PENDING",
+  "blocked_by": "creating this ruleset was refused in the Claude session by its own action classifier on 2026-12-26; the Owner decides there whether it may run",
+  "operation": "POST /repos/ingolf-lohmann/qik-vrt/rulesets with the object in `ruleset`",
+  "revert": "DELETE /repos/ingolf-lohmann/qik-vrt/rulesets/<id> or enforcement=disabled"
+ }
+}
