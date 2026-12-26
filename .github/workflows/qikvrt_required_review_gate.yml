@@ -16,18 +16,24 @@ on:
         type: string
 
 permissions:
+  checks: read # the Owner's standing rule requires green checks on the exact head
   contents: read
   pull-requests: read
   statuses: write
 
 concurrency:
-  group: qikvrt-required-code-owner-review-${{ github.repository }}
+  # A run asked for one pull request waits in its own line: a newer event run used to displace it (25 Dec 2026, #923, #927).
+  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   publish:
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
     name: Publish native governance status (execution only)
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
+      (github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
@@ -54,6 +60,8 @@ jobs:
           import json, os, subprocess, tempfile
           from pathlib import Path
           from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner
+          from tools.qikvrt_auto_merge import BASIS, decide, test_state
+          from tools.qikvrt_integration_queue import GhApi
 
           repo = os.environ['REPOSITORY']
           requested = os.environ.get('REQUESTED_PR', '').strip()
@@ -98,11 +106,25 @@ jobs:
               reviews=gh_pages(f'repos/{repo}/pulls/{number}/reviews?per_page=100')
               owner=resolve_required_code_owner(repo, pr_author=pr['user']['login'])
               decision=evaluate_required_review(pr, rules, reviews, required_code_owner=owner)
+              if decision.get('first_blocker') in {'OWNER_PRINCIPAL_REVIEW_MISSING', 'OWNER_PRINCIPAL_REVIEW_STALE'}:
+                  # No separate approval for this head: does the Owner's standing decision of 28 October cover it?
+                  try:
+                      standing=decide(GhApi(repo).call, repo, number)
+                  except Exception as exc:
+                      standing={'gate_state': 'pending', 'detail': f'UNAVAILABLE {type(exc).__name__}'}
+                  print(json.dumps({'standing_rule': standing}, sort_keys=True))
+                  if standing['gate_state'] == 'success' and standing['head_sha'] == head:
+                      decision={**decision, **standing}
+              if decision['gate_state'] == 'success':
+                  # Every approval needs the green test on this exact head; the ruleset relies on this status.
+                  tested=test_state(gh_json(f'repos/{repo}/commits/{head}/check-runs?check_name=test&filter=latest&per_page=100')['check_runs'])
+                  if tested != 'SUCCESS':
+                      decision={**decision, 'gate_state': 'pending', 'first_blocker': tested}
               current=gh_json(f'repos/{repo}/pulls/{number}')
               if current['head']['sha'] != head or current['base']['sha'] != pr['base']['sha']:
                   raise SystemExit('BLOCK: native governance subject drifted before status publication')
               state=decision['gate_state']
-              outcome=decision.get('first_blocker') or ('OWNER_PRINCIPAL_REVIEW_CURRENT' if decision.get('review_basis') == 'OWNER_PRINCIPAL_REVIEW' else 'CODE_OWNER_REVIEW_CURRENT')
+              outcome=decision.get('first_blocker') or (BASIS if decision.get('review_basis') == BASIS else 'OWNER_PRINCIPAL_REVIEW_CURRENT' if decision.get('review_basis') == 'OWNER_PRINCIPAL_REVIEW' else 'CODE_OWNER_REVIEW_CURRENT')
               description=f"{state}: {outcome}"[:140]
               for context in contexts:
                   subprocess.check_call([

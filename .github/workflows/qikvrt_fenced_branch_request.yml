@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# The only admitted writer path for existing branches. A requester pushes its
+# candidate to a new qikvrt-request/... branch and dispatches this workflow; the
+# trusted code from main admits it and publishes it through the existing writer
+# fence (one lease, atomic updateRefs CAS). Branch rulesets reject direct pushes.
+name: QIKVRT fenced branch request
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Existing head branch of exactly one open PR into main
+        required: true
+      expected_head:
+        description: Current head of that branch (compare-and-swap)
+        required: true
+      candidate_head:
+        description: Strict fast-forward successor to publish
+        required: true
+      request_ref:
+        description: refs/heads/qikvrt-request/... or refs/qikvrt/requests/... pointing at candidate_head
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: qikvrt-fenced-branch-request-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Admit and publish through the writer fence
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Write the exact request
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          REQUEST_REF: ${{ inputs.request_ref }}
+        run: |
+          python3 -B -c '
+          import json, os
+          keys = ("TARGET_BRANCH", "EXPECTED_HEAD", "CANDIDATE_HEAD", "REQUEST_REF")
+          json.dump({k.lower(): os.environ[k] for k in keys}, open(os.environ["RUNNER_TEMP"] + "/request.json", "w"))'
+      - name: Admit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail  # a HOLD must fail the run, never pass through tee
+          python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" "$RUNNER_TEMP/request.json" | tee "$RUNNER_TEMP/result.json"
+          { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

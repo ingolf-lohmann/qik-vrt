@@ -15,6 +15,10 @@ import urllib.request
 from unittest.mock import patch
 
 from tests import test_qikvrt_mcp_adapter as read_fixture
+
+# Loopback liveness bound, not a latency target: each write is fsync'd (atomic_write_bytes), and on a
+# contended CI runner one tools/call exceeded 5 s (24.12., run 51594321695, attempt 1; attempt 2 green).
+LOOPBACK_TIMEOUT_S = 30
 HEAD, PRINCIPAL, REPO = read_fixture.HEAD, read_fixture.PRINCIPAL, read_fixture.REPO
 secret, shim = read_fixture.secret, read_fixture.shim
 
@@ -56,7 +60,7 @@ class McpIntegrationTests(unittest.TestCase):
         url = f'http://127.0.0.1:{self.server.server_port}/repos/{REPO}/qikvrt/artifacts/joint-proof/readback?{query}'
         request = urllib.request.Request(url, headers=headers)
         try:
-            response = urllib.request.urlopen(request, timeout=5)
+            response = urllib.request.urlopen(request, timeout=LOOPBACK_TIMEOUT_S)
         except urllib.error.HTTPError as error:
             response = error
         with response:
