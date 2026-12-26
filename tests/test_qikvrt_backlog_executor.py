@@ -136,10 +136,7 @@ class Origin(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        try:
-            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        except ImportError:
-            raise unittest.SkipTest("cryptography is not installed") from None
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives import serialization
         cls._sk = Ed25519PrivateKey.generate()
         cls.PUB = cls._sk.public_key().public_bytes(
