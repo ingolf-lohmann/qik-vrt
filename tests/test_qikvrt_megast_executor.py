@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
 """Lifecycle of the virtual Mega ST executor against an in-memory Git ref store."""
+import base64
 import copy
 import datetime as dt
 import hashlib
@@ -10,7 +11,9 @@ import json
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 from tools import qikvrt_megast_executor as M
 
@@ -554,6 +557,46 @@ class RecursiveBindingRecovery(unittest.TestCase):
             receipt = M.backlog.handle_peer_binding_readback(item, ctx(*first))
             for second in ((True, True), (True, False), (False, False)):
                 self.assertEqual(M.backlog.reobserve(item, receipt, ctx(*second))["same"], first == second)
+
+    def test_peer_readback_uses_the_reader_of_the_machine_it_runs_on(self):
+        # productive runs 51874475980: the image has no gh client, so all peer readbacks
+        # ended as HANDLER_FAULT although the Mega ST hands its own reader over
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        item = M.backlog.recovery_item(b, b["holders"][0])
+        reply = json.dumps({"schema": M.backlog.REPLY_SCHEMA, "binding": b["id"], "peer": "codex",
+                            "query_sha256": item["runner_args"]["query_sha256"], "holds": True,
+                            "can_execute_in_place": True}).encode()
+
+        def api(status):
+            def call(path):
+                self.assertIn("repos/o/r/", path)
+                if "matching-refs" in path:
+                    return [{"ref": "refs/heads/communication/codex-other", "object": {"sha": "2" * 40}},
+                            {"ref": "refs/heads/communication/codex/x", "object": {"sha": "1" * 40}}]
+                self.assertTrue(path.endswith("ref=" + "1" * 40))
+                if status != 200:
+                    raise urllib.error.HTTPError(path, status, "x", {}, None)
+                return {"content": base64.b64encode(reply).decode()}
+            return call
+
+        with patch.object(M.backlog.subprocess, "run", side_effect=FileNotFoundError("gh")):
+            run = lambda status: M.backlog.handle_peer_binding_readback(item, {"repository": "o/r", "api": api(status)})
+            self.assertEqual(run(200)["cause"], "PEER_HOLDS_BINDING")
+            self.assertEqual(run(404)["cause"], "NO_BOUND_REPLY_ON_CHANNEL")
+            with self.assertRaises(urllib.error.HTTPError):   # quota is not "no answer"
+                run(403)
+
+    def test_projection_only_reads_and_names_the_executors_own_choice(self):
+        item = {"id": "Z", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback"}
+        state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {}}
+        before = json.dumps(state)
+        seen = M.projection([item], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(seen["ready"], [i["id"] for i in M.ready_items([item], {}, self.NOW, nodes=self.nodes())])
+        self.assertEqual(seen["next_step"]["item_digest"], M.backlog.item_digest(item))
+        self.assertFalse(seen["authority"] or seen["scheduler"] or seen["grants_execution"])
+        self.assertEqual(json.dumps(state), before)
+        self.assertIsNone(M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])["next_step"])
 
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])

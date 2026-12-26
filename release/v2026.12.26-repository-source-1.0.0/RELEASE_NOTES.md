@@ -19,6 +19,12 @@ Der öffentliche Dienst auf raumzeitterminal.de ist nicht Teil dieses Releases.
 - **Mega-ST-Executor (#940, #941):** Wiederherstellung fehlender Voraussetzungen über
   vorhandene Zugangsbindungen. Gespeicherte Antworten zählen nur für die aktuelle
   Frage. Besitz ohne lokale Ausführbarkeit ist ein eigener Befund.
+- **Peer-Rückfragen repariert:** Im produktiven Mega-ST-Image endeten alle Rückfragen an
+  andere Knoten als `HANDLER_FAULT`, weil dort kein `gh` vorhanden ist. Sie nutzen jetzt den
+  übergebenen Leser. Ein Lesefehler gilt nicht mehr als fehlende Antwort.
+- **Operative Projektion:** `python3 -B tools/qikvrt_megast_executor.py project` zeigt lesend den
+  Zustand und den nächsten zulässigen Schritt des Executors
+  (`docs/QIKVRT_OPERATIVE_SITE_V1.md`). Eine Oberfläche dazu gibt es noch nicht.
 - **Integration:** serialisierte Integrationsschlange und Merge nach der stehenden
   Regel des Owners, gebunden an den exakten Head und mit Rücklesung des Trees.
 - **VPS-Installation (#938):** ein getestetes Skript für den Betrieb auf eigenem Host.
@@ -48,6 +54,8 @@ Grundlage ist `GOVERNANCE.md`, Änderungsweg Punkt 4 und 5.
   Host-Bindung nicht hinterlegt ist. Das ist kein bestandener Hosttest.
 - **Wise Web:** nur mit synthetischen Daten geprüft. Kein automatischer Abruf aus
   Internet oder Dark Web; reale freigegebene Quellen und Widerruf im Betrieb stehen aus.
+- **Operative Site:** Vorgabe und Leseschnittstelle liegen vor, Oberfläche und
+  End-to-End-Abnahme fehlen.
 - **Peer-Antworten:** Produktiver Peer-Readback und Delegation des Mega-ST-Executors sind
   nicht nachgewiesen.
 - **Gefencter Repository-Schreibweg:** Das Main-Ruleset lehnt seit dem 24.12.2026 die
