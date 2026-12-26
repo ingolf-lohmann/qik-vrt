@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+name: QIKVRT QKC platforms
+
+# Empirical check of docs/QIKVRT_TRANSLATION_THEOREM_V1.md on real hardware:
+# the QKC1 C core, built by each platform's own compiler, must code the
+# exact bytes of the Python specification and decode its output.
+# Runs only when the codec changes, or when started explicitly. Gates nothing.
+on:
+  pull_request:
+    paths:
+      - "src/qkc.c"
+      - "src/qkc_cli.c"
+      - "include/qikvrt/qkc.h"
+      - "include/qikvrt/qkc_tables.h"
+      - "tools/qikvrt_codec.py"
+      - "tools/qikvrt_qkc_platform_check.py"
+      - ".github/workflows/qikvrt_qkc_platforms.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-qkc-platforms-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-latest      # x86-64, Linux, GCC
+          - ubuntu-24.04-arm   # ARM64 (native), Linux, GCC
+          - windows-11-arm     # ARM64, Windows
+          - macos-15           # Apple silicon, macOS, Apple clang
+          - windows-latest     # x86-64, Windows, MinGW GCC or clang
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the core with this platform's compiler and compare bit for bit
+        shell: bash
+        run: |
+          set -euo pipefail
+          py=$(command -v python3 || command -v python)
+          # Windows on ARM: the preinstalled MinGW emits x86-64 code (run under
+          # emulation); clang targets the ARM64 machine natively when present.
+          if [[ "${{ matrix.runner }}" == windows-11-arm ]] && command -v clang >/dev/null; then
+            export CC=clang
+          fi
+          "$py" -B tools/qikvrt_qkc_platform_check.py

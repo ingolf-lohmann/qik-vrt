@@ -35,6 +35,20 @@ Bewiesen in Lean 4, nur mit dem Lean-Kern und seinen drei Standard-Axiomen (`pro
 
 Die Sätze 1 bis 7 decken den Codierer ab, also den Teil, an dem die Verlustfreiheit hängt. Das Modell (Context-Tree Weighting) entscheidet nur, wie gut komprimiert wird, nicht ob verlustfrei. Dass die Schaltungen dieselben Formeln rechnen, ist durch bitgleiche Simulation **getestet**, nicht formal bewiesen. Eine formale Äquivalenz zwischen RTL und Lean ist ein eigener Schritt.
 
+## Maschinencode je Zielarchitektur
+
+Der C-Kern wird für jede Zielmaschine in deren Maschinencode übersetzt (`make qkc-targets`, `tests/test_qikvrt_codec_targets.py`). Jede Fassung erzeugt dieselben Bytes wie die Spezifikation und decodiert deren Ausgabe verlustfrei. Geprüft wurde das am 25.12.2026 unter `qemu-user`, x86-64 nativ. Beleg: `evidence/qkc/target_machine_code_20261225.json`.
+
+| Zielmaschine | Wortbreite, Byte-Reihenfolge | Maschinencode des Kerns |
+|---|---|---|
+| x86-64 (Intel, AMD) | 64 Bit, little-endian | 5.124 B |
+| ARM64 (AArch64) | 64 Bit, little-endian | 4.852 B |
+| ARM32 (ARMv7, hard float) | 32 Bit, little-endian | 3.208 B |
+| RISC-V 64 | 64 Bit, little-endian | 4.168 B |
+| PowerPC 32 | 32 Bit, big-endian | 6.044 B |
+| IBM s390x | 64 Bit, big-endian | 5.456 B |
+| Motorola 68000 | 32 Bit, big-endian | 4.106 B |
+
 ## FPGA: Synthese und Layout
 
 Ziel: Lattice ECP5-85F, Gehäuse CABGA381, offene Werkzeugkette (Yosys, nextpnr-ecp5). Hülle: `rtl/qkc/qkc_datapath_fpga.v` mit seriellem Ein- und Ausgang. Pinbelegung: `rtl/qkc/qkc_datapath_fpga.lpf`.
