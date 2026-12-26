@@ -381,5 +381,31 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
         self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
 
+
+class AddressProbe(unittest.TestCase):
+    """Owner 26.12.2026 13:03: measure the presumed VPS address directly; reachability is not identity."""
+
+    def run_probe(self, p80, p443):
+        item = {"id": "N2", "runner_args": {"host": "raumzeitterminal.de", "addresses": ["217.160.163.62"]}}
+        return EX.handle_address_probe(item, {"http80_probe": lambda a, h: p80,
+                                                    "sni_probe": lambda a, h: dict(p443, address=a)})
+
+    def test_valid_tls_is_measured_not_identity(self):
+        out = self.run_probe({"http_status_line": "HTTP/1.1 308"}, {"tls": {"valid_for_host": True}})
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "ADDRESS_SERVES_VALID_TLS_FOR_HOST"))
+        self.assertIs(out["findings"]["identity_proof"], False)
+
+    def test_reachable_without_tls_and_unreachable_are_distinct(self):
+        self.assertEqual(self.run_probe({"http_status_line": "HTTP/1.1 200"}, {"tls_error": "SSLError"})["cause"],
+                         "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST")
+        self.assertEqual(self.run_probe({"error": "TimeoutError"}, {"tls_error": "TimeoutError"})["cause"],
+                         "ADDRESS_UNREACHABLE")
+
+    def test_the_obligation_is_declared_for_the_runner(self):
+        item = next(i for i in EX.selector.load(str(EX.ROOT / "docs/QIKVRT_BACKLOG.json")) if i["id"] == "N2")
+        self.assertTrue(EX.runner_executable(item))
+        self.assertEqual(item["runner_args"]["addresses"], ["217.160.163.62"])
+
+
 if __name__ == "__main__":
     unittest.main()
