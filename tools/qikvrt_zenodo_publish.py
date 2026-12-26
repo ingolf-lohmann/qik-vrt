@@ -1344,7 +1344,13 @@ def _validated_network_secrets() -> dict[str, str]:
         (GITHUB_TOKEN_ENVIRONMENT_VARIABLE, github_token),
     ):
         if len(token) < 20 or any(character.isspace() for character in token):
-            _fail(f"{name} is missing or structurally invalid")
+            # Name only the defect class; never the value, a fragment or its length.
+            defect = (
+                "empty" if not token
+                else "contains whitespace" if any(c.isspace() for c in token)
+                else "too short"
+            )
+            _fail(f"{name} is missing or structurally invalid: {defect}")
     if zenodo_token == github_token:
         _fail("GitHub and Zenodo credentials must be distinct capabilities")
     return {
@@ -1615,8 +1621,10 @@ def _validate_github_ref_response(
 
 def _canonical_github_tagger_date(raw: str) -> str:
     parsed = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    normalized = parsed.astimezone(datetime.timezone.utc).isoformat()
-    return normalized.replace("+00:00", "Z")
+    # Git tag timestamps have whole-second precision. The full decision time
+    # stays bound through the authorization statement digest in the message.
+    normalized = parsed.astimezone(datetime.timezone.utc).replace(microsecond=0)
+    return normalized.isoformat().replace("+00:00", "Z")
 
 
 def _expected_consumption_tag(

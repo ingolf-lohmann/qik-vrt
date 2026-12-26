@@ -544,6 +544,35 @@ def _publication_dependencies():
     return executor, publication, metadata_edit
 
 
+_FAILURE_REASONS = (
+    (r"ZENODO_ACCESS_TOKEN is missing or structurally invalid: empty", "ZENODO_TOKEN_EMPTY"),
+    (r"ZENODO_ACCESS_TOKEN is missing or structurally invalid: contains whitespace", "ZENODO_TOKEN_CONTAINS_WHITESPACE"),
+    (r"ZENODO_ACCESS_TOKEN is missing or structurally invalid: too short", "ZENODO_TOKEN_TOO_SHORT"),
+    (r"GITHUB_TOKEN is missing or structurally invalid.*", "GITHUB_TOKEN_INVALID"),
+    (r"GitHub and Zenodo credentials must be distinct capabilities", "TOKENS_NOT_DISTINCT"),
+    (r".* contains the (?:Zenodo|GitHub) access token", "TOKEN_VALUE_FOUND_IN_PUBLICATION_BYTES"),
+    (r"owner authorization decision key, .*", "OWNER_AUTHORIZATION_ALREADY_CONSUMED"),
+    (r"GitHub annotated consumption tag differs from the exact decision", "CONSUMPTION_TAG_DIFFERS"),
+    (r"(?:repository Git gate|cannot execute the repository Git gate).*", "REPOSITORY_GIT_GATE"),
+    (r"GitHub Git-Data API transport failed.*", "GITHUB_TRANSPORT"),
+    (r"Zenodo transport failed.*", "ZENODO_TRANSPORT"),
+)
+
+
+def _requested_failure_reason(exc):
+    """Map a failure to a closed code list; never echo its text or a credential."""
+    text = str(exc)
+    for pattern, code in _FAILURE_REASONS:
+        if re.fullmatch(pattern, text, re.DOTALL):
+            return code
+    status = re.search(r"\(HTTP ([1-5][0-9]{2})\)", text)
+    if status and text.startswith("GitHub Git-Data API rejected "):
+        return "GITHUB_API_HTTP_" + status.group(1)
+    if status and "Zenodo" in text:
+        return "ZENODO_API_HTTP_" + status.group(1)
+    return "UNCLASSIFIED"
+
+
 def requested_zenodo(root: Path, operation: str, manifest_relative: str,
                      manifest_sha256: str, expected_head: str,
                      expected_tree: str, *, execute: bool = False,
@@ -708,7 +737,8 @@ def main() -> int:
                                      editorial_relative=ns.editorial_binding)
         except Exception as exc:
             # Do not reflect provider responses, request input or credentials.
-            print("BLOCK REQUESTED_ZENODO " + type(exc).__name__, file=sys.stderr)
+            print("BLOCK REQUESTED_ZENODO " + type(exc).__name__
+                  + " reason=" + _requested_failure_reason(exc), file=sys.stderr)
             return 2
     else:
         if ns.bundle is None or ns.execute or ns.editorial_binding or any((ns.manifest, ns.manifest_sha256,
