@@ -149,13 +149,15 @@ jobs:
           QIKVRT_RANKING: ${{ needs.select.outputs.ranking }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
       - name: Wait for the test and hand over to the automatic merge
+        id: land
         # This job waits, it does not merge: gate, queue and ruleset decide.
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_self_development.py land --directory "$RUNNER_TEMP/self"
       - name: Continue while there is more work
-        # Only after a publication, so a task the model cannot solve starts no loop.
-        if: needs.select.outputs.more == 'true'
+        # Only after a publication, so a task the model cannot solve starts no loop. A moved main is work too:
+        # on 26 December 2026 the chain ended with D6 (#959) outdated, because it was the last task.
+        if: needs.select.outputs.more == 'true' || steps.land.outputs.again == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main
