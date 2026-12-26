@@ -4,6 +4,7 @@ import json
 import pathlib
 import sys
 import tempfile
+import re
 import unittest
 from unittest import mock
 
@@ -60,6 +61,19 @@ class Fake:
         self.ref = f"{len(self.commits) + 1:040x}"
         self.commits[self.ref] = message
         return self.ref
+
+
+class RequiredTest(unittest.TestCase):
+    # These need PyYAML, which the required test does not have.
+    NOT_RUN = {"test_qikvrt_readonly_retry_pins", "test_qikvrt_storm_consumer_guards",
+               "test_qikvrt_storm_noop_credential_hold"}
+
+    def test_no_module_of_the_repository_is_missing_from_the_required_test(self):
+        """Merging on green means something only if green ran the tests (26 December 2026: 21 modules were missing)."""
+        make = (subject.ROOT / "Makefile").read_text(encoding="utf-8")
+        missing = {p.stem for p in (subject.ROOT / "tests").glob("test_qikvrt_*.py")
+                   if not re.search(rf"\btests\.{p.stem}\b", make)}
+        self.assertEqual(missing, self.NOT_RUN)
 
 
 class Decision(unittest.TestCase):
