@@ -575,7 +575,7 @@ class PrincipalReviewGateTests(unittest.TestCase):
             env = {"REPOSITORY": self.repository, "REQUESTED_PR": "523", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]",
                    "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT,
                    "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
-            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("tools.qikvrt_integration_queue.foreign_lease", return_value=None), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
                 namespace = {}; exec(compile(source, "publisher-principal-review", "exec"), namespace)
             self.assertEqual(namespace["decision"]["review_basis"], "OWNER_PRINCIPAL_REVIEW")
             self.assertEqual(len(posts), 2)
