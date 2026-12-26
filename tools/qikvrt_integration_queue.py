@@ -261,8 +261,14 @@ def take_turn(api: Any, pr: int, main: str) -> str:
     return "LEASE_HELD" if (granted.get("lease") or {}).get("pr") == pr else "LEASE_REFUSED"
 
 
-def _pr_conflicted(api: Any, pr: int) -> bool:
-    return api.call("GET", f"pulls/{pr}").get("mergeable") is False
+def _pr_conflicted(api: Any, pr: int, wait: Callable[[float], None] = time.sleep) -> bool:
+    """After every move of main GitHub works this out anew and says null meanwhile: ask again, then assume no conflict."""
+    for _ in range(5):
+        mergeable = api.call("GET", f"pulls/{pr}").get("mergeable", True)
+        if mergeable is not None:
+            return mergeable is False
+        wait(3)
+    return False
 
 
 def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool],
