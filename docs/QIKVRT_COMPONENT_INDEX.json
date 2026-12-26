@@ -39,8 +39,10 @@
       "status": "LOCATED",
       "locations": [
         "deploy/universal-terminal/qikvrt_ip_bootstrap.c",
-        "src/cloud_transputer/m68k_contract_probe.c"
+        "src/cloud_transputer/m68k_contract_probe.c",
+        "src/cloud_transputer/m68k_executor_admission.c"
       ],
+      "operative_executor": {"tool": "tools/qikvrt_megast_executor.py", "workflow": ".github/workflows/qikvrt_backlog_executor.yml", "host_required": false},
       "toolchain": {"cross_compiler": "m68k-linux-gnu-gcc -m68000 -std=c90", "runner": "qemu-m68k"},
       "notes": "m68k_contract_probe.c was restored from commit d003251a on 2026-12-22 (it had left the main tree). Host C90 syntax check passes; the real m68k cross-build needs the m68k toolchain present on the build host."
     },
