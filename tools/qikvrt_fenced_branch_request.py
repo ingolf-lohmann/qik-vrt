@@ -19,6 +19,7 @@ retried automatically. Branch rulesets reject every other update path.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -32,6 +33,17 @@ BRANCH = re.compile(r"(?!main\Z)(?!.*\.\.)(?!.*//)[A-Za-z0-9][A-Za-z0-9._/-]{0,1
 REQUEST = re.compile(r"refs/(?:qikvrt/requests|heads/qikvrt-request)/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
 RESERVED_TARGETS = ("qikvrt-request/", "preserve/")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+OBLIGATION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,119}\Z")
+OBLIGATION_EFFECT_PREFIX = EFFECT_PREFIX + "obligation/"
+
+
+def obligation_effect_ref(obligation_id: str) -> str:
+    """Deterministic, create-only effect ref of one obligation (Owner 26.12.2026 01:55).
+
+    The writer fence creates the effect ref with beforeOid=0 in the same atomic updateRefs
+    as the branch update, so an obligation delivered again -- under a new lease and a new
+    head -- cannot take effect twice: the second creation fails and nothing is written."""
+    return OBLIGATION_EFFECT_PREFIX + hashlib.sha256(obligation_id.encode("utf-8")).hexdigest()[:40]
 
 
 class RequestBlocked(RuntimeError):
@@ -72,8 +84,14 @@ def validate_inputs(request: Mapping[str, Any]) -> dict[str, str]:
         raise RequestBlocked("NOOP_REQUEST")
     if not isinstance(request_ref, str) or not REQUEST.fullmatch(request_ref) or ".." in request_ref:
         raise RequestBlocked("REQUEST_REF_INVALID")
-    return {"target_branch": branch, "expected_head": expected,
-            "candidate_head": candidate, "request_ref": request_ref}
+    out = {"target_branch": branch, "expected_head": expected,
+           "candidate_head": candidate, "request_ref": request_ref}
+    obligation = request.get("obligation_id")
+    if obligation not in (None, ""):
+        if not isinstance(obligation, str) or not OBLIGATION.fullmatch(obligation):
+            raise RequestBlocked("OBLIGATION_ID_INVALID")
+        out["obligation_id"] = obligation
+    return out
 
 
 def admit(api: Any, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -97,6 +115,8 @@ def admit(api: Any, request: Mapping[str, Any]) -> dict[str, Any]:
     if (not isinstance(compare, dict) or compare.get("status") != "ahead"
             or compare.get("behind_by") != 0 or not compare.get("ahead_by")):
         raise RequestBlocked("CANDIDATE_NOT_STRICT_FAST_FORWARD")
+    if r.get("obligation_id") and api.ref(obligation_effect_ref(r["obligation_id"])):
+        raise RequestBlocked("OBLIGATION_ALREADY_APPLIED")
     main = (api.ref("refs/heads/main") or {}).get("object", {}).get("sha")
     if not isinstance(main, str) or not SHA.fullmatch(main):
         raise RequestBlocked("MAIN_UNREADABLE")
@@ -117,7 +137,9 @@ def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) ->
         raise RequestBlocked("WRITER_ADMISSION_REFUSED:" + str(exc)
                              + (f";cause={cause}" if cause else "")) from exc
     plan.update(writer_claim=claim["writer_claim"], control_sha=claim["control_sha"])
-    effect_ref = EFFECT_PREFIX + f"{plan['selected']['pull_request']}/{run_id}"
+    obligation = plan["request"].get("obligation_id")
+    effect_ref = (obligation_effect_ref(obligation) if obligation
+                  else EFFECT_PREFIX + f"{plan['selected']['pull_request']}/{run_id}")
     try:
         published = fence.publish(api, plan, plan["request"]["candidate_head"], effect_ref=effect_ref)
     except RuntimeError as exc:
@@ -128,6 +150,7 @@ def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) ->
     return {"state": "FENCED_BRANCH_PUBLISHED", "pull_request": plan["selected"]["pull_request"],
             "target_branch": plan["selected"]["head_ref"], "previous_head": plan["selected"]["head_sha"],
             "head": head, "fencing_epoch": published["fencing_epoch"], "effect_ref": effect_ref,
+            "obligation_id": obligation,
             "effect_ack_done": False}
 
 

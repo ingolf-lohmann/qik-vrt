@@ -22,15 +22,25 @@ class FencedBranchRulesetSpec(unittest.TestCase):
         self.assertEqual(set(types), {"update", "deletion", "non_fast_forward"})
         self.assertFalse(types["update"]["parameters"]["update_allows_fetch_and_merge"])
 
-    def test_same_account_sessions_cannot_bypass(self):
-        # only GitHub Actions (the fenced workflow) bypasses always; the Owner role, under which
-        # every session pushes, bypasses only by merging a pull request
-        bypass = {(b["actor_type"], b["actor_id"]): b["bypass_mode"] for b in RULESET["bypass_actors"]}
-        self.assertEqual(bypass, {("Integration", 15368): "always", ("RepositoryRole", 5): "pull_request"})
+    def test_neither_sessions_nor_arbitrary_workflows_bypass(self):
+        # Owner 26.12.2026 01:55: no blanket GitHub Actions bypass (integration 15368 = every
+        # GITHUB_TOKEN); only the dedicated writer App, and the Owner role only by PR merge
+        bypass = {(b["actor_type"], str(b["actor_id"])): b["bypass_mode"] for b in RULESET["bypass_actors"]}
+        self.assertNotIn(("Integration", "15368"), bypass)
+        self.assertEqual(bypass.get(("RepositoryRole", "5")), "pull_request")
+        apps = [k for k in bypass if k[0] == "Integration"]
+        self.assertEqual(len(apps), 1)
+        self.assertEqual(bypass[apps[0]], "always")
+
+    def test_only_the_fenced_workflow_can_reach_the_writer_identity(self):
+        users = sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml")
+                       if any(s in p.read_text(encoding="utf-8") for s in SPEC["writer_identity"]["secrets"]))
+        self.assertIn(users, ([], ["qikvrt_fenced_branch_request.yml"]))
 
     def test_the_gap_and_its_carrier_are_recorded(self):
         self.assertIn("SPEC_NOT_LIVE", SPEC["live_readback_20261226T0055Z"]["finding"])
         self.assertEqual(SPEC["apply"]["state"], "PENDING")
+        self.assertEqual(len(SPEC["live_acceptance_required"]), 6)
 
 
 if __name__ == "__main__":

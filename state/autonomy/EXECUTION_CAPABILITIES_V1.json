@@ -200,6 +200,28 @@
      "state": "UNQUERIED"
     }
    ]
+  },
+  {
+   "id": "qikvrt-fenced-writer-app",
+   "establishes": "needs_github_app_registration",
+   "operation": "register (or reuse) a GitHub App whose installation token is delivered only to qikvrt_fenced_branch_request.yml; report its integration id, never its key",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "QIKVRT_RULESET_APP_ID/PRIVATE_KEY reported empty; a runner cannot register an App"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
+    }
+   ]
   }
  ]
 }

@@ -34,7 +34,7 @@
   ],
   "bypass_actors": [
    {
-    "actor_id": 15368,
+    "actor_id": "<QIKVRT_FENCED_WRITER_APP installation integration id>",
     "actor_type": "Integration",
     "bypass_mode": "always"
    },
@@ -66,8 +66,65 @@
  },
  "apply": {
   "state": "PENDING",
-  "blocked_by": "creating this ruleset was refused in the Claude session by its own action classifier on 2026-12-26; the Owner decides there whether it may run",
-  "operation": "POST /repos/ingolf-lohmann/qik-vrt/rulesets with the object in `ruleset`",
-  "revert": "DELETE /repos/ingolf-lohmann/qik-vrt/rulesets/<id> or enforcement=disabled"
- }
+  "prerequisites": [
+   "writer identity established (W1.2)",
+   "writer inventory migrated or excluded (W1.3)"
+  ],
+  "gate": "the executing platform's own approval; never bypassed",
+  "operation": "POST /repos/ingolf-lohmann/qik-vrt/rulesets with `ruleset`, actor id filled in",
+  "revert": "DELETE the ruleset or enforcement=disabled"
+ },
+ "ruleset_v1_rejected": {
+  "by": "Owner 26.12.2026 01:55",
+  "reason": "bypass for GitHub Actions (integration 15368, every GITHUB_TOKEN) moves competition from sessions to workflow instances; 25 workflows with contents:write push branches"
+ },
+ "writer_identity": {
+  "kind": "dedicated GitHub App, used by .github/workflows/qikvrt_fenced_branch_request.yml only",
+  "secrets": [
+   "QIKVRT_FENCED_WRITER_APP_ID",
+   "QIKVRT_FENCED_WRITER_APP_PRIVATE_KEY"
+  ],
+  "workflow_file_protection": "main ruleset 30434672 (pull_request, required checks) + code-owner review; tests/test_qikvrt_fenced_branch_ruleset_spec.py fails if any other workflow references the writer secrets",
+  "github_token": "no bypass: every other workflow, with any permissions, is rejected on protected branches",
+  "state": "NOT_ESTABLISHED (existing QIKVRT_RULESET_APP_ID/PRIVATE_KEY reported empty)"
+ },
+ "writer_inventory_20261226": {
+  "note": "workflows with contents: write that push branches or refs; under v2 each must create new branches only or go through the fenced request",
+  "workflows": [
+   "issue-autonomous-processing",
+   "pr653-integrity-repair",
+   "publish_ontology_difference_article_zenodo_v3",
+   "qikvrt_batch003_remaining_disposition",
+   "qikvrt_batch04_integrity",
+   "qikvrt_canonical_temporal_memory_zenodo_publish",
+   "qikvrt_ci",
+   "qikvrt_effect_ack_finalize",
+   "qikvrt_escape_stages_integrity",
+   "qikvrt_expected_head_promotion",
+   "qikvrt_fenced_branch_request",
+   "qikvrt_formalization_v2_alpha3_publish",
+   "qikvrt_formalization_v2_zenodo",
+   "qikvrt_formalization_v2_zenodo_finalize",
+   "qikvrt_global_completion",
+   "qikvrt_physics_bridge_integrity",
+   "qikvrt_pr18_integrity_repair",
+   "qikvrt_proof_persistence_integrity",
+   "qikvrt_repository_mesh_sync_tag",
+   "qikvrt_round_trip_zenodo_publish",
+   "qikvrt_status_report_finalize",
+   "qikvrt_status_report_reserve",
+   "qikvrt_survival_connectability_zenodo_publish",
+   "qikvrt_versioned_corrected_candidates",
+   "qikvrt_zenodo_reserve"
+  ]
+ },
+ "dedup": "tools/qikvrt_fenced_branch_request.py obligation_id: deterministic create-only effect ref refs/qikvrt/pr-continuation/effects/fenced-request/obligation/<sha256[:40]>, created atomically with the branch update",
+ "live_acceptance_required": [
+  "interactive session direct push: REJECTED",
+  "unadmitted workflow direct push: REJECTED",
+  "admitted executor with valid lease and generation: ACCEPTED",
+  "expired lease or stale generation: REJECTED",
+  "same obligation delivered again: no second effect",
+  "authorized writer succession: lossless continuation"
+ ]
 }

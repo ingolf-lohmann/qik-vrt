@@ -47,7 +47,10 @@ class FakeFence:
         if self.refuse == "publish":
             raise RuntimeError("STALE_FENCING_TOKEN")
         assert effect_ref.startswith("refs/qikvrt/pr-continuation/effects/")
+        if effect_ref in self.api.refs:      # the real fence creates it with beforeOid=0
+            raise RuntimeError("ATOMIC_REF_CONFLICT")
         self.api.refs["refs/heads/" + plan["selected"]["head_ref"]] = candidate
+        self.api.refs[effect_ref] = candidate
         return {"fencing_epoch": 77}
 
 
@@ -73,6 +76,43 @@ class FencedBranchRequestTests(unittest.TestCase):
         result = F.run(self.api, request(), 9001, fence=self.fence)
         self.assertEqual(self.fence.calls, ["acquire", "publish"])
         self.assertEqual((result["state"], result["head"], result["pull_request"]), ("FENCED_BRANCH_PUBLISHED", NEW, 842))
+
+    def test_a_redelivered_obligation_takes_effect_at_most_once(self):
+        # Owner 26.12.2026 01:55: fencing and CAS alone do not dedupe; a new lease and a new
+        # head must not let the same obligation take effect again
+        first = F.run(self.api, request(obligation_id="Q:prov:codex"), 9001, fence=self.fence)
+        self.assertEqual(first["effect_ref"], F.obligation_effect_ref("Q:prov:codex"))
+        self.api.pulls[0]["head"]["sha"] = NEW
+        self.api.refs["refs/qikvrt/requests/pathb/x/2"] = OTHER
+        again = request(obligation_id="Q:prov:codex", expected_head=NEW, candidate_head=OTHER,
+                        request_ref="refs/qikvrt/requests/pathb/x/2")
+        fence = FakeFence(self.api)
+        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_ALREADY_APPLIED"):
+            F.run(self.api, again, 9002, fence=fence)
+        self.assertEqual(fence.calls, [])                            # refused before any lease
+        self.assertEqual(self.api.refs["refs/heads/" + BRANCH], NEW)
+
+    def test_a_concurrent_duplicate_fails_atomically_at_publication(self):
+        key = F.obligation_effect_ref("O-1")
+        plan_api = self.api
+        real_admit = F.admit
+        def admit_then_race(api, req):
+            plan = real_admit(api, req)
+            plan_api.refs[key] = OTHER                               # the twin published meanwhile
+            return plan
+        F.admit = admit_then_race
+        try:
+            with self.assertRaisesRegex(F.RequestBlocked, "FENCED_PUBLICATION_REFUSED"):
+                F.run(self.api, request(obligation_id="O-1"), 9003, fence=self.fence)
+        finally:
+            F.admit = real_admit
+        self.assertEqual(self.api.refs["refs/heads/" + BRANCH], OLD)
+
+    def test_obligation_identity_is_validated_and_the_effect_ref_is_create_only(self):
+        with self.assertRaisesRegex(F.RequestBlocked, "OBLIGATION_ID_INVALID"):
+            F.validate_inputs(request(obligation_id="../x"))
+        source = (pathlib.Path(F.__file__).with_name("qikvrt_writer_fence.py")).read_text(encoding="utf-8")
+        self.assertIn('{"name": effect_ref, "beforeOid": ZERO, "afterOid": candidate}', source)
 
     def test_main_and_malformed_targets_are_refused(self):
         for branch in ("main", "../x", "a//b", "", "-x"):
