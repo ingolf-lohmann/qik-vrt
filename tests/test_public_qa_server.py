@@ -131,5 +131,154 @@ class PublicQAContractTests(unittest.TestCase):
         self.assertNotIn("secret-not-to-disclose", json.dumps(data))
 
 
+
+def sample_release(subject):
+    from hashlib import sha256
+    import time
+    issued = int(time.time()) - 1
+    sources = []
+    for channel, stance, excerpt in (("REGULAR_WEB", "SUPPORT", "synthetic excerpt A"),
+                                     ("DARK_WEB", "DISPUTE", "synthetic excerpt B")):
+        sources.append(dict(channel=channel, stance=stance, observed=issued,
+                            origin_sha256=sha256(channel.encode()).hexdigest(),
+                            excerpt=excerpt, excerpt_sha256=sha256(excerpt.encode()).hexdigest()))
+    return dict(schema="qikvrt-wise-web/1", issued=issued, expires=issued + 300, subject=subject,
+                checks=dict(rights=True, license=True, security=True, privacy=True,
+                            provenance=True, public_release=True),
+                claims=[dict(claim="Versuchsbrücke geöffnet", sources=sources)])
+
+
+class WiseWebTests(unittest.TestCase):
+    def setUp(self):
+        self.subject = dict(repository="ingolf-lohmann/qik-vrt", head="1"*40, tree="2"*40,
+                            version=8, state_sha256="3"*64, receipt_sha256="4"*64)
+        self.release = sample_release(self.subject)
+
+    def project(self):
+        raw = server.wise_web.encode(self.release)
+        return server.wise_web.project(raw, server.sha256(raw).hexdigest(), self.subject)
+
+    def test_all_checks_are_mandatory_even_with_matching_digest(self):
+        for check in self.release["checks"]:
+            for bad in (False, 1, "true", None):
+                with self.subTest(check=check, bad=bad), self.assertRaises(ValueError):
+                    self.release["checks"][check] = bad
+                    self.project()
+            self.release["checks"][check] = True
+
+    def test_each_claim_needs_two_distinct_channels_and_sources(self):
+        for key in ("channel", "origin_sha256", "excerpt_sha256", "observed", "stance", "url"):
+            self.release = sample_release(self.subject)
+            first, second = self.release["claims"][0]["sources"]
+            second[key] = {"observed": self.release["issued"]+1, "stance": "TRUE"}.get(key, first.get(key))
+            if key == "excerpt_sha256":
+                second["excerpt"] = first["excerpt"]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.project()
+
+    def test_split_conflict_is_rejected(self):
+        import copy
+        other = copy.deepcopy(self.release["claims"][0])
+        other["claim"] = other["claim"].upper()
+        self.release["claims"].append(other)
+        with self.assertRaises(ValueError):
+            self.project()
+
+    def test_tampering_and_stale_review_hold(self):
+        raw = server.wise_web.encode(self.release)
+        self.release["claims"][0]["sources"][0]["excerpt"] = "altered"
+        with self.assertRaises(ValueError):
+            self.project()
+        with self.assertRaises(ValueError):
+            server.wise_web.project(raw, "0"*64, self.subject)
+        with self.assertRaises(ValueError):
+            server.wise_web.project(raw, server.sha256(raw).hexdigest(), dict(self.subject, version=9))
+        for value in (raw + b" ", b'{"claims":[],' + raw[1:]):
+            with self.assertRaises(ValueError):
+                server.wise_web.pinned(value, server.sha256(value).hexdigest())
+
+    def test_http_comparison_and_revocation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            graph = self.project()
+            folder = Path(temp)
+            current = folder / "current.json"
+            current.write_bytes(server.wise_web.encode(self.subject))
+            (folder / "projection.json").write_bytes(graph)
+            env = dict(QIKVRT_WISE_WEB_DIR=temp, QIKVRT_WISE_WEB_SHA256=server.sha256(graph).hexdigest(),
+                       QIKVRT_SOURCE_TREE=self.subject["tree"])
+            httpd = server.LimitedHTTPServer(("127.0.0.1", 0), server.QAHandler)
+            self.addCleanup(httpd.server_close)
+            worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker.start()
+            self.addCleanup(worker.join, 2)
+            self.addCleanup(httpd.shutdown)
+
+            def ask(value):
+                req = Request("http://127.0.0.1:%s/api/wise-web" % httpd.server_port,
+                              data=json.dumps(value).encode(), headers={"Content-Type": "application/json",
+                              "Origin": "http://localhost:8080"})
+                with urlopen(req, timeout=2) as res:
+                    return json.load(res)
+
+            question = {"question": "Ist die Versuchsbrücke offen?"}
+            with patch.dict(os.environ, env), patch.object(server, "SOURCE_COMMIT", self.subject["head"]), \
+                    patch.object(server, "answer_question", side_effect=AssertionError("model path")), \
+                    patch.dict(server.REQUEST_TIMES, {}, clear=True):
+                out = ask(question)
+                self.assertEqual(out["claims"][0]["assessment"], "CONFLICT")
+                self.assertNotIn("synthetic excerpt", json.dumps(out))
+                self.assertFalse(out["effect_ack_done"] or out["independently_verified"])
+                self.assertEqual(ask({"question": "Jupiter"})["status"], "NOT_ENOUGH_EVIDENCE")
+                with self.assertRaises(HTTPError) as err:
+                    ask(dict(question, checks={"rights": True}))
+                self.assertEqual(err.exception.code, 400)
+                current.write_bytes(server.wise_web.encode(dict(self.subject, version=9)))
+                self.assertEqual(ask(question)["status"], "HOLD_WISE_WEB")
+                current.unlink()
+                self.assertEqual(ask(question)["claims"], [])
+
+    def test_unanimous_dispute_is_not_reported_as_agreement(self):
+        expected = {("SUPPORT", "SUPPORT"): "CONCORDANT", ("DISPUTE", "DISPUTE"): "DISPUTED",
+                    ("SUPPORT", "DISPUTE"): "CONFLICT", ("DISPUTE", "UNCERTAIN"): "UNCERTAIN"}
+        script = (server.ROOT / "docs/assets/js/qikvrt-questions.js").read_text(encoding="utf-8")
+        for stances, assessment in expected.items():
+            for source, stance in zip(self.release["claims"][0]["sources"], stances):
+                source["stance"] = stance
+            graph = self.project()
+            with self.subTest(stances=stances), tempfile.TemporaryDirectory() as temp:
+                Path(temp, "projection.json").write_bytes(graph)
+                Path(temp, "current.json").write_bytes(server.wise_web.encode(self.subject))
+                with patch.dict(os.environ, QIKVRT_WISE_WEB_DIR=temp, QIKVRT_SOURCE_TREE=self.subject["tree"],
+                                QIKVRT_WISE_WEB_SHA256=server.sha256(graph).hexdigest()):
+                    out = server.wise_web.query("Versuchsbrücke", server.tokens, self.subject["head"])
+                self.assertEqual(out["claims"][0]["assessment"], assessment)
+                self.assertIn(assessment + ": \"", script)
+
+    def test_subject_time_and_byte_boundaries(self):
+        graph = self.project()
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(QIKVRT_WISE_WEB_DIR=temp, QIKVRT_WISE_WEB_SHA256=server.sha256(graph).hexdigest(),
+                       QIKVRT_SOURCE_TREE=self.subject["tree"])
+            folder = Path(temp)
+            (folder / "current.json").write_bytes(server.wise_web.encode(self.subject))
+            path = folder / "projection.json"
+            path.write_bytes(graph)
+
+            def status(head=self.subject["head"]):
+                return server.wise_web.query("Versuchsbrücke", server.tokens, head)["status"]
+
+            with patch.dict(os.environ, env):
+                self.assertEqual(status(), "EVIDENCE_ONLY")
+                self.assertEqual(status("main"), "HOLD_WISE_WEB")
+                with patch.dict(os.environ, QIKVRT_SOURCE_TREE="f"*40):
+                    self.assertEqual(status(), "HOLD_WISE_WEB")
+                for now in (self.release["issued"]-1, self.release["expires"]):
+                    with patch.object(server.wise_web.time, "time", return_value=now):
+                        self.assertEqual(status(), "HOLD_WISE_WEB")
+                for denied in (graph+b" ", b"{" * 270000, b"{}"):
+                    path.write_bytes(denied)
+                    self.assertEqual(status(), "HOLD_WISE_WEB")
+
+
 if __name__ == "__main__":
     unittest.main()
