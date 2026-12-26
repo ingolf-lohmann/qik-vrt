@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools import qikvrt_integration_queue as queue
 from tools import qikvrt_pr_sync as S
@@ -32,7 +33,7 @@ class Pure(unittest.TestCase):
         out = "ee0b\nSHA256SUMS.txt\nREPOSITORY_FILE_MANIFEST.json\n\nAuto-merging SHA256SUMS.txt\nCONFLICT (content): x\n"
         self.assertEqual(S.conflicted_paths(out), ["REPOSITORY_FILE_MANIFEST.json", "SHA256SUMS.txt"])
 
-    def test_candidates_follow_the_queue_then_the_rest_and_skip_current_ones(self):
+    def test_the_others_come_from_one_list_without_queued_and_foreign_ones(self):
         main = "m" * 40
         prs = {n: {"number": n, "state": "open", "draft": False, "mergeable": None,
                    "head": {"repo": {"full_name": "o/r"}, "ref": f"b{n}", "sha": f"{n}" * 40},
@@ -41,11 +42,59 @@ class Pure(unittest.TestCase):
         prs[9]["head"]["repo"]["full_name"] = "fork/r"               # foreign: never pushed to
 
         def call(method, path):
-            if path.startswith("pulls?"):
-                return list(prs.values())
-            return prs[int(path.split("/")[1])]
-        got = [p["number"] for p in S.candidates(call, "o/r", {"lease": {"pr": 5}, "queue": [{"pr": 3}]}, main)]
-        self.assertEqual(got, [5, 3])
+            self.assertTrue(path.startswith("pulls?"), path)         # the list suffices: no request per pull request
+            return list(prs.values())
+        self.assertEqual([p["number"] for p in S.others(call, "o/r", [3])], [5, 4])
+
+    def run_step(self, prs, *, lease=None, queued=(), facts=None, decided=None, checks=None, outcomes=None):
+        """prs: number -> base; everything else has a plain default."""
+        main, state = "a" * 40, {"lease": lease, "queue": [{"pr": n} for n in queued]}
+        rows = {n: {"number": n, "state": "open", "draft": False, "base": {"sha": main if base == "main" else "old"},
+                    "head": {"repo": {"full_name": "o/r"}, "ref": f"b{n}", "sha": f"{n:040d}"}} for n, base in prs.items()}
+        calls = []
+
+        class Api:
+            def call(self, method, path, body=None):
+                calls.append((method, path))
+                if path.startswith("pulls?"):
+                    return list(rows.values())
+                if path.startswith("pulls/"):
+                    return rows[int(path.split("/")[1])]
+                if "/check-runs" in path:
+                    return {"check_runs": (checks or {}).get(int(path.split("/")[1]), [])}
+                return {}
+        plain = {"synced": False, "age": 60, "files": ["tools/x.py"]}
+        with mock.patch.object(S.queue, "_main", lambda api: main), mock.patch.object(S.queue, "read", lambda api: (None, state)):
+            out = S.step(Api(), "o/r", ROOT, sync=lambda root, a, pr, m, r: dict((outcomes or {}).get(pr["number"], {"state": "SYNCHRONIZED", "head": "c"})),
+                         facts=lambda root, pr: {**plain, **(facts or {}).get(pr["number"], {})},
+                         decide=lambda call, repo, n: {"detail": (decided or {}).get(n, "BEHIND_MAIN")})
+        return out, calls
+
+    def test_nobody_is_brought_up_beside_one_that_is_under_test_and_may_land(self):
+        for detail in ("CHECK_RUNNING test", S.BASIS):
+            for queued in ((), (3,)):
+                out, calls = self.run_step({3: "old", 4: "old", 9: "main"}, queued=queued, decided={9: detail})
+                self.assertEqual((out["state"], out["seen"]["waits_for"]), ("WAITS_FOR_THE_ONE_UNDER_TEST", 9))
+                self.assertFalse([c for c in calls if c[0] != "GET"])
+
+    def test_one_that_cannot_land_or_takes_too_long_holds_nobody_up(self):
+        for facts, detail in (({}, "CHECK_NOT_GREEN test"), ({}, "EXPLICIT_APPROVAL_FOR policy/x"), ({9: {"age": S.IN_FLIGHT + 1}}, "CHECK_RUNNING test")):
+            self.assertEqual(self.run_step({3: "old", 4: "old", 9: "main"}, facts=facts, decided={9: detail})[0]["pull_request"], 4)
+
+    def test_the_lease_holder_comes_first_and_alone(self):
+        lease = {"pr": 3, "expires_at": "2999-01-01T00:00:00Z"}
+        self.assertEqual(self.run_step({3: "old", 9: "main"}, lease=lease, decided={9: "CHECK_RUNNING test"})[0]["pull_request"], 3)
+        self.assertEqual(self.run_step({3: "main", 4: "old"}, lease=lease)[0]["seen"]["waits_for"], 3)
+
+    def test_outside_the_queue_rest_those_the_automatic_merge_may_not_merge_and_those_tested_red(self):
+        red, green = [{"status": "completed", "conclusion": "failure"}], [{"status": "completed", "conclusion": "success"}]
+        facts = {9: {"files": ["policy/x.json"]}, 8: {"synced": True}, 7: {"synced": True, "age": S.REST + 1}}
+        out, _ = self.run_step({9: "old", 8: "old", 7: "old"}, facts=facts, checks={8: red, 7: red})
+        self.assertEqual(out["pull_request"], 7)                    # a day later it is tried again
+        self.assertEqual([out["seen"][n]["reason"].split()[0] for n in ("9", "8")], ["NEEDS_EXPLICIT_APPROVAL", "TESTED_RED_WITHIN_24_HOURS"])
+        self.assertEqual(self.run_step({8: "old"}, facts=facts, checks={8: green})[0]["pull_request"], 8)   # green but overtaken
+        self.assertEqual(self.run_step({8: "old"}, checks={8: red})[0]["pull_request"], 8)                  # its author changed it
+        self.assertEqual(self.run_step({9: "old"}, facts=facts, queued=(9,))[0]["pull_request"], 9)         # queueing asks for it
 
     def test_one_run_synchronizes_the_first_that_can_be_and_never_waits(self):
         class Api:
@@ -58,18 +107,19 @@ class Pure(unittest.TestCase):
                 if path == f"git/ref/{queue.REF}":
                     raise queue.ApiError(404, "none")
                 if path.startswith("pulls?"):
-                    return [{"number": n} for n in (1, 2, 3)]
+                    return [self.call("GET", f"pulls/{n}") for n in (1, 2, 3)]
                 n = int(path.split("/")[1]) if path.startswith("pulls/") else 0
                 return {"number": n, "state": "open", "draft": False, "base": {"sha": "old"},
                         "head": {"repo": {"full_name": "o/r"}, "ref": f"b{n}", "sha": str(n) * 40}}
-        outcomes = {1: {"state": "LEFT_TO_AUTHOR", "conflicts": ["tools/x.py"]},
+        outcomes = {3: {"state": "LEFT_TO_AUTHOR", "conflicts": ["tools/x.py"]},
                     2: {"state": "SYNCHRONIZED", "head": "c" * 40}}
         api = Api()
-        result = S.step(api, "o/r", ROOT, sync=lambda root, a, pr, main, regen: dict(outcomes[pr["number"]]))
+        result = S.step(api, "o/r", ROOT, sync=lambda root, a, pr, main, regen: dict(outcomes[pr["number"]]),
+                        facts=lambda root, pr: {"synced": False, "age": 0, "files": []})
         self.assertEqual((result["state"], result["pull_request"]), ("SYNCHRONIZED", 2))
-        self.assertEqual(result["seen"]["1"]["state"], "LEFT_TO_AUTHOR")
+        self.assertEqual(result["seen"]["3"]["state"], "LEFT_TO_AUTHOR")
         self.assertIn(("POST", "actions/workflows/qikvrt_ci.yml/dispatches"), api.calls)
-        self.assertNotIn("3", result["seen"])                       # one pull request per run
+        self.assertNotIn("1", result["seen"])                       # one pull request per run
 
     def test_workflow_is_serialized_and_pushes_without_force(self):
         text = (ROOT / ".github/workflows/qikvrt_pr_sync.yml").read_text(encoding="utf-8")
