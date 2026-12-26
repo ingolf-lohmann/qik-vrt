@@ -178,6 +178,28 @@
      "channel": "communication/codex"
     }
    ]
+  },
+  {
+   "id": "openai-site-project",
+   "establishes": "needs_site_provider_access",
+   "operation": "read the custom-domain status, required DNS records and backend/origin configuration of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa), read-only",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "no OpenAI site credential is referenced by any workflow"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex"
+    },
+    {
+     "node": "owner-device-browser-profile",
+     "state": "UNQUERIED"
+    }
+   ]
   }
  ]
 }

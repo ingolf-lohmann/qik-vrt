@@ -495,6 +495,63 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
 
 
+def _sni_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """TLS to one address with SNI `host` and hostname verification, then one plain
+    HTTPS GET with Host `host` over that same connection. Read-only."""
+    out: dict[str, Any] = {"address": address, "host": host}
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((address, 443), timeout=timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                cert = tls.getpeercert()
+                out["tls"] = {"version": tls.version(), "valid_for_host": True,
+                              "issuer": dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                              "not_after": cert.get("notAfter")}
+                tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                            f"Connection: close\r\n\r\n".encode())
+                head = tls.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+                out["http_status_line"] = head[0][:80]
+                out["headers"] = {k.strip().lower(): v.strip()[:120] for k, v in
+                                  (line.split(":", 1) for line in head[1:] if ":" in line)
+                                  if k.strip().lower() in ("server", "cf-ray", "location", "x-openai-site")}
+    except ssl.SSLCertVerificationError as exc:
+        out["tls_error"] = f"CERT_INVALID_FOR_HOST: {exc.verify_message}"
+    except (OSError, ssl.SSLError) as exc:
+        out["tls_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def classify_fault_domain(rows: Sequence[Mapping[str, Any]], current: Sequence[str],
+                          expected: Sequence[str]) -> tuple[str, str]:
+    """Where TLS for the name fails: at the addresses DNS returns now, at the addresses
+    the bound site expects, or both. A measurement, never a mutation admission."""
+    ok = {r["address"] for r in rows if (r.get("tls") or {}).get("valid_for_host")}
+    cur_ok = bool(current) and all(a in ok for a in current)
+    exp_ok = bool(expected) and all(a in ok for a in expected)
+    if cur_ok:
+        return "DONE", "CURRENT_TARGETS_SERVE_VALID_TLS"
+    if exp_ok:
+        return "DONE", "FAULT_AT_CURRENT_DNS_TARGETS_EXPECTED_EDGE_SERVES_VALID_TLS"
+    if expected and not any(a in ok for a in expected):
+        return "DONE", "FAULT_AT_CURRENT_TARGETS_AND_EXPECTED_EDGE"
+    return "ATTEMPTED", "FAULT_DOMAIN_UNDETERMINED"
+
+
+def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    a = item.get("runner_args") or {}
+    host, expected = a.get("host"), list(a.get("expected_edge_ipv4") or [])
+    if not host:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_DECLARED", "findings": {}}
+    dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    probe: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    current = sorted(set(dig(host, "A") or []))
+    rows = [probe(addr, host) for addr in sorted(set(current) | set(expected))]
+    state, cause = classify_fault_domain(rows, current, expected)
+    return {"state": state, "cause": cause,
+            "findings": {"host": host, "current_a": current, "current_aaaa": dig(host, "AAAA"),
+                         "expected_edge_ipv4": expected, "probes": rows}}
+
+
 # ---------------------------------------------------------------- recursive binding recovery
 
 REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
@@ -600,6 +657,7 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
 
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "peer_binding_readback": handle_peer_binding_readback,
+    "tls_fault_localization": handle_tls_fault_localization,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,

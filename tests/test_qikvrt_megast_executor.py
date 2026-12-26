@@ -465,9 +465,6 @@ class IdleClassification(unittest.TestCase):
     # test_only_one_owner_while_the_lease_is_active above; this change leaves both paths untouched.
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class RecursiveBindingRecovery(unittest.TestCase):
     """Owner 26.12.2026: a binding missing on one node is not missing in the mesh."""
@@ -619,3 +616,45 @@ class RecursiveBindingRecovery(unittest.TestCase):
         none = M.backlog.handle_peer_binding_readback(item, {"peer_refs": lambda ch: [("r", "c1")],
                                                              "peer_file": lambda c, p: files["c1"]})
         self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
+
+
+class SiteRouteBranch(unittest.TestCase):
+    """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not
+    replace re-attaching the original VPS, and DNS mutation stays gated."""
+    NOW = dt.datetime(2026, 12, 26, 1, 30, tzinfo=dt.timezone.utc)
+    HOST = "raumzeitterminal.de"
+    EDGE = ["162.159.143.30", "172.66.3.26"]
+
+    def run_handler(self, current, valid):
+        item = {"id": "S2", "runner_args": {"host": self.HOST, "expected_edge_ipv4": self.EDGE}}
+        def probe(address, host):
+            return ({"address": address, "tls": {"valid_for_host": True}} if address in valid
+                    else {"address": address, "tls_error": "SSLError: tlsv1 alert internal error"})
+        ctx = {"dig": lambda name, rtype: current if rtype == "A" else [], "sni_probe": probe}
+        return M.backlog.handle_tls_fault_localization(item, ctx)
+
+    def test_fault_domain_is_localized_not_assumed(self):
+        out = self.run_handler(["217.160.0.52"], set(self.EDGE))
+        self.assertEqual(out["cause"], "FAULT_AT_CURRENT_DNS_TARGETS_EXPECTED_EDGE_SERVES_VALID_TLS")
+        self.assertEqual([p["address"] for p in out["findings"]["probes"]], ["162.159.143.30", "172.66.3.26", "217.160.0.52"])
+        self.assertEqual(self.run_handler(["217.160.0.52"], set())["cause"], "FAULT_AT_CURRENT_TARGETS_AND_EXPECTED_EDGE")
+        self.assertEqual(self.run_handler(self.EDGE, set(self.EDGE))["cause"], "CURRENT_TARGETS_SERVE_VALID_TLS")
+        self.assertEqual(self.run_handler(["217.160.0.52"], {"162.159.143.30"})["state"], "ATTEMPTED")
+
+    def test_real_backlog_places_the_site_branch(self):
+        items = M.all_items()
+        o1 = next(i for i in items if i["id"] == "O1")
+        done = {"O1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "O1", "state": "DONE",
+                       "item_digest": M.backlog.item_digest(o1), "attempts": 1, "observed_at": "2026-12-24T12:00:00Z"}}
+        self.assertIn("S2", [r["id"] for r in M.ready_items(items, done, self.NOW)] + [
+            r["id"] for r in M.ready_items([i for i in items if i["id"] == "S2"], {}, self.NOW)])
+        idle = M.classify_idle(items, done, self.NOW)
+        rows = {o["id"]: o for o in idle["obligations"]}
+        self.assertEqual(rows["S1"]["carrier_class"], "INTRINSIC_RECOVERABLE")
+        self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
+        self.assertIn("Q:openai-site-project:codex", [p["id"] for p in idle["proposed_recovery"]])
+        self.assertIn("R3.4", rows)                                            # the VPS obligation remains
+
+
+if __name__ == "__main__":
+    unittest.main()
