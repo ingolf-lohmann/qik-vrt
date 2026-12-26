@@ -296,7 +296,7 @@ class AcquireReadbackTests(unittest.TestCase):
             request = json.loads(kwargs["input"])
             self.assertEqual(request, json.loads((directory / "request.json").read_text()))
             updates = request["variables"]["input"]["refUpdates"]
-            self.assertEqual(len(updates), 7)
+            self.assertEqual(len(updates), 6)   # main asserted by readback, not a no-op update (26.12.2026)
             for change in updates:
                 outcome = effect(change["name"])
                 if outcome:
