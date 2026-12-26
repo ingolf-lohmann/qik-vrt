@@ -1,0 +1,175 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<!-- Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic). -->
+<!-- Filled by: python3 -B tools/qikvrt_megast_executor.py project, option html. Rules: docs/QIKVRT_OPERATIVE_SITE_V1.md -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>QIK-VRT: Was gerade dran ist</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#1c2421;--soft:#55615b;--line:#d9ddd6;--go:#17694a;--wait:#8a5200;--stop:#8c2f2b;--link:#1b5a86}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--card:#1c2220;--ink:#e8ece8;--soft:#a5b0a9;--line:#323a36;--go:#6fcfa3;--wait:#e6ae5c;--stop:#ef928c;--link:#8cc4ee}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 56px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}
+h2{font-size:20px;line-height:1.3;margin:36px 0 4px}
+p{margin:0 0 10px}
+a{color:var(--link)}
+.soft{color:var(--soft);font-size:15px}
+.now{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-top:20px}
+.now strong{display:block;font-size:20px;line-height:1.35;margin-bottom:6px}
+.stale{color:var(--wait)}
+ol,ul{list-style:none;margin:12px 0 0;padding:0}
+li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:10px;overflow-wrap:anywhere}
+.id{font:600 13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--soft)}
+.title{font-weight:600}
+.go{color:var(--go)}.wait{color:var(--wait)}.stop{color:var(--stop)}
+details{margin-top:6px;font-size:15px}
+summary{cursor:pointer;color:var(--soft);min-height:28px}
+code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main id="main">
+<h1>Was gerade dran ist</h1>
+<noscript><p>Diese Seite braucht JavaScript. Dieselben Angaben liefert der Befehl <code>python3 -B tools/qikvrt_megast_executor.py project</code>.</p></noscript>
+<div id="view"></div>
+</main>
+<script type="application/json" id="projection">null</script>
+<script>
+(function () {
+  "use strict";
+  // Shows the executor's projection and nothing else: it selects, starts and reloads nothing.
+  // Every value is written as text; unknown codes are shown as they are.
+  var NEED = {
+    "needs_host": "Zugang zum Server",
+    "needs_authenticated_provider_access": "einen angemeldeten Zugang beim Anbieter IONOS",
+    "needs_dns_provider_write": "Schreibzugang zu den DNS-Einträgen",
+    "needs_owner_device_session": "die Browser-Sitzung auf dem Gerät des Owners",
+    "needs_release_publisher": "einen Knoten, der Releases veröffentlichen darf",
+    "needs_site_provider_access": "Zugang zum Anbieter der Site",
+    "needs_production_credential": "eine Zugangsberechtigung für den Betrieb"
+  };
+  var GATE = {
+    "human_production": "eine Freigabe durch einen Menschen im Moment der Ausführung",
+    "authenticated_origin_and_route_proof": "den Nachweis, dass Server und Weg dorthin echt sind"
+  };
+  var CLASS = {
+    "INTRINSIC_EXECUTABLE": "Das System kann das selbst ausführen.",
+    "INTRINSIC_RECOVERABLE": "Das System fragt zugelassene Knoten, ob sie das übernehmen können.",
+    "CAPABILITY_UNREACHABLE": "Ein zugelassener Knoten ist bekannt, aber gerade nicht erreichbar.",
+    "CAPABILITY_UNRESOLVED": "Wer das übernehmen kann, ist noch offen.",
+    "HUMAN_INTERVENTION_REQUIRED": "Ein Mensch muss eingreifen; das ist nachgewiesen.",
+    "POLICY_GATE": "Das ist eine bewusst gesetzte Schranke.",
+    "CYCLE": "Die Voraussetzungen verweisen im Kreis aufeinander."
+  };
+  var CAUSE = {
+    "NO_BOUND_REPLY_ON_CHANNEL": "Der gefragte Knoten hat noch nicht geantwortet.",
+    "RELEASE_NOT_PUBLISHED": "Das Release ist noch nicht veröffentlicht.",
+    "ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME": "Der Server lehnt die verschlüsselte Verbindung für diesen Namen ab.",
+    "HANDLER_FAULT": "Der Versuch ist an einem Programmfehler gescheitert."
+  };
+  var STATE = {
+    "NO_OPEN_OBLIGATIONS": "Es ist nichts mehr offen.",
+    "OPEN_WAITING": "Zurzeit ist nichts ausführbar. Die nächsten Versuche haben eine feste Wartezeit.",
+    "OPEN_PREREQUISITE_RECOVERABLE": "Zurzeit ist nichts ausführbar. An fehlenden Voraussetzungen wird gearbeitet.",
+    "OPEN_PREREQUISITE_MISSING": "Zurzeit ist nichts ausführbar. Es fehlt eine Voraussetzung, die niemand herstellt."
+  };
+  var root = document.getElementById("view");
+  var seen = JSON.parse(document.getElementById("projection").textContent);
+
+  function add(parent, tag, text, cls) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function when(iso) {
+    return new Intl.DateTimeFormat("de-DE", {timeZone: "Europe/Berlin", day: "numeric", month: "long",
+      hour: "2-digit", minute: "2-digit"}).format(new Date(iso)) + "\u00a0Uhr";
+  }
+  function known(map, key) { return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : key; }
+  function item(id) { return known(seen.items, id) === id ? {title: id} : seen.items[id]; }
+  function section(title, note, ids, fill, ordered) {
+    if (!ids.length) return;
+    add(root, "h2", title);
+    if (note) add(root, "p", note, "soft");
+    var list = add(root, ordered ? "ol" : "ul");
+    ids.forEach(function (entry) {
+      var id = typeof entry === "string" ? entry : entry.id, li = add(list, "li");
+      add(li, "div", id, "id");
+      add(li, "div", item(id).title || id, "title");
+      fill(li, entry, id);
+    });
+  }
+  function last(li, id) {
+    var r = seen.receipts[id];
+    if (!r) return;
+    var box = add(li, "details");
+    add(box, "summary", "Letzter Versuch");
+    add(box, "div", when(r.observed_at) + ", Versuch " + r.attempts + ". " + known(CAUSE, r.cause));
+    var line = add(box, "div");
+    var a = add(line, "a", "Lauf " + r.run_id);
+    a.href = "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/" + encodeURIComponent(r.run_id);
+    a.rel = "noopener noreferrer";
+    add(box, "code", r.state + " " + r.cause);
+  }
+  function need(missing) {
+    var cut = missing.indexOf(":"), kind = missing.slice(0, cut), value = missing.slice(cut + 1);
+    if (kind === "blocked_by") return "Wartet auf " + value.split(",").join(", ") + ".";
+    if (kind === "gate") return "Braucht " + known(GATE, value) + ".";
+    if (kind === "authorization") return value === "owner_decision_required" ? "Braucht eine Entscheidung des Owners." : "Braucht eine Berechtigung: " + value + ".";
+    return "Braucht " + known(NEED, value) + ".";
+  }
+
+  if (!seen || seen.schema !== "qikvrt_operative_projection_v1") {
+    add(root, "p", "Diese Datei ist die leere Vorlage. So entsteht die gefüllte Seite:");
+    add(root, "code", "python3 -B tools/qikvrt_megast_executor.py project --html ablauf.html");
+    return;
+  }
+  var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(seen.observed_at)) / 60000));
+  var age = minutes === 1 ? "einer Minute" : minutes < 60 ? minutes + " Minuten" : minutes < 120 ? "einer Stunde" : minutes < 2880 ? Math.floor(minutes / 60) + " Stunden" : Math.floor(minutes / 1440) + " Tagen";
+  add(root, "p", "Gelesen am " + when(seen.observed_at) + ", beim Öffnen dieser Seite vor " + age + ". Was seitdem geschah, ist hier unbekannt.", minutes < 60 ? "soft" : "stale");
+
+  var box = add(root, "section", null, "now");
+  if (seen.control.writer_active) {
+    add(box, "strong", "Zum Lesezeitpunkt lief gerade eine Ausführung.");
+  } else if (seen.next_step) {
+    add(box, "strong", "Als Nächstes: " + (seen.next_step.title || seen.next_step.id));
+    add(box, "p", "Startet mit dem nächsten Lauf des Systems.");
+  } else {
+    add(box, "strong", known(STATE, seen.open.state));
+    var timed = seen.waiting.filter(function (w) { return w.not_before; });
+    if (timed.length) add(box, "p", "Frühester nächster Versuch: " + when(timed[0].not_before) + ".");
+  }
+  var all = Object.keys(seen.items), done = all.filter(function (id) { return seen.items[id].status === "done"; });
+  add(box, "p", done.length + " von " + all.length + " Aufgaben sind erledigt.", "soft");
+
+  section("Jetzt ausführbar", "In dieser Reihenfolge, festgelegt vom System.", seen.ready, function (li, entry, id) {
+    add(li, "div", "Alle Voraussetzungen sind erfüllt.", "go"); last(li, id);
+  }, true);
+  section("Wartet auf den nächsten Versuch", "Nach jedem erfolglosen Versuch verdoppelt sich die Wartezeit, höchstens auf eine Woche. Danach startet der nächste Lauf des Systems.", seen.waiting, function (li, entry, id) {
+    if (entry.not_before) add(li, "div", "Frühestens " + when(entry.not_before), "wait");
+    if (entry.clock_only) add(li, "div", "Startet nur, wenn die Uhr des Repositorys auslöst.", "wait");
+    last(li, id);
+  }, true);
+  section("Dafür fehlt noch etwas", null, seen.open.obligations, function (li, entry) {
+    add(li, "div", need(entry.missing), "stop");
+    if (entry.recovery_chain.length > 1) add(li, "div", "Reihenfolge davor: " + entry.recovery_chain.slice().reverse().join(", dann ") + ".", "soft");
+    if (entry.carrier && entry.carrier !== entry.missing) add(li, "div", "Am Anfang der Kette: " + need(entry.carrier), "soft");
+    if (entry.missing.indexOf("authorization:") !== 0) add(li, "div", known(CLASS, entry.carrier_class), "soft");
+  });
+  section("Erledigt", null, done, function (li, entry, id) { last(li, id); });
+
+  add(root, "h2", "Woher das kommt");
+  add(root, "p", "Die Seite zeigt nur, was der Executor über sich selbst ausgibt. Sie wählt nichts aus, startet nichts und erteilt keine Freigabe.");
+  add(root, "code", "main " + seen.source_head + " · Steuer-Ref " + seen.control.commit + " · Epoche " + seen.control.epoch);
+}());
+</script>
+</body>
+</html>

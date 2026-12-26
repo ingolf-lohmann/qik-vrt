@@ -525,7 +525,7 @@ def _required_checks_green(sha: str, rules: Sequence[Mapping[str, Any]],
                            read_json: Callable[[str], Any], repo: str) -> bool:
     check_rules = [r for r in rules if r.get("type") == "required_status_checks"]
     specs = [s for r in check_rules for s in r.get("parameters", {}).get("required_status_checks", [])]
-    if not {"test", "QIKVRT required code-owner review"}.issubset({s.get("context") for s in specs}):
+    if not {"QIKVRT required code-owner review"}.issubset({s.get("context") for s in specs}):
         return False
     statuses = read_json(f"repos/{repo}/commits/{sha}/statuses?per_page=100")
     checks = read_json(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")

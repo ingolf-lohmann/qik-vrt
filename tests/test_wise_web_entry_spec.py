@@ -28,6 +28,19 @@ class TestWiseWebEntrySpec(unittest.TestCase):
         with open(_SPEC, encoding="utf-8") as fh:
             self.spec = json.load(fh)
 
+    def test_knowledge_projection_follows_mesh_policy(self):
+        from runtime.public_qa import wise_web
+        spec = self.spec["knowledge_projection"]
+        with open(os.path.join(_REPO, spec["policy"]), encoding="utf-8") as fh:
+            policy = json.load(fh)
+        self.assertEqual(spec["schema"], wise_web.SCHEMA)
+        self.assertEqual(set(spec["channels_per_claim"]), wise_web.CHANNELS)
+        self.assertEqual(policy["reciprocal_rest"]["authority_repository"], wise_web.AUTHORITY)
+        self.assertTrue(policy["ethics"]["external_content_requires_explicit_admission"])
+        self.assertFalse(policy["growth"]["arbitrary_web_ingestion"])
+        self.assertFalse(spec["arbitrary_web_ingestion"])
+        self.assertFalse(spec["transport_ack_is_effect_ack"])
+
     def test_languages_match_firefox_locale_catalogs(self):
         declared = set(self.spec["i18n"]["languages"])
         actual = {_norm(d) for d in os.listdir(_LOCALES)

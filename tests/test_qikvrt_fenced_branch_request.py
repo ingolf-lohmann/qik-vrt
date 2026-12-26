@@ -109,6 +109,13 @@ class FencedBranchRequestTests(unittest.TestCase):
             with self.subTest(step):
                 self.blocked(reason)
 
+    def test_refused_claim_names_the_cause_github_gave(self):
+        """2026-12-24 20:01 MEZ: CLAIM_REJECTED alone did not say why."""
+        refused = RuntimeError("CLAIM_REJECTED")
+        refused.cause = "FORBIDDEN"
+        self.fence.acquire = lambda api, plan, run_id: (_ for _ in ()).throw(refused)
+        self.blocked(r"^WRITER_ADMISSION_REFUSED:CLAIM_REJECTED;cause=FORBIDDEN$")
+
     def test_noop_and_bad_shas_are_refused(self):
         self.blocked("NOOP_REQUEST", request(candidate_head=OLD))
         self.blocked("CANDIDATE_HEAD_INVALID", request(candidate_head="xyz"))

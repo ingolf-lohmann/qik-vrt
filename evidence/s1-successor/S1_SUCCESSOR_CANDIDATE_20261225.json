@@ -1,0 +1,62 @@
+{
+  "schema": "qikvrt_s1_successor_candidate_v1",
+  "recorded_at": "2026-12-25",
+  "state": "CANDIDATE_VERIFIED_NOT_ADMITTED",
+  "owner_decision": {
+    "question": "Soll das Produktionspaket durch ein neues aus main ersetzt werden, falls die andere Sitzung den Quellstand mit recovery_readback nicht findet?",
+    "answer": "ja",
+    "answered_at": "2026-12-25T17:35+01:00",
+    "condition": "SITE_SOURCE_WITH_RECOVERY_READBACK_NOT_FOUND",
+    "condition_met": null,
+    "scope": "Replacement of the pinned production package only. No host admission, credential, DNS or deployment effect is granted by this record."
+  },
+  "replaces": {
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "bootstrap_sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+    "search": "https://github.com/ingolf-lohmann/qik-vrt/issues/765#issuecomment-8071165703"
+  },
+  "candidate": {
+    "source_head": "d5c46d38da9dd3a24ba6278eaf040ca7a9005c7e",
+    "source_tree": "f3d042d65f25d14ec33904672982bed05df59994",
+    "package_version": "1.15.0",
+    "manifest_sha256": "f9ce85ab010ee3c88b1dc81581ac8ed906d09571692f6f43a8e4f8f1d7748785",
+    "manifest_copy": "evidence/s1-successor/MANIFEST.f9ce85ab.json",
+    "oci_image_digest": "sha256:8bd74ec1c7264ed0f106e2f86a90901e4ca70a7cf0f31e413e87dfb3c9d51282",
+    "image_oci_tar_sha256": "bfe6abcc8fe61d1454ede04195edc682c79b4f2be41aa72ef8e35bb54de4fc81",
+    "runtime": {
+      "node": "v24.21.0",
+      "python": "Python 3.12.15"
+    },
+    "ci_run": 51811864011,
+    "artifact_id": 17860085197,
+    "artifact_sha256": "d967997dd467a5ca70401eeaa94d637476ce37752095e9e6818ead61ee6fc8b4",
+    "artifact_expires_at": "2027-01-24T16:21:51Z"
+  },
+  "verified_by_claude_session": {
+    "where": "Claude session container, bytes downloaded from the CI artifact",
+    "files_equal_to_git_blobs_at_source_head": 199,
+    "files_different": 0,
+    "inventory_equal": true,
+    "modes_equal": true
+  },
+  "reported_by_ci": [
+    "CONTAINER_SMOKE_AND_RESTART_VERIFIED",
+    "DOCKER_LOAD_EXACT_OCI_RUNTIME_VERIFIED"
+  ],
+  "differences_from_the_old_package": "The candidate has no provider function recovery_readback; the Authority bootstrap reports HOLD_PROVIDER_RECOVERY_READBACK_UNAVAILABLE for the optional SSH readback. The old package claimed 253 paths, the candidate has 199 files plus MANIFEST.json; what the old one contained beyond that is unknown.",
+  "still_open": {
+    "site_pin": "the native interface still names 94b1638e and has to be changed on the site side",
+    "host_binding": [
+      "QIKVRT_HOST_BINDING",
+      "QIKVRT_HOST_BINDING_SHA256",
+      "QIKVRT_HOST_CA",
+      "QIKVRT_HOST_CERT",
+      "QIKVRT_HOST_KEY"
+    ],
+    "host_binding_state": "HOLD_PROTECTED_INPUT_DELIVERY, same CI run",
+    "native_ledger": "catch-up from the original journal is a separate duty"
+  },
+  "durability": "All package files are reproducible from source_head. The dependency image is the release asset named in runtime/self-host/CONTAINER_CARRIER.json. The built image itself expires with the CI artifact.",
+  "production_verified": false,
+  "effect_ack_done": false
+}

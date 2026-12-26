@@ -1,0 +1,250 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<!-- Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic). -->
+<!-- Filled by: python3 -B tools/qikvrt_sequence_mirror.py, option html. Rules: docs/QIKVRT_OPERATIVE_SITE_V1.md -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>QIK-VRT: In welcher Reihenfolge gearbeitet wird</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#1c2421;--soft:#55615b;--line:#d9ddd6;--go:#17694a;--wait:#8a5200;--idle:#a9b2ac;--seat:#1b5a86;--link:#1b5a86}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--card:#1c2220;--ink:#e8ece8;--soft:#a5b0a9;--line:#323a36;--go:#6fcfa3;--wait:#e6ae5c;--idle:#5d6862;--seat:#8cc4ee;--link:#8cc4ee}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:960px;margin:0 auto;padding:28px 18px 56px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}
+h2{font-size:21px;line-height:1.3;margin:40px 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+a{color:var(--link)}
+.soft{color:var(--soft);font-size:15px}.stale{color:var(--wait)}
+.now{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.now div{padding:16px 18px;min-width:0;overflow-wrap:anywhere}
+.now strong{display:block;font-size:19px;line-height:1.35;margin:2px 0 4px}
+ol,ul{list-style:none;margin:10px 0 0;padding:0}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,300px);gap:2px 14px;padding:11px 2px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.row .n{color:var(--soft);font-variant-numeric:tabular-nums}
+.id{font:600 13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-left:6px}
+.why{font-size:15px}.go{color:var(--go)}.wait{color:var(--wait)}
+summary{cursor:pointer;min-height:32px;margin-top:10px;color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:14px 0}
+button{font:inherit;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+input{flex:1 1 240px;min-width:0;min-height:44px;accent-color:var(--seat)}
+time,output{font-variant-numeric:tabular-nums}
+.film{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px}
+svg{display:block;width:100%}svg text{fill:var(--soft);font-size:13px}
+.feed li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.feed time{color:var(--soft);margin-right:8px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:18px;height:8px;border-radius:2px;margin-right:6px}
+code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(max-width:720px){.film{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:28px minmax(0,1fr)}.row .why{grid-column:2}}
+</style>
+</head>
+<body>
+<main id="main">
+<h1>In welcher Reihenfolge QIK-VRT arbeitet</h1>
+<noscript><p>Diese Seite braucht JavaScript.</p></noscript>
+<div id="view"></div>
+</main>
+<script type="application/json" id="sequence">null</script>
+<script>
+(function () {
+  "use strict";
+  // Shows what the executor, the integration queue and the histories recorded. It selects,
+  // starts and reloads nothing. Every value is written as text; unknown codes appear as they are.
+  // The playback moves only through data already in this file, and only after a press.
+  var NEED = {
+    "needs_host": "Zugang zum Server",
+    "needs_authenticated_provider_access": "einen angemeldeten Zugang beim Anbieter IONOS",
+    "needs_dns_provider_write": "Schreibzugang zu den DNS-Einträgen",
+    "needs_owner_device_session": "die Browser-Sitzung auf dem Gerät des Owners",
+    "needs_release_publisher": "einen Knoten, der Releases veröffentlichen darf",
+    "needs_site_provider_access": "Zugang zum Anbieter der Site",
+    "needs_production_credential": "eine Zugangsberechtigung für den Betrieb",
+    "in_session": "eine Arbeitssitzung"
+  };
+  var NS = "http://www.w3.org/2000/svg", HOUR = 36e5;
+  var root = document.getElementById("view");
+  var seen = JSON.parse(document.getElementById("sequence").textContent);
+
+  function add(parent, tag, text, cls) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function format(options) {
+    options.timeZone = "Europe/Berlin";
+    var f = new Intl.DateTimeFormat("de-DE", options);
+    return function (value) { return f.format(new Date(value)); };
+  }
+  var when = format({day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+  var hourOf = format({hour: "2-digit", hourCycle: "h23"});
+  function known(map, key) { return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : key; }
+
+  if (!seen || seen.schema !== "qikvrt_sequence_mirror_v1") {
+    add(root, "p", "Diese Datei ist die leere Vorlage. So entsteht die gefüllte Seite:");
+    add(root, "code", "python3 -B tools/qikvrt_sequence_mirror.py --html reihenfolge.html");
+    return;
+  }
+  var plan = seen.projection, line = seen.integration;
+  function task(id) { var i = plan.items[id]; return i && i.title || id; }
+  function change(pr) { return known(seen.titles, String(pr)) === String(pr) ? "" : seen.titles[String(pr)]; }
+  function need(missing) {
+    var cut = missing.indexOf(":"), kind = missing.slice(0, cut), value = missing.slice(cut + 1);
+    if (kind === "blocked_by") return "Zuerst muss " + value.split(",").join(", ") + " fertig sein.";
+    if (kind === "gate") return value === "human_production" ? "Braucht eine Freigabe im Moment der Ausführung." : "Schranke: " + value;
+    if (kind === "authorization") return "Braucht eine Entscheidung des Owners.";
+    return "Braucht " + known(NEED, value) + ".";
+  }
+  function row(list, n, title, id, why, cls, url) {
+    var li = add(list, "li", null, "row");
+    add(li, "span", n, "n");
+    var name = add(li, "span");
+    if (url) { var a = add(name, "a", title); a.href = url; a.rel = "noopener noreferrer"; } else add(name, "span", title);
+    add(name, "span", id, "id");
+    add(li, "span", why, "why " + (cls || ""));
+  }
+  function pull(pr) { return "https://github.com/ingolf-lohmann/qik-vrt/pull/" + encodeURIComponent(pr); }
+
+  var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(seen.observed_at)) / 60000));
+  var age = minutes < 60 ? minutes + " Minuten" : minutes < 2880 ? Math.floor(minutes / 60) + " Stunden" : Math.floor(minutes / 1440) + " Tagen";
+  add(root, "p", "Gelesen am " + when(seen.observed_at) + " Uhr, beim Öffnen dieser Seite vor " + age + ". Was seitdem geschah, ist hier unbekannt.", minutes < 60 ? "soft" : "stale");
+
+  var now = add(root, "section", null, "now"), left = add(now, "div"), right = add(now, "div");
+  var timed = plan.waiting.filter(function (w) { return w.not_before; });
+  add(left, "span", "Aufgaben", "soft");
+  add(left, "strong", plan.control.writer_active ? "Eine Ausführung läuft." : plan.next_step ? "Als Nächstes: " + (plan.next_step.title || plan.next_step.id) : "Zurzeit ist nichts ausführbar.");
+  add(left, "span", plan.control.writer_active || plan.next_step || !timed.length ? "" : "Frühester nächster Versuch: " + timed[0].id + " am " + when(timed[0].not_before) + " Uhr.", "soft");
+  add(right, "span", "Einbau in main", "soft");
+  add(right, "strong", line.seat ? "Den Platz hat #" + line.seat.pr + "." : "Der Platz ist frei.");
+  add(right, "span", line.waiting.length ? line.waiting.length + " warten dahinter, zuerst #" + line.waiting[0] + "." : "Niemand wartet dahinter.", "soft");
+
+  add(root, "h2", "Die Aufgaben der Reihe nach");
+  add(root, "p", "Ausführbar ist eine Aufgabe, wenn ihre Vorgänger fertig sind, sie freigegeben ist, das System sie selbst kann und keine Wartezeit läuft. Unter den ausführbaren zählt erst die Priorität, dann das Kürzel. Nach einem erfolglosen Versuch verdoppelt sich die Wartezeit, höchstens auf eine Woche.", "soft");
+  var list = add(root, "ol"), n = 0;
+  plan.ready.forEach(function (id) { n += 1; row(list, String(n), task(id), id, "Kann sofort starten.", "go"); });
+  plan.waiting.forEach(function (w) {
+    n += 1;
+    row(list, String(n), task(w.id), w.id, (w.not_before ? "Frühestens " + when(w.not_before) + " Uhr. " : "") + (w.clock_only ? "Startet nur durch die Uhr des Repositorys." : ""), "wait");
+  });
+  if (!n) add(list, "li", "Keine Aufgabe kann von selbst starten.", "soft");
+  if (plan.open.obligations.length) {
+    var more = add(root, "details");
+    add(more, "summary", plan.open.obligations.length + " Aufgaben haben noch keinen Platz, weil etwas fehlt");
+    var missing = add(more, "ul");
+    plan.open.obligations.forEach(function (o) { row(missing, "–", task(o.id), o.id, need(o.missing)); });
+  }
+
+  add(root, "h2", "Der Einbau in main der Reihe nach");
+  add(root, "p", "Nur eine Änderung darf auf einmal in main. Wer sich zuerst anstellt, ist zuerst dran. Der Platz gilt 45 Minuten und lässt sich einmal verlängern. Beim automatischen Einbau wird eine Änderung mit Konflikten übersprungen und behält ihren Platz in der Schlange.", "soft");
+  var seats = add(root, "ol");
+  if (line.seat) row(seats, "1", change(line.seat.pr), "#" + line.seat.pr, "Hat den Platz bis " + when(line.seat.expires_at) + " Uhr.", "go", pull(line.seat.pr));
+  line.waiting.forEach(function (pr, i) { row(seats, String(i + 1 + (line.seat ? 1 : 0)), change(pr), "#" + pr, "Wartet in der Schlange.", "wait", pull(pr)); });
+  if (!line.seat && !line.waiting.length) add(seats, "li", "Die Schlange ist leer.", "soft");
+  add(root, "p", line.not_queued + " weitere von " + line.open + " offenen Änderungen haben sich nicht angestellt und haben deshalb keinen Rang.", "soft").style.marginTop = "12px";
+
+  var counted = seen.events.filter(function (e) { return e.kind === "merged" && typeof e.seat === "boolean"; });
+  var beside = counted.filter(function (e) { return !e.seat; }).length;
+  if (counted.length) add(root, "p", "Im gezeigten Zeitraum, seit es die Schlange gibt: " + counted.length + " Einbauten, davon " + beside + " ohne Platz. Die Schlange ist eine Regel für alle Sitzungen, GitHub erzwingt sie nicht.", "soft");
+
+  // ------------------------------------------------------------------ the course of events
+  var begin = Date.parse(seen.since), end = Date.parse(seen.observed_at), pos = 1, playing = false;
+  function say(e) {
+    var name = e.pr ? "#" + e.pr + (change(e.pr) ? " " + change(e.pr) : "") : "";
+    if (e.kind === "claim") return "Durchgang " + e.epoch + " beginnt mit " + e.items.join(", ") + (e.resumes ? " und setzt den abgebrochenen Durchgang " + e.resumes + " fort" : "") + ".";
+    if (e.kind === "release") {
+      var done = Object.keys(e.results).map(function (k) { return k + (e.results[k] === "DONE" ? " erledigt" : " ohne Erfolg, neuer Versuch später"); });
+      return "Durchgang " + e.epoch + " endet: " + (done.join(", ") || "keine Quittung") + ".";
+    }
+    if (e.kind === "queued") return "Stellt sich an: " + name;
+    if (e.kind === "admitted") return "Bekommt den Platz: " + name;
+    if (e.kind === "left") return "Verlässt die Schlange: " + name;
+    return (e.seat === false ? "Eingebaut in main, ohne Platz in der Schlange: " : "Eingebaut in main: ") + (e.subject || name);
+  }
+  add(root, "h2", "Der Verlauf zum Abspielen");
+  add(root, "p", "Jede Zeile ist eine Änderung: grau wartet sie, blau hat sie den Platz, grün ist der Einbau. Ganz oben stehen die Durchgänge, in denen das System Aufgaben ausführt." + (seen.history_complete ? "" : " Der Anfang des Zeitraums fehlt, weil die gelesene Kopie des Repositorys nicht weit genug zurückreicht."), "soft");
+  var bar = add(root, "div", null, "bar"), play = add(bar, "button", "Abspielen"), slide = add(bar, "input"), clock = add(bar, "output");
+  play.type = "button"; slide.type = "range"; slide.min = 0; slide.max = 1000; slide.value = 1000; slide.setAttribute("aria-label", "Zeitpunkt");
+  var film = add(root, "div", null, "film"), stage = add(film, "div"), side = add(film, "div");
+  var picture = add(stage, "div"), key = add(stage, "div", null, "key");
+  [["--idle", "wartet"], ["--seat", "hat den Platz"], ["--go", "eingebaut"], ["--ink", "Durchgang"], ["--wait", "Durchgang abgebrochen"]].forEach(function (k) { var s = add(key, "span"), i = add(s, "i"); i.style.background = "var(" + k[0] + ")"; s.appendChild(document.createTextNode(k[1])); });
+  add(side, "div", "Zuletzt bis zu diesem Zeitpunkt:", "soft");
+  var feed = add(side, "ul", null, "feed");
+  var order = [];
+  seen.events.concat(seen.stretches).forEach(function (e) { if (e.pr && order.indexOf(e.pr) < 0) order.push(e.pr); });
+  function first(pr) {
+    var t = seen.stretches.filter(function (s) { return s.pr === pr; }).map(function (s) { return s.from; }).concat(seen.events.filter(function (e) { return e.pr === pr; }).map(function (e) { return e.at; }));
+    return Math.min.apply(null, t.map(Date.parse));
+  }
+  var started = {}; order.forEach(function (pr) { started[pr] = first(pr); });
+  order.sort(function (a, b) { return started[a] - started[b] || a - b; });
+  function shape(parent, tag, attributes, title) {
+    var node = document.createElementNS(NS, tag);
+    Object.keys(attributes).forEach(function (k) { node.setAttribute(k, attributes[k]); });
+    if (title) { var t = document.createElementNS(NS, "title"); t.textContent = title; node.appendChild(t); }
+    parent.appendChild(node);
+    return node;
+  }
+  function draw() {
+    var at = begin + (end - begin) * pos, W = Math.max(280, picture.clientWidth), step = 9, top = 62, H = top + order.length * step + 28;
+    function x(t) { return 2 + (W - 4) * (Math.min(Math.max(t, begin), end) - begin) / (end - begin); }
+    clock.textContent = when(at) + " Uhr";
+    picture.textContent = "";
+    var svg = shape(picture, "svg", {viewBox: "0 0 " + W + " " + H, height: H, role: "img", "aria-label": "Zeitstrahl mit " + order.length + " Änderungen und " + seen.runs.length + " Durchgängen"});
+    var hours = [1, 3, 6, 12, 24, 48, 120].filter(function (h) { return (end - begin) / (h * HOUR) * 92 <= W; })[0] || 240;
+    var shift = ((Number(hourOf(begin).replace(/\D/g, "")) - new Date(begin).getUTCHours() + 24) % 24) * HOUR;
+    for (var t = Math.ceil((begin + shift) / (hours * HOUR)) * hours * HOUR - shift; t < end; t += hours * HOUR) {
+      shape(svg, "line", {x1: x(t), x2: x(t), y1: top - 4, y2: H - 20, stroke: "var(--line)"});
+      if (x(t) > 40 && x(t) < W - 40) shape(svg, "text", {x: x(t), y: H - 5, "text-anchor": "middle"}).textContent = when(t).replace(",", "");
+    }
+    shape(svg, "text", {x: 2, y: 13}).textContent = "Durchgänge";
+    shape(svg, "text", {x: 2, y: top - 8}).textContent = "Änderungen";
+    seen.runs.forEach(function (r) {
+      var a = Date.parse(r.from), b = Math.min(at, r.to ? Date.parse(r.to) : at);
+      if (a <= at) shape(svg, "rect", {x: x(a), y: 20, width: Math.max(3, x(b) - x(a)), height: 14, style: "fill:var(" + (r.interrupted ? "--wait" : "--ink") + ")"}, "Durchgang " + r.epoch + ": " + r.items.join(", "));
+    });
+    seen.stretches.forEach(function (s) {
+      var a = Date.parse(s.from), b = Math.min(at, s.to ? Date.parse(s.to) : at);
+      if (a <= at) shape(svg, "rect", {x: x(a), y: top + order.indexOf(s.pr) * step, width: Math.max(2, x(b) - x(a)), height: step - 3, style: "fill:var(" + (s.place === "seat" ? "--seat" : "--idle") + ")"}, "#" + s.pr + " " + change(s.pr));
+    });
+    seen.events.forEach(function (e) {
+      if (e.kind === "merged" && e.pr && Date.parse(e.at) <= at) shape(svg, "rect", {x: x(Date.parse(e.at)) - 2, y: top + order.indexOf(e.pr) * step - 1, width: 5, height: step - 1, style: "fill:var(--go)"}, say(e));
+    });
+    shape(svg, "line", {x1: x(at), x2: x(at), y1: 16, y2: H - 20, stroke: "var(--ink)", "stroke-dasharray": "2 3"});
+    feed.textContent = "";
+    var past = seen.events.filter(function (e) { return Date.parse(e.at) <= at; }).slice(-8).reverse();
+    if (!past.length) add(feed, "li", "Noch nichts in diesem Zeitraum.");
+    past.forEach(function (e) { var li = add(feed, "li"); add(li, "time", when(e.at)); li.appendChild(document.createTextNode(say(e))); });
+  }
+  function hold() { playing = false; play.textContent = "Abspielen"; }
+  play.addEventListener("click", function () {
+    if (playing) { hold(); return; }
+    if (pos >= 1) pos = 0;
+    playing = true; play.textContent = "Anhalten";
+    var last = null;
+    function frame(t) {
+      if (!playing) return;
+      if (last !== null && t - last < 80) { requestAnimationFrame(frame); return; }
+      if (last !== null) pos = Math.min(1, pos + (t - last) / 30000);
+      last = t; slide.value = Math.round(pos * 1000); draw();
+      if (pos >= 1) hold(); else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+  slide.addEventListener("input", function () { hold(); pos = slide.value / 1000; draw(); });
+  window.addEventListener("resize", draw);
+  draw();
+
+  add(root, "h2", "Woher das kommt");
+  add(root, "p", "Die Aufgaben stammen aus der Projektion des Executors, die Reihenfolge des Einbaus aus dem Zustand der Integrationswarteschlange, der Verlauf aus deren Historien und aus main. Diese Seite wählt nichts aus, startet nichts und erteilt keine Freigabe. Ein Einbau belegt nicht, dass eine Änderung wirkt.");
+  add(root, "code", "main " + seen.main + " · Steuer-Ref " + plan.control.commit + " · Warteschlange " + line.commit);
+}());
+</script>
+</body>
+</html>
