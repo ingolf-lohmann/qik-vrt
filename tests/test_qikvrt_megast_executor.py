@@ -654,6 +654,22 @@ class RecursiveBindingRecovery(unittest.TestCase):
         row = {o["id"]: o for o in idle["obligations"]}["R3.4"]
         self.assertNotEqual(row["carrier_class"], "HUMAN_INTERVENTION_REQUIRED")
 
+    def test_readback_uses_the_context_reader_inside_the_image(self):
+        # run 51874475980: the image has no gh client; the handler must use ctx["api"]
+        b = self.binding([{"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}])
+        q = M.backlog.capability_query(b, b["holders"][0])
+        item = {"id": q["id"], "runner_args": {"binding": "prov", "peer": "codex", "channel": "communication/codex",
+                                                "query_sha256": q["query_sha256"]}}
+        calls = []
+        def api(path):
+            calls.append(path)
+            if "/git/matching-refs/heads/communication/codex/" in path:
+                return [{"ref": "refs/heads/communication/codex/a", "object": {"sha": "c1"}}]
+            raise OSError("HTTP Error 404: Not Found")
+        out = M.backlog.handle_peer_binding_readback(item, {"api": api, "repository": "ingolf-lohmann/qik-vrt"})
+        self.assertEqual((out["state"], out["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
+        self.assertTrue(calls[1].startswith("repos/ingolf-lohmann/qik-vrt/contents/capability-replies/prov.json?ref=c1"))
+
 
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not

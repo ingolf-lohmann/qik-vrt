@@ -622,25 +622,34 @@ def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, 
     return [_recovery_item(q) for q in capability_queries(registry)]
 
 
-def _peer_refs(channel: str) -> list[tuple[str, str]]:
-    refs = _gh_json(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/git/matching-refs/heads/{channel}/")
-    return [(r["ref"], r["object"]["sha"]) for r in refs if isinstance(r, dict)]
+def _peer_reader(ctx: Mapping[str, Any]) -> tuple[Callable[[str], list[tuple[str, str]]],
+                                                  Callable[[str, str], bytes | None]]:
+    """Readers over the context's GitHub read function. Inside the Mega ST image there is
+    no gh client (run 51874475980: FileNotFoundError 'gh'); the image passes `api`."""
+    repo = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
+    api: Callable[[str], Any] = ctx.get("api") or _gh_json
 
+    def refs(channel: str) -> list[tuple[str, str]]:
+        found = api(f"repos/{repo}/git/matching-refs/heads/{channel}/")
+        return [(r["ref"], r["object"]["sha"]) for r in found if isinstance(r, dict)]
 
-def _peer_file(commit: str, path: str) -> bytes | None:
-    try:
-        data = _gh_json(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/contents/{path}?ref={commit}")
-    except RuntimeError:
-        return None
-    return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
+    def read(commit: str, path: str) -> bytes | None:
+        try:
+            data = api(f"repos/{repo}/contents/{path}?ref={commit}")
+        except (RuntimeError, OSError, ValueError):   # 404 and transport: no reply here
+            return None
+        return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
+
+    return refs, read
 
 
 def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only: find the peer's reply on its own channel. Only a reply bound to the
     current query digest counts; a missing reply keeps the obligation open."""
     a = item.get("runner_args") or {}
-    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs", _peer_refs)
-    read: Callable[[str, str], bytes | None] = ctx.get("peer_file", _peer_file)
+    default_refs, default_read = _peer_reader(ctx)
+    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs", default_refs)
+    read: Callable[[str, str], bytes | None] = ctx.get("peer_file", default_read)
     seen = []
     for ref, commit in refs(a["channel"]):
         raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
