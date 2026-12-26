@@ -98,12 +98,17 @@ def rank(tasks: list[dict[str, Any]], failures: Mapping[str, int | None]) -> lis
 
 
 def select(root: Path, published: Mapping[str, str], failed: int, *, stale: Any = stale_patch,
-           failures: Mapping[str, int | None] | None = None) -> dict[str, Any]:
+           failures: Mapping[str, int | None] | None = None, refresh_only: bool = False) -> dict[str, Any]:
     """published: branch -> state of its pull request (open, closed or none).
 
     First bring an outdated pull request up to date, which needs no model; then the open task of the highest
     priority. After `failed` unsuccessful attempts in a row the next one follows, so one hard task blocks no
-    other. A closed pull request is a decision and stays closed."""
+    other. A closed pull request is a decision and stays closed.
+
+    refresh_only: woken by a move of main (the main CI run), not by the clock. Then only an outdated
+    pull request is brought up to date; no new task starts, so a push still proves nothing about
+    development (Owner 26.12.2026 10:13: a main move outside the chain left pull requests behind
+    for the 4-7 hours between the watchdog's runs)."""
     ready, behind, view = [], [], {}
     for task in load(root):
         name = branch(root, task)
@@ -120,7 +125,7 @@ def select(root: Path, published: Mapping[str, str], failed: int, *, stale: Any 
             if outdated:
                 behind.append(dict(task, branch=name, refresh=patch))
     behind, ready = rank(behind, failures or {}), rank(ready, failures or {})
-    chosen = behind[0] if behind else ready[failed % len(ready)] if ready else None
+    chosen = behind[0] if behind else None if refresh_only else ready[failed % len(ready)] if ready else None
     return {"tasks": view, "task": chosen, "more": len(behind) + len(ready) > 1,
             "ranking": [t["priority"] for t in [*behind, *ready]]}
 
@@ -340,7 +345,8 @@ def main(argv: list[str] | None = None) -> int:
             repository = os.environ["GITHUB_REPOSITORY"]
             result = select(ROOT, {n: (pull_request(api, repository, n) or {"state": "none"})["state"] for n in names},
                             failed_in_a_row(api, repository),
-                            failures=measured_failures(api, repository, load(ROOT), dt.datetime.now(dt.timezone.utc)))
+                            failures=measured_failures(api, repository, load(ROOT), dt.datetime.now(dt.timezone.utc)),
+                            refresh_only=os.environ.get("QIKVRT_REFRESH_ONLY") == "true")
             chosen = result["task"] or {}
             # A change that no longer fits the new main goes back to the model.
             refresh = applies(ROOT, chosen.get("refresh", ""))
