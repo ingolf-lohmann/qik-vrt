@@ -211,7 +211,9 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
         {"name": run_ref, "beforeOid": ZERO, "afterOid": base},
         {"name": turn_ref, "beforeOid": ZERO, "afterOid": source},
         {"name": attempt_ref, "beforeOid": ZERO, "afterOid": source},
-        {"name": "refs/heads/main", "beforeOid": base, "afterOid": base},
+        # main is asserted by readback, not by a no-op update: since the main ruleset
+        # (30434672, created 24.12.2026 15:43 UTC) any update of main outside a pull
+        # request is refused, which made every claim UNPROCESSABLE (26.12.2026)
         {"name": "refs/heads/" + branch, "beforeOid": source, "afterOid": source},
     ]
     ambiguous = False
@@ -331,9 +333,9 @@ def publish(api: Any, plan: Mapping[str, Any], candidate: str,
         {"name": CONTROL_REF, "beforeOid": old_control, "afterOid": new_control},
         {"name": branch, "beforeOid": source, "afterOid": candidate},
         {"name": effect_ref, "beforeOid": ZERO, "afterOid": candidate},
-        {"name": "refs/heads/main", "beforeOid": plan["base_sha"],
-         "afterOid": plan["base_sha"]},
     ], operation_id=f"publish-{claim['run_id']}-{claim['fencing_epoch']}")
+    if (api.ref("refs/heads/main") or {}).get("object", {}).get("sha") != plan["base_sha"]:
+        raise FenceBlocked("MAIN_DRIFT_DURING_PUBLICATION")
     verified = _read_control(api)
     if (verified is None or verified[0] != new_control or verified[1] != new or
         (api.ref(branch) or {}).get("object", {}).get("sha") != candidate or
