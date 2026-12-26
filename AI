@@ -69,6 +69,16 @@ own technical status. This decision does not qualify them, admit an unavailable
 Draft transition or prove an unattended executor. Merge acceptance is separate
 from runtime, host, domain and productive EFFECT_ACK_DONE acceptance.
 
+OWNER SERIALIZED INTEGRATION — 2026-12-24
+
+Ingolf Lohmann releases a serialized integration queue for main (14:42 MEZ). Every
+merge into main passes tools/qikvrt_integration_queue.py: enqueue, admit (FIFO head
+only, NO_SELF_GRANT), bind the exact head that contains the lease base, wait for all
+gates, then promote, which merges exactly that head, verifies T_promoted equal to
+T_qualified and releases. While another pull request holds a live lease, do not merge;
+enqueue and keep working on your branch. Read docs/QIKVRT_INTEGRATION_QUEUE.md. The
+2026-10-28 conditional merge rule stays in force inside this queue.
+
 OWNER MERGE PRIORITY — 2026-10-30
 
 Ingolf Lohmann confirms the 2026-10-28 conditional merge rule unchanged and sets

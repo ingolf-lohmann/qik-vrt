@@ -44,26 +44,98 @@ gemacht. Ein `blocked_capability`-Punkt wartet dagegen nur auf technischen Zugan
 (Vantage, Host, Zweitclient-Tool) — sobald der besteht, wird er regulär
 auto-ausführbar.
 
-## Repository-native Ausführung (Runner-Vantage)
+## Repository-native Ausführung im virtuellen Mega ST
 
-Die Schleife läuft auch ohne Sitzung im Repository selbst:
-`.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende Kette
-Uhr → Watchdog geweckt (keine eigene Uhr) und ruft
-`tools/qikvrt_backlog_executor.py` auf. Der Executor bearbeitet einen Punkt,
-holt sich danach selbst den nächsten und hört auf, sobald kein Punkt mehr für
-diese Vantage ausführbar ist (höchstens 10 pro Lauf).
+Die Schleife läuft auch ohne Sitzung und ohne Host des Owners im Repository
+selbst. `.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende
+Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
+(`tools/qikvrt_megast_executor.py`):
 
-Ein GitHub-Runner hat zwei Fähigkeiten, die einer proxierten Sitzung fehlen:
-`needs_unproxied_vantage` und `needs_cross_client_tool`. Ausgeführt wird nur ein
-Punkt mit `authorization: granted`, `gate: none`, einer dieser Fähigkeiten und
-einem `runner_handler` aus der Allowlist im Code; das Backlog benennt den
-Handler, es liefert keine Befehle. Alle Handler sind read-only, und der
-Workflow hat kein Schreibrecht (`contents: read`). Die Quittung ist das
-Artefakt des eigenen Laufs; der nächste Lauf liest es zurück. Eine Quittung ist
-an den kanonischen Digest des Punkts gebunden: Wird der Punkt geändert,
-verfällt sie. Nur `DONE` erledigt einen Punkt, `ATTEMPTED` nie. Damit gilt die
-Invariante oben unverändert: Es entsteht kein Schreiber, und weder ein
-`human_production`-Gate noch eine Owner-Entscheidung wird je ausgeführt.
+1. **claim:** Images suchen, die ein erfolgreicher Lauf aus einem Commit von
+   `main` veröffentlicht hat. Einen Besitzer zulassen (Epoche, Lease).
+2. **execute:** Image per Digest starten. Je Punkt entscheidet MC68000-Code über
+   die Zulassung, danach läuft der Handler. Startet ein Image nicht, folgt das
+   nächstältere.
+3. **verify:** Ein getrennter Job rechnet die Entscheidung nativ nach, beobachtet
+   die Wirkung erneut und bindet das Ergebnis per EAP. Nur das ergibt `DONE`.
+4. **release:** Quittungen speichern, Lease zurückgeben, bei weiterer Arbeit
+   den Nachfolger starten. Wer einen Lauf abbricht, stoppt ihn: dann startet keiner.
+
+5. **manage (EMP):** Die ganze Historie der Zustandsreferenz wird in ein Register
+   offener und erfüllter Verpflichtungen gefaltet
+   (`refs/qikvrt/megast-effect-management/ledger`). Jede EAP-Quittung wird dabei
+   erneut geprüft. Doppelte Erfüllung oder Ausführung nach Erfüllung ist ein Fehler.
+
+`claim` startet zu jedem Besitzer einen eigenen Wächterlauf
+(`tools/qikvrt_megast_sentinel.py`). Endet der Besitzer, ohne die Lease
+zurückzugeben, startet der Wächter den Nachfolger. Fällt auch der Wächter aus,
+übernimmt die Uhr. Ein normaler Abbruch durch einen Menschen gibt die Lease
+zurück und bleibt ein Stopp.
+
+R1 und R2 sind Generalproben: Der Wächter schießt den ersten Besitzer selbst ab.
+R2 wird nur durch die Uhr zugelassen. Erst deren Erfolg heißt
+`INTRINSIC_CONTINUATION_VERIFIED`; eine durch Merge gestartete Probe belegt nur
+die Wiederaufnahme ohne Eingriff.
+
+Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
+Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
+Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
+geschrieben. Erfolglose Versuche warten 1, 2, 4 … Stunden, höchstens eine Woche.
+
+Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
+Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,
+`needs_megast`) und einem `runner_handler` aus der Allowlist im Code. Handler
+sind read-only und laufen in Jobs ohne Schreibrecht; claim und release schreiben
+nur die genannte Referenz. Wird ein Punkt geändert, verfällt seine Quittung.
+Host-, Zugangsdaten- und `human_production`-Punkte werden nie ausgeführt.
+
+## Kontinuierliche Fortsetzung (intrinsische Aktivierung)
+
+`tools/qikvrt_continuation_frontier.py` qualifiziert den Auslösegraphen für die
+intrinsische Fortsetzung. Es trennt zwei unabhängige Eigenschaften, die nicht
+auseinander folgen: autonome **Aktivierung** (wann eine Verpflichtung
+bearbeitet wird) und autonome **Mutationsberechtigung** (was zulässig ist).
+
+Liveness-Vertrag:
+
+    (¬A_Principal) ∧ P_pending ∧ Eligible(P)  ⟹  ◇E_verified
+    Eligible(P) = Authorized(P) ∧ Capable(P) ∧ GatesPassed(P)
+
+Für jede offene Verpflichtung liefert der Frontier eine maschinenprüfbare
+**Wiederaufnahmebedingung** über vier **voneinander unabhängige** Achsen. Jede
+Achse wird nur aus ihrem eigenen Backlog-Feld gelesen; keine überdeckt eine
+andere oder wird aus ihr abgeleitet:
+
+- `AUTHORIZATION_REQUIRED` — `authorization` ist nicht `granted`.
+- `PREDECESSOR_PENDING` — ein `blocked_by`-Vorgänger ist nicht erledigt.
+- `EXECUTION_CAPABILITY_UNAVAILABLE` — `capability` ist nicht `in_session`
+  (auch `needs_production_credential` ist nur eine fehlende technische
+  Ausführungsmöglichkeit, keine menschliche Pflicht).
+- `HUMAN_DECISION_REQUIRED` — der Eintrag selbst deklariert
+  `gate=human_production`.
+
+`auto_resumable` ist wahr, solange weder Autorisierung fehlt noch eine
+menschliche Entscheidung deklariert ist: Vorgänger und Capabilities klären
+sich selbsttätig, ohne erneuten menschlichen Taktimpuls. Ob ein deklariertes
+`human_production`-Gate tatsächlich eine nicht delegierte Entscheidung ist
+oder nur eine fehlende technische Bindung vertritt, ist eine Eigenschaft des
+Backlog-Eintrags und wird hier nicht gefolgert.
+
+**Lokaler HOLD ist nie globale Terminierung.** `global_terminated` ist nur wahr,
+wenn keine offene Verpflichtung mehr existiert; ein HOLD setzt
+`continuation_required = true`.
+
+Native Modellanbindung und automatischer Rücklauf werden **wiederverwendet**,
+nicht neu gebaut: `tools/qikvrt_autonomy_cycle.py` checkpointet einen durablen
+Dispatch-Intent VOR der Wirkung, verifiziert die Wirkung über die native
+Lauf-Quittung und reconciled mit beschränktem Retry.
+
+Die Aktivierungsgrenze ist eine **vom Owner freigegebene, sichtbare, stoppbare**
+geplante Aufgabe (jede Zündung = eigene, nachvollziehbare Sitzung), kein
+selbstverdrahteter, unsichtbarer Agent-zu-Agent-Bus. Der Dispatcher kennt in
+seinem Handlungsvokabular keinen Merge und keine credentialierte/produktive
+Mutation; diese bleiben strukturell außerhalb und damit unerreichbar für eine
+unbeaufsichtigte Zündung.
 
 ## Pflege des Backlogs
 

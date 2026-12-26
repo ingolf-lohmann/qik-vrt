@@ -156,6 +156,42 @@ vor und nach der Lesung vergleichen; Gleichheit belegt die Nicht-Störung.
 Status: `OBLIGATION` — die Primitive sind vorhanden, der durchgängige
 nicht-perturbierende Abnahme-Readback ist noch nicht als solcher nachgewiesen.
 
+**Ergänzung 2026-12-23 (Dateisysteminvariante, Principal-Entscheidung).**
+Normative Evidenzgrundlage: `QIKVRT_K7_FILESYSTEM_PURITY_AMENDMENT_20261223_V1`
+(#765, Kommentar 7992490788). Gemessen am main `c241f1d8`: Ein rein lesendes
+Öffnen des Ledgers (`Ledger(…, read_only=True)`) ließ den Journal-Frontier
+unverändert, legte aber `events.sqlite3-wal` und `-shm` im versiegelten
+Verzeichnis an. Der bisherige Vergleich von (HEAD, Journalkopf, Lease) hat das
+nicht erfasst.
+
+> **K7 (ergänzt):** Der verglichene Zustand ist
+> S = (H, J, L, D_FS): Authority-HEAD, Journal-Frontier, Lease- und
+> Fencing-Zustand sowie der kanonische Dateisystem-Digest D_FS jedes berührten
+> versiegelten Verzeichnisses (rekursive Einträge mit Typ und Modus, Größe,
+> Inode, `mtime_ns`, SHA-256 regulärer Dateien; `atime` ausgenommen). Eine
+> Beobachtung O ist nur dann nicht-perturbierend, wenn S_vor = S_nach gilt
+> **und** während O kein Mutationsereignis in den geschützten Verzeichnissen
+> auftritt (Anlegen, Löschen, Ändern, Attributänderung, Umbenennen,
+> schreibendes Schließen). Die Gleichheit der Digests allein ist notwendig,
+> nicht hinreichend: Eine vorübergehende Mutation, die vor der abschließenden
+> Messung rückgängig gemacht wird, bleibt ein Verstoß. Ein Mutationsereignis
+> wird nicht zugeordnet; jedes Ereignis bedeutet „nicht nachgewiesen“, und es
+> ist eine erneute, konsistente Beobachtung nötig. Der Digest-Verifikator
+> selbst muss K7 erfüllen.
+
+Implementierung (Wiederverwendung des deskriptorgebundenen Lesepfads):
+`tools/qikvrt_watchdog_readback.py` — `sealed_fs_digest` (nur O_NOFOLLOW-
+Lesedeskriptoren), `MutationWatch` (Linux inotify; nicht verfügbar → typisiertes
+HOLD, K7 wird nie angenommen) und `k7_observe`; CLI
+`control-plane --control-plane <sink> --k7`. Regressionen:
+`tests/test_qikvrt_k7_observation.py` (der Verifikator stört nicht; der
+deskriptorgebundene Control-Plane-Lesepfad erfüllt K7; der Lesepfad
+`Ledger(read_only=True)` verletzt das ergänzte K7 bei unverändertem Frontier;
+eine vorübergehende Mutation wird trotz gleicher Digests erkannt;
+Attributänderung; Änderung des logischen Zustands; Symlink-Verzeichnis
+abgewiesen; CLI). Status: `OBLIGATION` bleibt bestehen, bis der Lesepfad des
+Ledgers selbst K7 erfüllt (eine Korrekturstelle, siehe #765 7992390137).
+
 ## 9a. Abnahmekriterium K8 — Dynamiknachweis durch ausreichende Abtastung (OBLIGATION)
 
 Ergänzt am 2026-12-22 auf Anweisung des Principals.

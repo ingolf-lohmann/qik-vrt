@@ -44,10 +44,47 @@ beim Empfang — die gemessene Empfangszeit mit Unsicherheitsangabe. Das entspri
 genau `MESH_ACTIVATION.simultaneous_receive` (logical_ping_id, gemessene
 Empfangszeiten, Uhrenunsicherheit, keine absolute Gleichzeitigkeit).
 
-## Integrationspfad
+## Integrationspfad — Weg B: additive, abgeleitete Projektion
 
-Der HLC ist als eigenständiger, getesteter Mechanismus vorhanden. Die Einbettung
-in `src/qikvrt_temdd_event_ledger.py` (HLC-Stempel neben der UTC-Zeit je Event)
-ist als Backlog-Punkt geführt und `in_session` — also regulär von der
-Autonomieschleife bearbeitbar, ohne Host-Zugang. Die Host-Uhrendisziplin ist als
-`needs_host`-Punkt geführt.
+Owner-Architekturentscheidung vom 2026-12-23: Die Zeitdimension erweitert den
+kanonischen Informationsraum additiv, **ohne den versiegelten Ereignisspeicher
+strukturell zu verändern**. Ein erster Versuch, `event_time` als Tabelle *in*
+`temdd/events.sqlite3` zu führen (#837–#839), brach den versiegelten
+Self-Host-Artefaktvertrag an mehreren Schichten und wurde qualifiziert
+zurückgenommen (#841; das eigenständige HLC-Modul #836 bleibt erhalten).
+
+Die umgesetzte Lösung lebt in `src/qikvrt_temdd_time_dimension.py` und
+verwendet `tools/qikvrt_hybrid_logical_clock.py` (#836) unverändert weiter:
+
+- **Abgeleitet, nicht zweitautoritativ.** Der HLC-Stempel jedes Ereignisses ist
+  eine reine, deterministische Funktion der kanonischen Events — ihrer
+  unveränderlichen `seq`-Ordnung und der bereits im Event-Body versiegelten
+  Wall-Clock `recorded_at`. Der kanonische Store ist damit der *alleinige*
+  Commit-Koordinator (REUSE_BEFORE_CREATE): Es gibt keine zweite durable
+  Autorität, die atomar mitgeführt werden müsste.
+- **Separater, persistenter Store außerhalb des Siegels.** Die Projektion wird
+  in einem eigenen `event_time.sqlite3` **außerhalb** des versiegelten
+  `state_dir` persistiert; sie ist nie Teil des versiegelten Self-Host-Artefakts
+  und wird nach Export/Snapshot/Restore aus den kanonischen Events neu
+  abgeleitet.
+- **Reconcile-on-open.** Fehlende, veraltete (falsche Epoche) oder abgerissene
+  Projektionen werden aus der kanonischen Quelle neu aufgebaut.
+
+### Zuordnung zu den Konsistenzinvarianten
+
+| Invariante | Erfüllung |
+| --- | --- |
+| I1 Schema | `events.sqlite3`-Schema unverändert; Ledger-Datei byte-identisch `f70e328a…`. |
+| I2 Historie | Event-Digests und Frontiers bleiben identisch (nur Lesezugriff). |
+| I3 Ereignisbindung | Jeder Stempel ist an `seq` + `source/native_id/binding` + `body_digest` gebunden. |
+| I4 Atomarität | Keine zweite durable Autorität ⇒ keine speicherübergreifende Atomaritätslücke. |
+| I5 Recovery | Reconcile-on-open rekonstruiert deterministisch aus den kanonischen Events. |
+| I6 Monotonie | Determinismus über unveränderliche `seq`-Ordnung ⇒ identisch über Neustarts. |
+| I7 Transport | Nicht im versiegelten Artefakt; nach Restore aus den Events neu ableitbar (verlustfrei). |
+| I8 Provenienz | Ledger-Original unverändert ⇒ keine neue Sukzession/Re-Pin nötig. |
+| I9 Versiegelung | Unabhängiger Zeit-Frontier, an dieselbe Epoche gebunden; gemeinsames Evidenzzertifikat. |
+
+Cross-Node-Empfang: Trägt ein Producer einen Remote-Stempel versiegelt im
+Event-Payload (`payload.hlc_inbound`), führt die Ableitung den Receive-Merge
+(`recv`) aus — der Remote-Stempel ist damit selbst durable und ableitbar, ohne
+zweiten Store. Die Host-Uhrendisziplin bleibt der `needs_host`-Punkt (O6).
