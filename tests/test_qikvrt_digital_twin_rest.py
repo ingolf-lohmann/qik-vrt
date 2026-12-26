@@ -195,6 +195,29 @@ class ReflexiveTwinTests(unittest.TestCase):
    with urllib.request.urlopen(request,timeout=10) as response: return response.status,json.load(response)
   except urllib.error.HTTPError as error:
    with error: return error.code,json.load(error)
+ def test_wise_web_uses_verified_twin_without_new_transition(self):
+  from hashlib import sha256
+  from runtime.public_qa import wise_web
+  from tests.test_public_qa_server import sample_release
+  with self.assertRaises(ValueError):
+   self.store.wise_web_projection(b"{}",approved_sha256="0"*64)
+  first = self.apply()
+  subject = {k:self.subject[k] for k in ("repository","head","tree")}
+  subject.update(version=8,state_sha256=self.store.snapshot()["state_sha256"],
+                 receipt_sha256=first["repository_receipt"]["api_result_sha256"])
+  raw = wise_web.encode(sample_release(subject))
+  def run():
+   return self.store.wise_web_projection(raw,approved_sha256=sha256(raw).hexdigest())
+  posts = self.remote.posts
+  graph = run()
+  self.assertNotIn(b"synthetic excerpt",graph)
+  self.assertEqual(json.loads(graph)["subject"],subject)
+  self.assertEqual(self.remote.posts,posts)
+  other = self.new_store()
+  other.recover("effect:1")
+  self.apply(self.request("effect:2",8,predecessor="effect:1"),store=other)
+  with self.assertRaisesRegex(ValueError,"STALE_TWIN"):
+   run()
  def test_real_http_same_result_in_initiator_and_repository_and_successor(self):
   base=self.server(); code,out=self.http(base+'/api/digital-twin/v1/transitions',self.request())
   self.assertEqual(code,200); self.assertTrue(out['repository_effect_verified']); self.assertFalse(out['effect_ack_done'])

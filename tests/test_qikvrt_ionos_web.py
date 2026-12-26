@@ -4,7 +4,7 @@
 import copy
 import unittest
 from tools import qikvrt_ionos_dns as dns
-from tests.test_qikvrt_ionos_dns import FakeAPI as ApexFakeAPI, ZONE, ORIGIN, WEBHOSTING, puts
+from tests.test_qikvrt_ionos_dns import FakeAPI as ApexFakeAPI, ZONE, ORIGIN, WEBHOSTING, puts, binding
 
 
 class FakeAPI(ApexFakeAPI):
@@ -19,6 +19,7 @@ class WebCutoverTests(unittest.TestCase):
     def apply(self, api, ipv6=False):
         before = dns.web_readback(api, ZONE)
         return dns.web_apply(api, ZONE, ORIGIN, before["web_records_sha256"],
+                             origin_binding=binding("DISABLED" if ipv6 else "PRESERVE"),
                              disable_web_aaaa=ipv6)
 
     def test_full_snapshot_includes_www_mail_and_redirect_txt(self):
@@ -69,7 +70,7 @@ class WebCutoverTests(unittest.TestCase):
         before = dns.web_readback(api, ZONE)
         api.records[1]["content"] = "new-mail.invalid"
         with self.assertRaisesRegex(dns.DNSHold, "ZONE_CHANGED"):
-            dns.web_apply(api, ZONE, ORIGIN, before["web_records_sha256"])
+            dns.web_apply(api, ZONE, ORIGIN, before["web_records_sha256"], origin_binding=binding())
         self.assertEqual(puts(api), [])
 
     def test_documented_service_side_effect_stops_further_writes(self):

@@ -35,7 +35,11 @@ FILES = ("NODE_HEALTH.json", "NODE_REGISTRATION_RENEWAL.json", "LIFECYCLE.json")
 SOURCE_PATHS = (WORKFLOW, "tools/qikvrt_mirror_node_lifecycle.sh",
                 "tools/qikvrt_mirror_node_lifecycle.py",
                 "qikvrt/runtime/onboarding/NODE_HANDSHAKE_CONFIG.tsv")
+# Started by a person, the repository clock, or a change of the publisher on Main.
+EVENTS = {"schedule", "workflow_dispatch", "workflow_run", "push"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+# GitHub's comparison syntax is the one legitimate path with consecutive dots.
+COMPARE = re.compile(r"compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40}\Z")
 
 
 class Block(seed.SeedError):
@@ -56,7 +60,7 @@ class Rest:
         self.opener = urllib.request.build_opener(seed._NoRedirect())
 
     def __call__(self, method, path, payload=None):
-        if (path.startswith("/") or ".." in path or "#" in path
+        if (path.startswith("/") or (".." in path and not COMPARE.fullmatch(path)) or "#" in path
                 or any(c.isspace() for c in path)):
             raise Block("LIFECYCLE_API_PATH_INVALID")
         if method != "GET" and not (
@@ -277,7 +281,7 @@ def read_public(node, api, now):
     if (run.get("id") != run_id or run.get("run_attempt") != attempt
             or run.get("repository", {}).get("full_name") != node.source_repository
             or run.get("head_sha") != source or run.get("head_branch") != "main"
-            or run.get("path") != WORKFLOW or run.get("event") not in {"schedule", "workflow_dispatch"}):
+            or run.get("path") != WORKFLOW or run.get("event") not in EVENTS):
         raise Block("LIFECYCLE_RUN_PROVENANCE_INVALID")
     jobs = api("GET", f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     if jobs.get("total_count") != len(jobs.get("jobs", [])) or not any(
@@ -290,8 +294,9 @@ def read_public(node, api, now):
     if not start - dt.timedelta(minutes=5) <= heartbeat <= start + dt.timedelta(minutes=10):
         raise Block("LIFECYCLE_RUN_CLOCK_MISMATCH")
     ack_raw = content(api, "qikvrt/runtime/onboarding/SEED_ACCEPTANCE_STATUS.json", main)
+    # Whether the acknowledgement holds is judged by run_maintenance, on its own: a pending one
+    # must not make the node's fresh heartbeat and renewal unreadable.
     ack = seed.parse_json_bytes(ack_raw, "seed acknowledgement")
-    seed._validate_ack(ack, node)
     if ref(api, "main") != main or ref(api, LIVE_BRANCH) != head:
         raise Block("LIFECYCLE_READ_DRIFT")
     pair = tuple(seed.FetchedJson(values[p], hashlib.sha256(raw[p]).hexdigest()) for p in FILES[:2])
@@ -354,7 +359,9 @@ def propose_seed(root, repository, source, run_id, api):
     seed._require_exact(summary, "run_id", run_id, "Seed acceptance")
     seed._require_exact(summary, "seed_repository", repository, "Seed acceptance")
     index, status = seed.validate_aggregate_pair(root, repository)
-    seed.validate_revalidation(root, status, repository)
+    # The node can acknowledge this acceptance only after it was merged. Waiting for that here
+    # would deadlock, so exactly this one open point is admitted into the reviewed proposal.
+    seed.validate_revalidation(root, status, repository, acknowledgement_pending=True)
     seed._require_exact(index, "run_id", run_id, "Seed index")
     for node in nodes:
         state, error = seed._validated_registry_entry(root, node, policies[node.guid])
