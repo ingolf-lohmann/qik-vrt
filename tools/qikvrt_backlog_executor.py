@@ -695,6 +695,8 @@ def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
         return {"state": "ATTEMPTED", "cause": "RELEASE_SUBJECT_MISMATCH", "findings": findings}
     if ref is None or not published:
         return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_PUBLISHED", "findings": findings}
+    if a.get("description_names") and a["description_names"] not in (release.get("body") or ""):
+        return {"state": "ATTEMPTED", "cause": "RELEASE_DESCRIPTION_MISMATCH", "findings": findings}
     return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
 
 

@@ -336,6 +336,18 @@ class ReleaseReadback(unittest.TestCase):
         for case in ({"commit": "e" * 40}, {"tree": "e" * 40}):
             self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_SUBJECT_MISMATCH")
 
+    def test_a_wrong_description_is_named_and_does_not_touch_the_plain_obligation(self):
+        item = dict(self.ITEM, runner_args=dict(self.ITEM["runner_args"], description_names="notes.md"))
+        for body, cause in ((None, "RELEASE_DESCRIPTION_MISMATCH"), ("chat", "RELEASE_DESCRIPTION_MISMATCH"),
+                            ("see notes.md", "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT")):
+            def api(path):
+                if "/releases/tags/" in path:
+                    return {"id": 5, "draft": False, "body": body}
+                return {"object": {"type": "commit", "sha": "c" * 40}} if "/ref/" in path else {"tree": {"sha": "d" * 40}}
+            ctx = {"repository": "o/r", "api": api}
+            self.assertEqual(EX.handle_release_readback(item, ctx)["cause"], cause)
+            self.assertEqual(EX.handle_release_readback(self.ITEM, ctx)["state"], "DONE")
+
     def test_quota_is_not_absence(self):
         with self.assertRaises(RuntimeError):
             self.run_with(fail=403)
