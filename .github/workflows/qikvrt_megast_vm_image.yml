@@ -29,13 +29,22 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mmdebstrap qemu-utils extlinux syslinux-common e2fsprogs fdisk virtualbox virtualbox-dkms linux-headers-$(uname -r)
+          sudo apt-get install -y -qq mmdebstrap qemu-utils extlinux syslinux-common e2fsprogs fdisk gcc make perl linux-headers-$(uname -r)
+          # Ubuntu's virtualbox-dkms 7.0 does not build for the runner kernel (run 52144476058); Oracle's own
+          # packages follow new kernels.
+          curl -fsSL https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian noble contrib" | sudo tee /etc/apt/sources.list.d/virtualbox.list
+          sudo apt-get update -qq
+          pkg=$(apt-cache search --names-only '^virtualbox-[0-9.]+$' | sort -V | tail -1 | cut -d' ' -f1)
+          echo "VirtualBox package: $pkg"
+          sudo apt-get install -y -qq "$pkg"
+          sudo /sbin/vboxconfig
       - name: Build the image from this exact commit
         run: sudo sh deploy/vm/build-megast-image.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/image"
       - name: VirtualBox kernel driver (KVM released first)
         run: |
           sudo modprobe -r kvm_intel kvm_amd kvm 2>/dev/null || true
-          sudo modprobe vboxdrv
+          sudo modprobe vboxdrv || sudo /sbin/vboxconfig
           sudo modprobe vboxnetflt || true
           lsmod | grep -E '^vbox'
       - name: Import into VirtualBox and boot twice
