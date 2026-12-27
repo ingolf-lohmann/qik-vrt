@@ -89,6 +89,21 @@ class Ratchet(unittest.TestCase):
         self.commit({})
         self.assertEqual(retained.lost(self.root), ["REMOVED self_development/retained/T.json"])
 
+    def test_cyclic_successors_are_rejected(self):
+        # A succeeds B and B succeeds A would put both into `succeeded`, so in_force()
+        # would silently drop both obligations; load() must reject the cycle.
+        retained.write(self.root, dict(self.entry, id="A", succeeds="B", reason="a"))
+        retained.write(self.root, dict(self.entry, id="B", succeeds="A", reason="b"))
+        self.commit({})
+        with self.assertRaisesRegex(ValueError, "SUCCESSOR_CYCLE"):
+            retained.load(self.root)
+
+    def test_the_gate_detects_the_loss_of_its_own_verifier_and_test(self):
+        self.assertEqual(retained.unprotected(ROOT), [])
+        self.assertEqual(sorted(retained.unprotected(self.root)),
+                         ["REMOVED tests/test_qikvrt_retained_acceptance.py",
+                          "REMOVED tools/qikvrt_retained_acceptance.py"])
+
     def test_a_wrong_acceptance_is_succeeded_not_erased(self):
         better = dict(self.entry, id="T2", succeeds="T", reason="t.py read too much", acceptance=["-B", "self_development/acceptance/t2.py"])
         retained.write(self.root, better)

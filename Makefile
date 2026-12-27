@@ -105,6 +105,7 @@ repository-autonomy-test:
 	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
 	fi; \
 	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
+	test -f tests/test_qikvrt_retained_acceptance.py || { echo RETENTION_GATE_TEST_MISSING; exit 1; }; \
 	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
 	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
 
