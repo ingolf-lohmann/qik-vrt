@@ -26,7 +26,7 @@ on:
   # A published release is an outside change a waiting readback (REL1) observes:
   # the release event wakes the executor, and the wake probe ends that item's back-off.
   release:
-    types: [published]
+    types: [published, edited]
   # A peer's bound reply on its declared comment channel (EXECUTION_CAPABILITIES_V1.json).
   # The event only wakes; author, app and query digest are judged by the original handler.
   issue_comment:

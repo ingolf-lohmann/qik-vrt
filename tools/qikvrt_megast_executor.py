@@ -214,9 +214,12 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, wok
 def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
     """The receipt saw no published release; is one published now? (Observed 26.12.2026:
     REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    args = item.get("runner_args") or {}
+    tag, named = args.get("tag"), args.get("description_names")
+    if receipt.get("cause") == "RELEASE_DESCRIPTION_MISMATCH" and tag and named:    # REL3: corrected since?
+        return named in (control.call("GET", f"releases/tags/{tag}").get("body") or "")
     if (receipt.get("findings") or {}).get("published") is not False:
         return False
-    tag = (item.get("runner_args") or {}).get("tag")
     release = control.call("GET", f"releases/tags/{tag}") if tag else None
     return isinstance(release, Mapping) and release.get("draft") is False
 
