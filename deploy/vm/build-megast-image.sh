@@ -51,8 +51,10 @@ UNIT
 cat > "$ROOTFS/usr/local/sbin/qikvrt-readiness" <<'SH'
 #!/bin/sh
 # Readiness and restart proof on the serial console: capability document and the journal identity.
-i=0; until curl -fsS -m 2 http://127.0.0.1:8765/.well-known/effect-ack >/dev/null 2>&1; do
-  i=$((i+1)); [ $i -gt 120 ] && { echo "QIKVRT_READINESS=FAIL" > /dev/console; exit 1; }; sleep 1; done
+# Widening wait (docs/QIKVRT_WIDENING_WAIT_V1.md): 1, 2, 4, 8, 16, 16 ... s, at most 10 minutes.
+d=1; t=0; until curl -fsS -m 2 http://127.0.0.1:8765/.well-known/effect-ack >/dev/null 2>&1; do
+  [ $t -ge 600 ] && { echo "QIKVRT_READINESS=FAIL" > /dev/console; exit 1; }
+  sleep "$d"; t=$((t+d)); [ $d -lt 16 ] && d=$((d*2)); done
 ids=$(curl -sS -m 3 http://127.0.0.1:8765/api/temdd/events | sed -n 's/^id: \([0-9a-f]*\):\([0-9]*\)$/\1 \2/p' | tail -1)
 prior=$(for d in /var/lib/qikvrt/boots/*/temdd/events.sqlite3; do b=$(basename "$(dirname "$(dirname "$d")")"); [ "$b" = "$(cat /proc/sys/kernel/random/boot_id)" ] && continue; printf '%s:%s ' "$b" "$(sqlite3 -readonly "$d" 'select count(*) from events' 2>/dev/null || echo unreadable)"; done)
 echo "QIKVRT_PRIOR_JOURNALS=${prior:-none}" > /dev/console

@@ -30,6 +30,14 @@ class MegaStImage(unittest.TestCase):
         self.assertIn("import and boot in Oracle VirtualBox", " ".join(EVIDENCE["not_proven"]))
         self.assertIs(EVIDENCE["done"], False)
 
+    def test_virtualbox_itself_boots_the_image_twice(self):
+        # Owner 27.12.2026 18:16: QEMU alone is not the test; the OVA is imported into VirtualBox
+        flow = (ROOT / ".github/workflows/qikvrt_megast_vm_image.yml").read_text(encoding="utf-8")
+        self.assertIn("deploy/vm/virtualbox-boot-test.sh", flow)
+        test = (ROOT / "deploy/vm/virtualbox-boot-test.sh").read_text(encoding="utf-8")
+        self.assertIn('VBoxManage import "$OVA"', test)
+        self.assertIn("grep -c '^QIKVRT_READINESS=PASS' \"$OUT/readiness.txt\")\" -eq 2", test)
+
 
 if __name__ == "__main__":
     unittest.main()
