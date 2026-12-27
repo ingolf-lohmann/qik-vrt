@@ -548,6 +548,33 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertTrue(all(h.get("channel") == "communication/original-linux-session" for _, h in host))
         self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
 
+    def test_the_documented_reply_path_is_the_one_that_is_read(self):
+        doc = (M.ROOT / "runtime/self-host/ORIGINAL_ADAPTER_IAC.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{M.backlog.REPLY_DIR}/<binding>.json`", doc)
+        self.assertNotIn(f"/{M.backlog.REPLY_DIR}/", doc)
+
+    def test_the_original_host_answers_by_its_handover(self):
+        it = next(i for i in M.all_items() if i["id"] == "Q:linux-host-mtls:original-linux-user-session")
+        delivery = it["runner_args"]["delivery"]
+        self.assertIn(f"name: {delivery['job']}\n", (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        for conclusions, state in ((["success"], "DONE"), (["failure", "success"], "ATTEMPTED"),
+                                   (["skipped", "success"], "DONE"), (["skipped"], "ATTEMPTED"), ([], "ATTEMPTED")):
+            def get(path):
+                path = path.removeprefix("repos/o/r/")
+                if path.startswith("actions/workflows/"):
+                    self.assertIn("branch=main&status=completed", path)
+                    return {"workflow_runs": [{"id": n, "head_sha": "h"} for n in range(len(conclusions))]}
+                if path.startswith("actions/runs/"):
+                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"},
+                                     {"id": 1, "name": delivery["job"], "conclusion": conclusions[int(path.split("/")[2])]}]}
+                return []
+            out = M.backlog.handle_peer_binding_readback(it, {"repository": "o/r", "api": get})
+            self.assertEqual(out["state"], state, conclusions)
+            receipt = {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED", "attempts": 10,
+                       "item_digest": M.backlog.item_digest(it), "observed_at": M.iso(self.NOW)}
+            api = type("Api", (), {"call": lambda self, method, path, body=None: get(path)})()
+            self.assertEqual(M.woken(api, [it], {it["id"]: receipt}, self.NOW), {it["id"]} if state == "DONE" else set())
+
     def test_holding_without_in_place_execution_is_its_own_finding(self):
         # review 26.12.2026 00:22: holds=true, can_execute_in_place=false was read as NOT_HELD and,
         # with all holders enumerated, as EXHAUSTED_SYSTEM_WIDE_VERIFIED
@@ -667,9 +694,29 @@ class RecursiveBindingRecovery(unittest.TestCase):
 
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])
-        self.assertEqual(self.state(b)["system_wide"], "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+        self.assertEqual(self.state(b)["system_wide"], "UNKNOWN_SYSTEM_WIDE")
         self.assertEqual(M.backlog.capability_queries({"nodes": self.nodes(), "bindings": [
             self.binding([{"node": "stranger", "state": "UNQUERIED", "channel": "communication/stranger"}])]}), [])
+
+    def test_exhaustion_requires_nonempty_and_definite_holder_states(self):
+        for holders in ([], [{"node": "codex", "state": "INDETERMINATE"}]):
+            with self.subTest(holders=holders):
+                st = self.state(self.binding(holders))
+                self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+
+    def test_declared_capability_requires_accounting_not_assumed_possession(self):
+        candidate = {"id": "candidate", "authorized": True, "reachable": False,
+                     "capabilities": ["needs_authenticated_provider_access"]}
+        nodes = self.nodes() + [candidate]
+        b = self.binding([{"node": "codex", "state": "NOT_HELD"}])
+        st = M.binding_state(b, nodes, {})
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["unaccounted_relevant_nodes"], ["candidate"])
+        self.assertEqual(st["executor"], [])
+        self.assertEqual(st["queries"], [])
+        b["holders"].append({"node": "candidate", "state": "NOT_HELD"})
+        self.assertEqual(M.binding_state(b, nodes, {})["system_wide"],
+                         "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
 
     def obligation(self, **kw):
         it = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
