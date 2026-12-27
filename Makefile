@@ -362,6 +362,11 @@ qkc-test:
 qkc-hw-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
 
+.PHONY: qkc-targets
+# The C core as machine code of each target CPU (cross toolchains + qemu-user)
+qkc-targets:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_codec_targets
+
 # Optional original-user-host adapter: inherited private env must not weaken bind policy.
 .PHONY: original-adapter-systemd-test
 original-adapter-systemd-test:
