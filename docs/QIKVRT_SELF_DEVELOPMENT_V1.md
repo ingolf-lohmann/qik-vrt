@@ -48,6 +48,17 @@ Alles andere wird nach Ursache gezählt und im Lauf genannt, aber nicht zur Aufg
 
 **Erste Messung, 26.12.2026:** 160 Fehlläufe eines Tages, eine Aufgabe: `qikvrt_content_disposition_batch_003_remaining_archives.py` nannte eine Ablehnung durch GitHub nicht, sondern stürzte ab (Lauf 51966109684). Niemand hatte das vorher als Aufgabe erfasst.
 
+## Was repariert ist, bleibt repariert (seit 27.12.2026)
+
+Der Codex-Knoten fand die Lücke (#991): Nach dem Merge führte kein Pflichttest die Abnahme einer Selbstreparatur mehr aus. Das galt für #985 und ebenso für D1 bis D6.
+
+- **Beleg je Reparatur:** `publish` legt `self_development/retained/<Aufgabe>.json` in denselben Commit. Es nennt die Abnahme und die fehlerhaften Dateistände vor der Reparatur. Das Modell hat darauf keinen Einfluss.
+- **Pflichttest:** Er wiederholt jede Abnahme auf jedem späteren Stand. Sie muss dort grün und am alten fehlerhaften Stand weiterhin rot sein. Ein Test, der nichts mehr findet, fällt also auf.
+- **Nichts verschwindet:** Die Git-Geschichte entscheidet, welche Belege es geben muss. Ein gelöschter oder geänderter Beleg macht den Pflichttest rot.
+- **Korrektur bleibt möglich:** Eine falsche Abnahme erhält einen Nachfolger mit Begründung, der denselben alten Fehler finden muss. Der Vorgänger bleibt stehen.
+
+**Grenze:** Gesichert ist, was eine Abnahme prüft, nicht Fehlerfreiheit. Für Reparaturen von Personen und KI-Sitzungen gelten weiterhin deren eigene Tests; das Entfernen solcher Tests bemerkt dieser Mechanismus nicht.
+
 ## Grenzen, die das Modell nicht überschreiten kann
 
 - Es ändert nur vorhandene Dateien, die die Aufgabe nennt; nie Tests, Workflows, Policies, Zustände, Lizenzen oder die Dateien dieser Kette.

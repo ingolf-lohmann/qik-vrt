@@ -3,6 +3,7 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
 """Sentinel, effect management and the rehearsal of the intrinsic continuation."""
 import copy
+from pathlib import Path
 import datetime as dt
 import shutil
 import unittest
@@ -206,6 +207,26 @@ class Rehearsal(unittest.TestCase):
                 book = E.fold(self.ledger.load(first), [("c" * 40, {**good, **change})])
                 self.assertIn(kind, [v["kind"] for v in book["violations"]])
 
+    def test_the_first_fulfilment_of_a_superseded_entry_is_no_second_one(self):
+        """27.12.2026, epoch 39: five first answers were recorded as FULFILLED_TWICE."""
+        self.crash_and_recover()
+        good, commit = M.read(self.github)[1], self.github.ref
+        key = f"R1@{B.item_digest(PROBE)}"
+        book = self.ledger.load(self.ledger.ref)
+        book["obligations"][key].update(state="SUPERSEDED", fulfilled_epoch=None)
+        self.assertEqual(E.fold(book, [(commit, good)])["violations"], [])
+        wrong = {"commit": commit, "item": "R1", "kind": "FULFILLED_TWICE"}
+        other = {"commit": commit, "item": "R1", "kind": "FULFILMENT_WITHDRAWN"}
+        again = E.rejudge(self.github, {**book, "violations": [wrong, other]})
+        self.assertEqual(again["violations"], [other])                          # nothing else is forgiven
+        self.assertEqual(again["withdrawn_violations"], [{**wrong, "reason": "FIRST_FULFILMENT"}])
+        self.assertEqual(again["obligations"][key]["fulfilled_epoch"], good["receipts"]["R1"]["epoch"])
+        real = {**self.ledger.load(self.ledger.ref), "violations": [wrong]}      # fulfilled before: it stands
+        self.assertEqual(E.rejudge(self.github, real)["violations"], [wrong])
+
+    def test_the_ledger_knows_the_synthesized_questions(self):
+        self.assertIn("megast.all_items(ROOT)", Path(E.__file__).read_text())
+
     def again(self, good):
         receipt = copy.deepcopy(good["receipts"]["R1"])
         evidence = dict.fromkeys(("origin", "context", "decision", "verified"), True)
@@ -302,8 +323,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(data["run-name"], "Mega ST sentinel for run ${{ inputs.owner_run }}")
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
         steps = executor["jobs"]["claim"]["steps"]
-        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", steps[-1]["run"])
-        self.assertEqual(steps[-1]["if"], "steps.claim.outputs.work == 'true'")
+        start = next(s for s in steps if s.get("name", "").startswith("Start the sentinel"))
+        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", start["run"])
+        self.assertEqual(start["if"], "steps.claim.outputs.work == 'true'")
         self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
                            S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal

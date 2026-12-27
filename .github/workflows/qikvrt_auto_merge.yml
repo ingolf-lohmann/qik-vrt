@@ -51,3 +51,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
+      - name: Test the new main itself
+        # The same missing push: heads merged here had no run of their own (27.12.2026: 92451e73, 0b8988d1,
+        # 1a1a7b84, e0b44ac7). Their trees were tested on the pull request; this gives the commit its evidence.
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_ci.yml/dispatches" -f ref=main

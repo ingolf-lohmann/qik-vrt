@@ -112,7 +112,13 @@ def next_item(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str
     index = selector._by_id(view)
     ready = [it for it in view if it["id"] not in skip and selector.is_actionable(it, index)
              and runner_executable(it)]
-    return min(ready, key=selector._rank) if ready else None
+    # Progress invariant (Owner 27.12.2026): a blocked obligation never holds the others back.
+    # An item whose last receipt for its current digest is ATTEMPTED goes behind every item not yet
+    # tried; it is still retried in the same run once the others had their turn, never dropped.
+    attempted = {r["item_id"] for r in receipts
+                 if r.get("state") == "ATTEMPTED" and r.get("item_digest") == item_digest(
+                     next((x for x in items if x["id"] == r.get("item_id")), {}))}
+    return min(ready, key=lambda it: (it["id"] in attempted, selector._rank(it))) if ready else None
 
 
 # ---------------------------------------------------------------- handlers
@@ -575,6 +581,44 @@ def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any
                          "expected_edge_ipv4": expected, "probes": rows}}
 
 
+def _http80_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """Plain TCP 80 with Host `host`: reachability and the first response line, nothing else."""
+    out: dict[str, Any] = {"address": address, "port": 80, "host_header": host, "measured_at": _now()}
+    try:
+        with socket.create_connection((address, 80), timeout=timeout) as raw:
+            raw.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                        f"Connection: close\r\n\r\n".encode())
+            head = raw.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+            out["http_status_line"] = head[0][:80]
+            out["server"] = next((line.split(":", 1)[1].strip()[:80] for line in head[1:]
+                                  if line.lower().startswith("server:")), None)
+    except OSError as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def handle_address_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Probe declared addresses directly, independent of DNS: TCP 80 and TLS 443 with SNI.
+
+    Reachability is not host identity: a certificate valid for the name proves which name the
+    server presents, not who operates the machine; identity stays with R3.4 (authenticated
+    provider readback). DONE means measured, never verified."""
+    a = item.get("runner_args") or {}
+    host, addresses = a.get("host"), list(a.get("addresses") or [])
+    if not host or not addresses:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_OR_ADDRESS_DECLARED", "findings": {}}
+    p80: Callable[[str, str], dict[str, Any]] = ctx.get("http80_probe", _http80_probe)
+    p443: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    rows = [{"address": addr, "port80": p80(addr, host), "port443": p443(addr, host)} for addr in addresses]
+    reachable = [r["address"] for r in rows if "error" not in r["port80"] or "tls" in r["port443"]]
+    valid = [r["address"] for r in rows if (r["port443"].get("tls") or {}).get("valid_for_host")]
+    cause = ("ADDRESS_SERVES_VALID_TLS_FOR_HOST" if valid else
+             "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST" if reachable else "ADDRESS_UNREACHABLE")
+    return {"state": "DONE", "cause": cause,
+            "findings": {"host": host, "probes": rows, "reachable": reachable, "valid_tls_for_host": valid,
+                         "identity_proof": False, "route_proof": False}}
+
+
 # ---------------------------------------------------------------- recursive binding recovery
 
 REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
@@ -607,6 +651,24 @@ def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> d
     return out
 
 
+def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Operations the Authority asks of a peer that holds the binding: the peer executes in
+    place and answers in the reply schema plus `result`, which carries every named field."""
+    out = []
+    for it in items:
+        a = it.get("runner_args") or {}
+        if it.get("runner_handler") != "peer_binding_readback" or not a.get("fields"):
+            continue
+        body = {"schema": "qikvrt_peer_operation_request_v1", "id": it["id"], "binding": a["binding"], "peer": a["peer"],
+                "operation": a["operation"], "result_fields": a["fields"],
+                "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
+                          "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence", "result"]},
+                "forbidden": ["credential values", "any mutation", "reporting a field that was not read"]}
+        digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        out.append(dict(body, query_sha256=digest))
+    return out
+
+
 def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
     """One query per (binding, authorized peer with a channel) whose answer is still open."""
     authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
@@ -621,16 +683,17 @@ def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
 def recovery_item(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
     """The synthesized readback obligation for one (binding, holder); its digest binds
     every stored answer to the current question."""
-    return _recovery_item(capability_query(binding, holder))
+    return _recovery_item(capability_query(binding, holder), holder.get("delivery"))
 
 
-def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
+def _recovery_item(q: Mapping[str, Any], delivery: Mapping[str, Any] | None = None) -> dict[str, Any]:
     return {"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
             "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
             "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
             "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
                             "query_sha256": q["query_sha256"],
-                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {})},
+                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {}),
+                            **({"delivery": delivery} if delivery else {})},
             "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
 
 
@@ -641,7 +704,8 @@ def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, 
         registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [_recovery_item(q) for q in capability_queries(registry)]
+    delivery = {f"Q:{b['id']}:{h['node']}": h.get("delivery") for b in registry.get("bindings", []) for h in b.get("holders", [])}
+    return [_recovery_item(q, delivery[q["id"]]) for q in capability_queries(registry)]
 
 
 def _peer_refs(channel: str, repository: str, api: Callable[[str], Any]) -> list[tuple[str, str]]:
@@ -663,6 +727,18 @@ def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any
     return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
 
 
+def delivered(delivery: Mapping[str, Any], get: Callable[[str], Any]) -> str | None:
+    """Some holders answer by effect: the original host may only hand its binding to the protected
+    environment, it may not write branches. The job on main that authenticates with exactly this
+    binding is green only then. Its last finished run decides; red or absent proves nothing."""
+    runs = get(f"actions/workflows/{delivery['workflow']}/runs?branch=main&status=completed&per_page=5")["workflow_runs"]
+    for run in runs:
+        for job in get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]:
+            if job["name"] == delivery["job"] and job["conclusion"] in ("success", "failure"):
+                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if job["conclusion"] == "success" else None
+    return None
+
+
 def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only: find the peer's reply on its own channel. Only a reply bound to the
     current query digest counts; a missing reply keeps the obligation open."""
@@ -673,6 +749,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
     read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
     seen = []
+    if a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
+        return {"state": "DONE", "cause": "HOLDER_DELIVERED_BINDING",
+                "findings": {"holds": True, "can_execute_in_place": True, "evidence": done}}
     for ref, commit in refs(a["channel"]):
         raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
         if raw is None:
@@ -726,13 +805,25 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
     return (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
             and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
             and reply.get("query_sha256") == a["query_sha256"]
-            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool))
+            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)
+            and (not a.get("fields") or _is_result(reply, a["fields"])))
+
+
+RESULT_LIMIT = 4000     # it is kept in the receipt and handed from job to job
+
+
+def _is_result(reply: Mapping[str, Any], fields: Sequence[str]) -> bool:
+    """An operation counts as executed only with every named field read by the holder itself."""
+    result = reply.get("result")
+    return (reply["holds"] and reply["can_execute_in_place"] and isinstance(result, dict)
+            and all(result.get(f) is not None for f in fields) and len(json.dumps(result)) <= RESULT_LIMIT)
 
 
 def _bound_reply(reply: Mapping[str, Any], raw: bytes, where: Mapping[str, Any]) -> dict[str, Any]:
-    return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+    return {"state": "DONE", "cause": "PEER_REPORTED_RESULT" if "result" in reply else "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
             "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"], **where,
                          "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                         **({"result": reply["result"]} if "result" in reply else {}),
                          "evidence": str(reply.get("evidence", ""))[:400]}}
 
 
@@ -778,6 +869,8 @@ def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
         return {"state": "ATTEMPTED", "cause": "RELEASE_SUBJECT_MISMATCH", "findings": findings}
     if ref is None or not published:
         return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_PUBLISHED", "findings": findings}
+    if a.get("description_names") and a["description_names"] not in (release.get("body") or ""):
+        return {"state": "ATTEMPTED", "cause": "RELEASE_DESCRIPTION_MISMATCH", "findings": findings}
     return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
 
 
@@ -785,6 +878,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "peer_binding_readback": handle_peer_binding_readback,
     "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
+    "address_probe": handle_address_probe,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,

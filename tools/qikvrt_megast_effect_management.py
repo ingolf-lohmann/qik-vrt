@@ -111,7 +111,7 @@ def fold(ledger: Mapping[str, Any], states: Sequence[tuple[str, Mapping[str, Any
                     continue
                 if not fulfilled(receipt):
                     violations.append({"commit": commit, "kind": "DONE_WITHOUT_VALID_EAP", "item": name})
-                elif entry["state"] == "OPEN":
+                elif entry["state"] != "FULFILLED":     # also one taken for superseded: its receipt proves it lives
                     entry.update(state="FULFILLED", fulfilled_epoch=receipt["epoch"], observed_at=receipt["observed_at"],
                                  protocol_hash=receipt["effect_ack"]["responsibility_protocol"]["protocol_hash"])
                 elif entry["fulfilled_epoch"] != receipt["epoch"]:
@@ -121,6 +121,28 @@ def fold(ledger: Mapping[str, Any], states: Sequence[tuple[str, Mapping[str, Any
                 and state["receipts"][entry["item_id"]]["state"] != "DONE"]
         violations += [{"commit": commit, "kind": "FULFILMENT_WITHDRAWN", "item": key} for key in lost]
         book["epoch"], book["through"] = max(book["epoch"], epoch), commit
+    return book
+
+
+def rejudge(control: Any, ledger: Mapping[str, Any]) -> dict[str, Any]:
+    """Withdraw a recorded FULFILLED_TWICE whose obligation the ledger never saw fulfilled.
+
+    Until 27.12.2026 the synthesized questions (Q:...) counted as superseded, and their first
+    fulfilment (epoch 39) was recorded as a second one. The receipt is read again from its
+    commit; the withdrawn entry stays visible. Every other violation stands."""
+    book = json.loads(json.dumps(ledger))
+    kept = []
+    for found in book["violations"]:
+        if found["kind"] == "FULFILLED_TWICE":
+            receipt = control.load(found["commit"])["receipts"].get(found["item"], {})
+            entry = book["obligations"].get(f"{found['item']}@{receipt.get('item_digest')}")
+            if entry and entry["fulfilled_epoch"] is None and fulfilled(receipt):
+                entry.update(state="FULFILLED", fulfilled_epoch=receipt["epoch"], observed_at=receipt["observed_at"],
+                             protocol_hash=receipt["effect_ack"]["responsibility_protocol"]["protocol_hash"])
+                book.setdefault("withdrawn_violations", []).append({**found, "reason": "FIRST_FULFILMENT"})
+                continue
+        kept.append(found)
+    book["violations"] = kept
     return book
 
 
@@ -179,7 +201,7 @@ def manage(control: Any, ledger: Any, current: Mapping[str, str], rehearsals: Se
     if book.get("schema") != SCHEMA:
         raise megast.Hold("EMP_LEDGER_INVALID")
     states = history(control, book["through"])
-    following = fold(book, states)
+    following = fold(rejudge(control, book), states)
     # An edited obligation is a new one; what was open of the old version is superseded, not lost.
     alive = {f"{name}@{digest}" for name, digest in current.items()}
     for key, entry in following["obligations"].items():
@@ -205,7 +227,7 @@ def manage(control: Any, ledger: Any, current: Mapping[str, str], rehearsals: Se
 
 def main() -> int:
     repository = os.environ["GITHUB_REPOSITORY"]
-    items = megast.backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
+    items = megast.all_items(ROOT)      # the synthesized questions are obligations as well
     current = {it["id"]: megast.backlog.item_digest(it) for it in items}
     rehearsals = [it["id"] for it in items if it.get("runner_handler") == "falsification_probe"]
     try:

@@ -38,7 +38,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -203,12 +203,97 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
     return found
 
 
-def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> bool:
+def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, woken: bool = False) -> bool:
     if receipt is None or receipt["item_digest"] != digest:
         return True
     if receipt["state"] == "DONE":
         return False
-    return now >= next_attempt(receipt)
+    return woken or now >= next_attempt(receipt)
+
+
+def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """The receipt saw no published release; is one published now? (Observed 26.12.2026:
+    REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    args = item.get("runner_args") or {}
+    tag, named = args.get("tag"), args.get("description_names")
+    if receipt.get("cause") == "RELEASE_DESCRIPTION_MISMATCH" and tag and named:    # REL3: corrected since?
+        return named in (control.call("GET", f"releases/tags/{tag}").get("body") or "")
+    if (receipt.get("findings") or {}).get("published") is not False:
+        return False
+    release = control.call("GET", f"releases/tags/{tag}") if tag else None
+    return isinstance(release, Mapping) and release.get("draft") is False
+
+
+# A receipt is dated when the lease returns, minutes after its handler looked.
+ANSWER_MARGIN = dt.timedelta(minutes=15)
+
+
+def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has the asked peer answered since? (Observed 27.12.2026: five bound replies at 01:36:25Z,
+    the tenth attempt at 23:24:45Z held their readback until 07:56:45Z.)
+
+    On the comment channel the original handler judges: exact author, app and query digest.
+    On the branch channel a commit newer than the receipt is enough to look again."""
+    args = item.get("runner_args") or {}
+    since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
+    if args.get("delivery") and backlog.delivered(args["delivery"], lambda path: control.call("GET", path)):
+        return True
+    channel = args.get("comment_channel")
+    if channel:
+        path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
+        fresh = control.call("GET", path)
+        if backlog.handle_peer_binding_readback(item, {
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+            return True
+    prefix = f"refs/heads/{args['channel']}/"
+    for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
+        if ref["ref"].startswith(prefix):
+            written = parse_time(control.call("GET", f"git/commits/{ref['object']['sha']}")["committer"]["date"])
+            if since < written <= now_utc():
+                return True
+    return False
+
+
+class _Once:
+    """Each path is read at most once per claim, refusals included, and never waited for."""
+
+    def __init__(self, control: Any):
+        self.api, self.seen = getattr(control, "api", control), {}
+
+    def call(self, method: str, path: str) -> Any:
+        if path not in self.seen:
+            try:
+                self.seen[path] = self.api.call(method, path)
+            except Exception as exc:
+                self.seen[path] = exc
+        if isinstance(self.seen[path], Exception):
+            raise self.seen[path]
+        return self.seen[path]
+
+
+# Read-only probes: did the outside condition an unfulfilled receipt
+# observed change since? Then the item is due at once instead of after its back-off.
+# The handler still decides; a probe only ends the waiting.
+WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
+    "release_readback": _release_changed,
+    "peer_binding_readback": _peer_answered,
+}
+
+
+def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+          now: dt.datetime) -> set[str]:
+    out, once = set(), _Once(control)
+    for it in items:
+        receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
+        if (probe is None or not receipt or receipt.get("state") == "DONE"
+                or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
+            continue
+        try:
+            if probe(once, it, receipt):
+                out.add(it["id"])
+        except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
+            continue
+    return out
 
 
 def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
@@ -239,7 +324,9 @@ def queries_document(path: Path | None = None) -> str:
     return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
                        "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
                        "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
-                       "queries": backlog.capability_queries(registry)}, indent=1, ensure_ascii=False) + "\n"
+                       "queries": backlog.capability_queries(registry),
+                       "operations": backlog.operation_requests(
+                           backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json")))}, indent=1, ensure_ascii=False) + "\n"
 
 
 BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
@@ -261,7 +348,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
     """Where an existing access binding is available, distinguishing (Owner 26.12.2026):
 
     UNAVAILABLE_LOCALLY            the executing node measured that it does not hold it
-    UNKNOWN_SYSTEM_WIDE            some authorized holder is unasked and cannot be asked yet
+    UNKNOWN_SYSTEM_WIDE            authorized holder coverage or answers are incomplete
     AVAILABLE_ON_AUTHORIZED_PEER   an authorized node holds it and can run the operation in place
     RECOVERY_EXECUTABLE            an authorized holder is unasked and its channel is readable now
     EXHAUSTED_SYSTEM_WIDE_VERIFIED every authorized holder answered no and the peer set is
@@ -288,13 +375,18 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             holders.append(h)
     local = next((h["state"] for h in holders if h.get("node") == LOCAL_NODE), None)
     unasked = [h for h in holders if h.get("state") == "UNQUERIED"]
+    # A capability declaration is not possession evidence; an omitted declared
+    # candidate must nevertheless be accounted for before a negative conclusion.
+    relevant = {n["id"] for n in nodes if n.get("authorized") is True
+                and binding.get("establishes") in (n.get("capabilities") or [])}
+    unaccounted = sorted(relevant - {h["node"] for h in holders})
     if any(h.get("state") == "HOLDS" for h in holders):
         system = "AVAILABLE_ON_AUTHORIZED_PEER"
     elif any(h.get("channel") for h in unasked):
         system = "RECOVERY_EXECUTABLE"
-    elif (unasked or not binding.get("peers_enumerated_evidence")
-          or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
-        # a holder that cannot run the operation in place is neither availability nor exhaustion
+    elif (not holders or unaccounted or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") != "NOT_HELD" for h in holders)):
+        # Empty, incomplete or indeterminate holder sets cannot prove exhaustion.
         system = "UNKNOWN_SYSTEM_WIDE"
     else:
         system = "EXHAUSTED_SYSTEM_WIDE_VERIFIED"
@@ -304,6 +396,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
             "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
             "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "unaccounted_relevant_nodes": unaccounted,
             "held_not_executable_in_place": sorted(h["node"] for h in holders
                                                    if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
 
@@ -357,14 +450,28 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                 *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
-                limit: int | None = backlog.MAX_ITEMS_PER_RUN) -> list[dict[str, Any]]:
+                limit: int | None = backlog.MAX_ITEMS_PER_RUN,
+                woken: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
+    wake = set(woken)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
-    return sorted(ready, key=backlog.selector._rank)[:limit]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
+    return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
+
+
+def fairness(item: Mapping[str, Any], receipts: Mapping[str, Any], wake: set[str]) -> tuple:
+    """Progress invariant (Owner 27.12.2026): Blocked(o) never implies Blocked(Mega ST).
+
+    Untried items (no receipt, or one for another digest) and woken ones come first, by rank. A
+    retry of an unfulfilled receipt follows, the longest-waiting first, so no number of due retries
+    can hold a ready item back, and across windows every retry reaches the front in turn."""
+    receipt = receipts.get(item["id"])
+    retry = (receipt is not None and receipt.get("item_digest") == backlog.item_digest(item)
+             and item["id"] not in wake)
+    return (retry, receipt["observed_at"] if retry else "", backlog.selector._rank(item))
 
 
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
@@ -576,6 +683,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
+            "inventory": inventory(items, receipts),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -584,6 +692,37 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                          for k, r in sorted(receipts.items())},
             "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
             "authority": False, "scheduler": False, "grants_execution": False}
+
+
+PROJECTION_REF = "refs/qikvrt/megast-executor/projection"
+
+
+class ProjectionRef(Control):
+    ref, message = PROJECTION_REF, "qikvrt megast executor projection"
+
+
+def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
+    """Every obligation the executor answers for: the backlog and the questions derived from the register."""
+    view = backlog.overlay(items, list(receipts.values()))
+    still = [it for it in view if it.get("status") != "done"]
+    tried = [it for it in still if (receipts.get(it["id"]) or {}).get("item_digest") == backlog.item_digest(it)]
+    return {"total": len(view), "done": len(view) - len(still), "open": len(still), "attempted": len(tried),
+            "derived": sum(it["id"].startswith("Q:") for it in view)}
+
+
+def publish(out: Any, seen: Mapping[str, Any], decision: Mapping[str, Any]) -> dict[str, Any]:
+    """Put the projection where a page can read it (audit of the Owner, 27.12.2026: the pages showed the
+    backlog alone, since `project` only printed). A copy for readers: the executor never reads it back.
+
+    Unchanged content is not written again; `observed_at` then says since when it holds."""
+    timeless = lambda body: {**body, "observed_at": None, "decision": {**body.get("decision", {}), "run_id": None}}
+    body = {**seen, "epoch": seen["control"]["epoch"], "decision": dict(decision)}
+    before = out.head()
+    if before is not None and timeless(out.load(before)) == timeless(json.loads(canonical(body))):
+        return {"result": "UNCHANGED", "commit": before}
+    commit = out.store(body, before)
+    out.swap(before, commit)
+    return {"result": "PUBLISHED" if out.head() == commit else "SUPERSEDED", "commit": commit}
 
 
 VIEW_PATH = ROOT / "docs/monitor/operative-view.html"
@@ -624,7 +763,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now, clock=clock)
+    ready = ready_items(items, state["receipts"], now, clock=clock,
+                        woken=woken(control, items, state["receipts"], now))
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
                 "idle": classify_idle(items, state["receipts"], now)}
@@ -894,7 +1034,7 @@ def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project", "publish"))
     parser.add_argument("--directory", type=Path, default=Path("/exchange"))
     parser.add_argument("--html", type=Path, help="project: also write the page for humans to this file")
     args = parser.parse_args(argv)
@@ -913,11 +1053,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
             items = all_items(ROOT)
-            if args.step == "project":   # read-only: never writes the control ref
+            if args.step in ("project", "publish"):   # neither writes the control ref
                 commit, state = read(control)
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 seen = projection(items, state, commit, head, now_utc())
+                if args.step == "publish":
+                    taken = receive(folder, "plan") or {"work": True, "reason": "RELEASED"}
+                    print(json.dumps(publish(ProjectionRef(repository), seen, {
+                        "work": taken["work"], "reason": taken.get("reason") or "SELECTED",
+                        "run_id": int(os.environ["GITHUB_RUN_ID"])})))
+                    return 0
                 if args.html:
                     args.html.write_text(render_view(seen), encoding="utf-8")
                 print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))

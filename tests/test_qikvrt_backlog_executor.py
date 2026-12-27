@@ -71,6 +71,39 @@ class Loop(unittest.TestCase):
         new = X.run_loop(items, [], ctx(api=FakeAPI(ok=False)))
         self.assertEqual([(r["item_id"], r["state"]) for r in new], [("A", "ATTEMPTED"), ("B", "ATTEMPTED")])
 
+    # Progress invariant (Owner 27.12.2026): Blocked(o) never implies Blocked(Mega ST).
+    def test_attempted_item_goes_behind_untried_ones_and_is_still_retried(self):
+        items = [I("A", prio=1), I("B", prio=2)]
+        first = X.run_loop(items[:1], [], ctx(api=FakeAPI(ok=False)))
+        self.assertEqual(first[0]["state"], "ATTEMPTED")
+        new = X.run_loop(items, first, ctx())
+        self.assertEqual([r["item_id"] for r in new], ["B", "A"])
+
+    def test_many_blocked_items_cannot_starve_a_ready_one(self):
+        blocked = [I(f"A{i:02d}", prio=i) for i in range(X.MAX_ITEMS_PER_RUN + 2)]
+        carried = X.run_loop(blocked, [], ctx(api=FakeAPI(ok=False)), limit=len(blocked))
+        fresh = I("Z", prio=999)
+        new = X.run_loop(blocked + [fresh], carried, ctx(api=FakeAPI(ok=False)))
+        self.assertEqual(new[0]["item_id"], "Z")
+        self.assertEqual(len(new), X.MAX_ITEMS_PER_RUN)
+
+    def test_edited_attempted_item_counts_as_untried(self):
+        a = I("A", prio=1); first = X.run_loop([a], [], ctx(api=FakeAPI(ok=False)))
+        edited = dict(a, runner_args={"pull_requests": [2]})
+        new = X.run_loop([edited, I("B", prio=2)], first, ctx())
+        self.assertEqual([r["item_id"] for r in new], ["A", "B"])
+
+    def test_dependents_of_a_blocked_item_stay_blocked(self):
+        items = [I("A", prio=1), I("C", prio=0, blocked_by=["A"]), I("B", prio=2)]
+        new = X.run_loop(items, [], ctx(api=FakeAPI(ok=False)))
+        self.assertNotIn("C", [r["item_id"] for r in new])
+
+    def test_capability_becoming_available_resumes_the_item(self):
+        held = I("H", capability="needs_host")
+        self.assertEqual(X.run_loop([held], [], ctx()), [])
+        resumed = dict(held, capability="needs_megast")
+        self.assertEqual([r["item_id"] for r in X.run_loop([resumed], [], ctx())], ["H"])
+
     def test_handler_fault_is_attempted_not_done(self):
         def boom(path): raise RuntimeError("network")
         new = X.run_loop([I("A")], [], ctx(api=boom))
@@ -279,12 +312,18 @@ class Wiring(unittest.TestCase):
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
-        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
-                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
-                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
-        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
+        self.assertIn("${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') || (github.event_name == 'issue_comment' && !("
+                      "github.event.issue.number == 765 && github.event.comment.user.id == 371222110 "
+                      "&& contains(github.event.comment.body, 'qikvrt_capability_reply_v1')))) && format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
+        # The copy for readers is written after the decision and after the release, and never stops admitted work.
+        self.assertIn("continue-on-error: true", jobs["claim"].split("- name: Publish the decision", 1)[1])
+        self.assertLess(jobs["claim"].index("executor.py claim"), jobs["claim"].index("executor.py publish"))
+        self.assertIn("executor.py publish", jobs["manage"])
+        self.assertEqual(wf.count("executor.py publish"), 2)
         self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
@@ -360,6 +399,18 @@ class ReleaseReadback(unittest.TestCase):
         for case in ({"commit": "e" * 40}, {"tree": "e" * 40}):
             self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_SUBJECT_MISMATCH")
 
+    def test_a_wrong_description_is_named_and_does_not_touch_the_plain_obligation(self):
+        item = dict(self.ITEM, runner_args=dict(self.ITEM["runner_args"], description_names="notes.md"))
+        for body, cause in ((None, "RELEASE_DESCRIPTION_MISMATCH"), ("chat", "RELEASE_DESCRIPTION_MISMATCH"),
+                            ("see notes.md", "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT")):
+            def api(path):
+                if "/releases/tags/" in path:
+                    return {"id": 5, "draft": False, "body": body}
+                return {"object": {"type": "commit", "sha": "c" * 40}} if "/ref/" in path else {"tree": {"sha": "d" * 40}}
+            ctx = {"repository": "o/r", "api": api}
+            self.assertEqual(EX.handle_release_readback(item, ctx)["cause"], cause)
+            self.assertEqual(EX.handle_release_readback(self.ITEM, ctx)["state"], "DONE")
+
     def test_quota_is_not_absence(self):
         with self.assertRaises(RuntimeError):
             self.run_with(fail=403)
@@ -380,6 +431,32 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         executor = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text(encoding="utf-8")
         self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
         self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
+
+
+class AddressProbe(unittest.TestCase):
+    """Owner 26.12.2026 13:03: measure the presumed VPS address directly; reachability is not identity."""
+
+    def run_probe(self, p80, p443):
+        item = {"id": "N2", "runner_args": {"host": "raumzeitterminal.de", "addresses": ["217.160.163.62"]}}
+        return EX.handle_address_probe(item, {"http80_probe": lambda a, h: p80,
+                                                    "sni_probe": lambda a, h: dict(p443, address=a)})
+
+    def test_valid_tls_is_measured_not_identity(self):
+        out = self.run_probe({"http_status_line": "HTTP/1.1 308"}, {"tls": {"valid_for_host": True}})
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "ADDRESS_SERVES_VALID_TLS_FOR_HOST"))
+        self.assertIs(out["findings"]["identity_proof"], False)
+
+    def test_reachable_without_tls_and_unreachable_are_distinct(self):
+        self.assertEqual(self.run_probe({"http_status_line": "HTTP/1.1 200"}, {"tls_error": "SSLError"})["cause"],
+                         "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST")
+        self.assertEqual(self.run_probe({"error": "TimeoutError"}, {"tls_error": "TimeoutError"})["cause"],
+                         "ADDRESS_UNREACHABLE")
+
+    def test_the_obligation_is_declared_for_the_runner(self):
+        item = next(i for i in EX.selector.load(str(EX.ROOT / "docs/QIKVRT_BACKLOG.json")) if i["id"] == "N2")
+        self.assertTrue(EX.runner_executable(item))
+        self.assertEqual(item["runner_args"]["addresses"], ["217.160.163.62"])
+
 
 if __name__ == "__main__":
     unittest.main()

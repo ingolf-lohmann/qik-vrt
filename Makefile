@@ -105,6 +105,8 @@ repository-autonomy-test:
 	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
 	fi; \
 	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
+	test -f tests/test_qikvrt_retained_acceptance.py || { echo RETENTION_GATE_TEST_MISSING; exit 1; }; \
+	$$py -B -m unittest -v tests.test_qikvrt_retained_acceptance; \
 	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
 	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
 
@@ -361,6 +363,11 @@ qkc-test:
 # coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
 qkc-hw-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+.PHONY: qkc-targets
+# The C core as machine code of each target CPU (cross toolchains + qemu-user)
+qkc-targets:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_codec_targets
 
 # Optional original-user-host adapter: inherited private env must not weaken bind policy.
 .PHONY: original-adapter-systemd-test
