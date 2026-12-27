@@ -112,7 +112,13 @@ def next_item(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str
     index = selector._by_id(view)
     ready = [it for it in view if it["id"] not in skip and selector.is_actionable(it, index)
              and runner_executable(it)]
-    return min(ready, key=selector._rank) if ready else None
+    # Progress invariant (Owner 27.12.2026): a blocked obligation never holds the others back.
+    # An item whose last receipt for its current digest is ATTEMPTED goes behind every item not yet
+    # tried; it is still retried in the same run once the others had their turn, never dropped.
+    attempted = {r["item_id"] for r in receipts
+                 if r.get("state") == "ATTEMPTED" and r.get("item_digest") == item_digest(
+                     next((x for x in items if x["id"] == r.get("item_id")), {}))}
+    return min(ready, key=lambda it: (it["id"] in attempted, selector._rank(it))) if ready else None
 
 
 # ---------------------------------------------------------------- handlers
