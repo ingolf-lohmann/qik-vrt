@@ -169,7 +169,7 @@ class MegaSTRouting(unittest.TestCase):
         now = self.mx.parse_time("2026-12-25T12:00:00Z")
         for backlog in (real, synthetic):
             routed = {x["id"] for x in sel.select(backlog)["routed"]}
-            accepted = {x["id"] for x in self.mx.ready_items(backlog, {}, now, clock=True)}
+            accepted = {x["id"] for x in self.mx.ready_items(backlog, {}, now, clock=True, limit=None)}  # a run takes ten, the rest follows
             self.assertEqual(routed, accepted)
 
 

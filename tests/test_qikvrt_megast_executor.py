@@ -892,12 +892,19 @@ class ExternalChangeWake(unittest.TestCase):
         self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
                                                             item_digest=M.backlog.item_digest(other))}, self.NOW), set())
 
+    def test_a_corrected_description_ends_the_backoff(self):
+        items = M.backlog.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))
+        it = next(i for i in items if i["id"] == "REL3")
+        receipt = dict(self.receipt(it, published=True)["REL1"], item_id="REL3", cause="RELEASE_DESCRIPTION_MISMATCH")
+        for body, wake in (("see " + it["runner_args"]["description_names"], {"REL3"}), ("chat", set()), (None, set())):
+            self.assertEqual(M.woken(self.Api({"draft": False, "body": body}), [it], {"REL3": receipt}, self.NOW), wake)
+
     def test_the_wake_never_bypasses_done(self):
         self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", self.NOW, woken=True))
 
     def test_the_release_event_wakes_the_executor(self):
         wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
-        self.assertIn("  release:\n    types: [published]\n", wf)
+        self.assertIn("  release:\n    types: [published, edited]\n", wf)
 
 
 class PeerAnswerWake(unittest.TestCase):
