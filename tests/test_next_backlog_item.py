@@ -181,6 +181,16 @@ class MegaSTRouting(unittest.TestCase):
         self.assertEqual(r["dispatch"], "assistant_may_proceed")
         self.assertEqual(r["next_megast_item"]["id"], "E")
 
+    def test_a_named_prerequisite_is_a_dependency(self):
+        """R3 calls itself the prerequisite of O2; without the edge O2 was shown as ready (27.12.2026)."""
+        import pathlib
+        import re
+        items = {i["id"]: i for i in json.loads((pathlib.Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json").read_text(encoding="utf-8"))["items"]}
+        named = [(i, target) for i in items.values() for target in re.findall(r"Voraussetzung von ([A-Z]+[0-9.]*[0-9])", i["title"])]
+        self.assertTrue(named)
+        for item, target in named:
+            self.assertIn(item["id"], items[target]["blocked_by"])
+
     def test_routing_is_exactly_what_the_executor_accepts(self):
         # The selector reuses runner_executable; it never routes what the executor would refuse, nor holds what it takes.
         with open(sel.DEFAULT_BACKLOG, encoding="utf-8") as fh:
