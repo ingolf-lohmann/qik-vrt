@@ -3,6 +3,7 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
 """Sentinel, effect management and the rehearsal of the intrinsic continuation."""
 import copy
+from pathlib import Path
 import datetime as dt
 import shutil
 import unittest
@@ -205,6 +206,26 @@ class Rehearsal(unittest.TestCase):
             with self.subTest(kind):
                 book = E.fold(self.ledger.load(first), [("c" * 40, {**good, **change})])
                 self.assertIn(kind, [v["kind"] for v in book["violations"]])
+
+    def test_the_first_fulfilment_of_a_superseded_entry_is_no_second_one(self):
+        """27.12.2026, epoch 39: five first answers were recorded as FULFILLED_TWICE."""
+        self.crash_and_recover()
+        good, commit = M.read(self.github)[1], self.github.ref
+        key = f"R1@{B.item_digest(PROBE)}"
+        book = self.ledger.load(self.ledger.ref)
+        book["obligations"][key].update(state="SUPERSEDED", fulfilled_epoch=None)
+        self.assertEqual(E.fold(book, [(commit, good)])["violations"], [])
+        wrong = {"commit": commit, "item": "R1", "kind": "FULFILLED_TWICE"}
+        other = {"commit": commit, "item": "R1", "kind": "FULFILMENT_WITHDRAWN"}
+        again = E.rejudge(self.github, {**book, "violations": [wrong, other]})
+        self.assertEqual(again["violations"], [other])                          # nothing else is forgiven
+        self.assertEqual(again["withdrawn_violations"], [{**wrong, "reason": "FIRST_FULFILMENT"}])
+        self.assertEqual(again["obligations"][key]["fulfilled_epoch"], good["receipts"]["R1"]["epoch"])
+        real = {**self.ledger.load(self.ledger.ref), "violations": [wrong]}      # fulfilled before: it stands
+        self.assertEqual(E.rejudge(self.github, real)["violations"], [wrong])
+
+    def test_the_ledger_knows_the_synthesized_questions(self):
+        self.assertIn("megast.all_items(ROOT)", Path(E.__file__).read_text())
 
     def again(self, good):
         receipt = copy.deepcopy(good["receipts"]["R1"])

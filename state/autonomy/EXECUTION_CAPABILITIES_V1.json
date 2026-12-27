@@ -89,6 +89,14 @@
    "capabilities": [],
    "observed_at": "2026-12-26T00:20:00Z",
    "evidence": "channel communication/meta-ai/meta-20261103-9ada94609d84df05 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
+  },
+  {
+   "id": "original-linux-user-session",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": ["needs_host"],
+   "observed_at": "2026-12-27T01:20:00Z",
+   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session"
   }
  ],
  "public_observations_20261225": {
@@ -161,6 +169,10 @@
      "state": "UNQUERIED",
      "channel": "communication/codex",
      "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED"
     }
    ]
   },
@@ -180,6 +192,10 @@
      "state": "UNQUERIED",
      "channel": "communication/codex",
      "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED"
     }
    ]
   },

@@ -645,6 +645,24 @@ def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> d
     return out
 
 
+def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Operations the Authority asks of a peer that holds the binding: the peer executes in
+    place and answers in the reply schema plus `result`, which carries every named field."""
+    out = []
+    for it in items:
+        a = it.get("runner_args") or {}
+        if it.get("runner_handler") != "peer_binding_readback" or not a.get("fields"):
+            continue
+        body = {"schema": "qikvrt_peer_operation_request_v1", "id": it["id"], "binding": a["binding"], "peer": a["peer"],
+                "operation": a["operation"], "result_fields": a["fields"],
+                "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
+                          "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence", "result"]},
+                "forbidden": ["credential values", "any mutation", "reporting a field that was not read"]}
+        digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        out.append(dict(body, query_sha256=digest))
+    return out
+
+
 def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
     """One query per (binding, authorized peer with a channel) whose answer is still open."""
     authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
@@ -764,13 +782,25 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
     return (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
             and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
             and reply.get("query_sha256") == a["query_sha256"]
-            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool))
+            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)
+            and (not a.get("fields") or _is_result(reply, a["fields"])))
+
+
+RESULT_LIMIT = 4000     # it is kept in the receipt and handed from job to job
+
+
+def _is_result(reply: Mapping[str, Any], fields: Sequence[str]) -> bool:
+    """An operation counts as executed only with every named field read by the holder itself."""
+    result = reply.get("result")
+    return (reply["holds"] and reply["can_execute_in_place"] and isinstance(result, dict)
+            and all(result.get(f) is not None for f in fields) and len(json.dumps(result)) <= RESULT_LIMIT)
 
 
 def _bound_reply(reply: Mapping[str, Any], raw: bytes, where: Mapping[str, Any]) -> dict[str, Any]:
-    return {"state": "DONE", "cause": "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+    return {"state": "DONE", "cause": "PEER_REPORTED_RESULT" if "result" in reply else "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
             "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"], **where,
                          "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                         **({"result": reply["result"]} if "result" in reply else {}),
                          "evidence": str(reply.get("evidence", ""))[:400]}}
 
 
