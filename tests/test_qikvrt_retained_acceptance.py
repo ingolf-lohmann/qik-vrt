@@ -13,7 +13,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools import qikvrt_retained_acceptance as retained
 
-TEST = "import pathlib, sys\nsys.exit('return 2' not in pathlib.Path('tools/x.py').read_text())\n"
+TEST = ("import pathlib, unittest\n"
+        "class Repaired(unittest.TestCase):\n"
+        "    def test_repaired(self):\n"
+        "        self.assertIn('return 2', pathlib.Path('tools/x.py').read_text())\n"
+        "unittest.main()\n")
 
 
 class ThisState(unittest.TestCase):
@@ -88,6 +92,23 @@ class Ratchet(unittest.TestCase):
         path.unlink()
         self.commit({})
         self.assertEqual(retained.lost(self.root), ["REMOVED self_development/retained/T.json"])
+
+    def test_red_without_a_named_finding_is_blind(self):
+        # audit 27.12.2026: an import error or bare exit on the faulty code is not detection
+        self.commit({"self_development/acceptance/t.py":
+                     "import pathlib, sys\nif 'return 2' not in pathlib.Path('tools/x.py').read_text():\n"
+                     "    import a_module_that_does_not_exist\n"})
+        problems = retained.blind(self.root, retained.in_force(retained.load(self.root)))
+        self.assertTrue(problems and "without naming a finding" in problems[0], problems)
+
+    def test_findings_are_named_failures_or_crash_verdicts(self):
+        out = ("FAIL: test_a (__main__.C.test_a)\nERROR: test_b (mod.sub.C.test_b)\n"
+               "ESCAPED ZenodoError: main() lets it pass\n")
+        self.assertEqual(retained.finding(out), ["ESCAPED", "test_a", "test_b"])
+        self.assertEqual(retained.finding("ERROR: test_x (unittest.loader._FailedTest.test_x)\n"), [])
+        self.assertEqual(retained.finding("TIMEOUT"), [])
+        self.assertEqual(retained.finding("NOT_REPLAYABLE the called function is not found\n"), [])
+        self.assertEqual(retained.finding("Traceback ...\nSystemExit: 1\n"), [])
 
     def test_cyclic_successors_are_rejected(self):
         # A succeeds B and B succeeds A would put both into `succeeded`, so in_force()
