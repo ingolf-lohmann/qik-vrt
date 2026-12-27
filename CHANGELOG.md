@@ -8,6 +8,16 @@ Copyright (c) 2026 Ingolf Lohmann.
 This file summarizes current public milestones. Git history and release pages
 remain the authoritative detailed record.
 
+## 2026.12.26 — repository source release 1.0.0
+
+- Released the tested state of the Authority `main` as `v2026.12.26-repository-source-1.0.0`:
+  Wise Web projection of the Digital Twin (#944), Mega-ST executor recovery
+  (#940, #941), serialized integration and the VPS installation script (#938).
+- Source release only. No deployment, Zenodo record, DOI, Mirror equality,
+  `PASS`, `FINAL_PASS` or `EFFECT_ACK_DONE` is claimed.
+- Criteria and known limitations:
+  [`release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md`](release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md).
+
 ## 2026.07.24 — synchronized repository mesh snapshot
 
 - Synchronized the Authority and Mirror repositories through the consolidated
