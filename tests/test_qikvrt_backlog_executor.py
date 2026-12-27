@@ -319,6 +319,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
+        # The copy for readers is written after the decision and after the release, and never stops admitted work.
+        self.assertIn("continue-on-error: true", jobs["claim"].split("- name: Publish the decision", 1)[1])
+        self.assertLess(jobs["claim"].index("executor.py claim"), jobs["claim"].index("executor.py publish"))
+        self.assertIn("executor.py publish", jobs["manage"])
+        self.assertEqual(wf.count("executor.py publish"), 2)
         self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])

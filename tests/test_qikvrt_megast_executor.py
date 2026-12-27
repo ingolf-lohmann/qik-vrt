@@ -1182,5 +1182,46 @@ class ProgressInvariant(unittest.TestCase):
         self.claim([item("A")], T0)
         self.assertEqual(self.claim([item("B")], T0)["reason"], "ACTIVE_LEASE")
 
+
+class PublishedProjection(unittest.TestCase):
+    """Audit 27.12.2026: the pages showed 33 obligations, the executor answered for 41."""
+
+    NOW = dt.datetime(2026, 12, 27, 20, 0, tzinfo=dt.timezone.utc)
+
+    def seen(self, receipts=None, now=None):
+        state = {"epoch": 71, "phase": "OPEN", "receipts": receipts or {}}
+        return M.projection(M.all_items(), state, "c" * 40, "m" * 40, now or self.NOW)
+
+    def test_the_inventory_counts_the_derived_questions(self):
+        items = M.all_items()
+        question = next(i for i in items if i["id"].startswith("Q:"))
+        receipt = {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": question["id"], "state": "ATTEMPTED", "cause": "C", "attempts": 1,
+                   "item_digest": M.backlog.item_digest(question), "observed_at": M.iso(self.NOW), "findings": {}, "run_id": 1}
+        count = self.seen({question["id"]: receipt})["inventory"]
+        self.assertEqual((count["total"], count["attempted"]), (len(items), 1))
+        self.assertEqual(count["derived"], sum(i["id"].startswith("Q:") for i in items))
+        self.assertGreater(count["derived"], 0)
+        self.assertEqual(count["done"] + count["open"], count["total"])
+        self.assertEqual(self.seen({question["id"]: dict(receipt, item_digest="old")})["inventory"]["attempted"], 0)
+
+    def test_it_is_written_once_per_change_and_only_to_its_own_ref(self):
+        out = Memory()
+        wait = {"work": False, "reason": "NOTHING_EXECUTABLE", "run_id": 1}
+        first = M.publish(out, self.seen(), wait)
+        self.assertEqual(first["result"], "PUBLISHED")
+        self.assertEqual(out.load(out.ref)["decision"], wait)
+        later = M.publish(out, self.seen(now=self.NOW + dt.timedelta(minutes=5)), {**wait, "run_id": 2})
+        self.assertEqual(later, {"result": "UNCHANGED", "commit": first["commit"]})
+        self.assertEqual(M.publish(out, self.seen(), {"work": True, "reason": "SELECTED", "run_id": 3})["result"], "PUBLISHED")
+        self.assertEqual((M.ProjectionRef.ref, M.Control.ref), (M.PROJECTION_REF, M.CONTROL_REF))
+        self.assertNotEqual(M.PROJECTION_REF, M.CONTROL_REF)
+
+    def test_a_lost_race_is_no_failure_and_overwrites_nothing(self):
+        out = Memory()
+        out.race = "newer"
+        self.assertEqual(M.publish(out, self.seen(), {"work": False, "reason": "R", "run_id": 1})["result"], "SUPERSEDED")
+        self.assertEqual(out.ref, "newer")
+
+
 if __name__ == "__main__":
     unittest.main()
