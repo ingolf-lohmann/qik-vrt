@@ -824,7 +824,7 @@ class SiteRouteBranch(unittest.TestCase):
         rows = {o["id"]: o for o in idle["obligations"]}
         self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
         self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
-        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1")
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1")          # a report alone proves no connection
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
         self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
@@ -997,9 +997,12 @@ class PeerOperation(unittest.TestCase):
             "repository": "o/r", "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
-        request = next(r for r in M.backlog.operation_requests(self.items) if r["id"] == "S1")
-        self.assertEqual(request["query_sha256"], self.args["query_sha256"])
-        self.assertIn(request, json.loads(M.QUERIES_PATH.read_text())["operations"])
+        requests = M.backlog.operation_requests(self.items)
+        self.assertEqual([r["id"] for r in requests], ["S1", "S3.1"])
+        for request in requests:
+            item = next(i for i in self.items if i["id"] == request["id"])
+            self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
+        self.assertEqual(json.loads(M.QUERIES_PATH.read_text())["operations"], requests)
         self.assertEqual(M.QUERIES_PATH.read_text(), M.queries_document())
 
     def test_only_a_complete_result_of_the_holder_counts(self):
