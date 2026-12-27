@@ -71,6 +71,39 @@ class Loop(unittest.TestCase):
         new = X.run_loop(items, [], ctx(api=FakeAPI(ok=False)))
         self.assertEqual([(r["item_id"], r["state"]) for r in new], [("A", "ATTEMPTED"), ("B", "ATTEMPTED")])
 
+    # Progress invariant (Owner 27.12.2026): Blocked(o) never implies Blocked(Mega ST).
+    def test_attempted_item_goes_behind_untried_ones_and_is_still_retried(self):
+        items = [I("A", prio=1), I("B", prio=2)]
+        first = X.run_loop(items[:1], [], ctx(api=FakeAPI(ok=False)))
+        self.assertEqual(first[0]["state"], "ATTEMPTED")
+        new = X.run_loop(items, first, ctx())
+        self.assertEqual([r["item_id"] for r in new], ["B", "A"])
+
+    def test_many_blocked_items_cannot_starve_a_ready_one(self):
+        blocked = [I(f"A{i:02d}", prio=i) for i in range(X.MAX_ITEMS_PER_RUN + 2)]
+        carried = X.run_loop(blocked, [], ctx(api=FakeAPI(ok=False)), limit=len(blocked))
+        fresh = I("Z", prio=999)
+        new = X.run_loop(blocked + [fresh], carried, ctx(api=FakeAPI(ok=False)))
+        self.assertEqual(new[0]["item_id"], "Z")
+        self.assertEqual(len(new), X.MAX_ITEMS_PER_RUN)
+
+    def test_edited_attempted_item_counts_as_untried(self):
+        a = I("A", prio=1); first = X.run_loop([a], [], ctx(api=FakeAPI(ok=False)))
+        edited = dict(a, runner_args={"pull_requests": [2]})
+        new = X.run_loop([edited, I("B", prio=2)], first, ctx())
+        self.assertEqual([r["item_id"] for r in new], ["A", "B"])
+
+    def test_dependents_of_a_blocked_item_stay_blocked(self):
+        items = [I("A", prio=1), I("C", prio=0, blocked_by=["A"]), I("B", prio=2)]
+        new = X.run_loop(items, [], ctx(api=FakeAPI(ok=False)))
+        self.assertNotIn("C", [r["item_id"] for r in new])
+
+    def test_capability_becoming_available_resumes_the_item(self):
+        held = I("H", capability="needs_host")
+        self.assertEqual(X.run_loop([held], [], ctx()), [])
+        resumed = dict(held, capability="needs_megast")
+        self.assertEqual([r["item_id"] for r in X.run_loop([resumed], [], ctx())], ["H"])
+
     def test_handler_fault_is_attempted_not_done(self):
         def boom(path): raise RuntimeError("network")
         new = X.run_loop([I("A")], [], ctx(api=boom))
@@ -286,6 +319,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
+        # The copy for readers is written after the decision and after the release, and never stops admitted work.
+        self.assertIn("continue-on-error: true", jobs["claim"].split("- name: Publish the decision", 1)[1])
+        self.assertLess(jobs["claim"].index("executor.py claim"), jobs["claim"].index("executor.py publish"))
+        self.assertIn("executor.py publish", jobs["manage"])
+        self.assertEqual(wf.count("executor.py publish"), 2)
         self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])

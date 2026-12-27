@@ -1,0 +1,80 @@
+{
+ "schema": "qikvrt_megast_vm_image_evidence_v1",
+ "owner": "Ingolf Lohmann",
+ "obligation": "Issue #765 machine-image work order 27.12.2026",
+ "built_by": "Claude session (Mirror node), Ubuntu 24.04 container, root, no KVM",
+ "built_at": "2026-12-27T17:0xZ",
+ "source": {
+  "repository": "ingolf-lohmann/qik-vrt",
+  "head": "e59d200b94811b5afe0609b4c602c4fa0b6115e7",
+  "tree": "60e9fe2e80080f480cfa7d99dfb43ea4b19e92fd"
+ },
+ "iac": [
+  "deploy/vm/build-megast-image.sh",
+  "deploy/vm/megast.ovf.in"
+ ],
+ "image": {
+  "name": "qikvrt-megast-e59d200b9481",
+  "os": "Ubuntu 24.04 (noble) minbase",
+  "kernel": "6.8.0-31-generic",
+  "boot": "BIOS, MBR, extlinux",
+  "disk_virtual_bytes": 4294967296,
+  "sha256": {
+   "qikvrt-megast-e59d200b9481.raw": "c4ec9b043619115317a7d8763cf74c91126ae1d98bcd980abd1174286ad12e1c",
+   "qikvrt-megast-e59d200b9481.vdi": "2c089fb19bacc417a42107d29f6f4ab90ccad48d8a9b2a1d063df60555700bef",
+   "qikvrt-megast-e59d200b9481.ova": "2b3e26f6156a75fd9a4bb5a869097f4d02eb4ccaf081b5d15fd982add1dbaa6f",
+   "qikvrt-megast-e59d200b9481.sbom.tsv": "00c08c628f1236ff079bae4808402572177361798328f11f205d774b5a367d55"
+  },
+  "ova_manifest": [
+   "SHA256(qikvrt-megast-e59d200b9481.ovf)= deff822926dcd491092dd2f8aca44209e3a5e5ad37a22fbb1d395222478ca58e",
+   "SHA256(qikvrt-megast-e59d200b9481.vmdk)= 24e06c221aeea4c51806c77f5d0eba1455377336448d7ba5f12dac7f8163cb0d"
+  ],
+  "sbom": "evidence/vm/qikvrt-megast-e59d200b9481.sbom.tsv (167 Debian packages)"
+ },
+ "runtime": {
+  "service": "qikvrt-transputer.service: src/qikvrt_temdd_event_ledger.py serve on 127.0.0.1:8765, PR binding 765, SQLite journal",
+  "per_boot_journal": "/var/lib/qikvrt/boots/<boot_id>: the writer seal binds a journal to its boot (COPIED_OR_UNADMITTED_LEDGER_WRITER after reboot); predecessors stay read-only",
+  "root_password": "locked",
+  "inbound_ports": "none (127.0.0.1 only)"
+ },
+ "qualification": {
+  "method": "QEMU 8.2 TCG (no KVM), e1000, IDE, 1 GiB; two consecutive boots of one disk copy; readiness and prior journals read from the serial console",
+  "boot_1": [
+   "QIKVRT_PRIOR_JOURNALS=9b7363d50bfc4265995c74376bd4d8b2:1",
+   "QIKVRT_READINESS=PASS head=e59d200b94811b5afe0609b4c602c4fa0b6115e7 tree=60e9fe2e80080f480cfa7d99dfb43ea4b19e92fd last_event=055d7927e9d84976934356aad0e1ff75 1"
+  ],
+  "boot_2": [
+   "QIKVRT_PRIOR_JOURNALS=9b7363d50bfc4265995c74376bd4d8b2:1 e76dcda186a74afd986149de792a4fe5:1",
+   "QIKVRT_READINESS=PASS head=e59d200b94811b5afe0609b4c602c4fa0b6115e7 tree=60e9fe2e80080f480cfa7d99dfb43ea4b19e92fd last_event=a52ad7fc32fd4df0a6298daa3f10aa6e 1"
+  ],
+  "findings": [
+   "first build: EXACT_SUBJECT_UNOBSERVABLE_OR_DIRTY under TCG, git's 5 s deadline on a stale index -> ExecStartPre update-index --refresh",
+   "second build: COPIED_OR_UNADMITTED_LEDGER_WRITER after reboot (writer seal includes boot_id) -> one journal per boot, never bypassed",
+   "the test disk carried one extra short boot from an overlapping test run (journal 9b7363d5...); the delivered image has no boots directory"
+  ]
+ },
+ "not_proven": [
+  "boot of the exact delivered OVA file (e59d200b) in VirtualBox: CI booted an OVA built by the same script from the PR merge commit",
+  "bit-for-bit reproducibility (mmdebstrap takes current noble packages; versions recorded in the SBOM)",
+  "intrinsic continuation of obligations inside the VM: the image runs the Transputer journal, not yet the Mega ST executor loop",
+  "EAP/EMP acceptance",
+  "publication of the image (release creation is refused for this session)"
+ ],
+ "effect_ack_done": false,
+ "done": false,
+ "virtualbox_qualification": {
+  "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52144650757",
+  "runner": "ubuntu-24.04 (kernel 7.0.0-1020-azure), KVM unloaded",
+  "virtualbox": "7.2.24r175303",
+  "built_from": "PR merge commit 7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1, tree 96c356033a7028ece94899d47d30b6ea1cd150a1 (pull_request checkout)",
+  "method": "VBoxManage import of the OVA built in the same run, two headless boots with ACPI shutdown between, serial port to file",
+  "readiness": [
+   "QIKVRT_PRIOR_JOURNALS=8809f7fd7e064297b7242f70cb35eeca:1",
+   "QIKVRT_READINESS=PASS head=7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1 tree=96c356033a7028ece94899d47d30b6ea1cd150a1 last_event=64d9ca70707e43429cfc062e8046c490 1",
+   "QIKVRT_PRIOR_JOURNALS=8809f7fd7e064297b7242f70cb35eeca:1 eb6c966047924b48b7e05eb2070715c9:1",
+   "QIKVRT_READINESS=PASS head=7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1 tree=96c356033a7028ece94899d47d30b6ea1cd150a1 last_event=a7f663e32685429b978a1f3ad19e725e 1"
+  ],
+  "local_import_of_delivered_ova": "the delivered OVA (from e59d200b) was imported by VirtualBox 7.0.16 in the building container ('Successfully imported the appliance'); starting it there was impossible without the vboxdrv kernel module",
+  "open_observation": "in QEMU and VirtualBox alike the first boot already lists one prior journal with one event; its origin is not yet explained"
+ }
+}

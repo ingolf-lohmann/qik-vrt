@@ -96,7 +96,7 @@
    "reachable": false,
    "capabilities": ["needs_host"],
    "observed_at": "2026-12-27T01:20:00Z",
-   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session"
+   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session. Channel communication/original-linux-session registered 2026-12-27 (Claude Mirror): the on-host adapter publishes its digest-bound capability reply on a branch there via its existing REST handoff (runtime/self-host/ORIGINAL_ADAPTER_IAC.md, section 'Capability reply channel'), so the missing connectivity is itself an object of recovery (binding_state RECOVERY_EXECUTABLE), not an unaskable holder. No HOLDS is asserted until the carrier answers in its own context."
   }
  ],
  "public_observations_20261225": {
@@ -134,6 +134,7 @@
    "id": "ionos-sso-session",
    "establishes": "needs_authenticated_provider_access",
    "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "provider_federation": "HOLD_PROVIDER_FEDERATION_UNAVAILABLE (Owner 27.12.2026): retained observation of login.ionos.de; external_ionos_sso_federation=NOT_VERIFIED. Preserve policy/QIKVRT_DIGITAL_TWIN_SSO_AUTHORITY_V1.json: ordinary browser login automation is not an SSO substitute; no manual reauthentication or workaround. HISTORICAL_SUCCESS_REUSE: 2026-10-16 d9ad583d52c371a292e6ac1be851e8ef041c10e3 and aba4eee6d2ea8463920bf13812dcd466ec7705e3, state/work_units/QIKVRT_AUTHORITY_CAPABILITY_TRANSFER_20261016_V1.json, record an authenticated IONOS customer UI, two saved TXT records and rejected apex replacement; public verification TXT value+TTL matched on 2026-10-26 (evidence/native-runtime-acceptance/raumzeitterminal-dns-20261026.json). This is historical provider capability only, not current holder availability: opaque reusable credential reference and credential-store write receipt were null. The existing authorized protected carrier must be verified in place. Do not equate DNS write capability with provider resource identity: qikvrt_ionos_dns.yml consumes IONOS_DNS_API_KEY from environment ionos-production; qikvrt_workflow_executor.yml ionos-inventory-classify uses IONOS_TOKEN plus an existing private binding and its SHA-256. Neither constitutes an authenticated R3.4 result until readback. Human-only necessity is not established by missing client access.",
    "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
    "holders": [
     {
@@ -172,7 +173,9 @@
     },
     {
      "node": "original-linux-user-session",
-     "state": "UNQUERIED"
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST"}
     }
    ]
   },
@@ -195,7 +198,8 @@
     },
     {
      "node": "original-linux-user-session",
-     "state": "UNQUERIED"
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session"
     }
    ]
   },

@@ -1,0 +1,14 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/d4_queue_position_when_already_queued.py"
+ ],
+ "faulty": {
+  "tools/qikvrt_integration_queue.py": "fbc30df43b14cbd2a01dda8b1fc61a4d676ae770"
+ },
+ "id": "D4",
+ "patch_sha256": "a5b48458d289ca4247701f55dbc590572b86900c9bc0c659ceb7964748297880",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51795996666",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "joining the queue twice answers with the place already held"
+}

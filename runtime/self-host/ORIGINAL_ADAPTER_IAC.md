@@ -51,3 +51,37 @@ independent acceptance gates.
 **Fail closed:** absent host identity, inaccessible original SSO/Secret Service,
 unavailable private material, unclean source, wrong loopback origin or failed
 startup leaves production unchanged. Unit activation is NOT `EFFECT_ACK_DONE`.
+
+## How this node answers
+
+Corrected 27 December 2026 (issue #765, comment 8123721072). The earlier text said
+that the adapter publishes a reply branch. It does not: no code for it exists, and
+its fixed REST allowlist (`tools/qikvrt_authority_credentials.py`,
+`ProductionEnvironmentAPI.call`) refuses to create refs or contents. That list
+stays as narrow as it is.
+
+**`linux-host-mtls` is answered by effect.** After admission the adapter hands the
+five scoped bindings to the protected `qikvrt-production` environment. The job
+"Original Linux host identity and admitted deployment via mutual TLS REST" of
+`qikvrt_ci.yml` authenticates with exactly these bindings and is green only then.
+The Mega-ST executor reads that job (`delivery` in
+`state/autonomy/EXECUTION_CAPABILITIES_V1.json`) and takes it as the holder's
+answer. No second message and no wider permission is needed.
+
+**`ionos-dns-api-key` has no such handover** and stays open.
+
+A holder that can write its own branch below
+`refs/heads/communication/original-linux-session/` may still answer there, in
+`capability-replies/<binding>.json`:
+
+```json
+{"schema": "qikvrt_capability_reply_v1", "binding": "<binding>",
+ "peer": "original-linux-user-session", "query_sha256": "<the current query digest>",
+ "holds": true, "can_execute_in_place": true, "evidence": "<non-secret host-side proof>"}
+```
+
+`query_sha256` is the digest of the current question from
+`state/autonomy/CAPABILITY_QUERIES_V1.json`; a stale answer is ignored. No answer
+carries credential material. A missing one keeps the obligation open and never
+asserts that a human is required. An answer is NOT `EFFECT_ACK_DONE`; the
+productive effect is verified independently.

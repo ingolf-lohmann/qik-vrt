@@ -74,6 +74,29 @@ class TestSelector(unittest.TestCase):
         r = sel.select(items(I("A", status="done")))
         self.assertEqual(r["dispatch"], "backlog_complete")
 
+    # Progress invariant (Owner 27.12.2026): only an empty set of open obligations is completion.
+    def test_open_item_with_missing_predecessor_is_never_completion(self):
+        r = sel.select(items(I("A", status="done"), I("B", blocked_by=["GONE"])))
+        self.assertEqual(r["dispatch"], "blocked_unresolved_predecessors")
+        self.assertEqual(r["unresolved"], [{"id": "B", "causes": ["missing:GONE"]}])
+
+    def test_dependency_cycle_is_a_named_hold(self):
+        r = sel.select(items(I("A", blocked_by=["B"]), I("B", blocked_by=["A"])))
+        self.assertEqual(r["dispatch"], "blocked_unresolved_predecessors")
+        self.assertEqual({u["id"]: u["causes"] for u in r["unresolved"]}, {"A": ["cycle"], "B": ["cycle"]})
+
+    def test_non_terminal_predecessor_is_named(self):
+        r = sel.select(items(I("A", status="hold"), I("B", blocked_by=["A"])))
+        self.assertEqual(r["unresolved"], [{"id": "B", "causes": ["non_terminal:A=hold"]}])
+
+    def test_blocked_top_priority_does_not_hold_an_independent_item(self):
+        r = sel.select(items(I("P0", prio=0, gate="human_production"), I("W", prio=9),
+                             I("T", prio=1, blocked_by=["P0"])))
+        self.assertEqual(r["dispatch"], "assistant_may_proceed")
+        self.assertEqual(r["next_auto_item"]["id"], "W")
+        self.assertEqual([s["id"] for s in r["surfaced"]], ["P0"])  # the hold stays visible
+        self.assertNotIn("T", [it["id"] for it in [r["next_auto_item"]]])  # its dependent stays blocked
+
 
 class TestRealBacklog(unittest.TestCase):
     def setUp(self):
@@ -85,7 +108,7 @@ class TestRealBacklog(unittest.TestCase):
         d = sel.select(self.items)["dispatch"]
         self.assertTrue(
             d in ("assistant_may_proceed", "megast_executor", "human_production_gate",
-                  "requires_owner_decision", "backlog_complete")
+                  "requires_owner_decision", "backlog_complete", "blocked_unresolved_predecessors")
             or d.startswith("blocked_capability:"),
             f"unexpected dispatch: {d}")
 
@@ -157,6 +180,16 @@ class MegaSTRouting(unittest.TestCase):
         r = sel.select(items(I("A", prio=9), I("E", prio=1, capability="needs_megast", handler="m68k_program_conformance")))
         self.assertEqual(r["dispatch"], "assistant_may_proceed")
         self.assertEqual(r["next_megast_item"]["id"], "E")
+
+    def test_a_named_prerequisite_is_a_dependency(self):
+        """R3 calls itself the prerequisite of O2; without the edge O2 was shown as ready (27.12.2026)."""
+        import pathlib
+        import re
+        items = {i["id"]: i for i in json.loads((pathlib.Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json").read_text(encoding="utf-8"))["items"]}
+        named = [(i, target) for i in items.values() for target in re.findall(r"Voraussetzung von ([A-Z]+[0-9.]*[0-9])", i["title"])]
+        self.assertTrue(named)
+        for item, target in named:
+            self.assertIn(item["id"], items[target]["blocked_by"])
 
     def test_routing_is_exactly_what_the_executor_accepts(self):
         # The selector reuses runner_executable; it never routes what the executor would refuse, nor holds what it takes.

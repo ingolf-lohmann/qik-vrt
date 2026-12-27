@@ -323,8 +323,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(data["run-name"], "Mega ST sentinel for run ${{ inputs.owner_run }}")
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
         steps = executor["jobs"]["claim"]["steps"]
-        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", steps[-1]["run"])
-        self.assertEqual(steps[-1]["if"], "steps.claim.outputs.work == 'true'")
+        start = next(s for s in steps if s.get("name", "").startswith("Start the sentinel"))
+        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", start["run"])
+        self.assertEqual(start["if"], "steps.claim.outputs.work == 'true'")
         self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
                            S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal

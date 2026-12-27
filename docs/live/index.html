@@ -37,7 +37,8 @@ a{color:inherit}
   <div class="figs">
     <div class="fig"><b id="f-epoch">–</b><span>Durchgang (Epoch)</span></div>
     <div class="fig"><b id="f-phase">–</b><span>Zustand</span></div>
-    <div class="fig"><b id="f-open">–</b><span>offen im Backlog</span></div>
+    <div class="fig"><b id="f-all">–</b><span id="l-all">offen insgesamt</span></div>
+    <div class="fig"><b id="f-open">–</b><span>davon im Backlog</span></div>
     <div class="fig" id="k-due"><b id="f-due">–</b><span>fällig, nicht begonnen</span></div>
     <div class="fig"><b id="f-lastrun">–</b><span>letzter Lauf</span></div>
     <div class="fig"><b id="f-done">–</b><span>Quittungen erledigt</span></div>
@@ -166,6 +167,12 @@ async function load() {
     const control = ref.object.sha, main = head.object.sha;
     const [state, commit, backlog] = await Promise.all([get(RAW + control + '/state.json'),
       get(API + '/git/commits/' + main), get(RAW + main + '/docs/QIKVRT_BACKLOG.json')]);
+    // The executor's own count, questions to other nodes included. For another control state it is unknown, not current.
+    const seen = await get(API + '/git/ref/qikvrt/megast-executor/projection')
+      .then(p => get(RAW + p.object.sha + '/state.json')).catch(() => null);
+    const count = seen && seen.control.commit === control ? seen.inventory : null;
+    $('f-all').textContent = count ? count.open : 'unbekannt';
+    $('l-all').textContent = count ? 'offen von ' + count.total + ' (mit ' + count.derived + ' Fragen an Knoten)' : 'offen insgesamt';
     const receipts = Object.entries(state.receipts || {}).map(([id, r]) => ({id, ...r}))
       .sort((a, b) => (b.observed_at || '').localeCompare(a.observed_at || ''));
     const done = receipts.filter(r => r.state === 'DONE').length;

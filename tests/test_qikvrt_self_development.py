@@ -140,7 +140,8 @@ class Chain(Fixture):
         self.assertNotIn(("POST", "pulls"), calls)
         parents = self.git("rev-list", "--parents", "-n1", again["head"]).split()[1:]
         self.assertEqual(parents, [first["head"], main])              # fast-forward of the same pull request
-        self.assertEqual(self.git("diff", "--name-only", main, again["head"]).split(), ["tools/x.py"])
+        self.assertEqual(self.git("diff", "--name-only", main, again["head"]).split(),
+                         ["self_development/retained/T.json", "tools/x.py"])
         self.git("reset", "-q", "--hard", main)
         self.assertEqual(chain.select(self.root, {name: "open"}, 0)["tasks"], {"T": "PUBLISHED_OPEN"})
 
@@ -221,6 +222,10 @@ class Chain(Fixture):
                                                  "actions/workflows/qikvrt_requested_review_executor.yml/dispatches"])
         self.assertEqual(calls[1][2], {"ref": result["branch"]})
         self.assertNotIn("```x", calls[0][2]["body"])
+        # The repair brings its own permanent acceptance, bound to the faulty code it replaces (#991).
+        kept = json.loads(self.git("show", f"{remote}:self_development/retained/T.json"))
+        self.assertEqual(kept["acceptance"], ["-B", "self_development/acceptance/t.py"])
+        self.assertEqual(kept["faulty"], {"tools/x.py": self.git("rev-parse", f"{remote}~1:tools/x.py").strip()})
 
     def test_landing_waits_for_all_checks_and_starts_the_merge_once(self):
         def runs(*items):

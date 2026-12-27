@@ -80,6 +80,33 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-dns-api-key:original-linux-user-session",
+   "binding": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-dns-api-key.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "28412936886c4bf2024a06acde0ecbbfb63d25d64f3432758b0994922530ac01"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-provider-binding:codex",
    "binding": "ionos-provider-binding",
    "establishes": "needs_authenticated_provider_access",
@@ -188,6 +215,33 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:linux-host-mtls:original-linux-user-session",
+   "binding": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/linux-host-mtls.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "b0aa2a2837cd59ca28469c1dad57c065ba0fa9d55f2d1bde14fd560fa5a31e1f"
   },
   {
    "schema": "qikvrt_capability_query_v1",
