@@ -1,0 +1,55 @@
+name: QIKVRT falsification verify
+
+# Autonomous verification of the intrinsic-recovery falsification experiment.
+# Needs neither the Principal nor any AI client: it reconstructs the experiment
+# history from the fenced control ref and evaluates the completion predicate.
+# Read-only -- it never writes a ref, a branch or a comment; the verdict is a
+# job summary and an artifact.
+
+# No schedule: the single native clock is qikvrt_watchdog_periodic_wakeup.yml.
+# This verifier is driven by the executor's own completion (workflow_run), so it
+# adds no second clock -- consistent with the single-clock invariant and with
+# intrinsic (not externally timed) continuation.
+on:
+  workflow_run:
+    workflows: ["QIK-VRT backlog executor"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qikvrt-falsification-verify${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Evaluate the falsification completion predicate
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail   # a crashed verifier is not a green one
+          python3 -B tools/qikvrt_falsification_run.py \
+            --repository "${GITHUB_REPOSITORY}" --experiment F0 \
+            --main-head "$(git rev-parse HEAD)" | tee verdict.json
+      - name: Preserve the verdict
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-falsification-verdict-${{ github.run_id }}
+          path: verdict.json
+          if-no-files-found: ignore

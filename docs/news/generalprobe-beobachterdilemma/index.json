@@ -1,0 +1,99 @@
+{
+  "schema": "qikvrt_public_comment_v1",
+  "id": "generalprobe-beobachterdilemma",
+  "date": "2026-12-22",
+  "classification": "COMMENTARY_ANALYSIS_WITH_OWNER_POSITION",
+  "title_de": "Die Generalprobe und das Beobachterdilemma",
+  "languages": [
+    "de"
+  ],
+  "variants": [
+    "full"
+  ],
+  "author": "Ingolf Lohmann",
+  "canonical_url": "https://raumzeitterminal.de/news/generalprobe-beobachterdilemma/",
+  "text_url": "article.txt",
+  "text_sha256": "2d07d969ea094d88c07ff00eb581868a97fce39e5d97c9e6e0be61d202f120d4",
+  "author_accepted": true,
+  "publication_authorized": true,
+  "provenance": {
+    "human_contributions": [
+      "Generalprobe-Durchführung, Abnahmeentscheidung, Kommentar zur physischen Anschlussfähigkeit und Veröffentlichungsauftrag."
+    ],
+    "artificial_cognitive_contributions": [
+      "Redaktionelle Ausformulierung, Trennung der Evidenzklassen, Quellen- und Repository-Bindung, Website-Integration."
+    ],
+    "system": "Claude (Anthropic)",
+    "fresh_local_lean_execution": false
+  },
+  "sources": [
+    {
+      "title": "Quantität–Information–Kausalität (QIK): Ein operationales Rahmenmodell für Ereignisstruktur, Kausalordnung und emergente Raumzeit",
+      "record_url": "https://zenodo.org/records/22907018",
+      "doi": "10.5281/zenodo.22907018",
+      "evidence_class": "SCIENTIFIC_HYPOTHESIS"
+    },
+    {
+      "title": "From Exact Causal Binding to a Falsifiable Planck-Tick Gap Law",
+      "record_url": "https://zenodo.org/records/22283396",
+      "doi": "10.5281/zenodo.22283396",
+      "evidence_class": "SCIENTIFIC_HYPOTHESIS"
+    },
+    {
+      "title": "Von Softwarearchitektur zur Weltformel – DAS UNIVERSUM ALS ROUND TRIP",
+      "record_url": "https://zenodo.org/records/21888130",
+      "doi": "10.5281/zenodo.21888130",
+      "evidence_class": "FORMAL_MODEL_RESULT"
+    },
+    {
+      "title": "Quantum Darwinism (redundante Einprägung klassischer Information)",
+      "author": "W. H. Zurek",
+      "evidence_class": "ESTABLISHED_PHYSICS_CONCEPT",
+      "locator": "externes etabliertes Konzept; kein QIK-VRT-Eigenbeleg"
+    }
+  ],
+  "repository_evidence": [
+    {
+      "path": "docs/QIKVRT_REFLEXIVE_PERSISTENCE_CONFORMANCE_20261222.md",
+      "blob": "6ff7ac9d5ad96515fac3450068bab1f75fd5f2e3"
+    },
+    {
+      "path": "docs/QIKVRT_GENERALPROBE_ABNAHMEPROTOKOLL_20261222.md",
+      "schema": "qikvrt_generalprobe_acceptance_v1"
+    }
+  ],
+  "claims": [
+    {
+      "id": "GB-001",
+      "statement": "Persistenz, Integrität und die eigentümer-autorisierte, selbsttätig arbeitende Pipeline sind belegt.",
+      "classification": "TECHNICAL_RESULT",
+      "status": "VERIFIED"
+    },
+    {
+      "id": "GB-002",
+      "statement": "Das Beobachterdilemma — jede Bestätigung der Selbstständigkeit ist selbst ein Eingriff — ist strukturell real.",
+      "classification": "EDITORIAL_INTERPRETATION",
+      "status": "DECLARED"
+    },
+    {
+      "id": "GB-003",
+      "statement": "Nicht-perturbierende Beobachtbarkeit über redundante, unveränderliche Belege (Kriterium K7) löst das Dilemma; das Prinzip entspricht Zureks Quantum Darwinism.",
+      "classification": "EDITORIAL_INTERPRETATION",
+      "status": "CRITERION_DEFINED_VERIFICATION_OPEN"
+    },
+    {
+      "id": "GB-004",
+      "statement": "Die Übereinstimmung von Dilemma-Auflösung und Physik belegt die nahezu deckungsgleiche Anschlussfähigkeit des Modells an die physische Realität.",
+      "classification": "OWNER_POSITION",
+      "status": "OWNER_ASSERTED_NOT_VERIFIED",
+      "boundary": "Eine treffende Analogie zeigt geteilte Struktur, nicht bewiesene physikalische Identität."
+    },
+    {
+      "id": "GB-005",
+      "statement": "Die vollständige intrinsische Fortsetzung ohne menschlichen Impuls ist nicht zertifiziert; auch dieser Artikel war ein Impuls.",
+      "classification": "SCOPE_BOUNDARY",
+      "status": "OBLIGATION_OPEN"
+    }
+  ],
+  "updated_at": "2026-12-22"
+}
