@@ -1,0 +1,37 @@
+{
+  "schema": "qikvrt_generalprobe_qualification_v1",
+  "owner": "Ingolf Lohmann",
+  "generated_utc": "2026-12-23",
+  "source": "runtime/self-host/MESH_ACTIVATION.json#/required_acceptance_order",
+  "method": "Read-only mapping of each acceptance-order step to its three-axis status (authorization / capability / gate) with repo evidence. No host access, no credential use, no mutation.",
+  "spec_layer": {
+    "status": "VERIFIED_REPO",
+    "evidence": [
+      "deploy/universal-terminal/compose.yaml (10-service mesh)",
+      "deploy/universal-terminal/stack.swarm.yaml (tests/test_orchestration_manifest.py green)",
+      "runtime/self-host/DEBIAN_PACKAGES.json, FROZEN_BUILD_APT_V1.json, CONTAINER_CARRIER.json",
+      "tools/qikvrt_iac_input_check.py verdict OK (no missing build inputs)"
+    ]
+  },
+  "recorded_operational_state": {
+    "source": "registry/NODEMESH_INDEX.json (2026-10-18)",
+    "node_count": 1, "active_count": 0, "stale_count": 1,
+    "public_lifecycle": "HTTP 404 (health/ack/renewal)",
+    "public_domain": "raumzeitterminal.de observed HTTP 525 (origin TLS); not confirmable from a proxied vantage"
+  },
+  "steps": [
+    {"n": 1, "summary": "Admitted repository-node + terminal inventory (no shrinking)", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST", "note": "Registry spec exists; live per-node inventory needs the running nodes."},
+    {"n": 2, "summary": "Verify native Transputer + Terminal at every node", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST"},
+    {"n": 3, "summary": "Bind host principal, privileged executor, public IPv4/HTTPS routing, valid certificate", "authorization": "granted", "capability": "needs_host", "gate": "human_production", "status": "BLOCKED_HUMAN_PRODUCTION", "note": "Public routing + certificate = live production effect; human authorization at execution time."},
+    {"n": 4, "summary": "Exact-source candidate CI + freeze/verify static React + native S1 per node", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST", "note": "CI exists in-repo; per-node freeze/verify needs the nodes."},
+    {"n": 5, "summary": "Instantiate hosting pipeline against exact artifact; retain deploy run/readback", "authorization": "granted", "capability": "needs_production_credential", "gate": "human_production", "status": "BLOCKED_HUMAN_PRODUCTION"},
+    {"n": 6, "summary": "Independent public HTTPS GET of static doc+assets per node+mesh; recheck hashes", "authorization": "granted", "capability": "needs_unproxied_vantage", "gate": "none", "status": "BLOCKED_NEEDS_UNPROXIED_VANTAGE", "note": "Read-only, but a proxied vantage cannot measure the real public path truthfully."},
+    {"n": 7, "summary": "Open every admitted terminal; verify live client identity/source/replica", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST"},
+    {"n": 8, "summary": "Submit one nonce-bound ping via authenticated Owner REST/Unix ingress", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST", "note": "Authenticated owner ingress; owner credentialed step."},
+    {"n": 9, "summary": "Read back native event id/epoch/digest/nonce at every terminal", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST"},
+    {"n": 10, "summary": "Preserve event/epoch/receipt chain after deployed restart", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST"},
+    {"n": 11, "summary": "Fault injection on public workload; verify fences, continuity, RTO/SLO", "authorization": "granted", "capability": "needs_host", "gate": "human_production", "status": "BLOCKED_HUMAN_PRODUCTION"},
+    {"n": 12, "summary": "Persist finite-scope completion receipt after all checks closed", "authorization": "granted", "capability": "needs_host", "gate": "none", "status": "BLOCKED_NEEDS_HOST", "note": "Depends on steps 1-11."}
+  ],
+  "conclusion": "The specification and IaC layer are VERIFIED in-repo (template/development basis delivered). All 12 acceptance-order steps are blocked on live host access, an un-proxied vantage, or a human-gated production effect. None is autonomously executable by the assistant: closing the operational gap is the owner's credentialed host/production activation. The assistant prepares and qualifies; it does not authenticate to hosts, trigger the production DNS/hosting pipeline, or fire a public mutation."
+}

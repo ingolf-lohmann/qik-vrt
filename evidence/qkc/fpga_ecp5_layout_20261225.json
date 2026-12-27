@@ -1,0 +1,39 @@
+{
+ "schema": "qikvrt_qkc_fpga_layout_v1",
+ "date": "2026-12-25",
+ "design": "rtl/qkc/qkc_datapath_fpga.v (qkc_datapath, K=4)",
+ "constraints": "rtl/qkc/qkc_datapath_fpga.lpf",
+ "device": "Lattice ECP5-85F, CABGA381",
+ "tools": {
+  "synthesis": "Yosys synth_ecp5",
+  "place_and_route": "nextpnr-ecp5 --85k --seed 1"
+ },
+ "utilization": {
+  "TRELLIS_COMB": {
+   "available": 83640,
+   "used": 51801
+  },
+  "TRELLIS_FF": {
+   "available": 83640,
+   "used": 946
+  },
+  "MULT18X18D": {
+   "available": 156,
+   "used": 4
+  },
+  "TRELLIS_IO": {
+   "available": 365,
+   "used": 4
+  },
+  "DP16KD": {
+   "available": 208,
+   "used": 0
+  }
+ },
+ "routed_arcs": 159393,
+ "fmax_mhz": 2.94,
+ "constraint_mhz": 25,
+ "timing_met": false,
+ "textcfg_sha256": "51f8852e9ae73d6770887399dcb946b44e92839e39edf4dd90e7118cc9768544",
+ "finding": "placed and routed completely; one-cycle datapath with five 34-bit dividers and a five-node mixing chain is too slow; next: division-free KT state, pipelined chain, one context bank per order"
+}

@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+#
+# INERTES GERÜST — NICHT AKTIV.
+# Diese Datei liegt bewusst ausserhalb von .github/workflows/ und wird von GitHub
+# nicht ausgefuehrt. Sie wird auch vom Action-Pin-Test nicht erfasst
+# (tests/test_workflow_action_runtime_pins.py globt nur .github/workflows/*.yml).
+# Aktivierung: siehe runtime/self-host/RAUMZEITTERMINAL_STATIC_PUBLISH.md.
+#
+# Zweck: den VORHANDENEN host-static-* Pfad (tools/qikvrt_self_host.py) fail-closed
+# als dauerhaft autorisierten Maschinenpfad verdrahten. Keine zweite Control-Plane.
+# Dieses Geruest enthaelt NUR lesende/pruefende Schritte. Der Schreib-Effekt
+# (host-static-upload + host-static-reconcile) ist ein deaktivierter Platzhalter,
+# bis die Upload-Form (Einzeldatei vs. mehrdateiiger Sync) entschieden ist.
+
+name: QIKVRT raumzeitterminal static publish (scaffold)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Autorisierter Publish-Lauf auf den bestehenden IONOS-VPS
+        type: boolean
+        default: false
+      expected_index_sha256:
+        description: Erwarteter sha256 der oeffentlich ausgelieferten "/"-Seite (byte-genauer Nachweis); leer = Nachweis wird uebersprungen
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish-static-site:
+    # Fail-closed: laeuft nur im Authority-Repo, auf main, mit vollstaendig
+    # hinterlegter Owner-Delegation (vars). Fehlt eine Variable, laeuft nichts.
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' &&
+      vars.QIKVRT_STATIC_HOST_RUNNER != '' && vars.QIKVRT_STATIC_ENVIRONMENT != '' &&
+      vars.QIKVRT_STATIC_BINDING_PATH != '' && vars.QIKVRT_STATIC_BINDING_SHA256 != '' &&
+      vars.QIKVRT_STATIC_GUARD_PATH != ''
+    runs-on: ${{ fromJSON(vars.QIKVRT_STATIC_HOST_RUNNER) }}
+    environment: ${{ vars.QIKVRT_STATIC_ENVIRONMENT }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out admitted exact Main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Restore prior receipts (resume across interruptions)
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: qikvrt-static-receipts
+          path: ${{ runner.temp }}/qikvrt-static-receipts
+
+      - name: Authority + guard preflight, then read-only host readback
+        id: readback
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BINDING: ${{ vars.QIKVRT_STATIC_BINDING_PATH }}
+          BINDING_SHA256: ${{ vars.QIKVRT_STATIC_BINDING_SHA256 }}
+          GUARD: ${{ vars.QIKVRT_STATIC_GUARD_PATH }}
+        run: |
+          set -euo pipefail
+          python3 -BI - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys, urllib.request
+          # Exact-HEAD authority: refuse if Main moved since this run was pinned.
+          req = urllib.request.Request(
+              'https://api.github.com/repos/ingolf-lohmann/qik-vrt/git/ref/heads/main',
+              headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                       'Accept': 'application/vnd.github+json'})
+          with urllib.request.urlopen(req, timeout=15) as r:
+              current = json.load(r)['object']['sha']
+          if current != os.environ['GITHUB_SHA']:
+              raise SystemExit('AUTHORITY_MAIN_CHANGED_BEFORE_PUBLISH')
+          # Guard-Pin: die installierte Adapter-Kopie muss der Quelle entsprechen.
+          guard = pathlib.Path(os.environ['GUARD'])
+          expected = hashlib.sha256(pathlib.Path('tools/qikvrt_self_host.py').read_bytes()).hexdigest()
+          if hashlib.sha256(guard.read_bytes()).hexdigest() != expected:
+              raise SystemExit('EXISTING_INSTALLED_GUARD_MISMATCH')
+          # Read-only Host-Readback ueber das bestehende Binding (kein Schreib-Effekt).
+          out = subprocess.run(
+              [sys.executable, '-B', 'tools/qikvrt_self_host.py', 'host-static-readback',
+               '--production-binding', os.environ['BINDING'],
+               '--binding-sha256', os.environ['BINDING_SHA256']],
+              capture_output=True, text=True, timeout=60)
+          sys.stdout.write(out.stdout)
+          sys.stderr.write(out.stderr)
+          raise SystemExit(out.returncode)
+          PY
+
+      # ---------------------------------------------------------------------------
+      # SCHREIB-EFFEKT — DEAKTIVIERTER PLATZHALTER.
+      # Die Upload-Form (Einzeldatei vs. mehrdateiiger Sync) ist noch nicht
+      # entschieden. Bis dahin schreibt dieser Job NICHTS auf den Host.
+      # Vorgesehene, noch nicht aktive Sequenz pro Datei:
+      #   python3 -B tools/qikvrt_self_host.py host-static-upload \
+      #     --production-binding "$BINDING" --binding-sha256 "$BINDING_SHA256" \
+      #     --static-file <datei> --static-file-sha256 <sha> \
+      #     --expected-static-sha256 <prev|ABSENT> \
+      #     --host-operation-id <stabile-id-pro-HEAD-und-datei> \
+      #     --provider-receipts "$RUNNER_TEMP/qikvrt-static-receipts"
+      #   python3 -B tools/qikvrt_self_host.py host-static-reconcile \
+      #     --production-binding "$BINDING" --binding-sha256 "$BINDING_SHA256" \
+      #     --host-operation-id <...> --provider-receipts "$RUNNER_TEMP/qikvrt-static-receipts"
+      # ---------------------------------------------------------------------------
+      - name: Write effect (disabled pending upload-shape decision)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "UPLOAD_SHAPE_PENDING_DECISION — kein Schreib-Effekt in diesem Geruest."
+          echo "Siehe runtime/self-host/RAUMZEITTERMINAL_STATIC_PUBLISH.md."
+
+      - name: Independent public effect proof (byte-identity against the live origin)
+        if: ${{ inputs.expected_index_sha256 != '' }}
+        shell: bash
+        env:
+          EXPECTED_INDEX_SHA256: ${{ inputs.expected_index_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 -BI tools/qikvrt_self_host.py host-static-public-readback \
+            --static-file-sha256 "$EXPECTED_INDEX_SHA256"
+
+      - name: Preserve receipts for resume
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-static-receipts
+          path: ${{ runner.temp }}/qikvrt-static-receipts
+          if-no-files-found: ignore
+          retention-days: 30

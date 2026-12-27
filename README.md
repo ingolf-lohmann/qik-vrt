@@ -80,11 +80,13 @@ open checks, controlled isolation, responsible blocking, and a fully bound
 - [Project site](https://goldkelch.github.io/qik-vrt/)
 - [Canonical publication and reference overview](https://goldkelch.github.io/qik-vrt/publications/)
 - [Machine-readable publication index](docs/publications/index.json)
+- [Gesamtdarstellung, 20 Meilensteine und Roundtrip](docs/publications/2026-10-15-trust-mesh-roundtrip/README.md) (15.10.2026; korrigierter Publikationskandidat mit Quellen- und Nachweisgrenzen, noch kein neuer Zenodo-Record)
 
 ### Current release and synchronized snapshot evidence
 
 | Item | Verified value |
 |---|---|
+| Repository source release | [`v2026.12.26-repository-source-1.0.0`](https://github.com/ingolf-lohmann/qik-vrt/releases/tag/v2026.12.26-repository-source-1.0.0) in the Authority; [notes and known limitations](release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md) |
 | Scientific release | [`v2026.07.22-effect-ack-universality-1.0.0`](https://github.com/Goldkelch/qik-vrt/tree/v2026.07.22-effect-ack-universality-1.0.0) in both repositories |
 | Repository mesh snapshot | [`v2026.07.24-repository-mesh-sync-1.0.0`](https://github.com/Goldkelch/qik-vrt/tree/v2026.07.24-repository-mesh-sync-1.0.0) in [Authority](https://github.com/Goldkelch/qik-vrt) and [Mirror](https://github.com/ingolf-lohmann/qik-vrt); identical content tree with repository-specific commits |
 | Working paper | [DOI 10.5281/zenodo.21498773](https://doi.org/10.5281/zenodo.21498773) |
@@ -95,7 +97,7 @@ open checks, controlled isolation, responsible blocking, and a fully bound
 | Python tests | 128/128 in twelve modules with test cases |
 | ANSI-C90 model | 2,621,440 valid snapshots; 7,864,387 checks |
 | Draft rendering | Python 3.12.13 and `xml2rfc` 3.34.0; XML/TXT/HTML preserved |
-| GitHub Release objects | Intentionally absent; the annotated tags are the repository identities |
+| GitHub Release objects | Intentionally absent for the July 2026 tags; the repository source release has one |
 | IETF Datatracker | Active individual Internet-Draft revision `-01`; not an RFC or IETF consensus |
 
 ## Scope of the claim
@@ -169,7 +171,38 @@ does not establish peer review, empirical confirmation, or field-wide adoption.
 - `src/qikvrt_github_api_shim.py` — authenticated, repository-scoped local
   GitHub-shaped HTTP adapter.
 - `scripts/qikvrt_api_client.py` — validating client; cleartext bearer tokens
-  are permitted only on loopback endpoints.
+  are permitted only on loopback endpoints. Every attempted dispatch closes
+  with fresh branch HEAD/TREE and `https://raumzeitterminal.de/` GET observations,
+  including errors and suppressed retries. Redirects are never followed; an
+  adapter token is not forwarded to GitHub or the public delivery origin.
+  The shared PR507 Owner rule and `tools/ai_handoff.py` readback/causal validators
+  remain authoritative. A scoped handler DONE is reported separately; this
+  transport cannot prove working-software delivery and returns CONTINUE (20)
+  for accepted/scoped-success responses, or blocking exit 1 on failure.
+  Private metadata under `~/.local/state/qikvrt/api-client` (override with
+  `QIKVRT_API_CLIENT_STATE_DIR` or `--state-dir`) preserves failed and in-flight
+  requests across process restarts without storing tokens, payloads or response
+  bodies. A different request ID, observation clock or lifecycle HEAD does not
+  permit another POST. `--retry-evidence-file` consumes the existing causal
+  fields `subject`, `error`, `cause`, `capability` as SHA-256 digests: bind
+  subject/error to the recorded failure and supply materially new, relevant
+  cause/capability evidence. Digest consistency is not independent proof of
+  those claims and grants no authorization or governance bypass. Ambiguous,
+  in-flight and asynchronous outcomes require operation-scoped observation
+  through the existing executor before another effect; they are not retried
+  merely because a new causal digest was supplied.
+  Completed stable request IDs are also retained in the existing journal;
+  repeating one performs fresh closing reads without another POST, including
+  after a lost work cursor or another completed request. A new accepted ID can
+  represent new work after completion. Up to 32 completion witnesses per
+  semantic subject are retained within the 16 KiB journal limit; reaching the
+  bound blocks new dispatches rather than forgetting old IDs. A remembered
+  completion never closes a later unresolved request for that subject.
+  Before reserving an admitted successor, the original attempt journal is
+  checkpointed by its source digest in the same private work-history namespace,
+  including legacy attempts whose work cursor or history is missing. The
+  per-run work receipt also retains its attempt metadata. A checkpoint failure
+  blocks the new POST; original evidence is never overwritten to admit it.
 - `qikvrt.py` — authorization-before-effect launcher for the master gate and the
   explicitly confirmed publication planner.
 - `tools/qikvrt_subprocess.py` — subprocess runner with hard time and captured-
@@ -384,3 +417,11 @@ merge. See [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md),
 for the current reporting, support, decision, and participation boundaries.
 
 Copyright 2026 Ingolf Lohmann.
+# Python und C90
+
+Python bleibt erhalten. C90 ergänzt den vorhandenen Effect-Acknowledgement-Kern
+um einen portablen, auf Überlauf geprüften Q16.16-Referenzpfad. `make c90` prüft
+beide C90-Kerne; `make benchmark-c90` vergleicht dieselbe Festkomma-Arbeit in
+Python und C90. Zahlenvertrag, native Assembly-Ausgabe und Messgrenzen stehen in
+[C90_FIXED_POINT.md](docs/development/C90_FIXED_POINT.md).
+
