@@ -263,6 +263,41 @@
     "reporting a field that was not read"
    ],
    "query_sha256": "76ef7a70ec1387ec8bcd1797a9710fe011d60d9a38bad2a953123351346ddc52"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "S3.1",
+   "binding": "openai-site-project",
+   "peer": "codex",
+   "operation": "read, as owner and read-only, which origin the site of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea uses for its runtime endpoints, and what its own readiness readback reports; runtime_origin is the literal NOT_CONFIGURED if none is set, an empty list is given as an empty list; names of settings only, never their secret values",
+   "result_fields": [
+    "site_url",
+    "runtime_origin",
+    "runtime_endpoints",
+    "ready",
+    "open_requirements",
+    "observed_at"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "query_sha256": "290bf2a658988b1e1499c74cc66b49f4261200b102452ea038a3f7a008822834"
   }
  ]
 }
