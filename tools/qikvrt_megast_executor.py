@@ -236,6 +236,8 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
     On the branch channel a commit newer than the receipt is enough to look again."""
     args = item.get("runner_args") or {}
     since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
+    if args.get("delivery") and backlog.delivered(args["delivery"], lambda path: control.call("GET", path)):
+        return True
     channel = args.get("comment_channel")
     if channel:
         path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
@@ -346,7 +348,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
     """Where an existing access binding is available, distinguishing (Owner 26.12.2026):
 
     UNAVAILABLE_LOCALLY            the executing node measured that it does not hold it
-    UNKNOWN_SYSTEM_WIDE            some authorized holder is unasked and cannot be asked yet
+    UNKNOWN_SYSTEM_WIDE            authorized holder coverage or answers are incomplete
     AVAILABLE_ON_AUTHORIZED_PEER   an authorized node holds it and can run the operation in place
     RECOVERY_EXECUTABLE            an authorized holder is unasked and its channel is readable now
     EXHAUSTED_SYSTEM_WIDE_VERIFIED every authorized holder answered no and the peer set is
@@ -373,13 +375,18 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             holders.append(h)
     local = next((h["state"] for h in holders if h.get("node") == LOCAL_NODE), None)
     unasked = [h for h in holders if h.get("state") == "UNQUERIED"]
+    # A capability declaration is not possession evidence; an omitted declared
+    # candidate must nevertheless be accounted for before a negative conclusion.
+    relevant = {n["id"] for n in nodes if n.get("authorized") is True
+                and binding.get("establishes") in (n.get("capabilities") or [])}
+    unaccounted = sorted(relevant - {h["node"] for h in holders})
     if any(h.get("state") == "HOLDS" for h in holders):
         system = "AVAILABLE_ON_AUTHORIZED_PEER"
     elif any(h.get("channel") for h in unasked):
         system = "RECOVERY_EXECUTABLE"
-    elif (unasked or not binding.get("peers_enumerated_evidence")
-          or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
-        # a holder that cannot run the operation in place is neither availability nor exhaustion
+    elif (not holders or unaccounted or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") != "NOT_HELD" for h in holders)):
+        # Empty, incomplete or indeterminate holder sets cannot prove exhaustion.
         system = "UNKNOWN_SYSTEM_WIDE"
     else:
         system = "EXHAUSTED_SYSTEM_WIDE_VERIFIED"
@@ -389,6 +396,7 @@ def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]
             "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
             "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
             "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "unaccounted_relevant_nodes": unaccounted,
             "held_not_executable_in_place": sorted(h["node"] for h in holders
                                                    if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
 
@@ -451,7 +459,19 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
-    return sorted(ready, key=backlog.selector._rank)[:limit]
+    return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
+
+
+def fairness(item: Mapping[str, Any], receipts: Mapping[str, Any], wake: set[str]) -> tuple:
+    """Progress invariant (Owner 27.12.2026): Blocked(o) never implies Blocked(Mega ST).
+
+    Untried items (no receipt, or one for another digest) and woken ones come first, by rank. A
+    retry of an unfulfilled receipt follows, the longest-waiting first, so no number of due retries
+    can hold a ready item back, and across windows every retry reaches the front in turn."""
+    receipt = receipts.get(item["id"])
+    retry = (receipt is not None and receipt.get("item_digest") == backlog.item_digest(item)
+             and item["id"] not in wake)
+    return (retry, receipt["observed_at"] if retry else "", backlog.selector._rank(item))
 
 
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,

@@ -548,6 +548,33 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertTrue(all(h.get("channel") == "communication/original-linux-session" for _, h in host))
         self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
 
+    def test_the_documented_reply_path_is_the_one_that_is_read(self):
+        doc = (M.ROOT / "runtime/self-host/ORIGINAL_ADAPTER_IAC.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{M.backlog.REPLY_DIR}/<binding>.json`", doc)
+        self.assertNotIn(f"/{M.backlog.REPLY_DIR}/", doc)
+
+    def test_the_original_host_answers_by_its_handover(self):
+        it = next(i for i in M.all_items() if i["id"] == "Q:linux-host-mtls:original-linux-user-session")
+        delivery = it["runner_args"]["delivery"]
+        self.assertIn(f"name: {delivery['job']}\n", (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        for conclusions, state in ((["success"], "DONE"), (["failure", "success"], "ATTEMPTED"),
+                                   (["skipped", "success"], "DONE"), (["skipped"], "ATTEMPTED"), ([], "ATTEMPTED")):
+            def get(path):
+                path = path.removeprefix("repos/o/r/")
+                if path.startswith("actions/workflows/"):
+                    self.assertIn("branch=main&status=completed", path)
+                    return {"workflow_runs": [{"id": n, "head_sha": "h"} for n in range(len(conclusions))]}
+                if path.startswith("actions/runs/"):
+                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"},
+                                     {"id": 1, "name": delivery["job"], "conclusion": conclusions[int(path.split("/")[2])]}]}
+                return []
+            out = M.backlog.handle_peer_binding_readback(it, {"repository": "o/r", "api": get})
+            self.assertEqual(out["state"], state, conclusions)
+            receipt = {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED", "attempts": 10,
+                       "item_digest": M.backlog.item_digest(it), "observed_at": M.iso(self.NOW)}
+            api = type("Api", (), {"call": lambda self, method, path, body=None: get(path)})()
+            self.assertEqual(M.woken(api, [it], {it["id"]: receipt}, self.NOW), {it["id"]} if state == "DONE" else set())
+
     def test_holding_without_in_place_execution_is_its_own_finding(self):
         # review 26.12.2026 00:22: holds=true, can_execute_in_place=false was read as NOT_HELD and,
         # with all holders enumerated, as EXHAUSTED_SYSTEM_WIDE_VERIFIED
@@ -667,9 +694,29 @@ class RecursiveBindingRecovery(unittest.TestCase):
 
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])
-        self.assertEqual(self.state(b)["system_wide"], "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+        self.assertEqual(self.state(b)["system_wide"], "UNKNOWN_SYSTEM_WIDE")
         self.assertEqual(M.backlog.capability_queries({"nodes": self.nodes(), "bindings": [
             self.binding([{"node": "stranger", "state": "UNQUERIED", "channel": "communication/stranger"}])]}), [])
+
+    def test_exhaustion_requires_nonempty_and_definite_holder_states(self):
+        for holders in ([], [{"node": "codex", "state": "INDETERMINATE"}]):
+            with self.subTest(holders=holders):
+                st = self.state(self.binding(holders))
+                self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+
+    def test_declared_capability_requires_accounting_not_assumed_possession(self):
+        candidate = {"id": "candidate", "authorized": True, "reachable": False,
+                     "capabilities": ["needs_authenticated_provider_access"]}
+        nodes = self.nodes() + [candidate]
+        b = self.binding([{"node": "codex", "state": "NOT_HELD"}])
+        st = M.binding_state(b, nodes, {})
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["unaccounted_relevant_nodes"], ["candidate"])
+        self.assertEqual(st["executor"], [])
+        self.assertEqual(st["queries"], [])
+        b["holders"].append({"node": "candidate", "state": "NOT_HELD"})
+        self.assertEqual(M.binding_state(b, nodes, {})["system_wide"],
+                         "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
 
     def obligation(self, **kw):
         it = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
@@ -1067,6 +1114,73 @@ class PeerOperation(unittest.TestCase):
             self.assertEqual((state["system_wide"], state["unaskable"]), ("RECOVERY_EXECUTABLE", []))
             self.assertIn(f"Q:{name}:original-linux-user-session", state["queries"])
 
+
+
+class ProgressInvariant(unittest.TestCase):
+    """Owner 27.12.2026: a blocked obligation never holds the Mega ST -- through claim() itself."""
+
+    def setUp(self):
+        self.control = Memory()
+
+    def state(self, receipts):
+        self.control.ref = self.control.store({"schema": M.SCHEMA, "epoch": 70, "phase": "OPEN", "failures": 0,
+                                               "receipts": receipts}, None)
+
+    @staticmethod
+    def attempted(it, at, attempts=1):
+        return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}}
+
+    def claim(self, items, now):
+        with patch.object(M, "woken", return_value=set()):
+            return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
+
+    def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        fresh = item("Z", priority=999)
+        self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        plan = self.claim(blocked + [fresh], T0)
+        self.assertTrue(plan["work"])
+        self.assertIn("Z", plan["items"])
+        self.assertEqual(len(plan["items"]), B.MAX_ITEMS_PER_RUN)
+
+    def test_retries_take_turns_across_windows(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        old = T0 - dt.timedelta(days=30)
+        receipts = {it["id"]: self.attempted(it, old + dt.timedelta(minutes=i)) for i, it in enumerate(blocked)}
+        # the low-priority ones waited longest: they come first now
+        receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
+        self.state(receipts)
+        plan = self.claim(blocked, T0)
+        self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
+        self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
+
+    def test_a_retry_not_yet_due_stays_held_and_never_counts_as_done(self):
+        held = item("H")
+        self.state({"H": self.attempted(held, T0)})
+        plan = self.claim([held, item("W", priority=5)], T0)
+        self.assertEqual(list(plan["items"]), ["W"])
+        self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
+        late = item("W", priority=999)
+        old = T0 - dt.timedelta(days=30)
+        self.state({it["id"]: self.attempted(it, old) for it in blocked + [late]})
+        with patch.object(M, "woken", return_value={"W"}):
+            plan = M.claim(self.control, blocked + [late], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertIn("W", plan["items"])
+
+    def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
+        a, c = item("A"), item("C", priority=0, blocked_by=["A"])
+        self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
+        plan = self.claim([a, c], T0)
+        self.assertEqual(list(plan["items"]), ["A"])
+
+    def test_the_lease_still_admits_one_owner(self):
+        self.state({})
+        self.claim([item("A")], T0)
+        self.assertEqual(self.claim([item("B")], T0)["reason"], "ACTIVE_LEASE")
 
 if __name__ == "__main__":
     unittest.main()

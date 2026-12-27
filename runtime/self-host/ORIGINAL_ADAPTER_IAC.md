@@ -52,17 +52,27 @@ independent acceptance gates.
 unavailable private material, unclean source, wrong loopback origin or failed
 startup leaves production unchanged. Unit activation is NOT `EFFECT_ACK_DONE`.
 
-## Capability reply channel
+## How this node answers
 
-So that the missing connectivity of this node is itself an object of autonomous
-recovery (Owner 27.12.2026) and not an unaskable holder, the registered holder
-`original-linux-user-session` answers on its own channel
-`communication/original-linux-session`. After local admission, for each host
-binding it holds in `state/autonomy/EXECUTION_CAPABILITIES_V1.json`
-(`linux-host-mtls`, `ionos-dns-api-key`), the adapter publishes, through the
-same existing REST handoff that writes the five `qikvrt-production` bindings, a
-branch under `refs/heads/communication/original-linux-session/<id>` carrying
-`qikvrt/capability-replies/<binding>.json`:
+Corrected 27 December 2026 (issue #765, comment 8123721072). The earlier text said
+that the adapter publishes a reply branch. It does not: no code for it exists, and
+its fixed REST allowlist (`tools/qikvrt_authority_credentials.py`,
+`ProductionEnvironmentAPI.call`) refuses to create refs or contents. That list
+stays as narrow as it is.
+
+**`linux-host-mtls` is answered by effect.** After admission the adapter hands the
+five scoped bindings to the protected `qikvrt-production` environment. The job
+"Original Linux host identity and admitted deployment via mutual TLS REST" of
+`qikvrt_ci.yml` authenticates with exactly these bindings and is green only then.
+The Mega-ST executor reads that job (`delivery` in
+`state/autonomy/EXECUTION_CAPABILITIES_V1.json`) and takes it as the holder's
+answer. No second message and no wider permission is needed.
+
+**`ionos-dns-api-key` has no such handover** and stays open.
+
+A holder that can write its own branch below
+`refs/heads/communication/original-linux-session/` may still answer there, in
+`capability-replies/<binding>.json`:
 
 ```json
 {"schema": "qikvrt_capability_reply_v1", "binding": "<binding>",
@@ -71,10 +81,7 @@ branch under `refs/heads/communication/original-linux-session/<id>` carrying
 ```
 
 `query_sha256` is the digest of the current question from
-`state/autonomy/CAPABILITY_QUERIES_V1.json`; a stale answer is ignored by
-`binding_state()`. The reply carries **no** credential material — only whether
-the admitted host session holds the binding and can run its operation in place,
-with non-secret evidence. The Mega-ST executor reads this branch exactly as it
-reads any peer channel (`handle_peer_binding_readback`); a missing reply keeps
-the obligation open and never asserts a human is required. Publishing a reply is
-NOT `EFFECT_ACK_DONE`; the productive effect is verified independently.
+`state/autonomy/CAPABILITY_QUERIES_V1.json`; a stale answer is ignored. No answer
+carries credential material. A missing one keeps the obligation open and never
+asserts that a human is required. An answer is NOT `EFFECT_ACK_DONE`; the
+productive effect is verified independently.
