@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -129,6 +130,16 @@ class Decision(unittest.TestCase):
                 target.write_text(json.dumps({"conditional_merge_decision": {**original["conditional_merge_decision"], **change}}))
                 with self.assertRaisesRegex(ValueError, "STANDING_RULE_NOT_ACTIVE"):
                     subject.decide(Fake().call, REPO, 7, root=pathlib.Path(directory))
+
+
+class AfterTheMerge(unittest.TestCase):
+    def test_everything_a_push_would_have_started_is_started(self):
+        """A merge with GITHUB_TOKEN raises no push event; without this main has no test run of its own."""
+        text = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        for workflow in ("qikvrt_self_development.yml", "qikvrt_backlog_executor.yml", "qikvrt_ci.yml"):
+            step = next(s for s in text.split("      - name: ") if f"{workflow}/dispatches" in s)
+            self.assertIn("steps.merge.outputs.merged == 'true'", step)
+            self.assertIn("-f ref=main", step)
 
 
 class Execution(unittest.TestCase):
