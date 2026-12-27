@@ -38,7 +38,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -203,12 +203,95 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
     return found
 
 
-def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> bool:
+def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, woken: bool = False) -> bool:
     if receipt is None or receipt["item_digest"] != digest:
         return True
     if receipt["state"] == "DONE":
         return False
-    return now >= next_attempt(receipt)
+    return woken or now >= next_attempt(receipt)
+
+
+def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """The receipt saw no published release; is one published now? (Observed 26.12.2026:
+    REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    args = item.get("runner_args") or {}
+    tag, named = args.get("tag"), args.get("description_names")
+    if receipt.get("cause") == "RELEASE_DESCRIPTION_MISMATCH" and tag and named:    # REL3: corrected since?
+        return named in (control.call("GET", f"releases/tags/{tag}").get("body") or "")
+    if (receipt.get("findings") or {}).get("published") is not False:
+        return False
+    release = control.call("GET", f"releases/tags/{tag}") if tag else None
+    return isinstance(release, Mapping) and release.get("draft") is False
+
+
+# A receipt is dated when the lease returns, minutes after its handler looked.
+ANSWER_MARGIN = dt.timedelta(minutes=15)
+
+
+def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has the asked peer answered since? (Observed 27.12.2026: five bound replies at 01:36:25Z,
+    the tenth attempt at 23:24:45Z held their readback until 07:56:45Z.)
+
+    On the comment channel the original handler judges: exact author, app and query digest.
+    On the branch channel a commit newer than the receipt is enough to look again."""
+    args = item.get("runner_args") or {}
+    since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
+    channel = args.get("comment_channel")
+    if channel:
+        path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
+        fresh = control.call("GET", path)
+        if backlog.handle_peer_binding_readback(item, {
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+            return True
+    prefix = f"refs/heads/{args['channel']}/"
+    for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
+        if ref["ref"].startswith(prefix):
+            written = parse_time(control.call("GET", f"git/commits/{ref['object']['sha']}")["committer"]["date"])
+            if since < written <= now_utc():
+                return True
+    return False
+
+
+class _Once:
+    """Each path is read at most once per claim, refusals included, and never waited for."""
+
+    def __init__(self, control: Any):
+        self.api, self.seen = getattr(control, "api", control), {}
+
+    def call(self, method: str, path: str) -> Any:
+        if path not in self.seen:
+            try:
+                self.seen[path] = self.api.call(method, path)
+            except Exception as exc:
+                self.seen[path] = exc
+        if isinstance(self.seen[path], Exception):
+            raise self.seen[path]
+        return self.seen[path]
+
+
+# Read-only probes: did the outside condition an unfulfilled receipt
+# observed change since? Then the item is due at once instead of after its back-off.
+# The handler still decides; a probe only ends the waiting.
+WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
+    "release_readback": _release_changed,
+    "peer_binding_readback": _peer_answered,
+}
+
+
+def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+          now: dt.datetime) -> set[str]:
+    out, once = set(), _Once(control)
+    for it in items:
+        receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
+        if (probe is None or not receipt or receipt.get("state") == "DONE"
+                or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
+            continue
+        try:
+            if probe(once, it, receipt):
+                out.add(it["id"])
+        except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
+            continue
+    return out
 
 
 def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
@@ -239,7 +322,9 @@ def queries_document(path: Path | None = None) -> str:
     return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
                        "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
                        "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
-                       "queries": backlog.capability_queries(registry)}, indent=1, ensure_ascii=False) + "\n"
+                       "queries": backlog.capability_queries(registry),
+                       "operations": backlog.operation_requests(
+                           backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json")))}, indent=1, ensure_ascii=False) + "\n"
 
 
 BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
@@ -357,13 +442,15 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                 *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
-                limit: int | None = backlog.MAX_ITEMS_PER_RUN) -> list[dict[str, Any]]:
+                limit: int | None = backlog.MAX_ITEMS_PER_RUN,
+                woken: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
+    wake = set(woken)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=backlog.selector._rank)[:limit]
 
 
@@ -624,7 +711,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now, clock=clock)
+    ready = ready_items(items, state["receipts"], now, clock=clock,
+                        woken=woken(control, items, state["receipts"], now))
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
                 "idle": classify_idle(items, state["receipts"], now)}

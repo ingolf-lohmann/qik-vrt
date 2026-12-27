@@ -3,14 +3,12 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
 """Sentinel, effect management and the rehearsal of the intrinsic continuation."""
 import copy
+from pathlib import Path
 import datetime as dt
 import shutil
 import unittest
 
-try:
-    import yaml
-except ImportError:  # the required test runs without third-party packages
-    yaml = None
+import yaml
 
 from tests.test_qikvrt_megast_executor import DIGEST, IMAGES, MAIN, T0, Memory
 from tools import qikvrt_megast_effect_management as E
@@ -209,6 +207,26 @@ class Rehearsal(unittest.TestCase):
                 book = E.fold(self.ledger.load(first), [("c" * 40, {**good, **change})])
                 self.assertIn(kind, [v["kind"] for v in book["violations"]])
 
+    def test_the_first_fulfilment_of_a_superseded_entry_is_no_second_one(self):
+        """27.12.2026, epoch 39: five first answers were recorded as FULFILLED_TWICE."""
+        self.crash_and_recover()
+        good, commit = M.read(self.github)[1], self.github.ref
+        key = f"R1@{B.item_digest(PROBE)}"
+        book = self.ledger.load(self.ledger.ref)
+        book["obligations"][key].update(state="SUPERSEDED", fulfilled_epoch=None)
+        self.assertEqual(E.fold(book, [(commit, good)])["violations"], [])
+        wrong = {"commit": commit, "item": "R1", "kind": "FULFILLED_TWICE"}
+        other = {"commit": commit, "item": "R1", "kind": "FULFILMENT_WITHDRAWN"}
+        again = E.rejudge(self.github, {**book, "violations": [wrong, other]})
+        self.assertEqual(again["violations"], [other])                          # nothing else is forgiven
+        self.assertEqual(again["withdrawn_violations"], [{**wrong, "reason": "FIRST_FULFILMENT"}])
+        self.assertEqual(again["obligations"][key]["fulfilled_epoch"], good["receipts"]["R1"]["epoch"])
+        real = {**self.ledger.load(self.ledger.ref), "violations": [wrong]}      # fulfilled before: it stands
+        self.assertEqual(E.rejudge(self.github, real)["violations"], [wrong])
+
+    def test_the_ledger_knows_the_synthesized_questions(self):
+        self.assertIn("megast.all_items(ROOT)", Path(E.__file__).read_text())
+
     def again(self, good):
         receipt = copy.deepcopy(good["receipts"]["R1"])
         evidence = dict.fromkeys(("origin", "context", "decision", "verified"), True)
@@ -297,7 +315,6 @@ class Rehearsal(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_the_sentinel_is_a_run_of_its_own_and_cannot_write_the_state(self):
         text = (WORKFLOWS / "qikvrt_megast_sentinel.yml").read_text()
         data = yaml.safe_load(text)
@@ -313,7 +330,6 @@ class Wiring(unittest.TestCase):
                            S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60, S.STAY + sum(M.OUTWAIT))
 
-    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_a_clock_tick_outwaits_an_exhausted_hour(self):
         self.assertGreaterEqual(sum(M.OUTWAIT), 3600)
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())

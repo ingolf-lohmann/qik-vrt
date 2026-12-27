@@ -136,10 +136,7 @@ class Origin(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        try:
-            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        except ImportError:
-            raise unittest.SkipTest("cryptography is not installed") from None
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives import serialization
         cls._sk = Ed25519PrivateKey.generate()
         cls.PUB = cls._sk.public_key().public_bytes(
@@ -282,10 +279,11 @@ class Wiring(unittest.TestCase):
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
-        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
-                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
-                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
-        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
+        self.assertIn("${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') || (github.event_name == 'issue_comment' && !("
+                      "github.event.issue.number == 765 && github.event.comment.user.id == 371222110 "
+                      "&& contains(github.event.comment.body, 'qikvrt_capability_reply_v1')))) && format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
         self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
@@ -395,6 +393,32 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         executor = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text(encoding="utf-8")
         self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
         self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
+
+
+class AddressProbe(unittest.TestCase):
+    """Owner 26.12.2026 13:03: measure the presumed VPS address directly; reachability is not identity."""
+
+    def run_probe(self, p80, p443):
+        item = {"id": "N2", "runner_args": {"host": "raumzeitterminal.de", "addresses": ["217.160.163.62"]}}
+        return EX.handle_address_probe(item, {"http80_probe": lambda a, h: p80,
+                                                    "sni_probe": lambda a, h: dict(p443, address=a)})
+
+    def test_valid_tls_is_measured_not_identity(self):
+        out = self.run_probe({"http_status_line": "HTTP/1.1 308"}, {"tls": {"valid_for_host": True}})
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "ADDRESS_SERVES_VALID_TLS_FOR_HOST"))
+        self.assertIs(out["findings"]["identity_proof"], False)
+
+    def test_reachable_without_tls_and_unreachable_are_distinct(self):
+        self.assertEqual(self.run_probe({"http_status_line": "HTTP/1.1 200"}, {"tls_error": "SSLError"})["cause"],
+                         "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST")
+        self.assertEqual(self.run_probe({"error": "TimeoutError"}, {"tls_error": "TimeoutError"})["cause"],
+                         "ADDRESS_UNREACHABLE")
+
+    def test_the_obligation_is_declared_for_the_runner(self):
+        item = next(i for i in EX.selector.load(str(EX.ROOT / "docs/QIKVRT_BACKLOG.json")) if i["id"] == "N2")
+        self.assertTrue(EX.runner_executable(item))
+        self.assertEqual(item["runner_args"]["addresses"], ["217.160.163.62"])
+
 
 if __name__ == "__main__":
     unittest.main()
