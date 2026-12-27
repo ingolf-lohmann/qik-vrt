@@ -683,6 +683,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
+            "inventory": inventory(items, receipts),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -691,6 +692,37 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                          for k, r in sorted(receipts.items())},
             "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
             "authority": False, "scheduler": False, "grants_execution": False}
+
+
+PROJECTION_REF = "refs/qikvrt/megast-executor/projection"
+
+
+class ProjectionRef(Control):
+    ref, message = PROJECTION_REF, "qikvrt megast executor projection"
+
+
+def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
+    """Every obligation the executor answers for: the backlog and the questions derived from the register."""
+    view = backlog.overlay(items, list(receipts.values()))
+    still = [it for it in view if it.get("status") != "done"]
+    tried = [it for it in still if (receipts.get(it["id"]) or {}).get("item_digest") == backlog.item_digest(it)]
+    return {"total": len(view), "done": len(view) - len(still), "open": len(still), "attempted": len(tried),
+            "derived": sum(it["id"].startswith("Q:") for it in view)}
+
+
+def publish(out: Any, seen: Mapping[str, Any], decision: Mapping[str, Any]) -> dict[str, Any]:
+    """Put the projection where a page can read it (audit of the Owner, 27.12.2026: the pages showed the
+    backlog alone, since `project` only printed). A copy for readers: the executor never reads it back.
+
+    Unchanged content is not written again; `observed_at` then says since when it holds."""
+    timeless = lambda body: {**body, "observed_at": None, "decision": {**body.get("decision", {}), "run_id": None}}
+    body = {**seen, "epoch": seen["control"]["epoch"], "decision": dict(decision)}
+    before = out.head()
+    if before is not None and timeless(out.load(before)) == timeless(json.loads(canonical(body))):
+        return {"result": "UNCHANGED", "commit": before}
+    commit = out.store(body, before)
+    out.swap(before, commit)
+    return {"result": "PUBLISHED" if out.head() == commit else "SUPERSEDED", "commit": commit}
 
 
 VIEW_PATH = ROOT / "docs/monitor/operative-view.html"
@@ -1002,7 +1034,7 @@ def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project", "publish"))
     parser.add_argument("--directory", type=Path, default=Path("/exchange"))
     parser.add_argument("--html", type=Path, help="project: also write the page for humans to this file")
     args = parser.parse_args(argv)
@@ -1021,11 +1053,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
             items = all_items(ROOT)
-            if args.step == "project":   # read-only: never writes the control ref
+            if args.step in ("project", "publish"):   # neither writes the control ref
                 commit, state = read(control)
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 seen = projection(items, state, commit, head, now_utc())
+                if args.step == "publish":
+                    taken = receive(folder, "plan") or {"work": True, "reason": "RELEASED"}
+                    print(json.dumps(publish(ProjectionRef(repository), seen, {
+                        "work": taken["work"], "reason": taken.get("reason") or "SELECTED",
+                        "run_id": int(os.environ["GITHUB_RUN_ID"])})))
+                    return 0
                 if args.html:
                     args.html.write_text(render_view(seen), encoding="utf-8")
                 print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))

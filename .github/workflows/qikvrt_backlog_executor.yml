@@ -5,7 +5,8 @@ name: QIK-VRT backlog executor
 # It needs no host of the Owner. It is woken by the existing clock -> watchdog
 # chain, has no schedule of its own, and continues itself while work is ready.
 # Handlers run read-only inside the published OCI image; only claim and release
-# may write, and only the fenced ref refs/qikvrt/megast-executor/control.
+# may write, and only the fenced ref refs/qikvrt/megast-executor/control and beside it
+# the copy for reading surfaces, refs/qikvrt/megast-executor/projection.
 
 on:
   workflow_dispatch:
@@ -69,7 +70,7 @@ jobs:
     timeout-minutes: 75 # a clock tick outwaits an exhausted hourly quota
     permissions:
       actions: write # starts the sentinel of this owner
-      contents: write # the fenced state ref only
+      contents: write # the fenced state ref and the projection ref only
     outputs:
       work: ${{ steps.claim.outputs.work }}
       main_head: ${{ steps.claim.outputs.main_head }}
@@ -102,6 +103,12 @@ jobs:
         run: >-
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_megast_sentinel.yml/dispatches" -f ref=main
           -f "inputs[owner_run]=$GITHUB_RUN_ID" -f "inputs[owner_attempt]=$GITHUB_RUN_ATTEMPT"
+      - name: Publish the decision and the whole projection for reading surfaces
+        continue-on-error: true # a copy for readers must not stop the admitted work
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QIKVRT_PLAN: ${{ steps.claim.outputs.plan }}
+        run: python3 -B tools/qikvrt_megast_executor.py publish --directory "$RUNNER_TEMP/megast"
 
   execute:
     needs: claim
@@ -191,7 +198,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: read
-      contents: write # the ledger ref only
+      contents: write # the ledger ref and the projection ref only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -201,3 +208,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_megast_effect_management.py
+      - name: Publish the projection after the release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_megast_executor.py publish --directory "$RUNNER_TEMP/megast"

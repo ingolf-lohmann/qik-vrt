@@ -41,6 +41,19 @@ bei geschlossener Site weiter.
 4. Ergebnis ist erst das Receipt im Steuer-Ref, nicht die Annahme des Aufrufs.
 5. Zustände älter als die letzte Rücklesung heißen „unbekannt“, nie „aktuell“.
 
+## Veröffentlichte Projektion
+
+Seit dem Audit vom 27.12.2026 legt der Executor die Ausgabe von `project` dort ab, wo eine reine Leseseite sie findet:
+`refs/qikvrt/megast-executor/projection`, Datei `state.json`, Schema `qikvrt_operative_projection_v1`.
+
+- `inventory`: alle Verpflichtungen, Backlog und abgeleitete Fragen (`derived`) zusammen. `attempted` ist Teil von `open`.
+- `decision`: letzte geänderte Entscheidung der Zulassung (`work`, `reason`, `run_id`). `waiting[].not_before`: frühester
+  neuer Versuch. `open`: was fehlt, samt Schleifen und nötigen menschlichen Eingriffen.
+- **Gültigkeit:** Die Angaben gelten für `control.commit` und `source_head`. Weicht der aktuelle Steuer-Ref ab, heißt der
+  Zustand „unbekannt“ (Regel 5). Ein `not_before` in der Vergangenheit heißt „fällig“, nicht „zugelassen“.
+- Unveränderter Inhalt wird nicht neu geschrieben; `observed_at` nennt dann den Beginn seiner Gültigkeit.
+- Die Kopie ist nur für Leser. Der Executor liest sie nie zurück; `authority`, `scheduler` und `grants_execution` sind `false`.
+
 ## Seite für Menschen
 
 `python3 -B tools/qikvrt_megast_executor.py project --html ablauf.html` schreibt die Ausgabe von `project` in die Vorlage
