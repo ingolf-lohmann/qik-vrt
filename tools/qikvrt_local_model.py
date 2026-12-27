@@ -25,7 +25,7 @@ MAX_ROUNDS = 6   # the first run on a runner needed four, about five minutes eac
 MAX_EDITS = 8
 MAX_FEEDBACK = 2500
 PROTECTED = (".git", "policy/", "state/", "AI", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "LICENSE",
-             "tools/qikvrt_local_model.py", "tools/qikvrt_self_development.py", "tools/qikvrt_integrity.py",
+             "tools/qikvrt_local_model.py", "tools/qikvrt_self_development.py", "tools/qikvrt_failure_tasks.py", "tools/qikvrt_integrity.py",
              "docs/QIKVRT_SELF_DEVELOPMENT_TASKS.json")
 EDITS = {"type": "object", "required": ["explanation", "edits"], "properties": {
     "explanation": {"type": "string"},

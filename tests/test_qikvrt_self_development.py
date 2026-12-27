@@ -105,6 +105,7 @@ class Chain(Fixture):
     def test_select_takes_red_unpublished_tasks_only(self):
         name = chain.branch(self.root, self.task)
         self.assertEqual(chain.select(self.root, {}, 7)["task"]["branch"], name)
+        self.assertIsNone(chain.select(self.root, {}, 7, refresh_only=True)["task"])   # a main move starts no task
         for state in ("closed", "none"):    # a closed pull request is a decision, not an outdated one
             self.assertEqual(chain.select(self.root, {name: state}, 0),
                              {"tasks": {"T": "PUBLISHED_" + state.upper()}, "task": None, "more": False, "ranking": []})
@@ -123,6 +124,7 @@ class Chain(Fixture):
         main = self.git("rev-parse", "HEAD").strip()
         chosen = chain.select(self.root, {name: "open"}, 0)
         self.assertEqual(chosen["tasks"], {"T": "BEHIND_MAIN"})
+        self.assertEqual(chain.select(self.root, {name: "open"}, 0, refresh_only=True)["task"]["branch"], name)
         self.assertTrue(chain.applies(self.root, chosen["task"]["refresh"]))
         patch = self.out / "refresh.patch"
         patch.write_text(chosen["task"]["refresh"])
@@ -246,6 +248,22 @@ class Chain(Fixture):
         moved = chain.land(lambda *a: red(*a, behind=1), "o/r", {"pull_request": 5, "head": "h"}, wait=self.fail)
         self.assertEqual(moved["state"], "MAIN_MOVED")
 
+    def test_a_moved_main_continues_the_chain_even_after_the_last_task(self):
+        import os
+        for state, again in (("MAIN_MOVED", "true"), ("MERGED", "false"), ("TEST_RED", "false")):
+            with tempfile.TemporaryDirectory() as directory:
+                here = pathlib.Path(directory)
+                (here / "published.json").write_text('{"pull_request": 5, "head": "h"}', encoding="utf-8")
+                env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(here / "out")}
+                with mock.patch.dict(os.environ, env), mock.patch.object(chain, "land", return_value={"state": state}), \
+                        mock.patch.object(chain.integration, "transact") as released, \
+                        mock.patch("builtins.print", wraps=print):
+                    self.assertEqual(chain.main(["land", "--directory", directory]), 0)
+                self.assertEqual((here / "out").read_text(encoding="utf-8"), f"again={again}\n")
+                self.assertEqual(released.called, state == "TEST_RED")
+        text = (chain.ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")
+        self.assertIn("if: needs.select.outputs.more == 'true' || steps.land.outputs.again == 'true'", text)
+
     def test_refused_pull_request_keeps_the_branch_and_names_the_reason(self):
         def call(repository, method, path, payload=None):
             if method == "GET":
@@ -267,6 +285,16 @@ class Chain(Fixture):
 class Repository(unittest.TestCase):
     def test_tasks_are_valid(self):
         self.assertTrue(chain.load(ROOT))
+
+    def test_a_move_of_main_wakes_the_chain_to_refresh_only(self):
+        # Owner 26.12.2026 10:13: 83a7559 moved main outside the chain at 08:41:56Z; nothing intrinsic
+        # followed until the watchdog, whose runs were 4-7 hours apart
+        text = (ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")
+        self.assertIn('workflows: ["QIKVRT watchdog periodic wakeup", "QIKVRT CI"]', text)
+        self.assertIn("QIKVRT_REFRESH_ONLY: ${{ github.event_name == 'workflow_run' && "
+                      "github.event.workflow_run.name == 'QIKVRT CI' }}", text)
+        ci = (ROOT / ".github/workflows/qikvrt_ci.yml").read_text(encoding="utf-8")
+        self.assertIn("\nname: QIKVRT CI\n", "\n" + ci)
 
     def test_workflow_separates_model_and_write_access(self):
         text = (ROOT / ".github/workflows/qikvrt_self_development.yml").read_text(encoding="utf-8")

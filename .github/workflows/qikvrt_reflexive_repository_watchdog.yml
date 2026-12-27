@@ -51,7 +51,7 @@ permissions:
 # itself. Such events observe nothing new, never share the queue of a real run and end at once,
 # like every other workflow_run consumer (docs/QIKVRT_WATCHDOG_IDLE_GUARD_REPIN_20261224.md).
 concurrency:
-  group: qikvrt-reflexive-watchdog-${{ github.repository }}-${{ github.event.pull_request.number || 'main' }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-reflexive-watchdog-${{ github.repository }}-${{ github.event.pull_request.number || 'main' }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -61,7 +61,7 @@ jobs:
   quota:
     if: >-
       (github.event_name == 'workflow_run' || github.event_name == 'push') &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     uses: ./.github/workflows/qikvrt_quota_governor.yml
     with:
       reserve_percent: 60
@@ -69,7 +69,7 @@ jobs:
   pre-deadlock-observation:
     needs: quota
     if: >-
-      !cancelled() && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !cancelled() && !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
       (needs.quota.result == 'skipped' || needs.quota.outputs.admit == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10

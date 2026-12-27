@@ -38,7 +38,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -55,7 +55,7 @@ KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
 LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
-RETRY = dt.timedelta(hours=1)             # doubles per unsuccessful attempt, at most a week
+RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
 RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
@@ -157,7 +157,7 @@ class Control:
 
 def valid_state(state: Any) -> dict[str, Any]:
     if (not isinstance(state, dict) or state.get("schema") != SCHEMA or type(state.get("epoch")) is not int
-            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "IDLE")
+            or state["epoch"] < 1 or state.get("phase") not in ("CLAIMED", "OPEN", "IDLE")
             or not isinstance(state.get("receipts"), dict) or type(state.get("failures")) is not int):
         raise Hold("CONTROL_STATE_INVALID")
     if state["phase"] == "CLAIMED":
@@ -203,16 +203,191 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
     return found
 
 
-def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime) -> bool:
+def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, woken: bool = False) -> bool:
     if receipt is None or receipt["item_digest"] != digest:
         return True
     if receipt["state"] == "DONE":
         return False
-    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 10), RETRY_MAX)
-    return now >= parse_time(receipt["observed_at"]) + wait
+    return woken or now >= next_attempt(receipt)
+
+
+def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """The receipt saw no published release; is one published now? (Observed 26.12.2026:
+    REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    if (receipt.get("findings") or {}).get("published") is not False:
+        return False
+    tag = (item.get("runner_args") or {}).get("tag")
+    release = control.call("GET", f"releases/tags/{tag}") if tag else None
+    return isinstance(release, Mapping) and release.get("draft") is False
+
+
+# A receipt is dated when the lease returns, minutes after its handler looked.
+ANSWER_MARGIN = dt.timedelta(minutes=15)
+
+
+def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has the asked peer answered since? (Observed 27.12.2026: five bound replies at 01:36:25Z,
+    the tenth attempt at 23:24:45Z held their readback until 07:56:45Z.)
+
+    On the comment channel the original handler judges: exact author, app and query digest.
+    On the branch channel a commit newer than the receipt is enough to look again."""
+    args = item.get("runner_args") or {}
+    since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
+    channel = args.get("comment_channel")
+    if channel:
+        path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
+        fresh = control.call("GET", path)
+        if backlog.handle_peer_binding_readback(item, {
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+            return True
+    prefix = f"refs/heads/{args['channel']}/"
+    for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
+        if ref["ref"].startswith(prefix):
+            written = parse_time(control.call("GET", f"git/commits/{ref['object']['sha']}")["committer"]["date"])
+            if since < written <= now_utc():
+                return True
+    return False
+
+
+class _Once:
+    """Each path is read at most once per claim, refusals included, and never waited for."""
+
+    def __init__(self, control: Any):
+        self.api, self.seen = getattr(control, "api", control), {}
+
+    def call(self, method: str, path: str) -> Any:
+        if path not in self.seen:
+            try:
+                self.seen[path] = self.api.call(method, path)
+            except Exception as exc:
+                self.seen[path] = exc
+        if isinstance(self.seen[path], Exception):
+            raise self.seen[path]
+        return self.seen[path]
+
+
+# Read-only probes: did the outside condition an unfulfilled receipt
+# observed change since? Then the item is due at once instead of after its back-off.
+# The handler still decides; a probe only ends the waiting.
+WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
+    "release_readback": _release_changed,
+    "peer_binding_readback": _peer_answered,
+}
+
+
+def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
+          now: dt.datetime) -> set[str]:
+    out, once = set(), _Once(control)
+    for it in items:
+        receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
+        if (probe is None or not receipt or receipt.get("state") == "DONE"
+                or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
+            continue
+        try:
+            if probe(once, it, receipt):
+                out.add(it["id"])
+        except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
+            continue
+    return out
+
+
+def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
+    """When an unfulfilled receipt may be tried again at the earliest."""
+    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
+    return parse_time(receipt["observed_at"]) + wait
 
 
 NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
+
+
+def all_items(root: Path = ROOT) -> list[dict[str, Any]]:
+    """The backlog plus the recovery obligations the registry derives (recursive recovery)."""
+    return (backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))
+            + backlog.recovery_items(root / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"))
+
+
+QUERIES_PATH = ROOT / "state/autonomy/CAPABILITY_QUERIES_V1.json"
+
+
+def queries_document(path: Path | None = None) -> str:
+    """The questions the Authority publishes on main to its authorized peers. Peers read
+    main; their answers come back on their own channels and are read by the runner."""
+    try:
+        registry = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        registry = {}
+    return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
+                       "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
+                       "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+                       "queries": backlog.capability_queries(registry),
+                       "operations": backlog.operation_requests(
+                           backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json")))}, indent=1, ensure_ascii=False) + "\n"
+
+
+BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
+                  "RECOVERY_EXECUTABLE", "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+LOCAL_NODE = "github-actions-runner"
+
+
+def load_bindings(path: Path | None = None) -> list[dict[str, Any]]:
+    try:
+        data = json.loads((path or NODES_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    found = data.get("bindings") if isinstance(data, dict) else None
+    return [b for b in found if isinstance(b, dict)] if isinstance(found, list) else []
+
+
+def binding_state(binding: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]],
+                  receipts: Mapping[str, Any]) -> dict[str, Any]:
+    """Where an existing access binding is available, distinguishing (Owner 26.12.2026):
+
+    UNAVAILABLE_LOCALLY            the executing node measured that it does not hold it
+    UNKNOWN_SYSTEM_WIDE            some authorized holder is unasked and cannot be asked yet
+    AVAILABLE_ON_AUTHORIZED_PEER   an authorized node holds it and can run the operation in place
+    RECOVERY_EXECUTABLE            an authorized holder is unasked and its channel is readable now
+    EXHAUSTED_SYSTEM_WIDE_VERIFIED every authorized holder answered no and the peer set is
+                                   enumerated with evidence
+
+    A peer's answer counts only from a DONE receipt whose item digest equals the digest
+    of the readback obligation synthesized now (current query). Holding without in-place
+    execution is its own finding (HELD_NOT_EXECUTABLE_IN_PLACE), never NOT_HELD. Even exhaustion is not by itself a need for a human."""
+    authorized = {n.get("id") for n in nodes if n.get("authorized") is True}
+    holders = []
+    for h in binding.get("holders", []):
+        h = dict(h)
+        r = receipts.get(f"Q:{binding['id']}:{h.get('node')}")
+        f = (r or {}).get("findings") or {}
+        if (r and h.get("state") == "UNQUERIED" and h.get("channel") and r.get("state") == "DONE"
+                and isinstance(f.get("holds"), bool) and isinstance(f.get("can_execute_in_place"), bool)
+                and r.get("item_digest") == backlog.item_digest(backlog.recovery_item(binding, h))):
+            # only an answer to the current question counts: the receipt digest must equal
+            # the digest of the obligation synthesized now (a stale yes or no is ignored)
+            h["state"] = ("HOLDS" if f["holds"] and f["can_execute_in_place"]
+                          else "HELD_NOT_EXECUTABLE_IN_PLACE" if f["holds"] else "NOT_HELD")
+            h["answered_by"] = r.get("run_id")
+        if h.get("node") in authorized:
+            holders.append(h)
+    local = next((h["state"] for h in holders if h.get("node") == LOCAL_NODE), None)
+    unasked = [h for h in holders if h.get("state") == "UNQUERIED"]
+    if any(h.get("state") == "HOLDS" for h in holders):
+        system = "AVAILABLE_ON_AUTHORIZED_PEER"
+    elif any(h.get("channel") for h in unasked):
+        system = "RECOVERY_EXECUTABLE"
+    elif (unasked or not binding.get("peers_enumerated_evidence")
+          or any(h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE" for h in holders)):
+        # a holder that cannot run the operation in place is neither availability nor exhaustion
+        system = "UNKNOWN_SYSTEM_WIDE"
+    else:
+        system = "EXHAUSTED_SYSTEM_WIDE_VERIFIED"
+    return {"id": binding.get("id"), "establishes": binding.get("establishes"),
+            "local": "UNAVAILABLE_LOCALLY" if local == "NOT_HELD" else local,
+            "system_wide": system,
+            "executor": sorted(h["node"] for h in holders if h.get("state") == "HOLDS"),
+            "queries": sorted(f"Q:{binding['id']}:{h['node']}" for h in unasked if h.get("channel")),
+            "unaskable": sorted(h["node"] for h in unasked if not h.get("channel")),
+            "held_not_executable_in_place": sorted(h["node"] for h in holders
+                                                   if h.get("state") == "HELD_NOT_EXECUTABLE_IN_PLACE")}
 
 
 def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
@@ -224,6 +399,20 @@ def load_nodes(path: Path | None = None) -> list[dict[str, Any]]:
         return []
     nodes = data.get("nodes") if isinstance(data, dict) else None
     return [n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
+
+
+def observe_nodes(nodes: Sequence[Mapping[str, Any]], view: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A node with `observed_by` takes its reachability from that obligation: reachable
+    exactly when it is done (by a valid receipt for its current digest), never from a
+    hand-kept flag. Other nodes keep their recorded, evidenced reachability."""
+    status = {it["id"]: it.get("status") for it in view}
+    out = []
+    for n in nodes:
+        n = dict(n)
+        if n.get("observed_by"):
+            n["reachable"] = status.get(n["observed_by"]) == "done"
+        out.append(n)
+    return out
 
 
 def reachable_capabilities(nodes: Sequence[Mapping[str, Any]]) -> set[str]:
@@ -249,14 +438,52 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 
 
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
-                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+                *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
+                limit: int | None = backlog.MAX_ITEMS_PER_RUN,
+                woken: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
-    made = established(view) | reachable_capabilities(load_nodes() if nodes is None else nodes)
+    wake = set(woken)
+    made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now) and (clock or it.get("activation") != "clock")]
-    return sorted(ready, key=backlog.selector._rank)[:backlog.MAX_ITEMS_PER_RUN]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
+    return sorted(ready, key=backlog.selector._rank)[:limit]
+
+
+def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
+                  nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
+    # ready_items at the end of time and on a clock tick: everything else that may run at all
+    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
+              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
+              else iso(next_attempt(receipts[it["id"]]))}
+             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
+                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
+    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+
+
+def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
+    """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
+    view = backlog.overlay(items, list(receipts.values()))
+    return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
+
+
+def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
+    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
+
+    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
+    _, state = read(control)
+    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
+        return None
+    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
+        return None
+    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
+    if any(run["status"] != "completed" for run in runs):
+        return None
+    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
+    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
 
 
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
@@ -273,7 +500,8 @@ CARRIER_CLASSES = ("INTRINSIC_EXECUTABLE", "INTRINSIC_RECOVERABLE", "CAPABILITY_
 
 
 def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
-                  now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+                  now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None,
+                  bindings: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
 
     NO_OPEN_OBLIGATIONS            nothing is open
@@ -291,17 +519,30 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     only with recorded proof (`human_required_proof`). Unreachability is never read as a
     need for a human. A policy gate is reported as POLICY_GATE. A chain that returns to
     itself is a cycle and never selected. Idle classification writes nothing.
+
+    Existing access bindings (Owner, 26.12.2026) are resolved before any other route:
+    a capability whose binding an authorized peer holds is INTRINSIC_EXECUTABLE there
+    (the operation goes to that node, the credential never moves); one whose binding
+    can still be asked of an authorized peer is INTRINSIC_RECOVERABLE through the
+    synthesized readback obligations. HUMAN_INTERVENTION_REQUIRED additionally needs
+    every binding for the capability to be EXHAUSTED_SYSTEM_WIDE_VERIFIED.
     """
-    nodes = load_nodes() if nodes is None else nodes
     view = backlog.overlay(items, list(receipts.values()))
+    nodes = observe_nodes(load_nodes() if nodes is None else nodes, view)
     index = backlog.selector._by_id(view)
+    states = [binding_state(b, nodes, receipts) for b in (load_bindings() if bindings is None else bindings)]
+    by_cap: dict[str, list[dict[str, Any]]] = {}
+    for st in states:
+        by_cap.setdefault(st["establishes"], []).append(st)
+    on_peer = {c for c, sts in by_cap.items() if any(x["system_wide"] == "AVAILABLE_ON_AUTHORIZED_PEER" for x in sts)}
+    askable = {c for c, sts in by_cap.items() if any(x["system_wide"] == "RECOVERY_EXECUTABLE" for x in sts)}
     made = established(view) | reachable_capabilities(nodes)
     known = {c for n in nodes if n.get("authorized") is True for c in n.get("capabilities", [])}
     human = sorted(r.get("item_id") or k for k, r in receipts.items() if r.get("human_intervention") is True)
     open_items = [it for it in view if it.get("status") == "open"]
     if not open_items:
         return {"state": "NO_OPEN_OBLIGATIONS", "obligations": [], "open_carriers": [],
-                "proposed_recovery": [], "cycles": [], "human_interventions": human}
+                "proposed_recovery": [], "cycles": [], "human_interventions": human, "bindings": states}
     establishes = {it["establishes"]: it["id"] for it in open_items if it.get("establishes")}
 
     def missing_of(it: Mapping[str, Any]) -> str | None:
@@ -327,6 +568,8 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
             if missing is None:
                 return ids, None, cur["id"], False
             nxt = None
+            if missing.startswith("capability:") and missing.split(":", 1)[1] in on_peer | askable:
+                return ids, missing, cur["id"], False   # an existing binding resolves it first
             if missing.startswith("capability:"):
                 nxt = establishes.get(missing.split(":", 1)[1])
             elif missing.startswith("blocked_by:"):
@@ -342,9 +585,12 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
         if not carrier.startswith("capability:"):
             return "POLICY_GATE" if carrier.startswith("gate:") else "CAPABILITY_UNRESOLVED"
         cap = carrier.split(":", 1)[1]
-        if cap in backlog.RUNNER_CAPABILITIES or cap in made:
+        if cap in backlog.RUNNER_CAPABILITIES or cap in made or cap in on_peer:
             return "INTRINSIC_EXECUTABLE"
-        if (index.get(holder) or {}).get("human_required_proof"):
+        if cap in askable:
+            return "INTRINSIC_RECOVERABLE"
+        if ((index.get(holder) or {}).get("human_required_proof")
+                and all(x["system_wide"] == "EXHAUSTED_SYSTEM_WIDE_VERIFIED" for x in by_cap.get(cap, []))):
             return "HUMAN_INTERVENTION_REQUIRED"
         if cap in known:
             return "CAPABILITY_UNREACHABLE"
@@ -358,6 +604,20 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
             continue
         ids, carrier, holder, cycle = chain(it)
         klass = "CYCLE" if cycle else carrier_class(carrier, holder)
+        if klass == "INTRINSIC_RECOVERABLE" and carrier:
+            cap = carrier.split(":", 1)[1]
+            for st in by_cap.get(cap, []):
+                for q in st["queries"]:
+                    proposed.setdefault(q, {"id": q, "cause": holder, "establishes": cap,
+                                            "action": "read the authorized peer's bound reply (runner obligation)",
+                                            "for": []})["for"].append(it["id"])
+        elif klass == "INTRINSIC_EXECUTABLE" and carrier and carrier.split(":", 1)[1] in on_peer:
+            cap = carrier.split(":", 1)[1]
+            rid = f"DELEGATE:{holder}:{cap}"
+            proposed.setdefault(rid, {"id": rid, "cause": holder, "establishes": cap,
+                                      "action": "run the operation in place on " + ",".join(
+                                          sorted({e for x in by_cap[cap] for e in x["executor"]})),
+                                      "for": []})["for"].append(it["id"])
         if klass in ("CAPABILITY_UNREACHABLE", "CAPABILITY_UNRESOLVED") and carrier:
             # the missing capability is itself the subject of recovery: one causally bound,
             # deterministic proposal per (holder, capability); never duplicated
@@ -371,14 +631,56 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
         rows.append({"id": it["id"], "missing": missing, "recovery_chain": ids, "cycle": cycle,
                      "carrier": carrier, "carrier_item": holder, "carrier_class": klass})
     recoverable = any((r["recovery_chain"] or r["carrier_class"] in ("CAPABILITY_UNREACHABLE",
-                       "CAPABILITY_UNRESOLVED")) and not r["cycle"] for r in rows)
+                       "CAPABILITY_UNRESOLVED", "INTRINSIC_RECOVERABLE")) and not r["cycle"] for r in rows)
     state = ("OPEN_WAITING" if waiting else
              "OPEN_PREREQUISITE_RECOVERABLE" if recoverable else "OPEN_PREREQUISITE_MISSING")
     return {"state": state, "obligations": rows,
             "open_carriers": sorted({r["carrier"] for r in rows if r["carrier"]}),
             "proposed_recovery": sorted(proposed.values(), key=lambda r: r["id"]),
             "cycles": sorted(r["id"] for r in rows if r["cycle"]),
-            "human_interventions": human}
+            "human_interventions": human, "bindings": states}
+
+
+def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | None, control: str | None,
+               source_head: str, now: dt.datetime, nodes: Sequence[Mapping[str, Any]] | None = None,
+               bindings: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Read-only view of the executor's own state for any surface (docs/QIKVRT_OPERATIVE_SITE_V1.md).
+
+    It uses the executor's selection functions, so a surface never decides itself. It
+    grants nothing: execution starts only through the existing workflow, whose claim
+    admits one owner by compare-and-swap."""
+    receipts = (state or {}).get("receipts", {})
+    ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
+    view = backlog.overlay(items, list(receipts.values()))
+    held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
+    return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
+            "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
+            "next_step": None if not ready else {
+                "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
+                "item_digest": backlog.item_digest(ready[0])},
+            "ready": [it["id"] for it in ready],
+            "waiting": waiting_items(items, receipts, now, nodes),
+            "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
+            "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
+                             "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
+            "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
+                         for k, r in sorted(receipts.items())},
+            "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
+            "authority": False, "scheduler": False, "grants_execution": False}
+
+
+VIEW_PATH = ROOT / "docs/monitor/operative-view.html"
+VIEW_SLOT = '<script type="application/json" id="projection">null</script>'
+
+
+def render_view(seen: Mapping[str, Any], template: str | None = None) -> str:
+    """The projection inside the page for humans: one file, no network access, no own selection."""
+    page = VIEW_PATH.read_text(encoding="utf-8") if template is None else template
+    if page.count(VIEW_SLOT) != 1:
+        raise Hold("VIEW_TEMPLATE_INVALID")
+    data = json.dumps(seen, ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
+    return page.replace(VIEW_SLOT, VIEW_SLOT.replace("null", data))
 
 
 def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, attempt: int, main_head: str,
@@ -406,7 +708,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now, clock=clock)
+    ready = ready_items(items, state["receipts"], now, clock=clock,
+                        woken=woken(control, items, state["receipts"], now))
     if not ready and not recovered:
         return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
                 "idle": classify_idle(items, state["receipts"], now)}
@@ -419,7 +722,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
-        following["phase"] = "IDLE"
+        following["phase"] = resting_phase(items, state["receipts"])
     commit = write(control, before, following)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
@@ -470,7 +773,7 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
                               "receipts": []}
     if not identity["ok"]:
         raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
-    items = {it["id"]: it for it in backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))}
+    items = {it["id"]: it for it in all_items(root)}
     context = {"repository": plan["repository"], "api": public_api, "root": root}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
@@ -586,7 +889,7 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
         raise Hold("EXECUTION_NOT_OF_THIS_EPOCH")
     image = execution["image"]
     origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
-    items = {it["id"]: it for it in backlog.selector.load(str(root / "docs/QIKVRT_BACKLOG.json"))}
+    items = {it["id"]: it for it in all_items(root)}
     context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
     executed = {r["item_id"]: r for r in execution["receipts"]}
     results = {}
@@ -639,7 +942,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
     failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"], "phase": "IDLE", "failures": failures,
+    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
+                                   "phase": resting_phase(items, receipts), "failures": failures,
                                    "receipts": receipts})
     more = bool(ready_items(items, receipts, now))
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
@@ -675,9 +979,13 @@ def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release"))
+    parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project"))
     parser.add_argument("--directory", type=Path, default=Path("/exchange"))
+    parser.add_argument("--html", type=Path, help="project: also write the page for humans to this file")
     args = parser.parse_args(argv)
+    if args.step == "queries":   # regenerate the published capability queries (pure function of the registry)
+        QUERIES_PATH.write_text(queries_document(), encoding="utf-8")
+        return 0
     folder: Path = args.directory
     try:
         if args.step == "inside":
@@ -689,7 +997,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
-            items = backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
+            items = all_items(ROOT)
+            if args.step == "project":   # read-only: never writes the control ref
+                commit, state = read(control)
+                head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                seen = projection(items, state, commit, head, now_utc())
+                if args.html:
+                    args.html.write_text(render_view(seen), encoding="utf-8")
+                print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))
+                return 0
             if args.step == "claim":
                 clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
                 if clock:
@@ -702,9 +1019,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
                                clock=clock)
                 result["repository"] = repository
+                guard = None if result["work"] else unguarded(control, items, now_utc())
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),
-                          main_head=result.get("main_head") or head)
+                          main_head=result.get("main_head") or head,
+                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)

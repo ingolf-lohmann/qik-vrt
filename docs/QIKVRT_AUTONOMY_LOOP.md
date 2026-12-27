@@ -72,6 +72,13 @@ zurückzugeben, startet der Wächter den Nachfolger. Fällt auch der Wächter au
 übernimmt die Uhr. Ein normaler Abbruch durch einen Menschen gibt die Lease
 zurück und bleibt ein Stopp.
 
+**Regel des Owners vom 26.12.2026:** „Solange das Backlog nicht leer ist, ist der Idle-Zustand unzulässig.“
+Darum bleibt der Wächter nach einem ordentlichen Ende, schläft bis zur nächsten Fälligkeit und startet dann den
+Executor. Ein neuerer Besitzer hat seinen eigenen Wächter, der ältere geht. Hat ein Mensch den Lauf abgebrochen, startet er nichts. Vor Ablauf seiner Laufzeit übergibt er
+an einen neuen Lauf. Findet ein Lauf nichts Fälliges und steht kein Wächter, startet er einen. Die Phase heißt zwischen zwei Durchgängen `OPEN`, solange etwas offen ist; `IDLE` gibt es nur
+bei leerem Backlog. Anlass: Am 26.12. waren um 10:32 UTC sechs Punkte fällig, um 11:28 UTC hatte sie noch niemand
+gestartet.
+
 R1 und R2 sind Generalproben: Der Wächter schießt den ersten Besitzer selbst ab.
 R2 wird nur durch die Uhr zugelassen. Erst deren Erfolg heißt
 `INTRINSIC_CONTINUATION_VERIFIED`; eine durch Merge gestartete Probe belegt nur
@@ -80,7 +87,8 @@ die Wiederaufnahme ohne Eingriff.
 Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
 Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
 Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
-geschrieben. Erfolglose Versuche warten 1, 2, 4 … Stunden, höchstens eine Woche.
+geschrieben. Erfolglose Versuche warten 1, 2, 4 … Minuten, höchstens eine Woche
+(Owner, 26.12.2026; vorher ab einer Stunde).
 
 Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
 Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,

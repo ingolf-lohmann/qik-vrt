@@ -19,13 +19,15 @@
     <section class="hero"><div class="wrap"><span class="eyebrow">Öffentlicher Fragezugang · Forschungsmodus</span>
       <h1>Stelle deine <span class="grad">Frage</span>.</h1>
       <p class="lead">Jeder Mensch verdient eine sorgfältige, überprüfbare Antwort. QIK-VRT trennt Beobachtung, Quelle, Schlussfolgerung, Hypothese und Ungewissheit.</p>
-      <p class="notice"><strong>Aktueller Funktionsumfang:</strong> Der abgesicherte Antwortdienst prüft, soweit erreichbar, ausschließlich einen festgelegten Bestand lokaler Repository-Quellen. Ohne freigegebene Modellkonfiguration liefert er Quellenorientierung statt freier KI-Antwort; ohne erreichbaren Dienst bleibt die lokale Regelanalyse verfügbar. Unabhängige Webrecherche, verifizierte allgemeine Antworten und produktive Transputer-Ausführung sind weiterhin offene Gates.</p>
+      <p class="notice"><strong>Aktueller Funktionsumfang:</strong> Der Standardmodus prüft, soweit erreichbar, einen festgelegten Bestand lokaler Repository-Quellen. Ohne freigegebene Modellkonfiguration liefert er Quellenorientierung statt freier KI-Antwort; ohne erreichbaren Dienst bleibt die lokale Regelanalyse verfügbar. Unabhängige Webrecherche, verifizierte allgemeine Antworten und produktive Transputer-Ausführung sind weiterhin offene Gates.</p>
     </div></section>
     <section class="section"><div class="wrap console">
       <form class="card" id="question-form"><h2>Deine Frage</h2>
         <label for="question">Was möchtest du wissen?</label>
         <textarea id="question" name="question" maxlength="2000" required rows="7" placeholder="Beispiel: Welche Quellen belegen eine konkrete technische Aussage?"></textarea>
         <p class="mini">Bis 2.000 Zeichen. Bei erreichbarem QIK-VRT-Antwortdienst wird die Frage zur Verarbeitung an den Server übertragen; ohne Dienst wird sie nur lokal strukturiert. Der Dienst speichert Fragen nicht dauerhaft. Bei aktiviertem Modellanbieter kann die Frage dorthin übermittelt werden. Keine Zugangsdaten oder sensiblen Informationen eingeben.</p>
+        <label><input id="wise-web" type="checkbox"> Wise Web · Quellen vergleichen</label>
+        <p class="mini">Vergleicht freigegebene Aussagen aus regulärem Internet und Dark Web im selben Stand des Digital Twin. Keine Live-Suche, keine Modellweitergabe. Ohne gültige Freigabe bleibt die Auswertung gesperrt.</p>
         <button class="btn primary" type="submit">Quellengebundene Antwort prüfen</button>
         <button class="btn" type="reset">Eingabe löschen</button>
       </form>

@@ -24,6 +24,7 @@ Invariants (docs/QIKVRT_AUTONOMY_LOOP.md):
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import hashlib
 import http.client
@@ -31,6 +32,7 @@ import importlib.util
 import itertools
 import json
 import os
+import re
 import pathlib
 import socket
 import ssl
@@ -331,6 +333,10 @@ def handle_origin_tls_diagnosis(item: Mapping[str, Any], ctx: Mapping[str, Any])
     if endpoint_valid:
         state, cause = (("DONE", "ORIGIN_DIRECT_TLS_VALID_AND_BOUND") if bound
                         else ("ATTEMPTED", "ENDPOINT_HOSTNAME_CERT_VALID_ORIGIN_UNBOUND"))
+    if (item.get("runner_args") or {}).get("observe") and not (state == "DONE" and bound):
+        # observation of reachability: a finished diagnosis is not a reachable,
+        # bound origin; the obligation stays open and is tried again on a later event
+        state = "ATTEMPTED"
     return {"state": state, "cause": cause,
             "findings": {"probes": probes, "origin_direct": origin_direct,
                          "origin_binding": binding, "origin_identity_bound": bound,
@@ -410,12 +416,31 @@ def _http_json(path: str, token: bool) -> tuple[int, Any]:
         return 0, {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+def failed_nodes(root: pathlib.Path) -> dict[str, dict[str, Any]]:
+    """Roles the normative policy records as failed, with their evidence (Owner rule of 16.10.2026).
+
+    A node counts as failed only with node_status FAILED and non-empty failure_evidence; a bare
+    mark without evidence retires nothing, so the node stays registered and is still read.
+    """
+    policy = json.loads((root / "policy" / "CANONICAL_UPSTREAM_REMOTE_V1.json").read_text(encoding="utf-8"))
+    failed = {}
+    for key, role in (("canonical_upstream", "AUTHORITY"), ("mirror", "MIRROR")):
+        entry = policy.get(key) or {}
+        evidence = entry.get("failure_evidence")
+        if entry.get("node_status") == "FAILED" and isinstance(evidence, list) and evidence:
+            failed[str(entry.get("role") or role)] = {"repository": entry.get("repository"),
+                                                      "since": entry.get("failed_since"), "evidence": evidence}
+    return failed
+
+
 def registered_nodes(root: pathlib.Path) -> dict[str, str]:
-    """Dynamic node discovery from the normative role policy (role -> owner/name)."""
+    """Dynamic node discovery from the normative role policy (role -> owner/name), without failed nodes."""
     spec = importlib.util.spec_from_file_location("qikvrt_workflow_executor_roles", root / "tools" / "qikvrt_workflow_executor.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.load_repository_roles(root)
+    roles = module.load_repository_roles(root)
+    failed = failed_nodes(root)
+    return {role: repo for role, repo in roles.items() if role not in failed}
 
 
 def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
@@ -429,6 +454,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     root = pathlib.Path(ctx.get("root", ROOT))
     http_get: Callable[[str, bool], tuple[int, Any]] = ctx.get("http", _http_json)
     nodes = ctx.get("nodes") or registered_nodes(root)
+    failed = ctx.get("failed_nodes", {}) if ctx.get("nodes") else failed_nodes(root)
     observed, unreadable = {}, []
     for role, repository in sorted(nodes.items()):
         entry: dict[str, Any] = {"repository": repository, "clients": {}}
@@ -456,7 +482,7 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
     ok = not unreadable
     return {"state": "DONE" if ok else "ATTEMPTED",
             "cause": "ALL_REGISTERED_NODES_OBSERVED" if ok else "NODE_UNREADABLE " + " ".join(unreadable),
-            "findings": {"nodes": observed,
+            "findings": {"nodes": observed, "failed_nodes": failed,
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
@@ -484,13 +510,350 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
-            "falsification_probe": ("probe_sha256",)}.get(name, ())
+            "falsification_probe": ("probe_sha256",),
+            "peer_binding_readback": ("holds", "can_execute_in_place"),
+            "release_readback": ("commit", "tree", "release_id")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
 
 
+def _sni_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """TLS to one address with SNI `host` and hostname verification, then one plain
+    HTTPS GET with Host `host` over that same connection. Read-only."""
+    out: dict[str, Any] = {"address": address, "host": host}
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((address, 443), timeout=timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                cert = tls.getpeercert()
+                out["tls"] = {"version": tls.version(), "valid_for_host": True,
+                              "issuer": dict(x[0] for x in cert.get("issuer", ())).get("organizationName"),
+                              "not_after": cert.get("notAfter")}
+                tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                            f"Connection: close\r\n\r\n".encode())
+                head = tls.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+                out["http_status_line"] = head[0][:80]
+                out["headers"] = {k.strip().lower(): v.strip()[:120] for k, v in
+                                  (line.split(":", 1) for line in head[1:] if ":" in line)
+                                  if k.strip().lower() in ("server", "cf-ray", "location", "x-openai-site")}
+    except ssl.SSLCertVerificationError as exc:
+        out["tls_error"] = f"CERT_INVALID_FOR_HOST: {exc.verify_message}"
+    except (OSError, ssl.SSLError) as exc:
+        out["tls_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def classify_fault_domain(rows: Sequence[Mapping[str, Any]], current: Sequence[str],
+                          expected: Sequence[str]) -> tuple[str, str]:
+    """Where TLS for the name fails: at the addresses DNS returns now, at the addresses
+    the bound site expects, or both. A measurement, never a mutation admission."""
+    ok = {r["address"] for r in rows if (r.get("tls") or {}).get("valid_for_host")}
+    cur_ok = bool(current) and all(a in ok for a in current)
+    exp_ok = bool(expected) and all(a in ok for a in expected)
+    if cur_ok:
+        return "DONE", "CURRENT_TARGETS_SERVE_VALID_TLS"
+    if exp_ok:
+        return "DONE", "FAULT_AT_CURRENT_DNS_TARGETS_EXPECTED_EDGE_SERVES_VALID_TLS"
+    if expected and not any(a in ok for a in expected):
+        return "DONE", "FAULT_AT_CURRENT_TARGETS_AND_EXPECTED_EDGE"
+    return "ATTEMPTED", "FAULT_DOMAIN_UNDETERMINED"
+
+
+def handle_tls_fault_localization(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    a = item.get("runner_args") or {}
+    host, expected = a.get("host"), list(a.get("expected_edge_ipv4") or [])
+    if not host:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_DECLARED", "findings": {}}
+    dig: Callable[[str, str], list[str] | None] = ctx.get("dig", _dig)
+    probe: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    current = sorted(set(dig(host, "A") or []))
+    rows = [probe(addr, host) for addr in sorted(set(current) | set(expected))]
+    state, cause = classify_fault_domain(rows, current, expected)
+    return {"state": state, "cause": cause,
+            "findings": {"host": host, "current_a": current, "current_aaaa": dig(host, "AAAA"),
+                         "expected_edge_ipv4": expected, "probes": rows}}
+
+
+def _http80_probe(address: str, host: str, timeout: float = 15.0) -> dict[str, Any]:
+    """Plain TCP 80 with Host `host`: reachability and the first response line, nothing else."""
+    out: dict[str, Any] = {"address": address, "port": 80, "host_header": host, "measured_at": _now()}
+    try:
+        with socket.create_connection((address, 80), timeout=timeout) as raw:
+            raw.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: qikvrt-backlog-executor\r\n"
+                        f"Connection: close\r\n\r\n".encode())
+            head = raw.recv(4096).split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+            out["http_status_line"] = head[0][:80]
+            out["server"] = next((line.split(":", 1)[1].strip()[:80] for line in head[1:]
+                                  if line.lower().startswith("server:")), None)
+    except OSError as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
+def handle_address_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Probe declared addresses directly, independent of DNS: TCP 80 and TLS 443 with SNI.
+
+    Reachability is not host identity: a certificate valid for the name proves which name the
+    server presents, not who operates the machine; identity stays with R3.4 (authenticated
+    provider readback). DONE means measured, never verified."""
+    a = item.get("runner_args") or {}
+    host, addresses = a.get("host"), list(a.get("addresses") or [])
+    if not host or not addresses:
+        return {"state": "ATTEMPTED", "cause": "NO_HOST_OR_ADDRESS_DECLARED", "findings": {}}
+    p80: Callable[[str, str], dict[str, Any]] = ctx.get("http80_probe", _http80_probe)
+    p443: Callable[[str, str], dict[str, Any]] = ctx.get("sni_probe", _sni_probe)
+    rows = [{"address": addr, "port80": p80(addr, host), "port443": p443(addr, host)} for addr in addresses]
+    reachable = [r["address"] for r in rows if "error" not in r["port80"] or "tls" in r["port443"]]
+    valid = [r["address"] for r in rows if (r["port443"].get("tls") or {}).get("valid_for_host")]
+    cause = ("ADDRESS_SERVES_VALID_TLS_FOR_HOST" if valid else
+             "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST" if reachable else "ADDRESS_UNREACHABLE")
+    return {"state": "DONE", "cause": cause,
+            "findings": {"host": host, "probes": rows, "reachable": reachable, "valid_tls_for_host": valid,
+                         "identity_proof": False, "route_proof": False}}
+
+
+# ---------------------------------------------------------------- recursive binding recovery
+
+REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
+QUERY_SCHEMA = "qikvrt_capability_query_v1"
+REPLY_SCHEMA = "qikvrt_capability_reply_v1"
+REPLY_DIR = "capability-replies"
+
+
+def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The published question to one authorized peer, bound by its own digest.
+
+    It asks whether the peer already holds the binding and can run the operation in
+    place. It never asks for the credential: the operation goes to the credentialed
+    node, not the credential to another node (Owner 26.12.2026)."""
+    body = {"schema": QUERY_SCHEMA, "id": f"Q:{binding['id']}:{holder['node']}",
+            "binding": binding["id"], "establishes": binding["establishes"],
+            "operation": binding["operation"], "peer": holder["node"], "channel": holder["channel"],
+            "reply": {"where": f"a branch under {holder['channel']}/ carrying {REPLY_DIR}/{binding['id']}.json",
+                      "schema": REPLY_SCHEMA,
+                      "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence"]},
+            **({"reply_comment": {"where": f"a fenced json block in a comment on issue #{holder['comment_channel']['issue']}",
+                                  "author_user_id": holder["comment_channel"]["user_id"],
+                                  "via_app": holder["comment_channel"]["app"]}}
+               if holder.get("comment_channel") else {}),
+            "forbidden": ["credential values", "copying the binding to another node"]}
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    out = dict(body, query_sha256=digest)
+    if holder.get("comment_channel"):
+        out["comment_channel"] = dict(holder["comment_channel"])
+    return out
+
+
+def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Operations the Authority asks of a peer that holds the binding: the peer executes in
+    place and answers in the reply schema plus `result`, which carries every named field."""
+    out = []
+    for it in items:
+        a = it.get("runner_args") or {}
+        if it.get("runner_handler") != "peer_binding_readback" or not a.get("fields"):
+            continue
+        body = {"schema": "qikvrt_peer_operation_request_v1", "id": it["id"], "binding": a["binding"], "peer": a["peer"],
+                "operation": a["operation"], "result_fields": a["fields"],
+                "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
+                          "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence", "result"]},
+                "forbidden": ["credential values", "any mutation", "reporting a field that was not read"]}
+        digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        out.append(dict(body, query_sha256=digest))
+    return out
+
+
+def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One query per (binding, authorized peer with a channel) whose answer is still open."""
+    authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
+    out = []
+    for b in registry.get("bindings", []):
+        for h in b.get("holders", []):
+            if h.get("state") == "UNQUERIED" and h.get("channel") and h.get("node") in authorized:
+                out.append(capability_query(b, h))
+    return sorted(out, key=lambda q: q["id"])
+
+
+def recovery_item(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
+    """The synthesized readback obligation for one (binding, holder); its digest binds
+    every stored answer to the current question."""
+    return _recovery_item(capability_query(binding, holder))
+
+
+def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
+    return {"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
+            "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
+            "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
+            "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
+                            "query_sha256": q["query_sha256"],
+                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {})},
+            "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
+
+
+def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, Any]]:
+    """Recovery obligations derived from the registry, a pure function of the commit:
+    reading each peer's reply is runner work, so the recursion actually executes."""
+    try:
+        registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [_recovery_item(q) for q in capability_queries(registry)]
+
+
+def _peer_refs(channel: str, repository: str, api: Callable[[str], Any]) -> list[tuple[str, str]]:
+    refs = api(f"repos/{repository}/git/matching-refs/heads/{channel}")
+    # prefix match on GitHub's side: only branches below the peer's own channel count
+    return [(r["ref"], r["object"]["sha"]) for r in refs
+            if isinstance(r, dict) and r["ref"].startswith(f"refs/heads/{channel}/")]
+
+
+def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any]) -> bytes | None:
+    """The file's bytes, or None when it does not exist. Any other failure (quota,
+    transport) is raised: an unreadable channel is not an absent answer."""
+    try:
+        data = api(f"repos/{repository}/contents/{path}?ref={commit}")
+    except (RuntimeError, OSError) as exc:
+        if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
+            return None
+        raise
+    return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
+
+
+def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: find the peer's reply on its own channel. Only a reply bound to the
+    current query digest counts; a missing reply keeps the obligation open."""
+    a = item.get("runner_args") or {}
+    # The Mega ST image contains no gh client; it hands its own reader over as ctx["api"].
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    repository = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
+    refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
+    read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
+    seen = []
+    for ref, commit in refs(a["channel"]):
+        raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
+        if raw is None:
+            continue
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            seen.append({"ref": ref, "commit": commit, "invalid": "JSON"})
+            continue
+        if not _is_bound(reply, a):
+            seen.append({"ref": ref, "commit": commit, "invalid": "SHAPE_OR_QUERY_BINDING"})
+            continue
+        return _bound_reply(reply, raw, {"ref": ref, "commit": commit})
+    channel = a.get("comment_channel")
+    if not channel:
+        return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL",
+                "findings": {"inspected": seen, "human_required": False}}
+    # Owner 26.12.2026 14:21: an absent reply is the subject of recovery, not proof that a
+    # human is needed. The holder may be unable to write its branch channel (Codex: push=false)
+    # while it is active on a declared comment channel bound to its exact identity.
+    comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
+        lambda issue: _issue_comments(issue, repository, api))
+    own, last = 0, None
+    for c in comments(int(channel["issue"])):
+        user = c.get("user") or {}
+        app = c.get("performed_via_github_app") or {}
+        if user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]:
+            continue    # anyone else, the Authority's own sessions included, cannot answer for the holder
+        own += 1
+        last = max(filter(None, (last, c.get("updated_at") or c.get("created_at"))), default=None)
+        for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
+            try:
+                reply = json.loads(block)
+            except ValueError:
+                continue
+            if _is_bound(reply, a):
+                return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
+    diagnosis = {"inspected": seen, "human_required": False,
+                 "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
+    if own:
+        diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
+        return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}
+    diagnosis["next"] = "no activity of the holder on any declared channel; qualify the holder's reachability"
+    return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": diagnosis}
+
+
+_JSON_BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
+
+
+def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
+    return (isinstance(reply, dict) and reply.get("schema") == REPLY_SCHEMA
+            and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
+            and reply.get("query_sha256") == a["query_sha256"]
+            and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)
+            and (not a.get("fields") or _is_result(reply, a["fields"])))
+
+
+RESULT_LIMIT = 4000     # it is kept in the receipt and handed from job to job
+
+
+def _is_result(reply: Mapping[str, Any], fields: Sequence[str]) -> bool:
+    """An operation counts as executed only with every named field read by the holder itself."""
+    result = reply.get("result")
+    return (reply["holds"] and reply["can_execute_in_place"] and isinstance(result, dict)
+            and all(result.get(f) is not None for f in fields) and len(json.dumps(result)) <= RESULT_LIMIT)
+
+
+def _bound_reply(reply: Mapping[str, Any], raw: bytes, where: Mapping[str, Any]) -> dict[str, Any]:
+    return {"state": "DONE", "cause": "PEER_REPORTED_RESULT" if "result" in reply else "PEER_HOLDS_BINDING" if reply["holds"] else "PEER_DOES_NOT_HOLD_BINDING",
+            "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"], **where,
+                         "reply_sha256": hashlib.sha256(raw).hexdigest(),
+                         **({"result": reply["result"]} if "result" in reply else {}),
+                         "evidence": str(reply.get("evidence", ""))[:400]}}
+
+
+def _issue_comments(issue: int, repository: str, api: Callable[[str], Any], pages: int = 30) -> list[Mapping[str, Any]]:
+    """All comments of one issue. A failed read is raised: an unreadable channel is not an absent answer."""
+    out: list[Mapping[str, Any]] = []
+    for page in range(1, pages + 1):
+        batch = api(f"repos/{repository}/issues/{issue}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise RuntimeError(f"issue {issue} comments: unexpected reply")
+        out.extend(c for c in batch if isinstance(c, dict))
+        if len(batch) < 100:
+            return out
+    return out
+
+
+def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: is the declared release published, and does its tag carry exactly the
+    qualified commit and tree? Whoever publishes it, only this observation fulfils the
+    obligation. It never creates a tag or a release."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+
+    def get(path: str) -> Any:
+        try:
+            return api(f"{base}/{path}")
+        except (RuntimeError, OSError) as exc:
+            if getattr(exc, "code", None) == 404 or "HTTP 404" in str(exc):
+                return None
+            raise   # quota or transport: not evidence of absence
+
+    release, ref = get(f"releases/tags/{a['tag']}"), get(f"git/ref/tags/{a['tag']}")
+    target = (ref or {}).get("object") or {}
+    if target.get("type") == "tag":     # annotated tag: follow it to the commit
+        target = (get(f"git/tags/{target['sha']}") or {}).get("object") or {}
+    commit = target.get("sha") if target.get("type") == "commit" else None
+    tree = ((get(f"git/commits/{commit}") or {}).get("tree") or {}).get("sha") if commit else None
+    published = isinstance(release, Mapping) and release.get("draft") is False
+    findings = {"tag": a["tag"], "commit": commit, "tree": tree, "published": published,
+                "release_id": (release or {}).get("id"), "release_url": (release or {}).get("html_url")}
+    if ref is not None and (commit, tree) != (a["commit"], a["tree"]):
+        return {"state": "ATTEMPTED", "cause": "RELEASE_SUBJECT_MISMATCH", "findings": findings}
+    if ref is None or not published:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_PUBLISHED", "findings": findings}
+    return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "peer_binding_readback": handle_peer_binding_readback,
+    "release_readback": handle_release_readback,
+    "tls_fault_localization": handle_tls_fault_localization,
+    "address_probe": handle_address_probe,
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
@@ -545,7 +908,9 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--carry", type=pathlib.Path)
     ap.add_argument("--output", type=pathlib.Path, required=True)
     args = ap.parse_args(argv)
-    items = selector.load(str(args.backlog))
+    # recovery obligations come from the registry next to the backlog's repository
+    items = selector.load(str(args.backlog)) + recovery_items(
+        args.backlog.resolve().parents[1] / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json")
     carried = load_carry(args.carry)
     ctx = {"repository": os.environ.get("GITHUB_REPOSITORY", ""), "run_id": os.environ.get("GITHUB_RUN_ID"),
            "main_sha": os.environ.get("GITHUB_SHA")}

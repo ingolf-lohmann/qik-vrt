@@ -2,9 +2,12 @@
 """The Owner's standing rule: conflict-free and green is merged once; everything unknown is not."""
 import json
 import pathlib
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -62,6 +65,27 @@ class Fake:
         return self.ref
 
 
+class RequiredTest(unittest.TestCase):
+    """Merging on green means something only if green ran the tests (26 December 2026: 65 modules were missing)."""
+
+    @staticmethod
+    def listed(make, variable):
+        return set(re.search(rf"(?m)^{variable} = (.*)$", make).group(1).split())
+
+    def test_every_module_runs_somewhere(self):
+        make = (subject.ROOT / "Makefile").read_text(encoding="utf-8")
+        flows = "".join(p.read_text(encoding="utf-8") for p in (subject.ROOT / ".github/workflows").glob("*.yml"))
+        own, scripts = self.listed(make, "OWN_WORKFLOW_TESTS"), self.listed(make, "SCRIPT_TESTS")
+        named = set(re.findall(r"tests[./](test_[A-Za-z0-9_]+)", make))
+        rest = set(subprocess.run(["make", "-s", "--no-print-directory", "remaining-tests"], cwd=subject.ROOT, check=True,
+                                  capture_output=True, text=True).stdout.split())
+        modules = {p.stem for p in (subject.ROOT / "tests").glob("test_*.py")}
+        self.assertEqual(modules - named - own - scripts, rest)
+        self.assertIn("test_qikvrt_auto_merge", rest)
+        self.assertEqual({m for m in own if not re.search(rf"\btests[./]{m}\b", flows)}, set())
+        self.assertLessEqual(len(own), 8)   # an exception is added deliberately, not by accident
+
+
 class Decision(unittest.TestCase):
     def test_conflict_free_and_green_is_covered_by_the_owners_own_words(self):
         out = subject.decide(Fake().call, REPO, 7)
@@ -106,6 +130,16 @@ class Decision(unittest.TestCase):
                 target.write_text(json.dumps({"conditional_merge_decision": {**original["conditional_merge_decision"], **change}}))
                 with self.assertRaisesRegex(ValueError, "STANDING_RULE_NOT_ACTIVE"):
                     subject.decide(Fake().call, REPO, 7, root=pathlib.Path(directory))
+
+
+class AfterTheMerge(unittest.TestCase):
+    def test_everything_a_push_would_have_started_is_started(self):
+        """A merge with GITHUB_TOKEN raises no push event; without this main has no test run of its own."""
+        text = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        for workflow in ("qikvrt_self_development.yml", "qikvrt_backlog_executor.yml", "qikvrt_ci.yml"):
+            step = next(s for s in text.split("      - name: ") if f"{workflow}/dispatches" in s)
+            self.assertIn("steps.merge.outputs.merged == 'true'", step)
+            self.assertIn("-f ref=main", step)
 
 
 class Execution(unittest.TestCase):

@@ -2,12 +2,14 @@ name: QIKVRT self-development
 
 # The repository turns one open task into a reviewable pull request by itself: no client session, no
 # model service, no credential beyond the workflow token (docs/QIKVRT_SELF_DEVELOPMENT_V1.md).
-# It has no schedule of its own; the existing clock wakes it, no merge does: a run rooted in a push
-# would prove nothing about development without a client. It never approves and never merges.
+# It has no schedule of its own; the existing clock wakes it for development. A move of main wakes it
+# too (the main CI run ends), but only to bring its outdated pull requests up to date: no new task
+# starts from it, so a run rooted in a push still proves nothing about development without a client
+# (Owner 26.12.2026 10:13). It never approves and never merges.
 
 on:
   workflow_run:
-    workflows: ["QIKVRT watchdog periodic wakeup"]
+    workflows: ["QIKVRT watchdog periodic wakeup", "QIKVRT CI"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -22,15 +24,16 @@ jobs:
   select:
     if: >-
       github.ref == 'refs/heads/main' &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 90 # may wait for GitHub's hourly allowance
     permissions:
-      actions: read # measures the urgency: failures of the last 24 hours
+      actions: read # measures the urgency and derives tasks from its own failed runs
       contents: read
       pull-requests: read
     outputs:
       ranking: ${{ steps.select.outputs.ranking }}
+      derived: ${{ steps.select.outputs.derived }}
       work: ${{ steps.select.outputs.work }}
       refresh: ${{ steps.select.outputs.refresh }}
       more: ${{ steps.select.outputs.more }}
@@ -42,6 +45,7 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          QIKVRT_REFRESH_ONLY: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'QIKVRT CI' }}
         run: python3 -B tools/qikvrt_self_development.py select --directory "$RUNNER_TEMP/self"
       - if: steps.select.outputs.work == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -116,7 +120,9 @@ jobs:
         with:
           name: self-development-proposal
           path: ${{ runner.temp }}/self
-      - run: python3 -B tools/qikvrt_self_development.py verify --directory "$RUNNER_TEMP/self"
+      - env:
+          QIKVRT_DERIVED: ${{ needs.select.outputs.derived }}
+        run: python3 -B tools/qikvrt_self_development.py verify --directory "$RUNNER_TEMP/self"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: self-development-verified
@@ -147,15 +153,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QIKVRT_RANKING: ${{ needs.select.outputs.ranking }}
+          QIKVRT_DERIVED: ${{ needs.select.outputs.derived }}
         run: python3 -B tools/qikvrt_self_development.py publish --directory "$RUNNER_TEMP/self"
       - name: Wait for the test and hand over to the automatic merge
+        id: land
         # This job waits, it does not merge: gate, queue and ruleset decide.
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_self_development.py land --directory "$RUNNER_TEMP/self"
       - name: Continue while there is more work
-        # Only after a publication, so a task the model cannot solve starts no loop.
-        if: needs.select.outputs.more == 'true'
+        # Only after a publication, so a task the model cannot solve starts no loop. A moved main is work too:
+        # on 26 December 2026 the chain ended with D6 (#959) outdated, because it was the last task.
+        if: needs.select.outputs.more == 'true' || steps.land.outputs.again == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main

@@ -233,8 +233,42 @@ def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[
     return {"state": state, "result": "ENQUEUED", "position": len(state["queue"])}
 
 
-def _pr_conflicted(api: Any, pr: int) -> bool:
-    return api.call("GET", f"pulls/{pr}").get("mergeable") is False
+def foreign_lease(api: Any, pr: int) -> int | None:
+    """The pull request that currently holds main, if it is another one."""
+    lease = read(api)[1]["lease"]
+    return lease["pr"] if _live(lease, _now()) and lease["pr"] != pr else None
+
+
+def take_turn(api: Any, pr: int, main: str) -> str:
+    """LEASE_HELD if this queued pull request has the lease or gets it now; otherwise whom it waits for.
+
+    Never grants the lease to somebody else on the way. Without a live lease, one that conflicts with main
+    cannot use its turn (25 December 2026: #930 held up #920); it keeps its place."""
+    if other := foreign_lease(api, pr):
+        return f"WAITS_FOR_LEASE_OF_PR_{other}"
+    state = read(api)[1]
+    lease = state["lease"] or {}
+    if lease.get("pr") == pr and _live(lease, _now()):
+        return "LEASE_HELD"
+
+    def passes(number: int) -> bool:
+        return number != pr and _pr_conflicted(api, number)
+    order = [e["pr"] for e in state["queue"]] + ([lease["pr"]] if lease else [])   # expired: to the back
+    first = next((n for n in order if _pr_open(api, n) and not passes(n)), None)
+    if first != pr:
+        return f"WAITS_BEHIND_PR_{first}"
+    granted = transact(api, lambda s, now: admit(s, now, main, lambda n: _pr_open(api, n), passes))
+    return "LEASE_HELD" if (granted.get("lease") or {}).get("pr") == pr else "LEASE_REFUSED"
+
+
+def _pr_conflicted(api: Any, pr: int, wait: Callable[[float], None] = time.sleep) -> bool:
+    """After every move of main GitHub works this out anew and says null meanwhile: ask again, then assume no conflict."""
+    for _ in range(5):
+        mergeable = api.call("GET", f"pulls/{pr}").get("mergeable", True)
+        if mergeable is not None:
+            return mergeable is False
+        wait(3)
+    return False
 
 
 def admit(state: dict[str, Any], now: dt.datetime, main: str, is_open: Callable[[int], bool],

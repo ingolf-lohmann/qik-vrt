@@ -237,7 +237,31 @@ class NodeReadback(unittest.TestCase):
         self.assertEqual(r["state"], "DONE")
 
     def test_real_registry_is_discovered(self):
-        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY", "MIRROR"})
+        # Owner 26.12.2026: Goldkelch/qik-vrt is recorded as failed (rule of 16.10.2026); its role stays as history.
+        self.assertEqual(set(X.registered_nodes(ROOT)), {"AUTHORITY"})
+        failed = X.failed_nodes(ROOT)
+        self.assertEqual(set(failed), {"MIRROR"})
+        self.assertEqual(failed["MIRROR"]["repository"], "Goldkelch/qik-vrt")
+        self.assertTrue(failed["MIRROR"]["evidence"])
+
+    def test_a_failed_node_is_reported_not_read(self):
+        table = {"a/qik-vrt": (200, 200)}
+        item = I("O7", capability="needs_unproxied_vantage", handler="node_readback", args={})
+        failed = {"MIRROR": {"repository": "b/qik-vrt", "since": "2026-10-15", "evidence": ["404 everywhere"]}}
+        r = X.run_loop([item], [], dict(ctx(), nodes={"AUTHORITY": "a/qik-vrt"}, failed_nodes=failed, http=self.http(table)))[0]
+        self.assertEqual((r["state"], r["cause"]), ("DONE", "ALL_REGISTERED_NODES_OBSERVED"))
+        self.assertEqual(r["findings"]["failed_nodes"], failed)
+
+    def test_a_failure_mark_without_evidence_does_not_retire_a_node(self):
+        import json as _json, tempfile, shutil
+        tmp = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp)
+        for rel in ("tools/qikvrt_workflow_executor.py", "policy/CANONICAL_UPSTREAM_REMOTE_V1.json"):
+            (tmp / rel).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ROOT / rel, tmp / rel)
+        policy = _json.loads((tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").read_text())
+        policy["mirror"]["failure_evidence"] = []
+        (tmp / "policy/CANONICAL_UPSTREAM_REMOTE_V1.json").write_text(_json.dumps(policy))
+        self.assertEqual(X.failed_nodes(tmp), {})
+        self.assertIn("MIRROR", X.registered_nodes(tmp))
 
 
 class Wiring(unittest.TestCase):
@@ -255,13 +279,14 @@ class Wiring(unittest.TestCase):
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
-        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
-                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
-                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
-        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
+        self.assertIn("${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') || (github.event_name == 'issue_comment' && !("
+                      "github.event.issue.number == 765 && github.event.comment.user.id == 371222110 "
+                      "&& contains(github.event.comment.body, 'qikvrt_capability_reply_v1')))) && format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
-        self.assertEqual(wf.count("/dispatches"), 2)  # the sentinel and the successor
+        self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor
         for name in ("execute", "verify"):  # the only jobs that run handlers
             self.assertNotIn("write", jobs[name].split("permissions:", 1)[1].split("outputs:", 1)[0])
         self.assertNotRegex(wf, r"(?m)^\s*(?:-\s*)?(?:schedule|cron):")
@@ -282,6 +307,105 @@ class Wiring(unittest.TestCase):
             carry = json.loads((p / "out/receipts.json").read_text())
             self.assertEqual(carry, {"schema": X.CARRY_SCHEMA, "receipts": []})
             self.assertEqual(X.load_carry(p / "out/receipts.json"), [])
+
+class OriginObservation(unittest.TestCase):
+    """Owner 25.12.2026: in observe mode a finished diagnosis is not a reachable origin."""
+
+    def run_handler(self, args, valid):
+        from tools import qikvrt_backlog_executor as X
+        ctx = {"probe": lambda h: {"host": h, "status": 525}, "dig": lambda h, t: ["217.160.0.52"] if t == "A" else [],
+               "origin_direct": lambda h: {"host": h, "all_valid": valid},
+               "http_probe": lambda h: {"host": h, "status": 200}, "origin_binding": None}
+        return X.handle_origin_tls_diagnosis({"id": "N1", "runner_args": args}, ctx)
+
+    def test_observation_stays_open_while_the_origin_is_not_bound(self):
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, False)["state"],
+                         "ATTEMPTED")
+        self.assertEqual(self.run_handler({"hosts": ["raumzeitterminal.de"], "observe": True}, True)["state"],
+                         "ATTEMPTED")                       # valid TLS but unbound is still not done
+
+
+from tools import qikvrt_backlog_executor as EX  # noqa: E402
+
+
+class ReleaseReadback(unittest.TestCase):
+    ITEM = {"id": "REL", "runner_handler": "release_readback",
+            "runner_args": {"tag": "v1", "commit": "c" * 40, "tree": "d" * 40}}
+
+    def run_with(self, *, release=True, draft=False, commit="c" * 40, tree="d" * 40, annotated=False, ref=True, fail=None):
+        calls = []
+
+        def api(path):
+            calls.append(path)
+            if fail:
+                raise RuntimeError(f"gh api: HTTP {fail}")
+            if "/releases/tags/" in path and release:
+                return {"id": 5, "draft": draft, "html_url": "u"}
+            if "/git/ref/tags/" in path and ref:
+                return {"object": {"type": "tag" if annotated else "commit", "sha": "a" * 40 if annotated else commit}}
+            if "/git/tags/" in path:
+                return {"object": {"type": "commit", "sha": commit}}
+            if "/git/commits/" in path:
+                return {"tree": {"sha": tree}}
+            raise RuntimeError("gh api: HTTP 404")
+        ctx = {"repository": "o/r", "api": api}
+        return EX.handle_release_readback(self.ITEM, ctx), ctx
+
+    def test_only_a_public_release_at_the_exact_commit_and_tree_is_done(self):
+        for annotated in (False, True):
+            result, ctx = self.run_with(annotated=annotated)
+            self.assertEqual((result["state"], result["cause"]), ("DONE", "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT"))
+            self.assertTrue(EX.reobserve(self.ITEM, result, ctx)["same"])
+        for case in ({"release": False}, {"draft": True}, {"release": False, "ref": False}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_NOT_PUBLISHED")
+        for case in ({"commit": "e" * 40}, {"tree": "e" * 40}):
+            self.assertEqual(self.run_with(**case)[0]["cause"], "RELEASE_SUBJECT_MISMATCH")
+
+    def test_quota_is_not_absence(self):
+        with self.assertRaises(RuntimeError):
+            self.run_with(fail=403)
+
+
+class ExecutorAfterBotMerge(unittest.TestCase):
+    """Owner 26.12.2026 06:48: a merge by the repository itself wakes the existing executor."""
+
+    def test_only_a_real_merge_wakes_the_executor_and_names_no_step(self):
+        text = (ROOT / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        steps = [s for s in text.split("      - name: ") if "qikvrt_backlog_executor.yml/dispatches" in s]
+        self.assertEqual(len(steps), 1)
+        self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", steps[0])
+        self.assertIn("-f ref=main", steps[0])
+        self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
+        self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))
+        self.assertNotIn("schedule:", text)
+        executor = (ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text(encoding="utf-8")
+        self.assertIn("  workflow_dispatch:\n    inputs:\n      origin:", executor)
+        self.assertIn("cancel-in-progress: false", executor)   # a running owner is never displaced
+
+
+class AddressProbe(unittest.TestCase):
+    """Owner 26.12.2026 13:03: measure the presumed VPS address directly; reachability is not identity."""
+
+    def run_probe(self, p80, p443):
+        item = {"id": "N2", "runner_args": {"host": "raumzeitterminal.de", "addresses": ["217.160.163.62"]}}
+        return EX.handle_address_probe(item, {"http80_probe": lambda a, h: p80,
+                                                    "sni_probe": lambda a, h: dict(p443, address=a)})
+
+    def test_valid_tls_is_measured_not_identity(self):
+        out = self.run_probe({"http_status_line": "HTTP/1.1 308"}, {"tls": {"valid_for_host": True}})
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "ADDRESS_SERVES_VALID_TLS_FOR_HOST"))
+        self.assertIs(out["findings"]["identity_proof"], False)
+
+    def test_reachable_without_tls_and_unreachable_are_distinct(self):
+        self.assertEqual(self.run_probe({"http_status_line": "HTTP/1.1 200"}, {"tls_error": "SSLError"})["cause"],
+                         "ADDRESS_REACHABLE_WITHOUT_VALID_TLS_FOR_HOST")
+        self.assertEqual(self.run_probe({"error": "TimeoutError"}, {"tls_error": "TimeoutError"})["cause"],
+                         "ADDRESS_UNREACHABLE")
+
+    def test_the_obligation_is_declared_for_the_runner(self):
+        item = next(i for i in EX.selector.load(str(EX.ROOT / "docs/QIKVRT_BACKLOG.json")) if i["id"] == "N2")
+        self.assertTrue(EX.runner_executable(item))
+        self.assertEqual(item["runner_args"]["addresses"], ["217.160.163.62"])
 
 
 if __name__ == "__main__":

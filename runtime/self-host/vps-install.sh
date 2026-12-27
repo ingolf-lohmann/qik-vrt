@@ -152,8 +152,17 @@ $DOMAIN, www.$DOMAIN {
 	$EDGE_TLS
 	encode zstd gzip
 	header -Server
-	@write not method GET HEAD
+	@write {
+		not method GET HEAD
+		not path /api/mesh-work/executor-dispatch
+	}
 	respond @write 405
+	# P2 (Owner, 26.12.2026 05:27): the one public write; the monitor admits only a signed peer with grant executor:dispatch.
+	@dispatch_method {
+		path /api/mesh-work/executor-dispatch
+		not method POST
+	}
+	respond @dispatch_method 405
 	redir / /AI/ 302
 	reverse_proxy $NODE:8080
 }
