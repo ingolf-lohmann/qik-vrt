@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
 from tools.qikvrt_auto_merge import test_state  # noqa: E402
 from tools import qikvrt_failure_tasks as failure_tasks  # noqa: E402
 from tools import qikvrt_integration_queue as integration  # noqa: E402
+from tools import qikvrt_retained_acceptance as retained  # noqa: E402
 from tools.qikvrt_integration_queue import patient  # noqa: E402
 from tools.qikvrt_local_model import ProposalHold, acceptance, permitted  # noqa: E402
 
@@ -291,6 +292,7 @@ Diesen PR hat das Repository selbst erzeugt: Auswahl, Vorschlag, Gegenprüfung u
 - **Abnahme:** `{task['acceptance_test']}` war auf der Basis rot und ist jetzt grün, auf einer zweiten Maschine wiederholt
 - **Regression:** {', '.join('`' + m + '`' for m in receipt['regression']) or 'keine genannt'}
 - **Geändert:** {', '.join('`' + p + '`' for p in receipt['changed'])} (dazu die erzeugten Integritätsdateien)
+- **Dauerhaft abgesichert:** `{retained.DIRECTORY}/{task['id']}.json`; der Pflichttest wiederholt die Abnahme auf jedem späteren Stand
 - **Patch SHA-256:** `{receipt['patch_sha256']}`
 - **Lauf:** {run}
 
@@ -327,7 +329,9 @@ def publish(root: Path, patch: Path, task: Mapping[str, Any], receipt: Mapping[s
     if receipt.get("state") != "VERIFIED" or receipt.get("task") != task["id"] \
             or receipt.get("patch_sha256") != hashlib.sha256(patch.read_bytes()).hexdigest():
         raise Hold("VERIFICATION_DOES_NOT_BIND_THIS_PATCH")
-    check_patch(root, patch, task)
+    changed = check_patch(root, patch, task)
+    # The acceptance outlives the task: from here on the required test repeats it on every state (#991).
+    git(root, "add", retained.write(root, retained.record(root, task, changed, receipt["patch_sha256"], run)))
     for _ in range(2):  # the manifest lists itself
         subprocess.run([sys.executable, "-B", "tools/qikvrt_integrity.py", "generate"], cwd=root, check=True,
                        stdout=subprocess.DEVNULL)
