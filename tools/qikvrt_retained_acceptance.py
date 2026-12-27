@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+"""What the repository repaired by itself stays repaired: every accepted repair keeps its acceptance.
+
+publish() of the self-development chain writes one record per task; the required test runs all of
+them on every later state (tests/test_qikvrt_retained_acceptance.py). A record names the acceptance
+and the blobs that were faulty before the repair. It holds when the acceptance is green on this
+state and still red on the faulty code, so a test that no longer finds anything does not count.
+
+Records are never changed or removed. A wrong one gets a successor: `succeeds` and `reason`, with an
+acceptance that is itself red on the predecessor's faulty code. The history of the branch decides
+whether something is missing, not the directory.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Mapping
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.qikvrt_local_model import acceptance  # noqa: E402
+
+DIRECTORY = "self_development/retained"
+SCHEMA = "qikvrt_retained_acceptance_v1"
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
+
+
+def record(root: Path, task: Mapping[str, Any], changed: list[str], patch_sha256: str, run: str) -> dict[str, Any]:
+    """For the repair about to be committed on HEAD; HEAD still holds the faulty code."""
+    return {"schema": SCHEMA, "id": task["id"], "title": task["title"], "acceptance": list(task["acceptance"][1:]),
+            "faulty": {path: git(root, "rev-parse", f"HEAD:{path}").strip() for path in changed},
+            "patch_sha256": patch_sha256, "run": run}
+
+
+def write(root: Path, entry: Mapping[str, Any]) -> str:
+    path = f"{DIRECTORY}/{entry['id']}.json"
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(json.dumps(entry, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def load(root: Path) -> dict[str, dict[str, Any]]:
+    found = {}
+    for path in sorted((root / DIRECTORY).glob("*.json")):
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        if entry.get("schema") != SCHEMA or entry.get("id") != path.stem or not entry.get("acceptance") or not entry.get("faulty"):
+            raise ValueError(f"RETAINED_RECORD_INVALID {path.name}")
+        found[path.stem] = entry
+    for entry in found.values():
+        if "succeeds" in entry and (not entry.get("reason") or entry["succeeds"] not in found
+                                    or entry["faulty"] != found[entry["succeeds"]]["faulty"]):
+            raise ValueError(f"SUCCESSOR_INVALID {entry['id']}")
+    return found
+
+
+def in_force(records: Mapping[str, Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    succeeded = {r["succeeds"] for r in records.values() if "succeeds" in r}
+    return [r for key, r in records.items() if key not in succeeded]
+
+
+def complete_history(root: Path) -> bool:
+    try:
+        return git(root, "rev-parse", "--is-shallow-repository").strip() == "false"
+    except (subprocess.CalledProcessError, OSError):
+        return False
+
+
+def lost(root: Path) -> list[str]:
+    """Every record this history ever added must still be there, byte for byte."""
+    out = []
+    names = git(root, "log", "--full-history", "--diff-filter=A", "--format=", "--name-only", "HEAD", "--", DIRECTORY).split("\n")
+    for path in sorted({n for n in names if n.endswith(".json")}):
+        first = git(root, "log", "--full-history", "--diff-filter=A", "--format=%H", "HEAD", "--", path).split()[-1]
+        if not (root / path).is_file():
+            out.append(f"REMOVED {path}")
+        elif git(root, "hash-object", path).strip() != git(root, "rev-parse", f"{first}:{path}").strip():
+            out.append(f"CHANGED {path}")
+    return out
+
+
+def regressed(root: Path, entry: Mapping[str, Any]) -> str:
+    green, output = acceptance(root, [sys.executable, *entry["acceptance"]])
+    return "" if green else f"{entry['id']} is lost again: {output.strip()[-400:]}"
+
+
+def blind(root: Path, entries: list[Mapping[str, Any]]) -> list[str]:
+    """Which acceptances no longer notice the fault they were accepted for?"""
+    out = []
+    with tempfile.TemporaryDirectory() as directory:
+        copy = Path(directory) / "copy"
+        git(root, "worktree", "add", "-q", "--detach", str(copy), "HEAD")
+        try:
+            for entry in entries:
+                for path, blob in entry["faulty"].items():
+                    (copy / path).write_bytes(subprocess.run(["git", "-C", str(root), "cat-file", "blob", blob], check=True,
+                                                             capture_output=True).stdout)
+                for name in {a for a in entry["acceptance"] if a.endswith(".py")}:     # the test as it is here, committed or not
+                    (copy / name).write_bytes((root / name).read_bytes())
+                if acceptance(copy, [sys.executable, *entry["acceptance"]])[0]:
+                    out.append(f"{entry['id']} is green on the faulty code")
+                git(copy, "checkout", "-q", "--", *entry["faulty"])
+        finally:
+            git(root, "worktree", "remove", "--force", str(copy))
+    return out
