@@ -93,6 +93,13 @@ class Ratchet(unittest.TestCase):
         self.commit({})
         self.assertEqual(retained.lost(self.root), ["REMOVED self_development/retained/T.json"])
 
+    def test_the_required_test_actually_runs_this_gate(self):
+        # 27.12.2026: the Makefile named this test only in its existence check, and every named
+        # test is filtered out of REMAINING_TESTS, so `make test` never ran it (hosted log of run
+        # 52142082163). It must be run explicitly, verbosely so each result is in the hosted log.
+        recipe = (ROOT / "Makefile").read_text(encoding="utf-8").split("repository-autonomy-test:", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("-m unittest -v tests.test_qikvrt_retained_acceptance", recipe)
+
     def test_red_without_a_named_finding_is_blind(self):
         # audit 27.12.2026: an import error or bare exit on the faulty code is not detection
         self.commit({"self_development/acceptance/t.py":
