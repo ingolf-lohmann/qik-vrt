@@ -134,6 +134,7 @@
    "id": "ionos-sso-session",
    "establishes": "needs_authenticated_provider_access",
    "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "provider_federation": "HOLD_PROVIDER_FEDERATION_UNAVAILABLE (Owner 27.12.2026): login.ionos.de offers identifier then email-code or password only; no Microsoft/Google/Apple/OIDC federation exists for the IONOS customer account, so there is no federated SSO session to attach to. Per policy/QIKVRT_DIGITAL_TWIN_SSO_AUTHORITY_V1.json (browser_login_automation=NOT_AUTHORIZED_AS_SSO_SUBSTITUTE, external_ionos_sso_federation=NOT_VERIFIED, on_provider_not_federated=HOLD_PROVIDER_FEDERATION_UNAVAILABLE, manual_login_refusal=PRESERVE_OWNER_PREFERENCE_NO_WORKAROUND) a typed-identifier browser login is not an SSO substitute and is not attempted. The only authorized bridge is the API path: an IONOS DNS API key or cloud token delivered once as the GitHub secret ionos-production for qikvrt_ionos_dns.yml (R3.4, DNS readback/set) and ionos-inventory-classify. Creating that key requires an IONOS-account login and is the Owner's single step, because IONOS offers no other access; it is not a workaround.",
    "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
    "holders": [
     {
