@@ -1,19 +1,56 @@
 {
-  "qikvrt_event": "NODEMESH_INDEX_AGGREGATE_4AV1_OPEN_REGISTRY",
-  "generated_utc": "2026-07-20T14:41:02Z",
-  "run_id": "29751720021",
-  "seed_repository": "Goldkelch/qik-vrt",
-  "fixed_node_count": false,
-  "node_count": 1,
-  "active_count": 1,
-  "stale_count": 0,
-  "suspended_count": 0,
-  "revoked_count": 0,
-  "unknown_count": 0,
-  "duplicate_count": 0,
-  "nodes": [
-    {"guid":"a84f157a-cef2-4c47-bca9-8f407085bdbe","repository":"ingolf-lohmann/qik-vrt","seed_repository":"Goldkelch/qik-vrt","node_branch":"main","registry_status":"ACCEPTED","policy_status":"ACTIVE","effective_status":"ACTIVE","registry_path":"registry/nodes/a84f157a-cef2-4c47-bca9-8f407085bdbe.json","node_request_url":"https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/qikvrt-node/v2.13.4-node-r/qikvrt/runtime/onboarding/SEED_REGISTRATION_REQUEST.json","node_health_url":"https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/main/qikvrt/runtime/onboarding/NODE_HEALTH.json","node_ack_url":"https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/main/qikvrt/runtime/onboarding/SEED_ACCEPTANCE_STATUS.json","node_renewal_url":"https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/main/qikvrt/runtime/onboarding/NODE_REGISTRATION_RENEWAL.json"}
+  "active_count": 0,
+  "boundaries": {
+    "no_global_scanning": true,
+    "no_remote_mutation_without_authorization": true,
+    "no_self_propagation": true,
+    "seed_index_only_reads_authorized_known_nodes_and_queue": true,
+    "seed_writes_only_to_seed_repository": true
+  },
+  "discovery_scope": [
+    "registry/KNOWN_NODE_REQUESTS.tsv",
+    "registry/node_request_queue/*.tsv"
   ],
-  "discovery_scope": ["registry/KNOWN_NODE_REQUESTS.tsv", "registry/node_request_queue/*.tsv"],
-  "boundaries": {"seed_index_only_reads_authorized_known_nodes_and_queue": true, "seed_writes_only_to_seed_repository": true, "no_global_scanning": true, "no_self_propagation": true, "no_remote_mutation_without_authorization": true}
+  "error_count": 1,
+  "fixed_node_count": false,
+  "generated_utc": "2026-12-24T16:17:49Z",
+  "node_count": 1,
+  "nodes": [
+    {
+      "effective_status": "STALE",
+      "errors": [
+        {
+          "error": "seed acknowledgement for a84f157a-cef2-4c47-bca9-8f407085bdbe: status must equal 'ACCEPTED_BY_SEED'",
+          "source": "ack"
+        }
+      ],
+      "guid": "a84f157a-cef2-4c47-bca9-8f407085bdbe",
+      "heartbeat_ttl_minutes": 1500,
+      "node_ack_url": "https://api.github.com/repos/ingolf-lohmann/qik-vrt/contents/qikvrt/runtime/onboarding/SEED_ACCEPTANCE_STATUS.json?ref=main",
+      "node_branch": "main",
+      "node_health_url": "https://api.github.com/repos/ingolf-lohmann/qik-vrt/contents/NODE_HEALTH.json?ref=f8610b09cabe8eb35b865a73bb5ee0b3e611767b",
+      "node_renewal_url": "https://api.github.com/repos/ingolf-lohmann/qik-vrt/contents/NODE_REGISTRATION_RENEWAL.json?ref=f8610b09cabe8eb35b865a73bb5ee0b3e611767b",
+      "node_request_url": "https://raw.githubusercontent.com/ingolf-lohmann/qik-vrt/main/qikvrt/runtime/onboarding/SEED_REGISTRATION_REQUEST.json",
+      "policy_status": "ACTIVE",
+      "registry_path": "registry/nodes/a84f157a-cef2-4c47-bca9-8f407085bdbe.json",
+      "registry_status": "ACCEPTED",
+      "remote_evidence": {
+        "ack_sha256": null,
+        "health_sha256": "8ff1581f7112ceafe644aa5be62be7cc112a9e3a38517dfdca5155ad12fa3a72",
+        "lifecycle_review_state": "UNREVIEWED_TELEMETRY",
+        "lifecycle_snapshot_head": "f8610b09cabe8eb35b865a73bb5ee0b3e611767b",
+        "renewal_sha256": "450fc523b468f5fc12a34c429b68061acef0cbc124808ac0b44a90c7eeb8447c"
+      },
+      "repository": "ingolf-lohmann/qik-vrt"
+    }
+  ],
+  "qikvrt_event": "NODEMESH_INDEX_AGGREGATE_OPEN_REGISTRY",
+  "revoked_count": 0,
+  "run_id": "51623053179-1",
+  "schema": "qikvrt_nodemesh_index_v2",
+  "seed_repository": "ingolf-lohmann/qik-vrt",
+  "stale_count": 1,
+  "status": "CONTINUE",
+  "suspended_count": 0,
+  "unknown_count": 0
 }

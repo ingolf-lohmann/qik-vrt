@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+name: QIKVRT suite profile
+
+# Measures where a test module spends its time, in the CI environment
+# (Python 3.12, Node 24), before anything is moved from Python to C.
+# Started explicitly only; it reads, writes nothing and gates nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: "unittest module to profile"
+        required: false
+        default: "tests.test_self_host_temdd"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-suite-profile-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up standalone Python runtime
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Set up standalone Node runtime
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Profile the module
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          set -euo pipefail
+          [[ "$MODULE" =~ ^tests\.test_[a-z0-9_]+$ ]]
+          PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 python3 -B -m cProfile -o "$RUNNER_TEMP/prof.out" -m unittest "$MODULE" || true
+          python3 -B - "$RUNNER_TEMP/prof.out" <<'PY'
+          import pstats, sys
+          stats = pstats.Stats(sys.argv[1])
+          print("QIKVRT_PROFILE_CUMULATIVE_BEGIN"); stats.sort_stats("cumulative").print_stats(45)
+          print("QIKVRT_PROFILE_TOTTIME_BEGIN"); stats.sort_stats("tottime").print_stats(45)
+          PY

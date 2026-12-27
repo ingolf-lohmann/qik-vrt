@@ -1,0 +1,18 @@
+{
+  "schema": "qikvrt_site_bootstrap_evidence_v1",
+  "purpose": "Byte-exact copy of the native-contract site bootstrap for recovery and independent verification. Evidence only; not executed by any workflow and not a replacement for tools/bootstrap-runtime.sh.",
+  "path": "evidence/site-bootstrap/bootstrap-runtime.site-353801ec.sh",
+  "bytes": 13995,
+  "sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+  "git_blob": "2c04e4ec66e4ae133f63f5a8971d38e4391ccccd",
+  "native_pin": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+  "derivation": {
+    "authority_blob": "a324af7cab0ce869790a9164575b08a200abccda",
+    "authority_path": "tools/bootstrap-runtime.sh",
+    "authority_commit": "29d7a7127cec2479a0018f74ebce9cd5297e196b",
+    "site_diff_sha256": "72f3aff2daa106238fb4ec6e806cce3274693fafbeb4c7a25bb29f52510c37c9",
+    "site_diff_bytes": 33268
+  },
+  "known_divergence": "Removes 18 Authority functions (profile checks, toolchain hash verification, reject_symlink_chain); adds check_systemd/systemd_supported. The Authority keeps its own script.",
+  "verified_by": "Claude Mirror, sha256 and git hash-object on the reconstructed bytes, 2026-12-21"
+}
