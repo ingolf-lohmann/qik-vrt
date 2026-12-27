@@ -221,24 +221,70 @@ def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str
     return isinstance(release, Mapping) and release.get("draft") is False
 
 
-# Read-only probes, one GET each: did the outside condition an unfulfilled receipt
+# A receipt is dated when the lease returns, minutes after its handler looked.
+ANSWER_MARGIN = dt.timedelta(minutes=15)
+
+
+def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has the asked peer answered since? (Observed 27.12.2026: five bound replies at 01:36:25Z,
+    the tenth attempt at 23:24:45Z held their readback until 07:56:45Z.)
+
+    On the comment channel the original handler judges: exact author, app and query digest.
+    On the branch channel a commit newer than the receipt is enough to look again."""
+    args = item.get("runner_args") or {}
+    since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
+    channel = args.get("comment_channel")
+    if channel:
+        path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
+        fresh = control.call("GET", path)
+        if backlog.handle_peer_binding_readback(item, {
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+            return True
+    prefix = f"refs/heads/{args['channel']}/"
+    for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
+        if ref["ref"].startswith(prefix):
+            written = parse_time(control.call("GET", f"git/commits/{ref['object']['sha']}")["committer"]["date"])
+            if since < written <= now_utc():
+                return True
+    return False
+
+
+class _Once:
+    """Each path is read at most once per claim, refusals included, and never waited for."""
+
+    def __init__(self, control: Any):
+        self.api, self.seen = getattr(control, "api", control), {}
+
+    def call(self, method: str, path: str) -> Any:
+        if path not in self.seen:
+            try:
+                self.seen[path] = self.api.call(method, path)
+            except Exception as exc:
+                self.seen[path] = exc
+        if isinstance(self.seen[path], Exception):
+            raise self.seen[path]
+        return self.seen[path]
+
+
+# Read-only probes: did the outside condition an unfulfilled receipt
 # observed change since? Then the item is due at once instead of after its back-off.
 # The handler still decides; a probe only ends the waiting.
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
+    "peer_binding_readback": _peer_answered,
 }
 
 
 def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
           now: dt.datetime) -> set[str]:
-    out = set()
+    out, once = set(), _Once(control)
     for it in items:
         receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
         if (probe is None or not receipt or receipt.get("state") == "DONE"
                 or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
             continue
         try:
-            if probe(control, it, receipt):
+            if probe(once, it, receipt):
                 out.add(it["id"])
         except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
             continue

@@ -27,6 +27,10 @@ on:
   # the release event wakes the executor, and the wake probe ends that item's back-off.
   release:
     types: [published]
+  # A peer's bound reply on its declared comment channel (EXECUTION_CAPABILITIES_V1.json).
+  # The event only wakes; author, app and query digest are judged by the original handler.
+  issue_comment:
+    types: [created, edited]
   push:
     branches: [main]
     paths:
@@ -44,7 +48,7 @@ permissions:
 # A completion without work here must not displace a waiting run that has some
 # (observed 24.12.: push run 51534075638 with a new obligation was cancelled).
 concurrency:
-  group: qikvrt-backlog-executor-${{ github.repository }}${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-backlog-executor-${{ github.repository }}${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.name != 'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') || (github.event_name == 'issue_comment' && !(github.event.issue.number == 765 && github.event.comment.user.id == 371222110 && contains(github.event.comment.body, 'qikvrt_capability_reply_v1')))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -57,7 +61,8 @@ jobs:
     # no executor run), so the replay tick is the clock's own completion.
     # Other watchdog completions are no-ops here (95 idle runs in 6 h).
     if: >-
-      github.event_name != 'workflow_run'
+      (github.event_name != 'workflow_run' && github.event_name != 'issue_comment')
+      || (github.event_name == 'issue_comment' && github.event.issue.number == 765 && github.event.comment.user.id == 371222110 && contains(github.event.comment.body, 'qikvrt_capability_reply_v1'))
       || github.event.workflow_run.name == 'QIKVRT watchdog periodic wakeup'
       || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-24.04

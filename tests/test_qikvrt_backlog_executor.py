@@ -279,10 +279,11 @@ class Wiring(unittest.TestCase):
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
-        self.assertIn("${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name != "
-                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') "
-                      "&& format('-noop-{0}', github.run_id) || '' }}", wf)
-        self.assertIn("github.event_name != 'workflow_run'\n", jobs["claim"])
+        self.assertIn("${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.name != "
+                      "'QIKVRT watchdog periodic wakeup' && github.event.workflow_run.event != 'workflow_dispatch') || (github.event_name == 'issue_comment' && !("
+                      "github.event.issue.number == 765 && github.event.comment.user.id == 371222110 "
+                      "&& contains(github.event.comment.body, 'qikvrt_capability_reply_v1')))) && format('-noop-{0}', github.run_id) || '' }}", wf)
+        self.assertIn("(github.event_name != 'workflow_run' && github.event_name != 'issue_comment')\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]
         self.assertIn("if: ${{ !cancelled() && steps.release.outputs.successor == 'true' }}", successor)
         self.assertEqual(wf.count("/dispatches"), 3)  # the sentinel, its replacement and the successor

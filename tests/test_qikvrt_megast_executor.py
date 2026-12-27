@@ -828,8 +828,6 @@ class SiteRouteBranch(unittest.TestCase):
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ExternalChangeWake(unittest.TestCase):
@@ -846,7 +844,7 @@ class ExternalChangeWake(unittest.TestCase):
     def receipt(self, it, **findings):
         return {"REL1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "REL1", "state": "ATTEMPTED",
                          "cause": "RELEASE_NOT_PUBLISHED", "item_digest": M.backlog.item_digest(it),
-                         "attempts": 2, "observed_at": "2026-12-26T07:41:29Z",
+                         "attempts": 8, "observed_at": "2026-12-26T07:41:29Z",
                          "findings": {"tag": self.TAG, "published": False, **findings}}}
 
     class Api:
@@ -884,7 +882,7 @@ class ExternalChangeWake(unittest.TestCase):
         done = self.receipt(it); done["REL1"]["state"] = "DONE"
         stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
         seen_published = self.receipt(it, published=True)
-        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:41:29
+        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:49:29
         for receipts, now in ((done, self.NOW), (stale, self.NOW), (seen_published, self.NOW), (self.receipt(it), late)):
             self.assertEqual(M.woken(api, [it], receipts, now), set())
         self.assertEqual(api.paths, [])
@@ -898,3 +896,85 @@ class ExternalChangeWake(unittest.TestCase):
     def test_the_release_event_wakes_the_executor(self):
         wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
         self.assertIn("  release:\n    types: [published]\n", wf)
+
+
+class PeerAnswerWake(unittest.TestCase):
+    """27.12.2026: five bound replies arrived at 01:36:25Z; the back-off held their readback until 07:56:45Z."""
+
+    NOW = dt.datetime(2026, 12, 27, 2, 0, tzinfo=dt.timezone.utc)
+
+    def question(self, **more):
+        args = {"binding": "b", "peer": "codex", "channel": "communication/codex", "query_sha256": "q1",
+                "comment_channel": {"issue": 765, "user_id": 7, "app": "peer-app"}, **more}
+        return item("Q:b:codex", runner_handler="peer_binding_readback", runner_args=args)
+
+    def receipts(self, it):
+        return {it["id"]: {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED",
+                           "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "item_digest": M.backlog.item_digest(it),
+                           "attempts": 10, "observed_at": "2026-12-26T23:24:45Z", "findings": {}}}
+
+    def comment(self, user=7, app="peer-app", **reply):
+        body = {"schema": M.backlog.REPLY_SCHEMA, "binding": "b", "peer": "codex", "query_sha256": "q1",
+                "holds": False, "can_execute_in_place": False, **reply}
+        return {"id": 1, "user": {"id": user}, "performed_via_github_app": {"slug": app},
+                "updated_at": "2026-12-27T01:36:25Z", "body": "```json\n" + json.dumps(body) + "\n```"}
+
+    class Api:
+        def __init__(self, comments=(), commit="2026-11-01T00:00:00Z", fail=False):
+            self.comments, self.commit, self.fail, self.paths = list(comments), commit, fail, []
+
+        def call(self, method, path, body=None):
+            self.paths.append(path)
+            if self.fail:
+                raise RuntimeError(f"REST {method} {path}: 403; no automatic retry")
+            if path.startswith("issues/"):
+                return self.comments
+            if path.startswith("git/matching-refs/"):
+                return [{"ref": "refs/heads/communication/codex/x", "object": {"sha": "c"}},
+                        {"ref": "refs/heads/communication/codex-other", "object": {"sha": "foreign"}}]
+            assert path == "git/commits/c", path
+            return {"committer": {"date": self.commit}}
+
+    def test_a_bound_reply_ends_the_backoff(self):
+        it = self.question(); receipts = self.receipts(it)
+        self.assertEqual(M.ready_items([it], receipts, self.NOW), [])
+        api = self.Api([self.comment()])
+        wake = M.woken(api, [it], receipts, self.NOW)
+        self.assertEqual(wake, {it["id"]})
+        self.assertEqual(api.paths, ["issues/765/comments?since=2026-12-26T23:09:45Z&per_page=100"])
+        self.assertEqual([r["id"] for r in M.ready_items([it], receipts, self.NOW, woken=wake)], [it["id"]])
+
+    def test_a_foreign_or_unbound_reply_keeps_it(self):
+        it = self.question()
+        for wrong in ({"user": 8}, {"app": "other"}, {"query_sha256": "q2"}, {"binding": "c"}, {"holds": "no"}):
+            self.assertEqual(M.woken(self.Api([self.comment(**wrong)]), [it], self.receipts(it), self.NOW), set(), wrong)
+
+    def test_a_new_commit_on_the_peers_branch_channel_ends_it(self):
+        it = self.question()
+        self.assertEqual(M.woken(self.Api(commit="2026-12-27T01:00:00Z"), [it], self.receipts(it), self.NOW), {it["id"]})
+        self.assertEqual(M.woken(self.Api(commit="2099-01-01T00:00:00Z"), [it], self.receipts(it), self.NOW), set())
+
+    def test_many_questions_share_their_reads_and_a_refusal_is_not_repeated(self):
+        items = [self.question(binding=name) for name in "abcde"]
+        for n, it in enumerate(items):
+            it["id"] = f"Q:{n}"
+        receipts = {k: v for it in items for k, v in self.receipts(it).items()}
+        for api, reads in ((self.Api(), 3), (self.Api(fail=True), 1)):
+            self.assertEqual(M.woken(api, items, receipts, self.NOW), set())
+            self.assertEqual(len(api.paths), reads)
+
+    def test_the_reply_event_wakes_only_for_the_declared_channel(self):
+        wf = (M.ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
+                    json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
+                    for h in b["holders"] if h.get("comment_channel")}
+        self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
+        channel = json.loads(channels.pop())
+        condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
+                     f"{channel['user_id']} && contains(github.event.comment.body, '{M.backlog.REPLY_SCHEMA}')")
+        self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
+        self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
+
+
+if __name__ == "__main__":
+    unittest.main()
