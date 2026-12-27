@@ -28,6 +28,15 @@ from tools.qikvrt_local_model import acceptance  # noqa: E402
 
 DIRECTORY = "self_development/retained"
 SCHEMA = "qikvrt_retained_acceptance_v1"
+# The gate that keeps repairs from being lost must itself survive its own loss: its verifier
+# and the required test that runs it must stay present. The Makefile also names the test
+# explicitly, so dropping it breaks the build instead of silently skipping the wildcard.
+SELF = ("tools/qikvrt_retained_acceptance.py", "tests/test_qikvrt_retained_acceptance.py")
+
+
+def unprotected(root: Path) -> list[str]:
+    """The verifier and its required test, both added in this history, must still be present."""
+    return [f"REMOVED {path}" for path in SELF if not (root / path).is_file()]
 
 
 def git(root: Path, *args: str) -> str:
@@ -59,6 +68,15 @@ def load(root: Path) -> dict[str, dict[str, Any]]:
         if "succeeds" in entry and (not entry.get("reason") or entry["succeeds"] not in found
                                     or entry["faulty"] != found[entry["succeeds"]]["faulty"]):
             raise ValueError(f"SUCCESSOR_INVALID {entry['id']}")
+    for start in found:
+        chain, cur = [], start
+        while cur in found and "succeeds" in found[cur]:
+            # a cycle would put every member of the loop into `succeeded`, so in_force()
+            # would silently drop them all; a succession chain must terminate.
+            if cur in chain:
+                raise ValueError(f"SUCCESSOR_CYCLE {start}")
+            chain.append(cur)
+            cur = found[cur]["succeeds"]
     return found
 
 
@@ -105,6 +123,11 @@ def blind(root: Path, entries: list[Mapping[str, Any]]) -> list[str]:
                                                              capture_output=True).stdout)
                 for name in {a for a in entry["acceptance"] if a.endswith(".py")}:     # the test as it is here, committed or not
                     (copy / name).write_bytes((root / name).read_bytes())
+                # Audit 27.12.2026 gap 2: a red result is taken as fault detection. A foreign
+                # execution error cannot be told apart from genuine detection by a simple
+                # heuristic, because a real acceptance may detect its fault by the faulty code
+                # itself raising (record D6). Closing this needs the acceptance to declare its
+                # expected failure mode; left as a deliberate open item, not a silent one.
                 if acceptance(copy, [sys.executable, *entry["acceptance"]])[0]:
                     out.append(f"{entry['id']} is green on the faulty code")
                 git(copy, "checkout", "-q", "--", *entry["faulty"])
