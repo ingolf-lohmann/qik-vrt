@@ -43,6 +43,24 @@ Ein ausdrücklicher Start von Hand wird immer zugelassen. Ist das Kontingent nic
 **Befund vom 2026-12-24:** Der kostenlose Endpunkt `rate_limit` meldete 2900 freie Aufrufe, während GitHub dreieinhalb
 Minuten lang ablehnte. Der Regler ließ deshalb weiter zu. Seitdem misst er an einem echten Aufruf.
 
+## 2a. Verbrauch je Lauf (gemessen am 27.12.2026)
+
+Der Regler verteilt das Kontingent, er spart nichts. Gemessen wurde lesend mit einem Zähler vor jeder Abfrage; Schreibzugriffe waren gesperrt. Übersprungene Läufe kosten keine Abfrage.
+
+| Werkzeug | Abfragen je Lauf vorher | nachher |
+|---|---|---|
+| Synchronisierung der PRs (`qikvrt_pr_sync.py`) | 104 lesend, 11 abgelehnte Schreibversuche | 13 |
+| Issue-Agent-Abschluss | 30 | 4 |
+| Watchdog, Beobachtung | 24 | unverändert |
+| Promotion, Suche | 5 | unverändert |
+| Automatischer Merge ohne reifen PR | 4 | unverändert |
+| Selbstentwicklung, Auswahl neuer Arbeit | bis 121, nur nach Uhr oder Merge | unverändert |
+| Prüfautomat ohne PR-Nummer, von der Synchronisierung gestartet | 500 bis 700 (hochgerechnet aus 97 für 22 PRs) | 2, mit Nummer |
+
+**Hauptursache war eine Schleife:** Jede Bewegung von `main` zog dieselben veralteten PRs nacheinander nach, jeden mit voller CI; jede beendete CI weckte die nächste Synchronisierung und alle übrigen Verbraucher; der nächste Merge machte alles wieder veraltet. Vom 26.12., 12:00 UTC bis 23:15 UTC waren das 81 gestartete CI-Läufe, über 50 davon für fünf PRs, #722 allein 14-mal. Drei der fünf (#568, #722, #890) darf der automatische Merge gar nicht mergen.
+
+**Seitdem:** Neben einem PR, der auf aktuellem Stand geprüft wird und landen kann, wird kein weiterer nachgezogen (höchstens zwei Stunden lang). Was eine Einzelfreigabe braucht, wird nur nachgezogen, wenn es in der Schlange steht. Ein nachgezogener und rot geprüfter PR ruht 24 Stunden oder bis sein Autor ihn ändert.
+
 ## 3. Warum nichts verloren geht
 
 Die geregelten Workflows leiten ihre Arbeit aus dem dauerhaften Zustand des Repositorys ab, nicht aus dem Ereignis.
