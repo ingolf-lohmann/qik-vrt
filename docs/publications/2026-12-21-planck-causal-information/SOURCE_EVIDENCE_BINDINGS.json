@@ -1,0 +1,114 @@
+{
+  "schema": "qikvrt_source_evidence_bindings_v1",
+  "sources": [
+    {
+      "id": "vorrang",
+      "locator": "https://doi.org/10.5281/zenodo.22955727",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "ontologie",
+      "locator": "https://doi.org/10.5281/zenodo.21804399",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "reverse",
+      "locator": "https://doi.org/10.5281/zenodo.21582781",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "qik",
+      "locator": "https://doi.org/10.5281/zenodo.22907018",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "mandelbrot",
+      "locator": "https://doi.org/10.5281/zenodo.21482023",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "h5",
+      "locator": "https://doi.org/10.5281/zenodo.22527889",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "tick",
+      "locator": "https://doi.org/10.5281/zenodo.22283396",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "zeit",
+      "locator": "https://doi.org/10.5281/zenodo.22216916",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "roundtrip",
+      "locator": "https://doi.org/10.5281/zenodo.21888130",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "wirkraum",
+      "locator": "https://doi.org/10.5281/zenodo.21983644",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "speicher",
+      "locator": "https://doi.org/10.5281/zenodo.21711193",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "charta",
+      "locator": "https://doi.org/10.5281/zenodo.21515074",
+      "access": "Zenodo-Trefferliste gelesen 2026-12-21; Volltext nicht vollständig geprüft"
+    },
+    {
+      "id": "qce",
+      "locator": "docs/publications/2026-08-05-qik-vrt-quantum-causal-emergence/QIK-VRT_QCE_Fachartikel_DE_2026-08-05.md",
+      "access": "Repository-Text gelesen"
+    },
+    {
+      "id": "nobel",
+      "locator": "https://www.nobelprize.org/prizes/physics/2026/press-release/",
+      "access": "Suchauszug gelesen"
+    },
+    {
+      "id": "icecube26",
+      "locator": "https://arxiv.org/abs/2610.14144",
+      "access": "Zusammenfassung gelesen"
+    },
+    {
+      "id": "icecube22",
+      "locator": "https://doi.org/10.1038/s41567-022-01762-1",
+      "access": "Auszug gelesen"
+    },
+    {
+      "id": "perlman",
+      "locator": "https://arxiv.org/abs/1607.08551",
+      "access": "Zusammenfassung gelesen"
+    },
+    {
+      "id": "mr",
+      "locator": "https://arxiv.org/abs/gr-qc/0212074",
+      "access": "Auszug gelesen"
+    },
+    {
+      "id": "lloyd",
+      "locator": "https://arxiv.org/abs/quant-ph/9908043",
+      "access": "Auszug gelesen"
+    }
+  ],
+  "not_retrieved": [
+    "heisenberg",
+    "landauer",
+    "bekenstein73",
+    "ml",
+    "bousso",
+    "hossenfelder",
+    "malament",
+    "bombelli",
+    "jacobson",
+    "leibniz",
+    "weizsaecker",
+    "wheeler"
+  ]
+}

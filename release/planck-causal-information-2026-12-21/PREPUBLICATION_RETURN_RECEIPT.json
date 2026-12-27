@@ -1,0 +1,32 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-planck-causal-information-20261221-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2026-12-21-planck-causal-information/QIK-VRT_Planck_Kausale_Information_DE_2026-12-21.pdf",
+      "bytes": 89642,
+      "sha256": "23a726566aa682c6f3c30e70ce0d4b76722a6212ee454eadeec345588457f64d",
+      "git_blob_sha1": "bffa8a4de051bcfc5adceecc5ebb623f5616d788"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation: exact PDF sent as file card. The time is the creation time of pull request 779, made immediately before the file was sent; the transport time itself was not measured. The Owner answered after reading.",
+    "returned_at": "2026-12-21T17:55:26+00:00",
+    "visible_change_notice_returned": false
+  }
+}
