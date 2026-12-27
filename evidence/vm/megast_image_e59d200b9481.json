@@ -54,12 +54,27 @@
   ]
  },
  "not_proven": [
-  "import and boot in Oracle VirtualBox itself (OVA built to the OVF 1.0 VirtualBox profile, not imported here)",
+  "boot of the exact delivered OVA file (e59d200b) in VirtualBox: CI booted an OVA built by the same script from the PR merge commit",
   "bit-for-bit reproducibility (mmdebstrap takes current noble packages; versions recorded in the SBOM)",
   "intrinsic continuation of obligations inside the VM: the image runs the Transputer journal, not yet the Mega ST executor loop",
   "EAP/EMP acceptance",
   "publication of the image (release creation is refused for this session)"
  ],
  "effect_ack_done": false,
- "done": false
+ "done": false,
+ "virtualbox_qualification": {
+  "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52144650757",
+  "runner": "ubuntu-24.04 (kernel 7.0.0-1020-azure), KVM unloaded",
+  "virtualbox": "7.2.24r175303",
+  "built_from": "PR merge commit 7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1, tree 96c356033a7028ece94899d47d30b6ea1cd150a1 (pull_request checkout)",
+  "method": "VBoxManage import of the OVA built in the same run, two headless boots with ACPI shutdown between, serial port to file",
+  "readiness": [
+   "QIKVRT_PRIOR_JOURNALS=8809f7fd7e064297b7242f70cb35eeca:1",
+   "QIKVRT_READINESS=PASS head=7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1 tree=96c356033a7028ece94899d47d30b6ea1cd150a1 last_event=64d9ca70707e43429cfc062e8046c490 1",
+   "QIKVRT_PRIOR_JOURNALS=8809f7fd7e064297b7242f70cb35eeca:1 eb6c966047924b48b7e05eb2070715c9:1",
+   "QIKVRT_READINESS=PASS head=7ce60e0b0c3e3f21b8db45ffaf5e92895558a1f1 tree=96c356033a7028ece94899d47d30b6ea1cd150a1 last_event=a7f663e32685429b978a1f3ad19e725e 1"
+  ],
+  "local_import_of_delivered_ova": "the delivered OVA (from e59d200b) was imported by VirtualBox 7.0.16 in the building container ('Successfully imported the appliance'); starting it there was impossible without the vboxdrv kernel module",
+  "open_observation": "in QEMU and VirtualBox alike the first boot already lists one prior journal with one event; its origin is not yet explained"
+ }
 }

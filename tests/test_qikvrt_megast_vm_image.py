@@ -27,7 +27,9 @@ class MegaStImage(unittest.TestCase):
         q = EVIDENCE["qualification"]
         for boot in ("boot_1", "boot_2"):
             self.assertTrue(any(line.startswith("QIKVRT_READINESS=PASS head=e59d200b") for line in q[boot]))
-        self.assertIn("import and boot in Oracle VirtualBox", " ".join(EVIDENCE["not_proven"]))
+        vbox = EVIDENCE["virtualbox_qualification"]
+        self.assertTrue(vbox["virtualbox"].startswith("7."))
+        self.assertEqual(sum(line.startswith("QIKVRT_READINESS=PASS") for line in vbox["readiness"]), 2)
         self.assertIs(EVIDENCE["done"], False)
 
     def test_virtualbox_itself_boots_the_image_twice(self):
