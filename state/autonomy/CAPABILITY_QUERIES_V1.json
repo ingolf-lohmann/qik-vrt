@@ -226,5 +226,43 @@
     "app": "chatgpt-codex-connector"
    }
   }
+ ],
+ "operations": [
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "S1",
+   "binding": "openai-site-project",
+   "peer": "codex",
+   "operation": "read the custom-domain record of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa) as its owner, read-only; an empty record type is an empty list, never omitted",
+   "result_fields": [
+    "domain",
+    "provider_status",
+    "ssl_status",
+    "required_a",
+    "required_aaaa",
+    "required_txt",
+    "observed_at"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "query_sha256": "76ef7a70ec1387ec8bcd1797a9710fe011d60d9a38bad2a953123351346ddc52"
+  }
  ]
 }
