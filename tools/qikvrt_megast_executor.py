@@ -459,7 +459,19 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
              and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
-    return sorted(ready, key=backlog.selector._rank)[:limit]
+    return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
+
+
+def fairness(item: Mapping[str, Any], receipts: Mapping[str, Any], wake: set[str]) -> tuple:
+    """Progress invariant (Owner 27.12.2026): Blocked(o) never implies Blocked(Mega ST).
+
+    Untried items (no receipt, or one for another digest) and woken ones come first, by rank. A
+    retry of an unfulfilled receipt follows, the longest-waiting first, so no number of due retries
+    can hold a ready item back, and across windows every retry reaches the front in turn."""
+    receipt = receipts.get(item["id"])
+    retry = (receipt is not None and receipt.get("item_digest") == backlog.item_digest(item)
+             and item["id"] not in wake)
+    return (retry, receipt["observed_at"] if retry else "", backlog.selector._rank(item))
 
 
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,

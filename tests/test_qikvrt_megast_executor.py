@@ -1115,5 +1115,72 @@ class PeerOperation(unittest.TestCase):
             self.assertIn(f"Q:{name}:original-linux-user-session", state["queries"])
 
 
+
+class ProgressInvariant(unittest.TestCase):
+    """Owner 27.12.2026: a blocked obligation never holds the Mega ST -- through claim() itself."""
+
+    def setUp(self):
+        self.control = Memory()
+
+    def state(self, receipts):
+        self.control.ref = self.control.store({"schema": M.SCHEMA, "epoch": 70, "phase": "OPEN", "failures": 0,
+                                               "receipts": receipts}, None)
+
+    @staticmethod
+    def attempted(it, at, attempts=1):
+        return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}}
+
+    def claim(self, items, now):
+        with patch.object(M, "woken", return_value=set()):
+            return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
+
+    def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        fresh = item("Z", priority=999)
+        self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        plan = self.claim(blocked + [fresh], T0)
+        self.assertTrue(plan["work"])
+        self.assertIn("Z", plan["items"])
+        self.assertEqual(len(plan["items"]), B.MAX_ITEMS_PER_RUN)
+
+    def test_retries_take_turns_across_windows(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        old = T0 - dt.timedelta(days=30)
+        receipts = {it["id"]: self.attempted(it, old + dt.timedelta(minutes=i)) for i, it in enumerate(blocked)}
+        # the low-priority ones waited longest: they come first now
+        receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
+        self.state(receipts)
+        plan = self.claim(blocked, T0)
+        self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
+        self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
+
+    def test_a_retry_not_yet_due_stays_held_and_never_counts_as_done(self):
+        held = item("H")
+        self.state({"H": self.attempted(held, T0)})
+        plan = self.claim([held, item("W", priority=5)], T0)
+        self.assertEqual(list(plan["items"]), ["W"])
+        self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
+        late = item("W", priority=999)
+        old = T0 - dt.timedelta(days=30)
+        self.state({it["id"]: self.attempted(it, old) for it in blocked + [late]})
+        with patch.object(M, "woken", return_value={"W"}):
+            plan = M.claim(self.control, blocked + [late], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertIn("W", plan["items"])
+
+    def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
+        a, c = item("A"), item("C", priority=0, blocked_by=["A"])
+        self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
+        plan = self.claim([a, c], T0)
+        self.assertEqual(list(plan["items"]), ["A"])
+
+    def test_the_lease_still_admits_one_owner(self):
+        self.state({})
+        self.claim([item("A")], T0)
+        self.assertEqual(self.claim([item("B")], T0)["reason"], "ACTIVE_LEASE")
+
 if __name__ == "__main__":
     unittest.main()
