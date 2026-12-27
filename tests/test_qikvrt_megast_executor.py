@@ -822,9 +822,11 @@ class SiteRouteBranch(unittest.TestCase):
             r["id"] for r in M.ready_items([i for i in items if i["id"] == "S2"], {}, self.NOW)])
         idle = M.classify_idle(items, done, self.NOW)
         rows = {o["id"]: o for o in idle["obligations"]}
-        self.assertEqual(rows["S1"]["carrier_class"], "INTRINSIC_RECOVERABLE")
+        self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
+        self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1")
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
-        self.assertIn("Q:openai-site-project:codex", [p["id"] for p in idle["proposed_recovery"]])
+        self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
 
 
@@ -974,6 +976,49 @@ class PeerAnswerWake(unittest.TestCase):
                      f"{channel['user_id']} && contains(github.event.comment.body, '{M.backlog.REPLY_SCHEMA}')")
         self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
+
+
+class PeerOperation(unittest.TestCase):
+    """27.12.2026: codex holds the site binding, but nothing asked it to run S1."""
+
+    def setUp(self):
+        self.items = M.backlog.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))
+        self.s1 = next(i for i in self.items if i["id"] == "S1")
+        self.args = self.s1["runner_args"]
+
+    def read(self, **change):
+        reply = {"schema": M.backlog.REPLY_SCHEMA, "binding": self.args["binding"], "peer": "codex",
+                 "query_sha256": self.args["query_sha256"], "holds": True, "can_execute_in_place": True,
+                 "evidence": "e", "result": {f: [] for f in self.args["fields"]}, **change}
+        channel = self.args["comment_channel"]
+        comment = {"id": 5, "user": {"id": channel["user_id"]}, "performed_via_github_app": {"slug": channel["app"]},
+                   "body": "```json\n" + json.dumps(reply) + "\n```"}
+        return M.backlog.handle_peer_binding_readback(self.s1, {
+            "repository": "o/r", "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+
+    def test_the_published_request_and_the_awaited_digest_are_the_same(self):
+        request = next(r for r in M.backlog.operation_requests(self.items) if r["id"] == "S1")
+        self.assertEqual(request["query_sha256"], self.args["query_sha256"])
+        self.assertIn(request, json.loads(M.QUERIES_PATH.read_text())["operations"])
+        self.assertEqual(M.QUERIES_PATH.read_text(), M.queries_document())
+
+    def test_only_a_complete_result_of_the_holder_counts(self):
+        out = self.read()
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "PEER_REPORTED_RESULT"))
+        self.assertEqual(set(out["findings"]["result"]), set(self.args["fields"]))
+        short = {f: [] for f in self.args["fields"][1:]}
+        for wrong in ({"result": None}, {"result": short}, {"holds": False}, {"can_execute_in_place": False},
+                      {"query_sha256": "0" * 64}, {"result": {f: "x" * 4000 for f in self.args["fields"]}}):
+            self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
+
+    def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
+        nodes = M.load_nodes()
+        for name in ("linux-host-mtls", "ionos-dns-api-key"):
+            binding = next(b for b in M.load_bindings() if b["id"] == name)
+            no = {f"Q:{name}:codex": {"state": "DONE", "item_digest": M.backlog.item_digest(
+                M.backlog.recovery_item(binding, binding["holders"][1])), "findings": {"holds": False, "can_execute_in_place": False}}}
+            state = M.binding_state(binding, nodes, no)
+            self.assertEqual((state["system_wide"], state["unaskable"]), ("UNKNOWN_SYSTEM_WIDE", ["original-linux-user-session"]))
 
 
 if __name__ == "__main__":

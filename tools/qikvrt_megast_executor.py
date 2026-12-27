@@ -319,7 +319,9 @@ def queries_document(path: Path | None = None) -> str:
     return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
                        "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
                        "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
-                       "queries": backlog.capability_queries(registry)}, indent=1, ensure_ascii=False) + "\n"
+                       "queries": backlog.capability_queries(registry),
+                       "operations": backlog.operation_requests(
+                           backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json")))}, indent=1, ensure_ascii=False) + "\n"
 
 
 BINDING_STATES = ("UNAVAILABLE_LOCALLY", "UNKNOWN_SYSTEM_WIDE", "AVAILABLE_ON_AUTHORIZED_PEER",
