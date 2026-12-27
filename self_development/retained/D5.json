@@ -1,0 +1,14 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/d5_inventory_while_runs_start.py"
+ ],
+ "faulty": {
+  "tools/qikvrt_reflexive_repository_watchdog.py": "e1bffc127b9492bf7f8318ade623306d3854f468"
+ },
+ "id": "D5",
+ "patch_sha256": "4d210fd43177b653c7bc993fa6a2fd63762c5b79f961ff1cdb8efe38818fca40",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51803294730",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "runs that start during the readback no longer invalidate the watchdog's inventory"
+}
