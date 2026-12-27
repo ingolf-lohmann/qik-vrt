@@ -1,0 +1,66 @@
+{
+  "schema": "qikvrt_s1_production_manifest_search_v1",
+  "recorded_at": "2026-12-28",
+  "recorded_by": "Claude session, read-only search",
+  "sought": {
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "reported_files": 253
+  },
+  "state": "NOT_REPRODUCED_IN_THE_SEARCHED_SCOPE",
+  "global_nonexistence": "NOT_PROVEN",
+  "report_to_be_reproduced": {
+    "claim": "manifest and 253 production files found byte-exact",
+    "reported_for": "2026-12-27T11:50+01:00",
+    "known_to_this_session_from": "Owner message of 2026-12-28T00:11+01:00",
+    "archive_named": null,
+    "receipt_found": false
+  },
+  "observed_live": {
+    "at": "2026-12-28",
+    "url": "https://qikvrt-scheibenhard.ingolf-lohmann.chatgpt.site/api/mesh/terminal/native/bootstrap",
+    "revision": "2026-12-17.6",
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "script_sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+    "script_bytes_equal_to_repository_copy": true,
+    "package_served": "NO, /MANIFEST.json and /runtime/self-host/MANIFEST.json answer 404"
+  },
+  "searched": [
+    {
+      "scope": "git history of runtime/self-host/PACKAGE.json over all branch, pull request and qikvrt refs",
+      "versions": 37,
+      "largest_file_list": 199,
+      "hits": 0
+    },
+    {
+      "scope": "git history of tools/qikvrt_self_host_provider.py and tools/qikvrt_self_host.py over the same refs, text recovery_readback",
+      "versions": 70,
+      "hits": 0
+    },
+    {
+      "scope": "comments of this repository since 2026-12-24, text 94b1638e and 253",
+      "hits": "mentions of the pin only, no bytes and no receipt of the reported finding"
+    },
+    {
+      "scope": "Owner's OneDrive, search by full hash",
+      "hits": "two receipts of 2026-12-18 that classify the pin as an unredeemed target value; no bytes"
+    },
+    {
+      "scope": "Owner's OneDrive, files changed since 2026-12-26",
+      "hits": "recovery readback of 2026-12-26 only; it does not name the manifest"
+    },
+    {
+      "scope": "packages 64822d5f (manifest 4dc167ee, 223 files) and f9ce85ab (199 files)",
+      "hits": 0
+    }
+  ],
+  "not_searched": [
+    "contents of ZIP files and binary segments in OneDrive, which the connector does not hand out",
+    "files of the ChatGPT library",
+    "the original host",
+    "blobs in git outside the named paths"
+  ],
+  "next": "The node that made the finding names archive, inner path and archive SHA-256, or stores MANIFEST.json where this repository can read it.",
+  "site_pin_changed": false,
+  "production_verified": false,
+  "effect_ack_done": false
+}

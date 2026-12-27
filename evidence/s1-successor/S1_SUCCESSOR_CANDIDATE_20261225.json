@@ -56,7 +56,29 @@
     "host_binding_state": "HOLD_PROTECTED_INPUT_DELIVERY, same CI run",
     "native_ledger": "catch-up from the original journal is a separate duty"
   },
-  "durability": "All package files are reproducible from source_head. The dependency image is the release asset named in runtime/self-host/CONTAINER_CARRIER.json. The built image itself expires with the CI artifact.",
+  "durability": "All package files are reproducible from source_head. The dependency image is the release asset named in runtime/self-host/CONTAINER_CARRIER.json. The CI artifact expires on 2027-01-24; durable_backup_20261228 restores every file in it, including the built image.",
   "production_verified": false,
-  "effect_ack_done": false
+  "effect_ack_done": false,
+  "owner_condition_20261228": {
+    "sent_at": "2026-12-28T00:11+01:00",
+    "source": "message sent by the Owner in the Claude session",
+    "rule": "The site pin 94b1638e is not changed unless the original production state is shown to be unrecoverable and the successor is fully qualified for production. Integrity alone gives no production admission.",
+    "effect_on_owner_decision": "Narrows the consent of 2026-12-25T17:35+01:00; REUSE_BEFORE_CREATE.",
+    "pin_change_allowed_now": false
+  },
+  "durable_backup_20261228": {
+    "where": "existing private OneDrive archive of the Owner, folder of the 64822d5f segments",
+    "name": "QIKVRT_S1_Replacement_f9ce85ab_Backup_20261228.json",
+    "bytes": 3847098,
+    "sha256": "7038dc5e3d6bfa6a2bbed456bde20e0872fd9d7a7f861c7f5c38e6b4edb498f0",
+    "provider_readback_equal": true,
+    "restore": "The file contains restore.py. It needs the release asset qikvrt-pr494-successor-64822d5f.zip.",
+    "restore_test": {
+      "files": 215,
+      "mismatches": 0,
+      "image_oci_tar_sha256": "bfe6abcc8fe61d1454ede04195edc682c79b4f2be41aa72ef8e35bb54de4fc81",
+      "where": "Claude session container"
+    },
+    "limit": "The outer artifact ZIP d967997d is not reproduced, only every file in it."
+  }
 }
