@@ -27,7 +27,15 @@ GitHub hält die Testläufe von PRs an, die ein Workflow eröffnet, bis ein Mens
 
 Stattdessen prüft das Tor den Test selbst: Es meldet für **jede** Grundlage, auch für eine Einzelfreigabe, nur dann Erfolg, wenn `test` von GitHub Actions am exakten Head erfolgreich beendet ist. Das Ruleset verlangt weiter den Status des Tors, den aktuellen Stand und den Verzicht auf Force-Push, und es hat keine Ausnahme. Der getrennte Eintrag `test` entfällt (Fassung `gate-observed-test-v5`). Das ändert nur der Owner, einmal, in den Einstellungen des Rulesets. Bis dahin lehnt GitHub den Merge der eigenen PRs ab.
 
+Was `test` umfasst (seit 26.12.2026): jedes Modul unter `tests/`. Module, die kein Ziel im `Makefile` nennt, nimmt `repository-autonomy-test` von selbst auf. Acht Ausnahmen (`OWN_WORKFLOW_TESTS`) laufen in eigenen Workflows, weil sie xml2rfc, Node 24 mit Python 3.12 oder mehrere Minuten brauchen. Vorher fehlten 65 Module, darunter die dieses Ausführers. Der C-Kern läuft in jedem Durchgang mit 7.864.387 Prüfungen (`tests/test_effect_ack_core.sh`).
+
 Grenzen: Das Vertrauen liegt damit beim Tor-Status allein; wer Statusmeldungen schreiben darf, könnte ihn setzen, wie bisher. Das Workflow-Token darf keine PRs mergen, die Workflow-Dateien ändern; sie brauchen weiter einen Benutzer.
+
+## Ein Schreiber zur Zeit
+
+Hält ein anderer PR den gültigen Platz in der Integrationsschlange, meldet das Tor `LEASE_HELD_BY_PR_<n>` statt Erfolg. Der Platz endet nach spätestens 45 Minuten ohne Verlängerung; danach entscheidet ein neuer Lauf des Tors. Anlass: Am 26.12.2026 überholten #954, #960 und #962 an der Schlange vorbei geprüfte PRs, die dadurch ihren Test verloren.
+
+Grenze: Ein Erfolg, den das Tor vor der Vergabe des Platzes gemeldet hat, bleibt stehen.
 
 ## Erster Einsatz, 25.12.2026
 
