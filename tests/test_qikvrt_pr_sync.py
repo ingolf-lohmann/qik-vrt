@@ -55,7 +55,7 @@ class Pure(unittest.TestCase):
 
         class Api:
             def call(self, method, path, body=None):
-                calls.append((method, path))
+                calls.append((method, path, body) if method == "POST" else (method, path))
                 if path.startswith("pulls?"):
                     return list(rows.values())
                 if path.startswith("pulls/"):
@@ -76,6 +76,12 @@ class Pure(unittest.TestCase):
                 out, calls = self.run_step({3: "old", 4: "old", 9: "main"}, queued=queued, decided={9: detail})
                 self.assertEqual((out["state"], out["seen"]["waits_for"]), ("WAITS_FOR_THE_ONE_UNDER_TEST", 9))
                 self.assertFalse([c for c in calls if c[0] != "GET"])
+
+    def test_the_review_executor_is_told_which_pull_request(self):
+        _, calls = self.run_step({4: "old"})
+        self.assertEqual([c[1:] for c in calls if c[0] == "POST"],
+                         [("actions/workflows/qikvrt_ci.yml/dispatches", {"ref": "b4"}),
+                          ("actions/workflows/qikvrt_requested_review_executor.yml/dispatches", {"ref": "main", "inputs": {"pr": "4"}})])
 
     def test_one_that_cannot_land_or_takes_too_long_holds_nobody_up(self):
         for facts, detail in (({}, "CHECK_NOT_GREEN test"), ({}, "EXPLICIT_APPROVAL_FOR policy/x"), ({9: {"age": S.IN_FLIGHT + 1}}, "CHECK_RUNNING test")):
@@ -168,9 +174,10 @@ class Repository(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def api(self):
+    def api(self, late=()):
+        """late: answers GitHub still gives for the head before it names the real one."""
         remote, work = self.remote, self.work
-        puts = []
+        puts, late = [], list(late)
 
         class Api:
             def call(self, method, path, body=None):
@@ -182,7 +189,7 @@ class Repository(unittest.TestCase):
                         git(Path(t) / "c", "merge", "-q", "--no-edit", "origin/main")
                         git(Path(t) / "c", "push", "-q", "origin", "HEAD:pr")
                     return {}
-                return {"head": {"sha": git(remote, "rev-parse", "pr")}}
+                return {"head": {"sha": late.pop(0) if late else git(remote, "rev-parse", "pr")}}
         return Api(), puts
 
     def pr(self):
@@ -202,6 +209,16 @@ class Repository(unittest.TestCase):
         for commit in git(self.remote, "rev-list", f"{puts[0]}~1..{puts[0]}", f"{head}~1..{head}").split():
             changed = git(self.remote, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).split()
             self.assertTrue(set(changed) <= set(S.GENERATED), changed)
+
+    def test_a_late_answer_naming_the_old_head_is_not_taken_for_the_merge(self):
+        pr = self.pr()
+        api, puts = self.api(late=[pr["head"]["sha"]] * 2)
+        regen = lambda root: (Path(root) / "SHA256SUMS.txt").write_text("regenerated\n")
+        out = S.synchronize(self.work, api, pr, self.main, regen, wait=lambda s: None)
+        head = git(self.remote, "rev-parse", "pr")
+        self.assertEqual((out["state"], out["head"]), ("SYNCHRONIZED", head))
+        self.assertEqual(git(self.remote, "merge-base", "--is-ancestor", self.main, head), "")
+        self.assertEqual(git(self.remote, "show", f"{head}:SHA256SUMS.txt"), "regenerated")
 
     def test_a_substantive_conflict_is_left_to_the_author_untouched(self):
         git(self.work, "checkout", "-q", "pr")

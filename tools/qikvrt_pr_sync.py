@@ -160,7 +160,9 @@ def synchronize(root: Path, api: Any, pr: Mapping[str, Any], main: str,
         return {"state": "UPDATE_REFUSED", "reason": str(exc)[:300]}
     for _ in range(20):                      # GitHub merges asynchronously
         merged = api.call("GET", f"pulls/{number}")["head"]["sha"]
-        if merged != head:
+        # Just after the push above GitHub may still name the head from before it. Taken for the merge, it got
+        # the integrity files and the real merge went to its tests without them (#976, #568, 26.12.2026).
+        if merged not in (head, pr["head"]["sha"]):
             break
         wait(3)
     else:
@@ -241,9 +243,11 @@ def step(api: Any, repository: str, root: Path, *, sync: Callable[..., dict[str,
         seen[str(number)] = outcome
         if outcome["state"] == "SYNCHRONIZED":
             # Pushes by the workflow token start no workflow; the tests are started explicitly.
-            for workflow in ("qikvrt_ci.yml", "qikvrt_requested_review_executor.yml"):
+            # The review executor is told which pull request: without a number it reads every open one (500 and more requests).
+            for workflow, body in (("qikvrt_ci.yml", {"ref": pr["head"]["ref"]}),
+                                   ("qikvrt_requested_review_executor.yml", {"ref": "main", "inputs": {"pr": str(number)}})):
                 try:
-                    api.call("POST", f"actions/workflows/{workflow}/dispatches", {"ref": pr["head"]["ref"]})
+                    api.call("POST", f"actions/workflows/{workflow}/dispatches", body)
                 except queue.ApiError as exc:
                     outcome.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}")
             return {"state": "SYNCHRONIZED", "pull_request": number, "head": outcome["head"], "main": main, "seen": seen}

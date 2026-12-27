@@ -55,6 +55,7 @@ Der Regler verteilt das Kontingent, er spart nichts. Gemessen wurde lesend mit e
 | Promotion, Suche | 5 | unverändert |
 | Automatischer Merge ohne reifen PR | 4 | unverändert |
 | Selbstentwicklung, Auswahl neuer Arbeit | bis 121, nur nach Uhr oder Merge | unverändert |
+| Prüfautomat ohne PR-Nummer, von der Synchronisierung gestartet | 500 bis 700 (hochgerechnet aus 97 für 22 PRs) | 2, mit Nummer |
 
 **Hauptursache war eine Schleife:** Jede Bewegung von `main` zog dieselben veralteten PRs nacheinander nach, jeden mit voller CI; jede beendete CI weckte die nächste Synchronisierung und alle übrigen Verbraucher; der nächste Merge machte alles wieder veraltet. Vom 26.12., 12:00 UTC bis 23:15 UTC waren das 81 gestartete CI-Läufe, über 50 davon für fünf PRs, #722 allein 14-mal. Drei der fünf (#568, #722, #890) darf der automatische Merge gar nicht mergen.
 
