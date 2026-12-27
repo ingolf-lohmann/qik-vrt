@@ -96,7 +96,7 @@
    "reachable": false,
    "capabilities": ["needs_host"],
    "observed_at": "2026-12-27T01:20:00Z",
-   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session"
+   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session. Channel communication/original-linux-session registered 2026-12-27 (Claude Mirror): the on-host adapter publishes its digest-bound capability reply on a branch there via its existing REST handoff (runtime/self-host/ORIGINAL_ADAPTER_IAC.md, section 'Capability reply channel'), so the missing connectivity is itself an object of recovery (binding_state RECOVERY_EXECUTABLE), not an unaskable holder. No HOLDS is asserted until the carrier answers in its own context."
   }
  ],
  "public_observations_20261225": {
@@ -172,7 +172,8 @@
     },
     {
      "node": "original-linux-user-session",
-     "state": "UNQUERIED"
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session"
     }
    ]
   },
@@ -195,7 +196,8 @@
     },
     {
      "node": "original-linux-user-session",
-     "state": "UNQUERIED"
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session"
     }
    ]
   },
