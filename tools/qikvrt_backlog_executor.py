@@ -677,16 +677,17 @@ def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
 def recovery_item(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
     """The synthesized readback obligation for one (binding, holder); its digest binds
     every stored answer to the current question."""
-    return _recovery_item(capability_query(binding, holder))
+    return _recovery_item(capability_query(binding, holder), holder.get("delivery"))
 
 
-def _recovery_item(q: Mapping[str, Any]) -> dict[str, Any]:
+def _recovery_item(q: Mapping[str, Any], delivery: Mapping[str, Any] | None = None) -> dict[str, Any]:
     return {"id": q["id"], "title": f"Antwort von {q['peer']} zur Bindung {q['binding']} lesen",
             "priority": 2, "status": "open", "authorization": "granted", "capability": "needs_megast",
             "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
             "runner_args": {"binding": q["binding"], "peer": q["peer"], "channel": q["channel"],
                             "query_sha256": q["query_sha256"],
-                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {})},
+                            **({"comment_channel": q["comment_channel"]} if q.get("comment_channel") else {}),
+                            **({"delivery": delivery} if delivery else {})},
             "notes": "Synthetisiert aus state/autonomy/EXECUTION_CAPABILITIES_V1.json (rekursive Wiederherstellung)."}
 
 
@@ -697,7 +698,8 @@ def recovery_items(registry_path: pathlib.Path | None = None) -> list[dict[str, 
         registry = json.loads((registry_path or REGISTRY_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [_recovery_item(q) for q in capability_queries(registry)]
+    delivery = {f"Q:{b['id']}:{h['node']}": h.get("delivery") for b in registry.get("bindings", []) for h in b.get("holders", [])}
+    return [_recovery_item(q, delivery[q["id"]]) for q in capability_queries(registry)]
 
 
 def _peer_refs(channel: str, repository: str, api: Callable[[str], Any]) -> list[tuple[str, str]]:
@@ -719,6 +721,18 @@ def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any
     return base64.b64decode(data.get("content", "")) if isinstance(data, dict) else None
 
 
+def delivered(delivery: Mapping[str, Any], get: Callable[[str], Any]) -> str | None:
+    """Some holders answer by effect: the original host may only hand its binding to the protected
+    environment, it may not write branches. The job on main that authenticates with exactly this
+    binding is green only then. Its last finished run decides; red or absent proves nothing."""
+    runs = get(f"actions/workflows/{delivery['workflow']}/runs?branch=main&status=completed&per_page=5")["workflow_runs"]
+    for run in runs:
+        for job in get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]:
+            if job["name"] == delivery["job"] and job["conclusion"] in ("success", "failure"):
+                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if job["conclusion"] == "success" else None
+    return None
+
+
 def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only: find the peer's reply on its own channel. Only a reply bound to the
     current query digest counts; a missing reply keeps the obligation open."""
@@ -729,6 +743,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
     read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
     seen = []
+    if a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
+        return {"state": "DONE", "cause": "HOLDER_DELIVERED_BINDING",
+                "findings": {"holds": True, "can_execute_in_place": True, "evidence": done}}
     for ref, commit in refs(a["channel"]):
         raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
         if raw is None:

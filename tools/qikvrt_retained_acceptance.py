@@ -7,6 +7,12 @@ publish() of the self-development chain writes one record per task; the required
 them on every later state (tests/test_qikvrt_retained_acceptance.py). A record names the acceptance
 and the blobs that were faulty before the repair. It holds when the acceptance is green on this
 state and still red on the faulty code, so a test that no longer finds anything does not count.
+Red alone is not detection (audit 27.12.2026, NEGATIVE_FAILURE_CAUSALITY): on the faulty code the
+acceptance must name what it found, as failing test methods of its own (unittest FAIL/ERROR) or as
+the derived-crash verdicts ESCAPED, HIDDEN or UNNAMED, and name the same thing again on a second run.
+The faulty blobs are the only change against this state, where the same acceptance is green, so a
+named, reproducible finding on the faulty code is caused by them. A timeout, an import or loader
+failure, NOT_REPLAYABLE or a bare nonzero exit names nothing and is reported as blind.
 
 Records are never changed or removed. A wrong one gets a successor: `succeeds` and `reason`, with an
 acceptance that is itself red on the predecessor's faulty code. The history of the branch decides
@@ -15,6 +21,7 @@ whether something is missing, not the directory.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -105,6 +112,17 @@ def lost(root: Path) -> list[str]:
     return out
 
 
+FINDING = re.compile(r"^(?:(?:FAIL|ERROR): (test\w*) \((?:[\w]+\.)*\w+\.test\w*\)|(ESCAPED|HIDDEN|UNNAMED) \S+)", re.M)
+
+
+def finding(output: str) -> list[str]:
+    """What an acceptance names as found: its failing test methods or a derived-crash verdict.
+    A loader failure (unittest.loader._FailedTest) names a module that could not even be run."""
+    if "unittest.loader._FailedTest" in output or output.strip() == "TIMEOUT":
+        return []
+    return sorted({m.group(1) or m.group(2) for m in FINDING.finditer(output)})
+
+
 def regressed(root: Path, entry: Mapping[str, Any]) -> str:
     green, output = acceptance(root, [sys.executable, *entry["acceptance"]])
     return "" if green else f"{entry['id']} is lost again: {output.strip()[-400:]}"
@@ -123,13 +141,16 @@ def blind(root: Path, entries: list[Mapping[str, Any]]) -> list[str]:
                                                              capture_output=True).stdout)
                 for name in {a for a in entry["acceptance"] if a.endswith(".py")}:     # the test as it is here, committed or not
                     (copy / name).write_bytes((root / name).read_bytes())
-                # Audit 27.12.2026 gap 2: a red result is taken as fault detection. A foreign
-                # execution error cannot be told apart from genuine detection by a simple
-                # heuristic, because a real acceptance may detect its fault by the faulty code
-                # itself raising (record D6). Closing this needs the acceptance to declare its
-                # expected failure mode; left as a deliberate open item, not a silent one.
-                if acceptance(copy, [sys.executable, *entry["acceptance"]])[0]:
+                # Audit 27.12.2026 (NEGATIVE_FAILURE_CAUSALITY): red is detection only when it names
+                # its finding, and names the same finding twice; see the module docstring.
+                green, output = acceptance(copy, [sys.executable, *entry["acceptance"]])
+                named = [] if green else finding(output)
+                if green:
                     out.append(f"{entry['id']} is green on the faulty code")
+                elif not named:
+                    out.append(f"{entry['id']} is red on the faulty code without naming a finding: {output.strip()[-300:]}")
+                elif finding(acceptance(copy, [sys.executable, *entry["acceptance"]])[1]) != named:
+                    out.append(f"{entry['id']} names a different finding on a second run: {named}")
                 git(copy, "checkout", "-q", "--", *entry["faulty"])
         finally:
             git(root, "worktree", "remove", "--force", str(copy))

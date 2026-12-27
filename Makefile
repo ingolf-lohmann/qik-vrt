@@ -106,6 +106,7 @@ repository-autonomy-test:
 	fi; \
 	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
 	test -f tests/test_qikvrt_retained_acceptance.py || { echo RETENTION_GATE_TEST_MISSING; exit 1; }; \
+	$$py -B -m unittest -v tests.test_qikvrt_retained_acceptance; \
 	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
 	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
 

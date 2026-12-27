@@ -174,7 +174,8 @@
     {
      "node": "original-linux-user-session",
      "state": "UNQUERIED",
-     "channel": "communication/original-linux-session"
+     "channel": "communication/original-linux-session",
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST"}
     }
    ]
   },
