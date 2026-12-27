@@ -516,6 +516,38 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(self.state(unenumerated, self.reply(unenumerated, "codex", False))["system_wide"],
                          "UNKNOWN_SYSTEM_WIDE")
 
+    def test_a_host_carriers_missing_channel_becomes_an_object_of_recovery(self):
+        # Owner 27.12.2026: after the networked peer (codex) answers no, a host-bound
+        # holder with no channel leaves the binding UNKNOWN_SYSTEM_WIDE and unaskable --
+        # the system waits on a precondition from outside. Giving that carrier its own
+        # channel makes the binding RECOVERY_EXECUTABLE: the missing connectivity is
+        # itself the delivered obligation, with no HOLDS asserted until the carrier answers.
+        host = {"id": "original-linux-user-session", "authorized": True, "reachable": False,
+                "capabilities": ["needs_host"]}
+        nodes = [self.RUNNER, self.PEER, host]
+        local = {"node": "github-actions-runner", "state": "NOT_HELD"}
+        codex = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}
+        before = self.binding([local, codex, {"node": "original-linux-user-session", "state": "UNQUERIED"}])
+        st = M.binding_state(before, nodes, self.reply(before, "codex", False))
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["unaskable"], ["original-linux-user-session"])
+        self.assertEqual(st["queries"], [])
+        after = self.binding([local, codex,
+                              {"node": "original-linux-user-session", "state": "UNQUERIED",
+                               "channel": "communication/original-linux-session"}])
+        st = M.binding_state(after, nodes, self.reply(after, "codex", False))
+        self.assertEqual(st["system_wide"], "RECOVERY_EXECUTABLE")
+        self.assertEqual(st["unaskable"], [])
+        self.assertIn("Q:prov:original-linux-user-session", st["queries"])
+
+    def test_real_register_gives_the_original_linux_carrier_a_channel(self):
+        reg = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
+        host = [(b["id"], h) for b in reg["bindings"] for h in b["holders"]
+                if h["node"] == "original-linux-user-session"]
+        self.assertTrue(host)
+        self.assertTrue(all(h.get("channel") == "communication/original-linux-session" for _, h in host))
+        self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
+
     def test_holding_without_in_place_execution_is_its_own_finding(self):
         # review 26.12.2026 00:22: holds=true, can_execute_in_place=false was read as NOT_HELD and,
         # with all holders enumerated, as EXHAUSTED_SYSTEM_WIDE_VERIFIED
@@ -1022,13 +1054,18 @@ class PeerOperation(unittest.TestCase):
             self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
 
     def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
+        # Owner 27.12.2026: codex answering no leaves the original Linux session as a holder.
+        # Since that carrier now has its own channel (communication/original-linux-session),
+        # the binding is RECOVERY_EXECUTABLE -- the obligation is delivered to it -- not an
+        # UNKNOWN_SYSTEM_WIDE wait on an unaskable holder.
         nodes = M.load_nodes()
         for name in ("linux-host-mtls", "ionos-dns-api-key"):
             binding = next(b for b in M.load_bindings() if b["id"] == name)
             no = {f"Q:{name}:codex": {"state": "DONE", "item_digest": M.backlog.item_digest(
                 M.backlog.recovery_item(binding, binding["holders"][1])), "findings": {"holds": False, "can_execute_in_place": False}}}
             state = M.binding_state(binding, nodes, no)
-            self.assertEqual((state["system_wide"], state["unaskable"]), ("UNKNOWN_SYSTEM_WIDE", ["original-linux-user-session"]))
+            self.assertEqual((state["system_wide"], state["unaskable"]), ("RECOVERY_EXECUTABLE", []))
+            self.assertIn(f"Q:{name}:original-linux-user-session", state["queries"])
 
 
 if __name__ == "__main__":

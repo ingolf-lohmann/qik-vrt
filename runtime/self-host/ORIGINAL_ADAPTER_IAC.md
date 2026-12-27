@@ -51,3 +51,30 @@ independent acceptance gates.
 **Fail closed:** absent host identity, inaccessible original SSO/Secret Service,
 unavailable private material, unclean source, wrong loopback origin or failed
 startup leaves production unchanged. Unit activation is NOT `EFFECT_ACK_DONE`.
+
+## Capability reply channel
+
+So that the missing connectivity of this node is itself an object of autonomous
+recovery (Owner 27.12.2026) and not an unaskable holder, the registered holder
+`original-linux-user-session` answers on its own channel
+`communication/original-linux-session`. After local admission, for each host
+binding it holds in `state/autonomy/EXECUTION_CAPABILITIES_V1.json`
+(`linux-host-mtls`, `ionos-dns-api-key`), the adapter publishes, through the
+same existing REST handoff that writes the five `qikvrt-production` bindings, a
+branch under `refs/heads/communication/original-linux-session/<id>` carrying
+`qikvrt/capability-replies/<binding>.json`:
+
+```json
+{"schema": "qikvrt_capability_reply_v1", "binding": "<binding>",
+ "peer": "original-linux-user-session", "query_sha256": "<the current query digest>",
+ "holds": true, "can_execute_in_place": true, "evidence": "<non-secret host-side proof>"}
+```
+
+`query_sha256` is the digest of the current question from
+`state/autonomy/CAPABILITY_QUERIES_V1.json`; a stale answer is ignored by
+`binding_state()`. The reply carries **no** credential material — only whether
+the admitted host session holds the binding and can run its operation in place,
+with non-secret evidence. The Mega-ST executor reads this branch exactly as it
+reads any peer channel (`handle_peer_binding_readback`); a missing reply keeps
+the obligation open and never asserts a human is required. Publishing a reply is
+NOT `EFFECT_ACK_DONE`; the productive effect is verified independently.
