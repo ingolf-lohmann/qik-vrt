@@ -227,6 +227,7 @@ class OneSlot(unittest.TestCase):
         return started + (["test"] if self.decided(test, outputs, merge, outcome) else [])
 
     def test_the_wake_step_asks_whether_main_moved_only_when_nothing_else_says_to_wake(self):
+        self.assertNotRegex(self.TEXT, r"(?m)^\s*(shell|defaults):")      # the runner's own bash -e: a failed read ends the step
         new, only_the_test = "9" * 40, {"merged": "false", "owed_executor": "false", "owed_main": MAIN}
         self.assertEqual(self.wake_step({"merged": "true", "owed_executor": "false", "owed_main": MAIN}), (0, [self.WAKE]))
         self.assertEqual(self.wake_step({"owed_executor": "true", "owed_main": MAIN}), (0, [self.WAKE]))
@@ -374,6 +375,28 @@ class Debt(unittest.TestCase):
         # main owes and the same run merges: each key once; the workflow starts everything once, for the new main
         self.assertEqual(self.outputs(Fake(tests_of_main=0, wakes=0, gate="success")), ["owed_executor=true", "owed_ci=true", f"owed_main={MAIN}", "merged=true"])
         self.assertEqual(self.outputs(Fake(tests_of_main=0, wakes=1, gate="success")), ["owed_executor=false", "owed_ci=true", f"owed_main={MAIN}", "merged=true"])
+
+    def test_the_main_handed_over_is_the_one_the_debt_was_read_for_and_nothing_but_a_commit_id(self):
+        """The wake step compares it with main as it is then (fifth review: both were right and untested)."""
+        api, mains = self.idle(tests_of_main=0, wakes=1), iter([MAIN] + ["9" * 40] * 9)
+        real = api.call
+
+        def call(method, path, body=None):
+            return {"object": {"sha": next(mains)}} if path == "git/ref/heads/main" else real(method, path, body)
+        api.call = call
+        self.assertEqual(self.outputs(api), ["owed_executor=false", "owed_ci=true", f"owed_main={MAIN}", "merged=false"])
+
+        def said(debt):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(Path(folder) / "out")}), \
+                    mock.patch.object(queue, "GhApi"), mock.patch("sys.stdout"), mock.patch("sys.stderr"), \
+                    mock.patch.object(subject, "execute", side_effect=lambda *a, hand_over, **k: hand_over(debt) or {"state": "IDLE"}):
+                self.assertEqual(subject.main(["execute", "--repository", REPO]), 0)
+                return (Path(folder) / "out").read_text(encoding="utf-8").splitlines()
+        for other in ("b" * 39, "b" * 40 + "\n", "b" * 40 + "\nmerged=true", "B" * 40, "", None, True, 7):
+            with self.subTest(main=other):      # whatever it is, it adds no line and names no commit
+                self.assertEqual(said({"executor": False, "ci": True, "main": other})[:3],
+                                 ["owed_executor=false", "owed_ci=true", "owed_main=true" if other is True else "owed_main=false"])
+                self.assertEqual(len(said({"executor": False, "ci": True, "main": other})), 4)
 
     def test_the_debt_is_handed_over_before_anything_else_can_end_the_run(self):
         """A run that reads the debt and then fails on something unrelated still says what main is owed."""

@@ -230,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as stream:
                 for name, value in values.items():
-                    said = value if isinstance(value, str) and queue.SHA.match(value) else "true" if value is True else "false"
+                    said = value if isinstance(value, str) and queue.SHA.fullmatch(value) else "true" if value is True else "false"
                     print(f"{name}={said}", file=stream)
     try:
         result = (decide(api.call, args.repository, args.pr) if args.command == "decide" else
