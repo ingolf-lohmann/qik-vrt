@@ -1095,7 +1095,29 @@ def handle_source_candidate_readback(item: Mapping[str, Any], ctx: Mapping[str, 
     return {"state": "DONE", "cause": "CANDIDATE_INTEGRATED_ON_MAIN", "findings": findings}
 
 
+def handle_node_federation(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Acquire/renew the node's own federation token through the existing loop.
+
+    A token that is not yet obtainable (endpoint transiently down, not yet renewed) is
+    ATTEMPTED, so run_loop retries it on a later pass and an interrupted work-unit resumes
+    intrinsically -- driven by the executor, not by a human and not by a replayed session.
+    Only a SHA-256 of the token is recorded, never the token itself.
+    """
+    federation = ctx.get("federation")
+    if federation is None:
+        return {"state": "ATTEMPTED", "cause": "NODE_FEDERATION_NOT_PROVISIONED", "findings": {}}
+    try:
+        token = federation.access_token(ctx.get("now"))
+    except Exception as exc:
+        return {"state": "ATTEMPTED", "cause": "FEDERATION_TOKEN_UNAVAILABLE",
+                "findings": {"error": f"{type(exc).__name__}: {exc}"[:200]}}
+    return {"state": "DONE", "cause": "NODE_TOKEN_ACQUIRED",
+            "findings": {"token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                         "acquisitions": getattr(federation, "acquisitions", None)}}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "node_federation": handle_node_federation,
     "source_candidate": handle_source_candidate,
     "source_candidate_readback": handle_source_candidate_readback,
     "release_description": handle_release_description,

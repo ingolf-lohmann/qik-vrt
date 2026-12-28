@@ -129,14 +129,20 @@
       "id": "sso-06",
       "title": "Authorized node token acquisition and renewal",
       "status": "open",
-      "evidence": "NodeFederation implemented + tested (client_credentials); LIVE blocked_by sso-05",
-      "level": "qualified_production_runtime"
+      "evidence": "NodeFederation reworked per review: grant type vs client-auth separated (private_key_jwt is client-auth, not a NODE_GRANT); refresh-token rotation adopted; trust binding issuer<->token_endpoint<->client<->purpose enforced; mesh terminal HMAC refused as OAuth credential. Integrated into the existing executor as HANDLER 'node_federation'; intrinsic resumption proven across run_loop passes (ATTEMPTED->DONE). LIVE still blocked_by sso-05.",
+      "level": "qualified_production_runtime",
+      "review_findings_closed": [
+        "grant_vs_client_auth",
+        "refresh_rotation",
+        "provider_trust_binding",
+        "executor_integration_and_intrinsic_resumption"
+      ]
     },
     {
       "id": "sso-07",
       "title": "Authenticated roundtrip with EAP/EMP using the node token",
       "status": "open",
-      "evidence": "target: local 127.0.0.1 self-host terminal prepare/commit/readback; not executed this turn",
+      "evidence": "Target: authenticated EAP/EMP roundtrip against a local 127.0.0.1 self-host terminal using the node token. IONOS HTTP 404 is local-only and does not block this local roundtrip. Not executed this turn; open.",
       "level": "qualified_production_runtime"
     },
     {
@@ -196,5 +202,11 @@
     "2_qualified_production_runtime": "sso-06/08 impl done; live gated",
     "3_external_identity_federation": "sso-05/07 (open, provider/host gated)",
     "note": "Level 1 improved and qualified; levels 2-3 not equated with it."
+  },
+  "executor_connection": {
+    "handler": "tools/qikvrt_backlog_executor.py:handle_node_federation",
+    "registered_in": "HANDLERS['node_federation']",
+    "intrinsic_resumption": "run_loop retries an ATTEMPTED federation work-unit on a later pass; proven by tests/test_qikvrt_node_federation.Finding4_IntrinsicResumptionByExecutor",
+    "distinction": "selection-capability (obligation_runner) != execution-capability (executor handler) != productive effect (live provider+EAP roundtrip, still open)"
   }
 }
