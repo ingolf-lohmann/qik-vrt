@@ -142,6 +142,83 @@ class Derivation(unittest.TestCase):
                                           "w.yml: NAMED LIFECYCLE_API_403": 1, "w.yml: NO_LOG": 1})
         self.assertEqual([r["run"] for r in seen["records"]], [1])          # the same crash once, the newest run
 
+    def test_a_step_over_its_limit_is_named(self):
+        for line in ("##[error]The action 'Run actions/checkout@3d3c42e' has timed out after 5 minutes.\n",
+                     "##[error]The action has timed out.\n",
+                     "##[error]The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 100 minutes.\n"):
+            self.assertEqual(subject.cause(line), "TIMED_OUT", line)
+        # only GitHub's own word about a step or a job: a program that reports a timeout keeps its own cause
+        self.assertEqual(subject.cause("System.TimeoutException: The operation has timed out.\n"), "NOT_NAMED_IN_THE_LOG")
+        self.assertEqual(subject.cause("BLOCK the peer has timed out\n"), "NAMED the peer has timed out")
+        self.assertEqual(subject.cause(CRASHED.replace("HTTP 403", "the request has timed out")), "CRASH")
+
+    HUNG = "##[error]The action 'Run actions/checkout' has timed out after 5 minutes.\n"
+
+    def standing(self, runs, success=None, unreadable=False):
+        """runs: newest first, (id, created_at, main, log). success: when the workflow last succeeded."""
+        asked = []
+
+        def call(path):
+            if path.startswith("actions/runs?"):
+                return {"total_count": len(runs), "workflow_runs": [
+                    {"id": i, "path": ".github/workflows/m.yml", "created_at": at, "head_sha": main} for i, at, main, _ in runs]}
+            if path.startswith("actions/workflows/"):
+                asked.append(path)
+                if unreadable:
+                    raise chain.Hold("actions/workflows/m.yml: HTTP 502")
+                return {"workflow_runs": [{"created_at": success}] if success else []}
+            return {"jobs": [{"id": int(path.split("/")[2]), "conclusion": "failure"}]}
+        logs = {i: text for i, _, _, text in runs}
+        seen = subject.observe(call, lambda job: logs[job], dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc))
+        return seen, asked
+
+    def row(self, *marks, main="a" * 40):
+        """One failure per mark, newest first: H hung, R allowance exhausted; five minutes apart, newest at 11:20."""
+        logs = {"H": self.HUNG, "R": "gh: API rate limit exceeded\n"}
+        count = len(marks)
+        return [(count - k, f"2026-12-28T11:{20 - 5 * k:02d}:00Z", main, logs[mark]) for k, mark in enumerate(marks)]
+
+    def test_the_same_failure_on_the_same_main_three_times_in_a_row_is_a_standstill(self):
+        seen, asked = self.standing(self.row("H", "H", "H"))
+        self.assertEqual(seen["standstills"], [{"workflow": "m.yml", "cause": "TIMED_OUT", "main": "a" * 40, "state": "STANDSTILL",
+                                                "failures_in_a_row": 3, "since": "2026-12-28T11:10:00Z", "runs": [3, 2, 1]}])
+        self.assertEqual(asked, ["actions/workflows/m.yml/runs?branch=main&status=success&per_page=1"])
+
+    def test_the_row_is_counted_from_the_newest_failure_back_to_the_first_difference_or_success(self):
+        seen, _ = self.standing(self.row("H", "H", "H", "R", "H"))                 # an older, different failure ends the row
+        self.assertEqual((seen["standstills"][0]["failures_in_a_row"], seen["standstills"][0]["runs"]), (3, [5, 4, 3]))
+        seen, _ = self.standing(self.row("H", "H", "H", "H"), success="2026-12-28T11:07:00Z")      # so does a success
+        self.assertEqual((seen["standstills"][0]["failures_in_a_row"], seen["standstills"][0]["since"]), (3, "2026-12-28T11:10:00Z"))
+
+    def test_changed_conditions_or_a_success_since_are_no_standstill(self):
+        three = self.row("H", "H", "H")
+        self.assertEqual(self.standing(three, success="2026-12-28T11:17:00Z")[0]["standstills"], [])   # it worked in between
+        self.assertEqual(self.standing(three[:2])[0]["standstills"], [])                              # twice is not yet a row
+        moved = [three[0], (2, "2026-12-28T11:15:00Z", "b" * 40, self.HUNG), three[2]]
+        seen, asked = self.standing(moved)
+        self.assertEqual((seen["standstills"], asked), ([], []))                                      # main moved, and no read
+        self.assertEqual(self.standing(self.row("H", "R", "H"))[0]["standstills"], [])                # another cause
+        unknown = [(i, at, None, text) for i, at, _, text in three]
+        self.assertEqual(self.standing(unknown)[1], [])                                               # an unknown subject is not "unchanged"
+        self.assertEqual(self.standing(unknown)[0]["standstills"], [])
+
+    def test_a_standstill_that_cannot_be_measured_is_said_and_costs_nothing_else(self):
+        seen, _ = self.standing(self.row("H", "H", "H"), unreadable=True)
+        self.assertEqual(seen["standstills"], [{"workflow": "m.yml", "cause": "TIMED_OUT", "main": "a" * 40, "state": "NOT_MEASURED",
+                                                "reason": "actions/workflows/m.yml: HTTP 502"}])
+        self.assertEqual(seen["causes"], {"m.yml: TIMED_OUT": 3})
+
+    def test_the_chain_hands_the_standstill_on_to_its_report(self):
+        runs = self.row("H", "H", "H")
+
+        def call(repository, method, path):
+            if path.startswith("actions/runs?"):
+                return {"total_count": 3, "workflow_runs": [
+                    {"id": i, "path": ".github/workflows/m.yml", "created_at": at, "head_sha": main} for i, at, main, _ in runs]}
+            return {"workflow_runs": []} if path.startswith("actions/workflows/") else {"jobs": [{"id": 1, "conclusion": "failure"}]}
+        tasks, seen = chain.from_failures(call, "o/r", dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc), log=lambda r, j: self.HUNG)
+        self.assertEqual((tasks, seen["standstills"][0]["state"], seen["standstills"][0]["runs"]), ([], "STANDSTILL", [3, 2, 1]))
+
     def test_an_unreadable_log_says_why(self):
         def call(path):
             return {"total_count": 1, "workflow_runs": [{"id": 1, "path": "a.yml", "created_at": "x"}]} if "?branch" in path \
