@@ -127,6 +127,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },
@@ -151,6 +157,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },

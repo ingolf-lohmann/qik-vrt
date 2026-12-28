@@ -107,6 +107,33 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-provider-binding:original-linux-user-session",
+   "binding": "ionos-provider-binding",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "IONOS read-only resource inventory: which resource carries 217.160.163.62 (R3.4)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-provider-binding.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "940cddd4af81d5d9a01749f877c93cba6ebf1c08829f977b5cd7ee77717a6956"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-sso-session:codex",
    "binding": "ionos-sso-session",
    "establishes": "needs_authenticated_provider_access",
@@ -141,6 +168,33 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-sso-session:original-linux-user-session",
+   "binding": "ionos-sso-session",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-sso-session.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "52748447002cd04aabbd9f7f87c80513bf049b74f29da8ab1f62eb045ca6614d"
   },
   {
    "schema": "qikvrt_capability_query_v1",
