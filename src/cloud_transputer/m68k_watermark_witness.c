@@ -57,8 +57,17 @@ static void sha256(const unsigned char *msg, unsigned long len, unsigned char ou
             if (pos < len) v = msg[pos];
             else if (pos == len) v = 0x80;
             else if (pos >= padded - 8) {
-                unsigned long shift = (padded - 1 - pos) * 8;
-                v = (unsigned char)((total_bits >> shift) & 0xFFUL);
+                /* 8-byte big-endian bit length. unsigned long may be only 32 bits,
+                 * so NEVER shift by >= 32 (that is undefined behaviour in C and
+                 * differs per processor -- it gave a wrong seed on MIPS). The
+                 * message is bounded, so the top 4 length bytes are zero and the
+                 * low 4 come from shifts of 0/8/16/24 only. */
+                unsigned long idx = pos - (padded - 8);   /* 0..7, MSB first */
+                if (idx < 4) v = 0;
+                else {
+                    int sh = (int)(7 - idx) * 8;            /* 24,16,8,0 */
+                    v = (unsigned char)((total_bits >> sh) & 0xFFUL);
+                }
             } else v = 0;
             block[t] = v;
         }
