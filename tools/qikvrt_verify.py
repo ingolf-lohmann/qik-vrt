@@ -26,8 +26,11 @@ import argparse
 import json
 import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
 
@@ -164,15 +167,84 @@ def online_verify(fetch_json: Callable[[str], Mapping[str, Any]] | None = None,
     return results
 
 
+# ---- native runtime concretisation (Mega ST and other architectures) --------
+# The same C90 witness is compiled per architecture and run (under an emulator
+# where needed); it witnesses the reproducible 6-bit watermark seed natively.
+WITNESS = "src/cloud_transputer/m68k_watermark_witness.c"
+CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
+NATIVE_TARGETS = [
+    {"name": "megast-m68k", "cc": ["m68k-linux-gnu-gcc", "-m68000", "-static"], "run": ["qemu-m68k"], "arch": "MC68000_FAMILY"},
+    {"name": "powerpc", "cc": ["powerpc-linux-gnu-gcc", "-static"], "run": ["qemu-ppc"], "arch": "NON_M68K"},
+    {"name": "sparc64-solaris", "cc": ["sparc64-linux-gnu-gcc", "-static"], "run": ["qemu-sparc64"], "arch": "NON_M68K"},
+    {"name": "native", "cc": ["cc"], "run": [], "arch": None},
+]
+_SEED_RE = re.compile(r"WATERMARK_SEED_6BIT=(\d+)")
+
+
+def _toolchain_present(target: Mapping[str, Any]) -> bool:
+    bins = [target["cc"][0]] + ([target["run"][0]] if target["run"] else [])
+    return all(shutil.which(b) for b in bins)
+
+
+def _build_run(target: Mapping[str, Any], root: pathlib.Path) -> tuple[bool, str]:
+    with tempfile.TemporaryDirectory() as folder:
+        out = str(pathlib.Path(folder) / "witness")
+        b = subprocess.run([*target["cc"], *CFLAGS, str(root / WITNESS), "-o", out],
+                           capture_output=True, text=True, timeout=180)
+        if b.returncode:
+            return False, "BUILD_FAILED: " + b.stderr[-200:]
+        r = subprocess.run([*target["run"], out], capture_output=True, text=True, timeout=60)
+        return r.returncode == 0, r.stdout
+
+
+def native_verify(build_run: Callable[[Mapping[str, Any], pathlib.Path], tuple[bool, str]] | None = None,
+                  *, targets: Sequence[Mapping[str, Any]] = NATIVE_TARGETS, only: str | None = None,
+                  root: pathlib.Path = ROOT) -> list[dict[str, Any]]:
+    """Build and run the witness on each target; PASS iff it ran and the natively
+    witnessed 6-bit seed equals the reproducible Python derivation. Missing
+    toolchain is SKIP, never a false PASS."""
+    runner = build_run or _build_run
+    try:
+        from tools.qikvrt_watermark import derive_seed
+        expected = derive_seed(LINEAGE_ROOT)
+    except Exception as exc:
+        return [{"name": "native", "ok": False, "detail": f"seed derivation failed: {exc}"}]
+    results: list[dict[str, Any]] = []
+    for t in targets:
+        if only and t["name"] != only:
+            continue
+        if build_run is None and not _toolchain_present(t):
+            results.append({"name": f"run:{t['name']}", "ok": None, "detail": f"toolchain absent ({t['cc'][0]})"})
+            continue
+        try:
+            ran, output = runner(t, root)
+        except Exception as exc:
+            results.append({"name": f"run:{t['name']}", "ok": None, "detail": f"unavailable: {type(exc).__name__}"})
+            continue
+        m = _SEED_RE.search(output or "")
+        seed = int(m.group(1)) if m else None
+        arch_ok = (t["arch"] is None) or (f"ARCH={t['arch']}" in (output or ""))
+        ok = bool(ran and seed == expected and arch_ok)
+        results.append({"name": f"run:{t['name']}", "ok": ok,
+                        "detail": f"witnessed seed s={seed} == derived {expected}; arch ok" if ok
+                                  else f"seed={seed} expected={expected} ran={ran} arch_ok={arch_ok}"})
+    return results
+
+
 # ---- suggestions: only demonstrably workable follow-ups ----------------------
 def suggest(self_r: Sequence[Mapping[str, Any]], online_r: Sequence[Mapping[str, Any]]) -> list[str]:
     out: list[str] = []
     by = {r["name"]: r for r in list(self_r) + list(online_r)}
     if by.get("integrity", {}).get("ok") is False:
         out.append("Integrity failed -> run: python3 tools/qikvrt_integrity.py generate  (then re-verify).")
-    unreachable = [r["name"] for r in online_r if r["ok"] is None and not r["name"].startswith("ietf")]
+    unreachable = [r["name"] for r in online_r if r["ok"] is None and not r["name"].startswith(("ietf", "run:"))]
     if unreachable:
         out.append(f"Unreachable now ({', '.join(unreachable)}) -> re-run `online` with internet access or from an un-proxied vantage.")
+    absent = [r["name"].split(":", 1)[-1] for r in online_r if r["ok"] is None and r["name"].startswith("run:")]
+    if absent:
+        out.append(f"Runtime toolchain absent ({', '.join(absent)}) -> install the cross-gcc + qemu for that target to witness the seed natively there.")
+    if any(r["name"].startswith("run:") and r["ok"] for r in online_r):
+        out.append("Native witness holds -> the same C90 source concretises to further targets (add the target's cc+runner).")
     mism = [r["name"] for r in online_r if r["ok"] is False]
     if mism:
         out.append(f"Live mismatch ({', '.join(mism)}) -> a pinned reference or the published resource changed; reconcile the canonical list.")
@@ -199,6 +271,15 @@ def _run(args: argparse.Namespace) -> int:
         online_r = online_verify()
         for r in online_r:
             print(f"  [{_mark(r['ok'], col)}] {r['name']:<42} {r['detail']}")
+    native_r: list[dict[str, Any]] = []
+    if args.mode in ("megast", "native", "all"):
+        only = "megast-m68k" if args.mode == "megast" else None
+        label = "virtual Mega ST (MC68000)" if args.mode == "megast" else "native runtimes (Mega ST / PowerPC / SPARC / native)"
+        print(f"\n{col.b}Runtime concretisation \u2014 {label}{col.x}")
+        native_r = native_verify(only=only)
+        for r in native_r:
+            print(f"  [{_mark(r['ok'], col)}] {r['name']:<24} {r['detail']}")
+    online_r = list(online_r) + native_r
     tips = suggest(self_r, online_r)
     if tips:
         print(f"\n{col.b}Suggested next actions{col.x}")
@@ -211,7 +292,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="QIK-VRT self-verifying prover")
-    ap.add_argument("mode", nargs="?", default="all", choices=["self", "online", "all"])
+    ap.add_argument("mode", nargs="?", default="all", choices=["self", "online", "megast", "native", "all"])
     ap.add_argument("--no-color", action="store_true")
     return _run(ap.parse_args(argv))
 

@@ -62,3 +62,25 @@ class SelfAndSuggest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeRuntime(unittest.TestCase):
+    def test_matching_native_seed_passes(self):
+        from tools.qikvrt_verify import native_verify
+        def run_ok(target, root):
+            return True, "ARCH=%s\nWATERMARK_SEED_6BIT=18\n" % (target["arch"] or "NON_M68K")
+        r = native_verify(run_ok, targets=[{"name": "megast-m68k", "cc": ["x"], "run": ["y"], "arch": "MC68000_FAMILY"}])
+        self.assertTrue(r[0]["ok"])
+        self.assertEqual(r[0]["name"], "run:megast-m68k")
+
+    def test_wrong_native_seed_fails(self):
+        from tools.qikvrt_verify import native_verify
+        def run_bad(target, root):
+            return True, "ARCH=MC68000_FAMILY\nWATERMARK_SEED_6BIT=7\n"
+        r = native_verify(run_bad, targets=[{"name": "megast-m68k", "cc": ["x"], "run": ["y"], "arch": "MC68000_FAMILY"}])
+        self.assertFalse(r[0]["ok"])
+
+    def test_suggest_notes_absent_toolchain(self):
+        from tools.qikvrt_verify import suggest
+        tips = suggest([], [{"name": "run:powerpc", "ok": None, "detail": "toolchain absent"}])
+        self.assertTrue(any("toolchain absent" in t for t in tips))
