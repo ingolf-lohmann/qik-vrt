@@ -59,6 +59,31 @@ auf ihren Branches weiter, reihen sich ein und mergen nicht. Der Status-Kontext
 `QIKVRT integration admission` macht die Zulassung am Head sichtbar, wenn der Schreiber Status
 setzen darf; aus Sitzungen ist das gesperrt, dort gibt `gate` die Entscheidung nur aus.
 
+## Requalifizierung ohne Sitzung (28.12.2026)
+
+Der Ablauf oben verlangt eine Sitzung, die den PR auf die Lease-Basis bringt. Ein PR ohne aktive Sitzung
+blieb deshalb für immer veraltet: Das automatische Mergen ließ ihn vorbei, niemand zog ihn nach
+(#1032 am 28.12.2026). `tools/qikvrt_requalify.py` übernimmt genau diesen Schritt, ausgelöst nach jedem
+Lauf des automatischen Mergens (`.github/workflows/qikvrt_requalify.yml`):
+
+- **Wer:** Hält ein offener PR die Lease, nur dieser. Sonst die Reihenfolge der Warteschlange: Der erste
+  offene Eintrag, der schon auf `main` steht, ist dran, und es geschieht nichts. Veraltete Einträge davor
+  sind Kandidaten in ihrer Reihenfolge. Einträge dahinter bleiben unberührt; sie wären nach diesem Merge
+  wieder veraltet.
+- **Was:** `main` wird in den Head gemergt, und nur die abgeleiteten Integritätsdateien werden neu erzeugt.
+  Ein Konflikt in einer anderen Datei wird benannt und bleibt seinem Autor (`CONFLICT_NEEDS_ITS_AUTHOR`);
+  der PR behält seinen Platz, der nächste Kandidat kommt zum Zug.
+- **Wie:** Erst die Lease, dann die Veröffentlichung als strikter Fast-Forward über den Fenced-Writer
+  (`docs/QIKVRT_FENCED_BRANCH_REQUESTS.md`), dann der Test des neuen Heads. Scheitert die Veröffentlichung,
+  kehrt der PR mit seinem alten Eintrag an die Spitze zurück.
+- **Kein Stillstand durch Wiederholung:** Jeder Versuch hinterlässt `refs/qikvrt/requests/requalify/<pr>/<run>`.
+  Nach drei Versuchen ohne Merge wird der PR übergangen und als solcher genannt.
+- **Was es nicht tut:** Es merged nicht nach `main`, setzt keinen Status und erteilt keine Freigabe; Review,
+  CI und `promote` bleiben unverändert. Der Kandidat entsteht ohne Token; der Generator läuft nur, wenn
+  der PR ihn nicht verändert hat.
+- **Nicht belegt:** der erste Lauf im Repository. Lokal belegt sind die Auswahl, der Kandidat (am echten
+  Stand: gleicher Tree wie die von Hand nachgezogene Fassung von #1032) und die Reihenfolge der Schritte.
+
 ## Grenzen
 
 - **Keine Durchsetzung durch die Plattform.** Ohne Merge-Queue und Ruleset kann ein direkter

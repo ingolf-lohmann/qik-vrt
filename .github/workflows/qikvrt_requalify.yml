@@ -1,0 +1,63 @@
+name: QIKVRT requalification of the queued pull request
+
+# Every merge regenerates the integrity files, so every waiting pull request then conflicts with main in
+# exactly those files and waited for a session to bring it back (28.12.2026, #1032). After each run of the
+# automatic merge this brings the one whose turn it is onto main: tools/qikvrt_requalify.py, described in
+# docs/QIKVRT_INTEGRATION_QUEUE.md. It never merges into main and grants no approval.
+
+on:
+  workflow_run:
+    workflows: ["QIKVRT automatic merge"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qikvrt-requalify
+  cancel-in-progress: false
+
+jobs:
+  requalify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ingolf-lohmann/qik-vrt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write # asks for the test of the published head
+      contents: write # the integration queue, the request ref, the fenced publication
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: main
+          fetch-depth: 0 # the merge needs the common history
+          filter: blob:none
+          persist-credentials: false # the build step below runs without any credential
+      - name: Whose turn it is
+        id: plan
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B tools/qikvrt_requalify.py plan --file "$RUNNER_TEMP/requalify.json"
+          echo "action=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("action"))' "$RUNNER_TEMP/requalify.json")" >> "$GITHUB_OUTPUT"
+      - name: Build the candidate without any credential
+        id: build
+        if: steps.plan.outputs.action == 'REQUALIFY'
+        timeout-minutes: 20
+        run: |
+          python3 -B tools/qikvrt_requalify.py build --file "$RUNNER_TEMP/requalify.json" --work "$RUNNER_TEMP/requalify-work"
+          echo "action=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("action"))' "$RUNNER_TEMP/requalify.json")" >> "$GITHUB_OUTPUT"
+      - name: Take the turn, publish through the writer fence, ask for the test
+        if: steps.build.outputs.action == 'REQUALIFY'
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Only this step can write, and it runs main's own code: the checkout was never moved.
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          git config --local "http.https://github.com/.extraheader" "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          trap 'git config --local --unset-all "http.https://github.com/.extraheader" || true' EXIT
+          python3 -B tools/qikvrt_requalify.py publish --file "$RUNNER_TEMP/requalify.json" | tee -a "$GITHUB_STEP_SUMMARY"
