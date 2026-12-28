@@ -166,6 +166,13 @@ class ObligationGraphExecution(unittest.TestCase):
         self.assertIn("a", ready1)
         self.assertEqual(R.next_successor(set()), "a1")
 
+    def test_sso_subgraph_selects_sso05_then_releases_sso06(self):
+        from tools import qikvrt_obligation_runner as R
+        ready0 = R.ready_successors(set())
+        self.assertIn("sso-05", ready0)          # next SSO step is provider determination
+        self.assertNotIn("sso-06", ready0)       # acquisition blocked until sso-05
+        self.assertIn("sso-06", R.ready_successors({"sso-05"}))
+
 
 if __name__ == "__main__":
     unittest.main()

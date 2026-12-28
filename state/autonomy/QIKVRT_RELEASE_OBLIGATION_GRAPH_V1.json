@@ -89,6 +89,62 @@
         "requires": "independent native code-owner review of the candidate; not self-approvable; reviewer(w) != author(w)"
       },
       "blocked_by": []
+    },
+    {
+      "id": "sso-01",
+      "title": "Provide pinned cryptography 50.0.2",
+      "status": "done",
+      "evidence": "cryptography 50.0.2 installed; require_crypto_runtime passes natively",
+      "level": "cryptographic_token_verification"
+    },
+    {
+      "id": "sso-02",
+      "title": "Run all verifier tests under the real pinned runtime (no neutralisation)",
+      "status": "done",
+      "evidence": "15 tests pass; require_crypto_runtime NOT patched",
+      "level": "cryptographic_token_verification"
+    },
+    {
+      "id": "sso-03",
+      "title": "Reject a deviating cryptography runtime by negative test",
+      "status": "done",
+      "evidence": "test_deviating_runtime_is_rejected -> AuthBlock",
+      "level": "cryptographic_token_verification"
+    },
+    {
+      "id": "sso-04",
+      "title": "Isolate the rejection cause of each negative case",
+      "status": "done",
+      "evidence": "baseline verifies; single-field mutation is the sole failure cause",
+      "level": "cryptographic_token_verification"
+    },
+    {
+      "id": "sso-05",
+      "title": "Determine provider-supported node federation (IONOS)",
+      "status": "open",
+      "evidence": "provider_capabilities() implemented + tested; LIVE discovery HTTP 404 from this container -> UNVERIFIED, needs correct provider discovery endpoint / host network",
+      "level": "external_identity_federation"
+    },
+    {
+      "id": "sso-06",
+      "title": "Authorized node token acquisition and renewal",
+      "status": "open",
+      "evidence": "NodeFederation implemented + tested (client_credentials); LIVE blocked_by sso-05",
+      "level": "qualified_production_runtime"
+    },
+    {
+      "id": "sso-07",
+      "title": "Authenticated roundtrip with EAP/EMP using the node token",
+      "status": "open",
+      "evidence": "target: local 127.0.0.1 self-host terminal prepare/commit/readback; not executed this turn",
+      "level": "qualified_production_runtime"
+    },
+    {
+      "id": "sso-08",
+      "title": "Intrinsic resumption after token expiry",
+      "status": "open",
+      "evidence": "autonomous renewal proven in test (no human); LIVE blocked_by sso-06",
+      "level": "qualified_production_runtime"
     }
   ],
   "edges": [
@@ -103,6 +159,18 @@
     [
       "a1",
       "a"
+    ],
+    [
+      "sso-05",
+      "sso-06"
+    ],
+    [
+      "sso-06",
+      "sso-07"
+    ],
+    [
+      "sso-06",
+      "sso-08"
     ]
   ],
   "parallelism": "b, b2 and c are independent branches and may advance in parallel; the a->b->c order is the priority, not a hard serialization, except that durable binding of b and productive effect of c presuppose a.",
@@ -122,5 +190,11 @@
     "selector": "tools/qikvrt_next_backlog_item.py:is_actionable (same as backlog executor)",
     "proof": "tests/test_qikvrt_megast.py::ObligationGraphExecution evaluates the a1->a edge",
     "note": "successor selection is executed by the production selector, not declared"
+  },
+  "sso_proof_levels": {
+    "1_cryptographic_token_verification": "sso-01..04 (done)",
+    "2_qualified_production_runtime": "sso-06/08 impl done; live gated",
+    "3_external_identity_federation": "sso-05/07 (open, provider/host gated)",
+    "note": "Level 1 improved and qualified; levels 2-3 not equated with it."
   }
 }

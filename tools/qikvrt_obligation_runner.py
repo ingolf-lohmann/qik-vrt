@@ -24,14 +24,20 @@ def load_graph() -> dict:
 
 
 def _items_from_graph(graph: dict, done: set[str]) -> list[dict]:
-    """Edge [X, Y] means X must complete before Y: Y.blocked_by includes X."""
+    """Edge [X, Y] means X must complete before Y: Y.blocked_by includes X.
+    A node that declares its own terminal status ("done") counts as done as well, so the
+    persisted graph is self-describing of completed obligations, not only the caller's set."""
     blocked: dict[str, list[str]] = {n["id"]: [] for n in graph["nodes"]}
     for src, dst in graph["edges"]:
         blocked.setdefault(src, [])
         blocked.setdefault(dst, []).append(src)
-    return [{"id": n["id"], "blocked_by": blocked.get(n["id"], []),
-             "status": "done" if n["id"] in done else "open"}
-            for n in graph["nodes"]]
+    items = []
+    for n in graph["nodes"]:
+        nid = n["id"]
+        complete = nid in done or n.get("status") == "done"
+        items.append({"id": nid, "blocked_by": blocked.get(nid, []),
+                      "status": "done" if complete else "open"})
+    return items
 
 
 def ready_successors(done: Iterable[str], graph: dict | None = None) -> list[str]:
