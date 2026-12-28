@@ -21,7 +21,9 @@ release  PERSISTENCE of receipts and return of the lease, fenced by the epoch.
 No host is needed: neither the IONOS VPS nor any other machine of the Owner.
 Items needing a host, a production credential or a human gate are never
 selected; the MC68000 decision refuses them a second time.
-Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py.
+Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py. One of them prepares
+an effect; `release` makes it under the same lease (apply_effect), and only a later epoch that reads
+it back publicly fulfils the obligation.
 """
 from __future__ import annotations
 
@@ -71,6 +73,12 @@ SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
 ADMITTED = {"D0": 0, "D4": 1}
+
+
+# Handlers that prepare a change outside this repository's control ref. Everything else only reads.
+EFFECT_HANDLERS = frozenset({"release_description"})
+EFFECT_APPLIED = "EFFECT_APPLIED_AWAITING_READBACK"
+EFFECT_MARGIN = dt.timedelta(minutes=10)  # an effect starts only while the lease outlives its job
 
 
 class Hold(RuntimeError):
@@ -208,6 +216,8 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, wok
         return True
     if receipt["state"] == "DONE":
         return False
+    if receipt.get("cause") == EFFECT_APPLIED:      # its readback is the direct successor, once
+        return True
     return woken or now >= next_attempt(receipt)
 
 
@@ -277,6 +287,9 @@ class _Once:
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
     "peer_binding_readback": _peer_answered,
+    # the domain has been moved to its server: seen at the next claim, not after the back-off
+    "public_service_readback": lambda control, it, receipt: backlog.handle_public_service_readback(
+        it, {"public_json": lambda url: backlog._public_json(url, 5.0)})["state"] == "DONE",
 }
 
 
@@ -685,6 +698,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
             "ready": [it["id"] for it in ready],
             "inventory": inventory(items, receipts),
             "fulfilled": fulfilled(items, receipts),
+            "discovery": (state or {}).get("discovery"),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -711,16 +725,19 @@ def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -
             "derived": sum(it["id"].startswith("Q:") for it in view)}
 
 
-# Handlers that change something outside this repository's control ref. All present ones only read.
-EFFECT_HANDLERS: frozenset[str] = frozenset()
+def made_here(receipt: Mapping[str, Any]) -> bool:
+    applied = receipt.get("applied") or {}
+    return (applied.get("confirmed") is True
+            and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
 
 
 def fulfilled(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
     """Who fulfilled what (Owner, 28.12.2026: the measure is what gets done without him). A reading or an
-    answered question is no productive effect, and `by_commit` was set by an author, not by the executor."""
+    answered question is no productive effect, and `by_commit` was set by an author, not by the executor.
+    An effect counts only if the executor made it: the same state brought about by others is a reading."""
     own = backlog.valid_done(items, list(receipts.values()))
     done = [it for it in items if it["id"] in own]
-    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS for it in done)
+    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS and made_here(receipts[it["id"]]) for it in done)
     questions = sum(it["id"].startswith("Q:") for it in done)
     return {"executor_effects": effects, "executor_questions": questions,
             "executor_readings": len(done) - effects - questions,
@@ -764,7 +781,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
     failures = state["failures"] + (1 if recovered else 0)
-    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures,
+                 "receipts": state["receipts"], "discovery_required": True}
     interrupted = state.get("unit") if recovered else None
     if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
         # Continuation, not replacement: the successor takes over the interrupted
@@ -772,6 +790,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         # head and the same qualified images -- so obligation identity and state
         # continuity hold across the crash. A unit that keeps crashing is resumed
         # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        if "discovery_catalog" in state:
+            following["discovery_catalog"] = state["discovery_catalog"]
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
@@ -789,6 +809,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
+        following["discovery_catalog"] = sha256(canonical([items, load_nodes(), load_bindings()]))
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
@@ -946,7 +967,8 @@ def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], sub
         risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
         responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
         connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
-        reasons=("READ_ONLY_OBLIGATION_REOBSERVED",) if verified else ("REOBSERVATION_INCOMPLETE",),
+        reasons=(("EFFECT_REOBSERVED_ON_PUBLIC_SURFACE" if receipt["cause"] == "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE"
+                  else "READ_ONLY_OBLIGATION_REOBSERVED"),) if verified else ("REOBSERVATION_INCOMPLETE",),
         evidence_refs=(reference,), required_evidence_refs=(reference,)))
     eap.verify_protocol(result.protocol)
     return result.to_dict()
@@ -982,6 +1004,13 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
                 effect = backlog.reobserve(item, receipt, context)
             evidence = {"origin": origin, "context": bound, "decision": decision, "effect": effect,
                         "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
+            if (origin and bound and decision and item.get("runner_handler") in EFFECT_HANDLERS
+                    and receipt["cause"] == "EFFECT_PREPARED"):
+                try:    # a second machine has to find the same preparation before anything is changed
+                    again = backlog.HANDLERS[item["runner_handler"]](item, context)
+                    evidence["prepared"] = all(again[k] == receipt[k] for k in ("state", "cause", "findings"))
+                except Exception:
+                    evidence["prepared"] = False
             protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
             done = evidence["verified"] and protocol["ordinary_release"]
             results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
@@ -990,7 +1019,137 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
             "results": results, "general_effect_ack_done": False}
 
 
+# ------------------------------------------------------------ the one admitted effect
+
+RELEASE_IDENTITY = ("id", "tag_name", "target_commitish", "name", "draft", "prerelease", "published_at")
+
+
+def apply_effect(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any],
+                 items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
+    """Make a prepared and independently confirmed change, as the owner of the lease and before returning it.
+
+    The job already holds the right to write contents for the control ref; nothing is added to it. The
+    change is one PATCH of the field `body` of one release. It is never repeated blindly: the readback
+    decides, and a successor finds either the prepared or the changed description. The result stays
+    ATTEMPTED; only the next epoch's public readback can make it DONE."""
+    out = json.loads(canonical(verification))
+    index = {it["id"]: it for it in items}
+    for name, result in out["results"].items():
+        item, receipt = index.get(name, {}), result["receipt"]
+        if (item.get("runner_handler") not in EFFECT_HANDLERS or receipt["cause"] != "EFFECT_PREPARED"
+                or result["evidence"].get("prepared") is not True):
+            continue
+        head, state = read(control)
+        if (head != plan["control"] or head != out["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]
+                or state["unit"]["items"].get(name) != backlog.item_digest(item) or item.get("status") != "open"
+                or not backlog.runner_executable(item) or now + EFFECT_MARGIN >= parse_time(state["lease_expires_at"])):
+            continue    # not (any longer) the admitted owner of exactly this obligation
+        prefix = f"repos/{plan['repository']}/"
+        get = lambda path: control.call("GET", path.removeprefix(prefix))
+        ready = backlog.HANDLERS[item["runner_handler"]](item, {"repository": plan["repository"], "api": get})
+        if (ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"]):
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            continue
+        path = f"releases/{int(ready['findings']['release_id'])}"
+        before, latest = get(path), get("releases/latest")["id"]
+        target = backlog.release_description(item["runner_args"], plan["repository"])
+        applied = {"operation": f"PATCH {path} body", "epoch": plan["epoch"], "run_id": state["holder"]["run_id"],
+                   "at": iso(now_utc()), "before_sha256": backlog._text_sha256(before["body"]), "before_body": before["body"]}
+        if applied["before_sha256"] != item["runner_args"]["replaces_sha256"] or control.head() != head:
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            continue
+        try:
+            control.api.call("PATCH", path, {"body": target})
+        except RuntimeError as exc:
+            applied["error"] = str(exc)[:200]
+        after = get(path)
+        applied.update(after_sha256=backlog._text_sha256(after["body"]),
+                       only_the_description_changed=all(after.get(k) == before.get(k) for k in RELEASE_IDENTITY)
+                       and [x["id"] for x in after["assets"]] == [x["id"] for x in before["assets"]]
+                       and get("releases/latest")["id"] == latest)
+        applied["confirmed"] = applied["after_sha256"] == backlog._text_sha256(target) and applied["only_the_description_changed"]
+        receipt["applied"] = applied
+        receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+    return out
+
+
 # ------------------------------------------------------------ release
+
+def check_completion(result, name, digest, subject):
+    """Treat the verify handoff as data. Bind the actual EAP to this receipt and observation."""
+    from src import qikvrt_effect_ack as eap
+    r, evidence, ack = result["receipt"], result["evidence"], result["effect_ack"]
+    try:
+        p = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(p)
+    except (KeyError, TypeError, ValueError, eap.ProtocolIntegrityError) as exc:
+        raise Hold("INVALID_COMPLETION_PROTOCOL") from exc
+    if not (r.get("item_id") == name and r.get("item_digest") == digest and r.get("state") == "DONE"
+            and all(evidence.get(k) is True for k in ("verified", "origin", "context", "decision"))
+            and evidence.get("effect", {}).get("same") is True and ack.get("ordinary_release") is True
+            and p.state is eap.EffectState.EFFECT_ACK_DONE and p.input_id == subject + ":" + name
+            and p.input_hash == sha256(canonical(r)) and p.evidence_refs == (sha256(canonical(evidence)),)):
+        raise Hold("COMPLETION_SUBJECT_MISMATCH")
+
+
+def discovery_frontier(items, receipts, now, nodes, bindings):
+    """Use the same admission predicates as claim, including gates and back-off."""
+    view = backlog.overlay(items, list(receipts.values()))
+    idle = classify_idle(items, receipts, now, nodes=nodes, bindings=bindings)
+    return {"open": sorted(it["id"] for it in view if it.get("status") != "done"),
+            "ready": [it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)],
+            "waiting": waiting_items(items, receipts, now, nodes),
+            "possibilities": idle["proposed_recovery"], "cycles": idle["cycles"],
+            "capabilities": sorted(established(view) | reachable_capabilities(observe_nodes(nodes, view)))}
+
+
+def discover_after_release(items, previous, receipts, now, claim_ref, main_head, epoch, *,
+                           nodes=None, bindings=None):
+    """One atomic post-state for a batch. For each cause, remove just that
+    completion and recompute to distinguish joint prerequisites from coincidences."""
+    nodes = load_nodes() if nodes is None else nodes
+    bindings = load_bindings() if bindings is None else bindings
+    now = parse_time(iso(now))  # replay the identical retry boundary
+    post = discovery_frontier(items, receipts, now, nodes, bindings)
+    causes = {}
+    for name, r in sorted(receipts.items()):
+        if r.get("epoch") != epoch or r["state"] != "DONE":
+            continue
+        without = dict(receipts)
+        without.pop(name)
+        if name in previous:
+            without[name] = previous[name]
+        prior = discovery_frontier(items, without, now, nodes, bindings)
+        causes[name] = {"receipt": sha256(canonical(r)),
+                        "enabled": sorted(set(post["ready"]) - set(prior["ready"])),
+                        "opened": sorted(set(post["capabilities"]) - set(prior["capabilities"])),
+                        "proposed": [p["id"] for p in post["possibilities"] if p not in prior["possibilities"]]}
+    return {"schema": "qikvrt_completion_discovery_v1", "claim": claim_ref, "epoch": epoch,
+            "main_head": main_head, "observed_at": iso(now), "causes": causes, "frontier": post,
+            "catalog": sha256(canonical([items, nodes, bindings])), "grants_execution": False}
+
+
+def verify_discovery(state, claim_ref, main_head):
+    """Check all and only new completions against the immutable claim and receipt bytes."""
+    scan = state.get("discovery")
+    done = {k: r for k, r in state["receipts"].items()
+            if r.get("epoch") == state["epoch"] and r.get("state") == "DONE"}
+    if not done:
+        return scan is None
+    if (not isinstance(scan, dict) or not isinstance(scan.get("causes"), dict)
+            or not isinstance(scan.get("frontier"), dict)
+            or not all(isinstance(scan["frontier"].get(k), list) for k in
+                       ("open", "ready", "waiting", "possibilities", "cycles", "capabilities"))):
+        return False
+    return (scan.get("schema") == "qikvrt_completion_discovery_v1"
+            and scan.get("grants_execution") is False and scan.get("claim") == claim_ref
+            and scan.get("epoch") == state["epoch"] and scan.get("main_head") == main_head
+            and state.get("discovery_digest") == sha256(canonical(scan))
+            and set(scan["causes"]) == set(done)
+            and all(isinstance(scan["causes"][k], dict)
+                    and scan["causes"][k].get("receipt") == sha256(canonical(r))
+                    and r.get("main_head") == main_head for k, r in done.items()))
+
 
 def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any] | None,
             items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
@@ -998,6 +1157,7 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
     if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
         raise Hold("STALE_FENCING_EPOCH")
     receipts = dict(state["receipts"])
+    current = {it["id"]: backlog.item_digest(it) for it in items}
     complete = False
     if verification is not None:
         if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
@@ -1005,6 +1165,10 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         complete = set(verification["results"]) == set(state["unit"]["items"])
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
+            if result["state"] == "DONE":
+                if current.get(name) != digest:
+                    raise Hold("DISCOVERY_CATALOG_DRIFT")
+                check_completion(result, name, digest, f"megast:{plan['repository']}:{state['epoch']}")
             prior = receipts.get(name)
             attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
@@ -1013,11 +1177,28 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
+            # who made the effect stays bound to the obligation until its readback fulfils it
+            applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
+            if applied:
+                receipts[name]["applied"] = applied
     failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
-                                   "phase": resting_phase(items, receipts), "failures": failures,
-                                   "receipts": receipts})
-    more = bool(ready_items(items, receipts, now))
+    following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
+                 "failures": failures, "receipts": receipts, "discovery_required": True}
+    if any(r["state"] == "DONE" and r.get("epoch") == state["epoch"] for r in receipts.values()):
+        nodes, bindings = load_nodes(), load_bindings()
+        scan = discover_after_release(items, state["receipts"], receipts, now, head,
+                                      state["unit"]["main_head"], state["epoch"], nodes=nodes, bindings=bindings)
+        if state.get("discovery_catalog", scan["catalog"]) != scan["catalog"]:
+            raise Hold("DISCOVERY_CATALOG_DRIFT")
+        # Retain exactly the public inputs for independent replay even after main moves.
+        following.update(discovery=scan, discovery_digest=sha256(canonical(scan)),
+                         discovery_inputs=[items, nodes, bindings])
+        more = bool(scan["frontier"]["ready"])
+    else:
+        more = bool(ready_items(items, receipts, now))
+    if not verify_discovery(following, head, state["unit"]["main_head"]):
+        raise Hold("DISCOVERY_INCOMPLETE")
+    commit = write(control, head, following)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
             "successor": more and failures < MAX_DIRECT_SUCCESSORS}
@@ -1106,7 +1287,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)
             else:
-                result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
+                plan, verification = receive(folder, "plan"), receive(folder, "verification")
+                if verification is not None:
+                    try:
+                        verification = apply_effect(control, plan, verification, items, now_utc())
+                    except Exception as exc:    # the lease returns in any case; the successor reads what is there
+                        print(json.dumps({"effect": "NOT_CONFIRMED", "reason": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
+                result = release(control, plan, verification, items, now_utc())
                 hand_over(folder, "released", result, successor=str(result["successor"]).lower())
     except Hold as exc:
         print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
