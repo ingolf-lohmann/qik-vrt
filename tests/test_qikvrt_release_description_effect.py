@@ -135,7 +135,7 @@ class OneEffect(unittest.TestCase):
             history.append((result["control"], states[-1]))
             if epoch < 3:
                 self.assertTrue(result["successor"])
-            self.now += dt.timedelta(seconds=1)  # A remains in its first retry interval
+            self.now += dt.timedelta(days=30)  # time is no reason to repeat A
         self.assertEqual(claims, [{"V1", "REL2"}, {"REL2"}, {"D"}])
         final = states[-1]["receipts"]
         self.assertTrue(all(host["status"] == 525 for host in final["V1"]["findings"]["hosts"].values()))
@@ -146,7 +146,10 @@ class OneEffect(unittest.TestCase):
         self.assertEqual(final["D"]["state"], "DONE")
         self.assertEqual(final["REL2"]["effect_ack"]["state"], "EFFECT_ACK_DONE")
         self.assertEqual(len(self.hub.patches), 1)
-        self.assertFalse(result["successor"])
+        # The event that led to D may have been about A: one successor asks, finds HTTP 525 again and ends.
+        self.assertTrue(result["successor"])
+        with patch.object(M, "_Once", side_effect=lambda control: control):
+            self.assertFalse(M.claim(self.hub, items, run_id=4, attempt=1, main_head=MAIN, now=self.now)["work"])
         self.assertEqual(states[1]["discovery"]["causes"]["REL2"]["enabled"], ["D"])
         self.assertTrue(E.fulfilled(final["REL2"]))
         self.assertTrue(E.fulfilled(final["D"]))
