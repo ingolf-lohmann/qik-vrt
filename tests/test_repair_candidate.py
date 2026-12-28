@@ -164,7 +164,11 @@ class Integration(unittest.TestCase):
     def test_the_lease_holder_writes_objects_one_branch_and_one_pull_request(self):
         receipt = self.apply()
         self.assertEqual([(m, p) for m, p, _ in self.hub.writes], [("POST", "git/blobs")] * 2 + [
-            ("POST", "git/trees"), ("POST", "git/commits"), ("POST", "git/refs"), ("POST", "pulls")])
+            ("POST", "git/trees"), ("POST", "git/commits"), ("POST", "git/refs"), ("POST", "pulls"),
+            ("POST", "actions/workflows/qikvrt_ci.yml/dispatches"),                      # its tests, on its branch
+            ("POST", "actions/workflows/qikvrt_requested_review_executor.yml/dispatches")])
+        self.assertEqual([body for _, _, body in self.hub.writes[6:]],
+                         [{"ref": receipt["findings"]["branch"]}, {"ref": "main", "inputs": {"pr": "7"}}])
         ref, pull = self.hub.writes[4][2], self.hub.writes[5][2]
         self.assertEqual(ref, {"ref": "refs/heads/" + receipt["findings"]["branch"], "sha": "c" * 40})
         self.assertEqual((pull["head"], pull["base"]), (receipt["findings"]["branch"], "main"))
@@ -195,6 +199,7 @@ class Integration(unittest.TestCase):
         self.hub.result = "something else\n"
         receipt = self.apply()
         self.assertEqual((receipt["cause"], receipt["applied"]["confirmed"]), ("EFFECT_UNCONFIRMED", False))
+        self.assertEqual(len(self.hub.writes), 6)       # and no tests are started for it
 
     def test_the_effect_runs_only_through_the_fenced_cycle(self):
         self.assertIs(M.EFFECT_ADAPTERS["repair_candidate"].apply, M.apply_repair_candidate)

@@ -1256,6 +1256,17 @@ def apply_repair_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
     applied["confirmed"] = (seen[0]["head"]["sha"] == commit and seen[0]["base"]["ref"] == "main" and seen[0]["state"] == "open"
                             and seen[1] == found["result_blobs"])
     receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+    if applied["confirmed"]:
+        # A branch written with the workflow token starts no workflow, and the pull request sync leaves one that
+        # is up to date alone: its tests and its review are started here, as the sync does for the heads it pushes.
+        applied["tests"] = []
+        for workflow, body in (("qikvrt_ci.yml", {"ref": branch}),
+                               ("qikvrt_requested_review_executor.yml", {"ref": "main", "inputs": {"pr": str(number)}})):
+            try:
+                api.call("POST", f"actions/workflows/{workflow}/dispatches", body)
+                applied["tests"].append(workflow)
+            except RuntimeError as exc:
+                applied.setdefault("tests_refused", []).append(f"{workflow}: {exc}"[:200])
 
 
 def repair_candidate_attributed(receipt: Mapping[str, Any]) -> bool:
