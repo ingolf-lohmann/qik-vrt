@@ -84,3 +84,15 @@ class NativeRuntime(unittest.TestCase):
         from tools.qikvrt_verify import suggest
         tips = suggest([], [{"name": "run:powerpc", "ok": None, "detail": "toolchain absent"}])
         self.assertTrue(any("toolchain absent" in t for t in tips))
+
+
+class SkipIsNotPass(unittest.TestCase):
+    def test_megast_with_absent_toolchain_is_incomplete_not_pass(self):
+        import tools.qikvrt_verify as V
+        orig = V._toolchain_present
+        V._toolchain_present = lambda t: False       # simulate the Owner's environment (no cross toolchain)
+        try:
+            code = V.main(["megast", "--no-color"])
+        finally:
+            V._toolchain_present = orig
+        self.assertEqual(code, 2)                    # INCOMPLETE, non-zero -- never a false PASS

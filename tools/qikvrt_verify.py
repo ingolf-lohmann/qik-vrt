@@ -172,11 +172,18 @@ def online_verify(fetch_json: Callable[[str], Mapping[str, Any]] | None = None,
 # where needed); it witnesses the reproducible 6-bit watermark seed natively.
 WITNESS = "src/cloud_transputer/m68k_watermark_witness.c"
 CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
+# Scope is stated honestly: user-mode ISA emulation (qemu-user) runs a Linux
+# process for another CPU; it proves the MC68000/PowerPC/SPARC INSTRUCTION SET,
+# NOT a full machine with its operating system (a full Mega ST system with TOS,
+# or Solaris on SPARC, is a separate, heavier proof -- see MEGAST_FULL_SYSTEM).
 NATIVE_TARGETS = [
-    {"name": "megast-m68k", "cc": ["m68k-linux-gnu-gcc", "-m68000", "-static"], "run": ["qemu-m68k"], "arch": "MC68000_FAMILY"},
-    {"name": "powerpc", "cc": ["powerpc-linux-gnu-gcc", "-static"], "run": ["qemu-ppc"], "arch": "NON_M68K"},
-    {"name": "sparc64-solaris", "cc": ["sparc64-linux-gnu-gcc", "-static"], "run": ["qemu-sparc64"], "arch": "NON_M68K"},
-    {"name": "native", "cc": ["cc"], "run": [], "arch": None},
+    {"name": "megast-m68k", "cc": ["m68k-linux-gnu-gcc", "-m68000", "-static"], "run": ["qemu-m68k"],
+     "arch": "MC68000_FAMILY", "scope": "MC68000 ISA (user-mode qemu); full Mega ST+TOS system = separate proof"},
+    {"name": "powerpc", "cc": ["powerpc-linux-gnu-gcc", "-static"], "run": ["qemu-ppc"],
+     "arch": "NON_M68K", "scope": "PowerPC ISA (user-mode qemu)"},
+    {"name": "sparc64", "cc": ["sparc64-linux-gnu-gcc", "-static"], "run": ["qemu-sparc64"],
+     "arch": "NON_M68K", "scope": "SPARC V9 ISA (user-mode qemu); NOT Solaris OS"},
+    {"name": "native", "cc": ["cc"], "run": [], "arch": None, "scope": "this host natively"},
 ]
 _SEED_RE = re.compile(r"WATERMARK_SEED_6BIT=(\d+)")
 
@@ -226,7 +233,7 @@ def native_verify(build_run: Callable[[Mapping[str, Any], pathlib.Path], tuple[b
         arch_ok = (t["arch"] is None) or (f"ARCH={t['arch']}" in (output or ""))
         ok = bool(ran and seed == expected and arch_ok)
         results.append({"name": f"run:{t['name']}", "ok": ok,
-                        "detail": f"witnessed seed s={seed} == derived {expected}; arch ok" if ok
+                        "detail": f"independently derived seed s={seed} == python {expected}; {t.get('scope','')}" if ok
                                   else f"seed={seed} expected={expected} ran={ran} arch_ok={arch_ok}"})
     return results
 
@@ -248,7 +255,7 @@ def suggest(self_r: Sequence[Mapping[str, Any]], online_r: Sequence[Mapping[str,
     mism = [r["name"] for r in online_r if r["ok"] is False]
     if mism:
         out.append(f"Live mismatch ({', '.join(mism)}) -> a pinned reference or the published resource changed; reconcile the canonical list.")
-    if all(r["ok"] for r in self_r):
+    if self_r and all(r["ok"] for r in self_r):
         out.append("Self-verification holds -> next: `online` to cross-check the public archives live.")
     if any(r["name"].startswith("github:") and r["ok"] for r in online_r):
         out.append("GitHub archives match -> next: pin an IETF resource to extend the live cross-check.")
@@ -274,7 +281,7 @@ def _run(args: argparse.Namespace) -> int:
     native_r: list[dict[str, Any]] = []
     if args.mode in ("megast", "native", "all"):
         only = "megast-m68k" if args.mode == "megast" else None
-        label = "virtual Mega ST (MC68000)" if args.mode == "megast" else "native runtimes (Mega ST / PowerPC / SPARC / native)"
+        label = "Mega ST MC68000 ISA (user-mode qemu)" if args.mode == "megast" else "MC68000 / PowerPC / SPARC ISA (user-mode qemu) + host"
         print(f"\n{col.b}Runtime concretisation \u2014 {label}{col.x}")
         native_r = native_verify(only=only)
         for r in native_r:
@@ -285,9 +292,22 @@ def _run(args: argparse.Namespace) -> int:
         print(f"\n{col.b}Suggested next actions{col.x}")
         for t in tips:
             print(f"  - {t}")
-    failed = any(r["ok"] is False for r in self_r + online_r)
-    print(f"\n{_mark(not failed, col)}  overall")
-    return 1 if failed else 0
+    all_r = list(self_r) + list(online_r)
+    definite_fail = any(r["ok"] is False for r in all_r)
+    definite_pass = any(r["ok"] is True for r in all_r)
+    skipped = sum(1 for r in all_r if r["ok"] is None)
+    if definite_fail:
+        print(f"\n{col.r}FAIL{col.x}  overall")
+        return 1
+    if not definite_pass:
+        # Gap fixed (Owner review of #1035, 28.12.2026): a verification that did
+        # not execute is NOT a success. All checks skipped -> INCOMPLETE, non-zero.
+        print(f"\n{col.y}INCOMPLETE{col.x}  overall  "
+              f"(requested verification did not execute -- toolchain/resource absent; a skip is not a pass)")
+        return 2
+    suffix = f"  ({skipped} skipped)" if skipped else ""
+    print(f"\n{col.g}PASS{col.x}  overall{suffix}")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
