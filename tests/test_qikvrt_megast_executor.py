@@ -1009,7 +1009,7 @@ class SiteRouteBranch(unittest.TestCase):
         rows = {o["id"]: o for o in idle["obligations"]}
         self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
         self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
-        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1")          # a report alone proves no connection
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1,V1")       # a report alone proves no connection
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
         self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
