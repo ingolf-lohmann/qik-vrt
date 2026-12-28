@@ -1,0 +1,27 @@
+{
+  "_license": {
+    "license": "CC-BY-NC-ND-4.0",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "rights_holder": "Ingolf Lohmann",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "classification": "machine_readable_repository_governance"
+  },
+  "schema": "qikvrt_megast_independent_repro_v1",
+  "status": "EVIDENCE",
+  "note": "Independent full-system Mega ST reproduction by the Mirror node (not relying on the Owner's binaries): built the TOS program from repository source and booted EmuTOS 1.4 under Hatari headless.",
+  "emulator": "Hatari v2.4.1 (Mirror side)",
+  "owner_emulator": "Hatari 2.5.0",
+  "rom_sha256": "168e90ddbdfb8312174b72106f6431cfeb0f52c36e8d51d7647515fe3bdad447",
+  "reference": {
+    "guest_seed": 18,
+    "matches_reference": true
+  },
+  "control": {
+    "guest_seed": 22,
+    "matches_reference": false
+  },
+  "prg_sha256_mirror": "040997afe76e55d015786e4a6fc446632b3f16eb32d9af8bf54b0b2264d4ac81",
+  "prg_sha256_owner": "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195",
+  "byte_identity": "NOT byte-identical across toolchains: Mirror m68k gcc 13 vs Owner gcc 14 -> different codegen. The 6-bit seed (18) and the build recipe reproduce exactly; the .prg bytes are reproducible per toolchain version, not across versions.",
+  "claim_boundary": "Reproduces the full-system result and recipe; the seed is a reproducibility value, not a proof of authorship/authenticity."
+}
