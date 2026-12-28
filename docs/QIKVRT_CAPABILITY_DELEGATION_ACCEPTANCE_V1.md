@@ -46,6 +46,26 @@ Zu G5: Beobachtet ist nur, dass beide Zugänge ohne Eingriff ein gültiges Token
 3. **`R3.4` ist über diesen Weg nicht erfüllt.** Die Nachricht des Anbieters belegt Konto, Vertrag und Produkt. Welche Ressource die Adresse 217.160.163.62 trägt, sagt sie nicht.
 4. **Kein Knoten, den der Kern erreicht, hält einen IONOS-Zugang.** Die vorhandenen Sitzungen liegen nach Angabe des Owners beim ursprünglichen Linux-Nutzer; dieser Knoten hat bisher nicht geantwortet.
 
+## CD2: Claude als Kommunikations- und Evidenzkanal
+
+**Entscheidung (Ingolf Lohmann, 28.12.2026, 17:49 MEZ, OWNER_ASSERTED):** Ja, als autorisierter Kommunikations- und Evidenzkanal, nicht pauschal als verifizierter Ausführungsträger. Die App-Zuschreibung durch GitHub ist ein Identitätsanker; sie beweist weder die Erfüllung einer Verpflichtung noch die Unabhängigkeit einer Prüfung.
+
+Umgesetzt im bestehenden Verfahren für Peers (`peer_binding_readback`), ohne zweiten Controller:
+
+| Bedingung | Umsetzung | Test in `tests/test_claude_channel_delegation.py` |
+| --- | --- | --- |
+| Identität | Konto, App-Name und App-ID, wie GitHub sie am Kommentar vermerkt; ein Auftrag ohne App-ID im Kanal wird abgewiesen | `test_identity_…` |
+| Auftrag | Work-Unit, Request-ID und Nonce stehen im veröffentlichten Auftrag und gehen in dessen Digest ein; die Antwort muss alle vier tragen | `test_order_…` |
+| Evidenz | Die Antwort nennt Head und Tree; der Executor liest nach, dass der Commit existiert, diesen Tree hat und auf `main` liegt. EAP und EMP erzeugt der Executor | `test_evidence_…` |
+| Replay | Eine Antwort gilt für genau eine Nonce und eine Work-Unit, nie für einen späteren Auftrag | `test_replay_…` |
+| Grenzen | Nur eine im Register als gehalten belegte Bindung wird beauftragt. Claude hält dort genau eine, keine zu IONOS | `test_limits_…`, `test_claude_is_a_channel_…` |
+| Unabhängigkeit | Eine Antwort ist Meldung und Beleg. Die Wirkung liest eine eigene Verpflichtung mit einem anderen Handler zurück | `test_independence_…` |
+| Fortsetzung | Ein Kommentar über die App mit einer Antwort ist ein Ereignis; nach der gebundenen Antwort wird die Rücklesung von selbst ausführbar | `test_continuation_…`, `test_the_answer_event_…` |
+
+**Erster Zyklus:** `CL1` beauftragt eine Claude-Sitzung, den Pull Request #1037 über die Integrationsschlange zu mergen und den Merge zu melden. Das Workflow-Token darf Pull Requests mit Workflow-Änderungen nicht mergen (`docs/QIKVRT_AUTO_MERGE_V1.md`). `CL2` liest den Merge unabhängig zurück. `CD2` bleibt offen, bis beide erfüllt sind.
+
+**Was damit nicht erreicht ist:** Eine Claude-Sitzung läuft nur, wenn jemand schreibt. Der Executor wartet auf die Antwort, er kann sie nicht hervorrufen. G7 für Claude, G5 und `R3.4` bleiben offen.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten.
