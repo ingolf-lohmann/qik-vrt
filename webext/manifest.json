@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "QIK-VRT Verifier",
+  "version": "1.0.0",
+  "description": "QIK-VRT-conformant provenance verifier: derives the 6-bit watermark seed in-browser via a WASM witness and speaks the EAP/EMP vocabulary.",
+  "author": "Ingolf Lohmann",
+  "action": { "default_popup": "popup.html", "default_title": "QIK-VRT Verifier" },
+  "web_accessible_resources": [ { "resources": ["qikvrt_witness.wasm"], "matches": ["<all_urls>"] } ],
+  "icons": {}
+}
