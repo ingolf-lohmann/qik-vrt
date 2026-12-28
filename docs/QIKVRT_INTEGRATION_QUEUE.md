@@ -77,8 +77,18 @@ Takt der Repository-Uhr; steht niemand veraltet an, kostet das vier Anfragen.
 - **Wie:** Erst die Lease, dann die Veröffentlichung als strikter Fast-Forward über den Fenced-Writer
   (`docs/QIKVRT_FENCED_BRANCH_REQUESTS.md`), dann der Test des neuen Heads. Scheitert die Veröffentlichung,
   kehrt der PR mit seinem alten Eintrag an die Spitze zurück.
-- **Kein Stillstand durch Wiederholung:** Jeder Versuch hinterlässt `refs/qikvrt/requests/requalify/<pr>/<run>`.
-  Nach drei Versuchen ohne Merge wird der PR übergangen und als solcher genannt.
+- **Wiederholung und Wiederzulassung:** Jeder Versuch hinterlässt
+  `refs/qikvrt/requests/requalify/<pr>/<Head des Autors>-<run>`. Gezählt wird je Head, den der Autor gemacht hat.
+  Nach drei Versuchen ohne Merge wird der PR übergangen und genannt; er behält seinen Platz. Ein neuer Head
+  seines Autors lässt ihn wieder zu, die Zählung beginnt bei null. Das begrenzt wirkungslose Wiederholung;
+  es garantiert keinen Fortschritt.
+- **Was Nachziehen nicht ändern kann:** Ein PR, den die stehende Regel ohnehin nicht mergen darf
+  (ausdrückliche Freigabe nötig, Änderung verlangt), bekommt hier weder den Zug noch hält er ihn auf, ob er auf
+  `main` steht oder nicht. Er behält seinen Platz und wird wie bisher gemergt, sobald seine Voraussetzung
+  erfüllt ist. Eine Lease, die eine Sitzung einem solchen PR gegeben hat, bleibt unberührt und läuft ab.
+- **Kontingent als Ressource:** Vor dem Nachsehen und vor dem Veröffentlichen wird GitHubs Stundenkontingent
+  gelesen (das kostet nichts davon). Reicht es nicht, wird nichts begonnen; die Erneuerung ist die
+  Fortsetzungsbedingung, der nächste beendete Testlauf oder Takt sieht wieder nach.
 - **Was es nicht tut:** Es merged nicht nach `main`, setzt keinen Status und erteilt keine Freigabe; Review,
   CI und `promote` bleiben unverändert. Der Kandidat entsteht ohne Token; der Generator läuft nur, wenn
   der PR ihn nicht verändert hat.

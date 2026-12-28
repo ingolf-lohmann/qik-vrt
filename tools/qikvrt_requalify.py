@@ -31,14 +31,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools import qikvrt_auto_merge as rule  # noqa: E402  (read only: what the standing rule would say)
 from tools import qikvrt_fenced_branch_request as fenced  # noqa: E402
 from tools import qikvrt_integration_queue as queue  # noqa: E402
 
 DERIVED = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
 # What the build step executes from the merged tree. A candidate that changes it is not run here.
 GENERATOR = ("tools/qikvrt_integrity.py", "tools/qikvrt_subprocess.py", "tools/__init__.py")
-REQUESTS = "qikvrt/requests/requalify"      # refs/qikvrt/requests/requalify/<pr>/<run>
-MAX_ROUNDS = 3                              # requalifications of one pull request without its merge
+REQUESTS = "qikvrt/requests/requalify"      # refs/qikvrt/requests/requalify/<pr>/<author's head>-<run>
+MAX_ROUNDS = 3                              # attempts for one head of its author without a merge
+# What bringing a pull request onto main cannot change. Such a one neither gets nor holds the turn here;
+# it keeps its place and merges as before once its premise is met (28.12.2026: #1030 held the lease for
+# 45 minutes although the standing rule may not merge a change of policy/).
+NOT_MINE_TO_MOVE = ("EXPLICIT_APPROVAL_FOR", "CHANGES_REQUESTED", "NOT_AN_OPEN_READY_MAIN_PULL_REQUEST",
+                    "FOREIGN_REPOSITORY", "CHANGED_PATHS_INCOMPLETE")
+PLAN_NEEDS, PUBLISH_NEEDS = 40, 80          # requests of the hourly allowance that must be left before starting
 TEST = "qikvrt_ci.yml"
 IDENTITY = ("QIK-VRT requalification", "requalification@qik-vrt.invalid")
 
@@ -54,7 +61,8 @@ def select(state: Mapping[str, Any], live: bool, facts: Callable[[int], Mapping[
     the queue's own order decides, an expired holder last. The first open entry that is already on
     main has the turn and nothing is done. Stale entries before it are the candidates, in order:
     the first that can be built gets the turn, the others keep their places. Entries behind are
-    left alone: they would be stale again after that merge."""
+    left alone: they would be stale again after that merge. An entry that waits for something
+    this cannot change (`waits_for`) is passed by and keeps its place, on main or not."""
     lease = state.get("lease") or None
     places = {e["pr"]: e["enqueued_at"] for e in state.get("queue", [])}
     holder = lease["pr"] if lease and live else None
@@ -65,42 +73,80 @@ def select(state: Mapping[str, Any], live: bool, facts: Callable[[int], Mapping[
         fact = facts(pr)
         if not fact["open"]:
             continue
-        if fact["draft"] or not fact["same_repository"] or fact["base"] != "main":
-            passed[str(pr)] = "NOT_A_READY_MAIN_PULL_REQUEST"
+        if fact.get("waits_for"):
+            passed[str(pr)] = fact["waits_for"]
         elif fact["behind"] == 0:
             if not candidates:
                 return {"action": "NOTHING", "reason": f"ON_MAIN_AND_ITS_TURN #{pr}", "passed": passed}
             break
         elif fact["rounds"] >= MAX_ROUNDS:
-            passed[str(pr)] = f"STALE_AGAIN_AFTER_{fact['rounds']}_ROUNDS_WITHOUT_MERGE"
+            passed[str(pr)] = f"{fact['rounds']}_ATTEMPTS_FOR_THIS_HEAD_WITHOUT_MERGE; a new head by its author readmits it"
         else:
-            candidates.append({"pr": pr, "branch": fact["branch"], "head": fact["head"],
+            candidates.append({"pr": pr, "branch": fact["branch"], "head": fact["head"], "anchor": fact["anchor"],
                                "enqueued_at": places.get(pr), "holds_lease": pr == holder})
     if not candidates:
         return {"action": "NOTHING", "reason": "NOBODY_TO_REQUALIFY", "passed": passed}
     return {"action": "REQUALIFY", "candidates": candidates, "passed": passed}
 
 
-def plan(api: Any, now: Any = None) -> dict[str, Any]:
+def allowance() -> int | None:
+    """What is left of GitHub's hourly allowance; asking costs nothing of it. None: not measured."""
+    try:
+        done = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.remaining"], capture_output=True,
+                              text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return int(done.stdout) if done.returncode == 0 and done.stdout.strip().isdigit() else None
+
+
+def afford(needed: int, left: Callable[[], int | None] = allowance) -> None:
+    """The allowance is a resource of its own: with too little left nothing is begun, so no request is
+    spent on work that could not be finished. Its renewal is the condition for continuing; the next
+    completed test run or clock tick looks again. Not measured is not a reason to stop."""
+    remaining = left()
+    if remaining is not None and remaining < needed:
+        raise Stop(f"ALLOWANCE_TOO_LOW {remaining} left, {needed} needed; continues after its renewal")
+
+
+def author_head(api: Any, head: str) -> str:
+    """The newest commit of the head that is not a requalification: the head its author made."""
+    sha = head
+    for _ in range(MAX_ROUNDS + 2):
+        commit = api.call("GET", f"git/commits/{sha}")
+        if (commit.get("author") or {}).get("email") != IDENTITY[1] or not commit.get("parents"):
+            return sha
+        sha = commit["parents"][0]["sha"]
+    return sha
+
+
+def plan(api: Any, now: Any = None, decide: Callable[..., Mapping[str, Any]] = rule.decide) -> dict[str, Any]:
     """Read-only and cheap when there is nothing to do: the repository's hourly allowance is small."""
     state = queue.read(api)[1]
-
-    def rounds(pr: int) -> int:        # the prefix also matches longer numbers: count this one's only
-        found = api.call("GET", f"git/matching-refs/{REQUESTS}/{pr}") or []
-        return sum(1 for r in found if str(r.get("ref", "")).startswith(f"refs/{REQUESTS}/{pr}/"))
+    live = queue._live(state.get("lease"), now or queue._now())
 
     def facts(pr: int) -> dict[str, Any]:
         data = api.call("GET", f"pulls/{pr}")
         head = data["head"]
-        is_open = data.get("state") == "open" and not data.get("merged")
-        behind = api.call("GET", f"compare/main...{head['sha']}").get("behind_by") if is_open else None
-        if is_open and (isinstance(behind, bool) or not isinstance(behind, int)):
+        fact: dict[str, Any] = {"open": data.get("state") == "open" and not data.get("merged"), "branch": head["ref"],
+                                "head": head["sha"], "behind": None, "rounds": 0, "anchor": None}
+        if not fact["open"]:
+            return fact
+        behind = api.call("GET", f"compare/main...{head['sha']}").get("behind_by")
+        if isinstance(behind, bool) or not isinstance(behind, int):
             raise Stop(f"NOT_MEASURED how far #{pr} is behind main")
-        return {"open": is_open, "draft": bool(data.get("draft")), "base": data["base"]["ref"],
-                "same_repository": (head.get("repo") or {}).get("full_name") == api.repository,
-                "branch": head["ref"], "head": head["sha"], "behind": behind,
-                "rounds": rounds(pr) if is_open and behind else 0}
-    chosen = select(state, queue._live(state.get("lease"), now or queue._now()), facts)
+        fact["behind"] = behind
+        if behind == 0 and live:
+            return fact                          # the holder on main: its own test and the merge decide
+        said = str(decide(api.call, api.repository, pr)["detail"])
+        if said.startswith(NOT_MINE_TO_MOVE):
+            return {**fact, "waits_for": said}
+        if behind:
+            fact["anchor"] = author_head(api, head["sha"])
+            # the prefix also matches longer numbers: only this one's, and only for this head of its author
+            found = api.call("GET", f"git/matching-refs/{REQUESTS}/{pr}") or []
+            fact["rounds"] = sum(1 for r in found if str(r.get("ref", "")).startswith(f"refs/{REQUESTS}/{pr}/{fact['anchor'][:12]}-"))
+        return fact
+    chosen = select(state, live, facts)
     return {**chosen, "main": queue._main(api)} if chosen["action"] == "REQUALIFY" else chosen
 
 
@@ -178,7 +224,8 @@ def publish(api: Any, rest: Any, chosen: Mapping[str, Any], run_id: int,
     """Take the turn, publish through the fence, start the test of the new head. In that order.
 
     The lease first: without it somebody else's merge would make the new head stale while it is
-    tested. Every attempt leaves its request ref, so repeated attempts are counted (MAX_ROUNDS)."""
+    tested. Every attempt leaves a request ref named after the head its author made, so attempts
+    for that head are counted (MAX_ROUNDS) and a new head by the author starts at zero."""
     pr, branch, passed = chosen["pr"], chosen["branch"], chosen.get("passed") or {}
     took = False
     if not chosen["holds_lease"]:
@@ -187,7 +234,7 @@ def publish(api: Any, rest: Any, chosen: Mapping[str, Any], run_id: int,
         if (granted.get("lease") or {}).get("pr") != pr:
             raise Stop(f"TURN_NOT_GRANTED the lease is with #{(granted.get('lease') or {}).get('pr')}")
         took = granted.get("result") == "ADMITTED"
-    request_ref = f"refs/{REQUESTS}/{pr}/{run_id}"
+    request_ref = f"refs/{REQUESTS}/{pr}/{chosen['anchor'][:12]}-{run_id}"
     try:
         push(chosen["candidate"], request_ref)
         result = run(rest, {"target_branch": branch, "expected_head": chosen["head"],
@@ -215,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
+            afford(PLAN_NEEDS)
             result = plan(queue.GhApi(args.repository, str(ROOT)))
         else:
             result = json.loads(args.file.read_text(encoding="utf-8"))
@@ -227,6 +275,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif result.get("action") == "REQUALIFY":
                 def push(commit: str, ref: str) -> None:
                     _git(ROOT, "push", "-q", "origin", f"{commit}:{ref}")
+                afford(PUBLISH_NEEDS)
                 rest = fenced._load("qikvrt_autonomous_self_heal").GitHubREST(args.repository)
                 result = publish(queue.GhApi(args.repository, str(ROOT)), rest, result,
                                  int(os.environ["GITHUB_RUN_ID"]), push)
@@ -234,6 +283,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         # A stop is an answer and not a defect: nothing was published, the next run looks again.
         result = {"action": "NOTHING", "state": "HOLD", "reason": str(exc)[:300]}
     except (queue.QueueHold, queue.ApiError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        if "rate limit" in str(exc).lower():
+            # Used up while this ran: no further request, no failed run. The renewal is the condition to continue.
+            result = {"action": "NOTHING", "state": "HOLD", "reason": "ALLOWANCE_USED_UP; continues after its renewal"}
+            args.file.write_text(json.dumps(result, sort_keys=True), encoding="utf-8")
+            print(json.dumps(result, sort_keys=True))
+            return 0
         print(f"HOLD REQUALIFY {args.command}: {type(exc).__name__} {str(exc)[:300]}", file=sys.stderr)
         return 2
     args.file.write_text(json.dumps(result, sort_keys=True), encoding="utf-8")
