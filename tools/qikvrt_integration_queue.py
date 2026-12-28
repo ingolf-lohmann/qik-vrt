@@ -48,6 +48,7 @@ LEASE_SECONDS = 45 * 60
 MAX_RENEWALS = 1
 CAS_ATTEMPTS = 5
 STATUS_CONTEXT = "QIKVRT integration admission"
+UNOBSERVED = "MERGE_OUTCOME_NOT_OBSERVED"   # the request got no answer and the pull request does not show the merge
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -234,9 +235,14 @@ def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[
 
 
 def foreign_lease(api: Any, pr: int) -> int | None:
-    """The pull request that currently holds main, if it is another one."""
+    """The pull request that currently holds main, if it is another one.
+
+    A place whose pull request is no longer open holds nobody back: a run that ended between its merge and
+    the return of the place would otherwise stop every other merge until the place expires."""
     lease = read(api)[1]["lease"]
-    return lease["pr"] if _live(lease, _now()) and lease["pr"] != pr else None
+    if not _live(lease, _now()) or lease["pr"] == pr or not _pr_open(api, lease["pr"]):
+        return None
+    return lease["pr"]
 
 
 def take_turn(api: Any, pr: int, main: str) -> str:
@@ -373,8 +379,20 @@ def promote(api: Any, pr: int, head: str) -> dict[str, Any]:
     verdict = gate(state, _now(), pr, head, main)
     if not verdict["admitted"]:
         raise QueueHold(verdict["reason"])
-    merged = api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"})
-    promoted = _sha(merged.get("sha"), "merge_commit")
+    try:
+        merged = api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"})
+        promoted = _sha(merged.get("sha"), "merge_commit")
+    except ApiError as exc:
+        if exc.status is not None and exc.status < 500:
+            raise                               # a refusal is an answer: nothing was merged
+        # No answer, or one of a failing server: the merge may have happened. It is read and never sent again.
+        try:
+            seen = api.call("GET", f"pulls/{pr}")
+        except ApiError:
+            seen = {}
+        if seen.get("merged") is not True:
+            raise QueueHold(f"{UNOBSERVED}:{exc.status}") from exc
+        promoted = _sha(seen.get("merge_commit_sha"), "merge_commit")
     t_promoted = api.call("GET", f"git/commits/{promoted}")["tree"]["sha"]
     t_qualified = api.call("GET", f"git/commits/{head}")["tree"]["sha"]
     done = transact(api, lambda s, now: release(s, now, pr))

@@ -142,6 +142,48 @@ class Derivation(unittest.TestCase):
                                           "w.yml: NAMED LIFECYCLE_API_403": 1, "w.yml: NO_LOG": 1})
         self.assertEqual([r["run"] for r in seen["records"]], [1])          # the same crash once, the newest run
 
+    def test_a_step_over_its_limit_is_named(self):
+        self.assertEqual(subject.cause("##[error]The action 'Run actions/checkout@3d3c42e' has timed out after 5 minutes.\n"), "TIMED_OUT")
+        self.assertEqual(subject.cause("##[error]The job has exceeded the maximum execution time of 1h40m0s\n"), "TIMED_OUT")
+
+    def standing(self, runs, success=None):
+        asked = []
+
+        def call(path):
+            if path.startswith("actions/runs?"):
+                return {"total_count": len(runs), "workflow_runs": [
+                    {"id": i, "path": ".github/workflows/m.yml", "created_at": at, "head_sha": main} for i, at, main, _ in runs]}
+            if path.startswith("actions/workflows/"):
+                asked.append(path)
+                return {"workflow_runs": [{"created_at": success}] if success else []}
+            return {"jobs": [{"id": int(path.split("/")[2]), "conclusion": "failure"}]}
+        logs = {i: text for i, _, _, text in runs}
+        seen = subject.observe(call, lambda job: logs[job], dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc))
+        return seen["standstills"], asked
+
+    def test_the_same_failure_on_the_same_main_three_times_in_a_row_is_a_standstill(self):
+        hung = "##[error]The action 'Run actions/checkout' has timed out after 5 minutes.\n"
+        row = [(3, "2026-12-28T11:10:00Z", "a" * 40, hung), (2, "2026-12-28T11:05:00Z", "a" * 40, hung),
+               (1, "2026-12-28T11:00:00Z", "a" * 40, hung)]
+        found, asked = self.standing(row)
+        self.assertEqual(found, [{"workflow": "m.yml", "cause": "TIMED_OUT", "main": "a" * 40, "failures_in_a_row": 3,
+                                  "since": "2026-12-28T11:00:00Z", "runs": [3, 2, 1]}])
+        self.assertEqual(asked, ["actions/workflows/m.yml/runs?branch=main&status=success&per_page=1"])
+        self.assertEqual(self.standing(row, success="2026-12-28T10:00:00Z")[0][0]["runs"], [3, 2, 1])   # the success is older
+
+    def test_changed_conditions_or_a_success_since_are_no_standstill(self):
+        hung = "##[error]The action 'x' has timed out after 5 minutes.\n"
+        row = [(3, "2026-12-28T11:10:00Z", "a" * 40, hung), (2, "2026-12-28T11:05:00Z", "a" * 40, hung),
+               (1, "2026-12-28T11:00:00Z", "a" * 40, hung)]
+        self.assertEqual(self.standing(row, success="2026-12-28T11:07:00Z")[0], [])         # it worked in between
+        self.assertEqual(self.standing(row[:2])[0], [])                                      # twice is not yet a row
+        moved = [row[0], (2, "2026-12-28T11:05:00Z", "b" * 40, hung), row[2]]
+        self.assertEqual(self.standing(moved), ([], []))                                     # main moved: other conditions
+        other = [row[0], (2, "2026-12-28T11:05:00Z", "a" * 40, "gh: API rate limit exceeded\n"), row[2]]
+        self.assertEqual(self.standing(other), ([], []))                                     # another cause
+        unknown = [(i, at, None, text) for i, at, _, text in row]
+        self.assertEqual(self.standing(unknown), ([], []))                                   # an unknown subject is not "unchanged"
+
     def test_an_unreadable_log_says_why(self):
         def call(path):
             return {"total_count": 1, "workflow_runs": [{"id": 1, "path": "a.yml", "created_at": "x"}]} if "?branch" in path \

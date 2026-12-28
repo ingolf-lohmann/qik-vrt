@@ -121,6 +121,29 @@ def _status(call: Callable[..., Any], head: str) -> str | None:
     return next((s["state"] for s in call("GET", f"commits/{head}/statuses?per_page=100") if s["context"] == STATUS), None)
 
 
+# What a merge owes the new main. A merge with GITHUB_TOKEN raises no push event, so the run that merged starts
+# these itself, and a run that ended after its merge and before them left them undone (a timeout, a lost
+# runner, a merge whose answer never arrived). The debt is therefore read from the repository and not from a
+# run's memory: a main without any run of its own test still owes all three. The test is started last. While it
+# is missing a later run starts the others again; each of them admits one owner and does nothing twice.
+FOLLOW_UPS = ("qikvrt_self_development.yml", "qikvrt_backlog_executor.yml", "qikvrt_ci.yml")
+
+
+def resume(call: Callable[..., Any], origin: str = "") -> dict[str, Any]:
+    """Start what the current main is still owed. Nothing is started for a main that has its test run."""
+    main = call("GET", "git/ref/heads/main")["object"]["sha"]
+    if call("GET", f"actions/workflows/{FOLLOW_UPS[-1]}/runs?head_sha={main}&per_page=1").get("total_count") != 0:
+        return {"state": "NOTHING_OWED", "main": main, "started": []}
+    started: list[str] = []
+    for workflow in FOLLOW_UPS:
+        body: dict[str, Any] = {"ref": "main"}
+        if workflow == "qikvrt_backlog_executor.yml" and origin:
+            body["inputs"] = {"origin": origin}
+        call("POST", f"actions/workflows/{workflow}/dispatches", body)
+        started.append(workflow)
+    return {"state": "RESUMED", "main": main, "started": started}
+
+
 def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     """At most one merge per run: afterwards main has moved and every other subject must be observed anew."""
     call, seen = api.call, {}
@@ -158,11 +181,16 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
             merged = queue.promote(api, number, head)
         except (queue.QueueHold, queue.ApiError) as exc:
             # A refusal by the ruleset is an answer, not an obstacle to go around; the place is given back.
-            seen[str(number)] = f"MERGE_REFUSED {str(exc)[:300]}"
+            unconfirmed = queue.UNOBSERVED in str(exc)
+            seen[str(number)] = f"{'MERGE_UNCONFIRMED' if unconfirmed else 'MERGE_REFUSED'} {str(exc)[:300]}"
             try:
                 queue.transact(api, lambda s, now: queue.release(s, now, number))
             except (queue.QueueHold, queue.ApiError):
                 pass
+            if unconfirmed:
+                # Whether main has moved is not known: nothing else is merged in this run and the merge is
+                # not sent again. The next run reads the pull request and main, and resume() what is owed.
+                return {"state": "MERGE_UNCONFIRMED", "pull_request": number, "head": head, "seen": seen}
             continue
         return {"state": "MERGED", "pull_request": number, "head": head, "seen": seen, "decision_id": RULE_ID,
                 **{k: merged[k] for k in ("merge_commit", "tree")}}
@@ -171,7 +199,7 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("decide", "execute"))
+    parser.add_argument("command", choices=("decide", "execute", "resume"))
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt"))
     parser.add_argument("--pr", type=int)
     args = parser.parse_args(argv)
@@ -179,7 +207,9 @@ def main(argv: list[str] | None = None) -> int:
     once = api.call
     api.call = lambda *request: queue.patient(lambda: once(*request))   # type: ignore[method-assign]
     try:
-        result = decide(api.call, args.repository, args.pr) if args.command == "decide" else execute(api, args.repository)
+        result = (decide(api.call, args.repository, args.pr) if args.command == "decide" else
+                  resume(api.call, os.environ.get("GITHUB_RUN_ID", "")) if args.command == "resume" else
+                  execute(api, args.repository))
     except (queue.QueueHold, queue.ApiError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
         print(f"HOLD AUTO_MERGE {args.command}: {type(exc).__name__} {exc}", file=sys.stderr)
         return 2

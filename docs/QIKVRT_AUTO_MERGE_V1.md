@@ -37,6 +37,19 @@ Hält ein anderer PR den gültigen Platz in der Integrationsschlange, meldet das
 
 Grenze: Ein Erfolg, den das Tor vor der Vergabe des Platzes gemeldet hat, bleibt stehen.
 
+## Wenn ein Lauf nicht zu Ende kommt (28.12.2026)
+
+Anlass: Der Lauf 52280218496 hing 36 Minuten im Checkout. Der Workflow läuft einzeln und bricht den laufenden Lauf nie ab; in dieser Zeit wurde nichts gemergt.
+
+- **Zeitgrenzen:** Jeder Schritt hat eine eigene Grenze, fünf Minuten, der Merge-Schritt 90 Minuten, weil er auf GitHubs Stundenkontingent warten darf. Ein Schritt über seiner Grenze schlägt fehl. Ein Fehllauf wird gelesen und benannt; ein vom Job-Limit abgebrochener Lauf nicht.
+- **Nichts geht verloren:** Was ein Merge dem neuen `main` schuldet (Selbstentwicklung, Executor, Test des Commits), liest `resume` aus dem Repository: Ein `main` ohne eigenen Lauf von `QIKVRT CI` ist noch alles schuldig. Der Test wird zuletzt gestartet; fehlt er, holt der nächste Lauf alles nach. Die beiden anderen lassen je einen Besitzer zu und tun nichts doppelt.
+- **Unbestimmter Merge:** Bleibt die Antwort auf den Merge aus oder kommt sie von einem gestörten Server, wird der PR gelesen und der Merge nie erneut gesendet. Zeigt der PR den Merge, zählt er, mit Rücklesung des Trees. Zeigt er ihn nicht, endet der Lauf mit `MERGE_UNCONFIRMED`, merged nichts weiter und gibt den Platz zurück; der nächste Lauf entscheidet neu aus dem beobachteten Zustand.
+- **Verwaister Platz:** Ein Platz, dessen PR nicht mehr offen ist, hält niemanden auf. Ein Platz eines noch offenen PR bleibt ihm bis zum Ablauf; nur er selbst setzt fort.
+- **Stillstand:** Die Selbstentwicklung liest die Fehlläufe ohnehin (`tools/qikvrt_failure_tasks.py`). Drei Fehlläufe eines Workflows in Folge mit derselben Ursache am selben `main`, ohne Erfolg seither, nennt sie als `standstills`. Das ist ein Befund, keine Aufgabe.
+- **Nichts anderes wartet:** Ein fehlgeschlagener Schritt hält weder den Merge noch die Folgeschritte auf. Den Platz dieses Workflows teilt kein anderer; Executor, Synchronisation und Tests laufen weiter.
+
+Grenzen: Fällt GitHub Actions ganz aus, läuft auch der Beobachter nicht. Einen Lauf, der hängt, ohne eine Grenze zu erreichen, beendet erst die Grenze. Die Stillstandsmeldung steht im Bericht der Selbstentwicklung; sie löst nichts aus.
+
 ## Erster Einsatz, 25.12.2026
 
 Bei PR 914 setzte der Ausführer den Pflichtstatus selbst, der Merge scheiterte dann an ihm selbst: Dem Runner fehlte eine Git-Identität für die Integrationsschlange (Lauf 51777715717), und zwei Läufe gaben bei erschöpftem Stundenkontingent von GitHub auf (51778022989, 51778030123). Beides ist behoben: Der Ausführer schreibt als `github-actions[bot]` und wartet bis zur angekündigten Erneuerung des Kontingents. PR 914 hat danach eine beauftragte Sitzung gemergt, nicht der Ausführer.

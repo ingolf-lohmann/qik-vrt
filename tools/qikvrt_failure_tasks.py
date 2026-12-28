@@ -32,6 +32,8 @@ PER_WORKFLOW, RUNS = 8, 60          # at most 1 + 2 * RUNS reads, and only when 
 FRAME = re.compile(r'  File "([^"]+)", line \d+, in (\S+)')
 NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
 ALLOWANCE = re.compile(r"rate limit|RATE_LIMIT", re.I)
+TIMED_OUT = re.compile(r"has timed out after \d+ minutes?|exceeded the maximum execution time")
+STANDSTILL = 3                      # so many failures in a row, same cause, same main: nothing moves by repeating it
 REFUSED = re.compile(r"\b(?:HTTP[ _]?|_|: )(403|429|5\d\d)\b")
 
 
@@ -105,6 +107,8 @@ def cause(text: str) -> str:
         return "NO_LOG"
     if ALLOWANCE.search(text):
         return "GITHUB_ALLOWANCE_EXHAUSTED"
+    if TIMED_OUT.search(text):
+        return "TIMED_OUT"
     if "Traceback (most recent call last)" in text:
         return "CRASH"
     named = re.findall(r"(?m)^(?:\{.*\"(?:reason|detail)\": \"([^\"]{3,120})|(?:HOLD|BLOCK)[ _]([^\n]{3,120}))", text)
@@ -117,7 +121,7 @@ def observe(call: Callable[[str], Any], log: Callable[[int], str], now: dt.datet
     """Newest failed runs on main, bounded per workflow, so that one noisy workflow hides no other."""
     since = (now - WINDOW).strftime("%Y-%m-%dT%H:%M:%SZ")
     runs = call(f"actions/runs?branch=main&status=failure&per_page=100&created=%3E%3D{since}")
-    taken, causes, records, seen = {}, {}, [], set()
+    taken, causes, records, seen, newest = {}, {}, [], set(), {}
     for run in runs["workflow_runs"]:
         name = run["path"].split("@")[0].rsplit("/", 1)[-1]
         if taken.get(name, 0) >= PER_WORKFLOW or sum(taken.values()) >= RUNS:
@@ -131,12 +135,34 @@ def observe(call: Callable[[str], Any], log: Callable[[int], str], now: dt.datet
         except RuntimeError as exc:         # said, not taken for an empty log (run 52014388510 read none and did not say why)
             text, key = "", f"{name}: LOG_NOT_READABLE {re.sub(r'[0-9]{5,}', '#', str(exc))[:300]}"
         causes[key] = causes.get(key, 0) + 1
+        newest.setdefault(name, []).append((key, run.get("head_sha"), run["id"], run["created_at"]))
         found = next(({kind: seen_in} for kind, read in (("crash", crash), ("red_test", red_test)) if (seen_in := read(text))), None)
         if found and (mark := json.dumps(found, sort_keys=True)) not in seen:
             seen.add(mark)
             records.append({**found, "workflow": name, "run": run["id"], "at": run["created_at"]})
     return {"failed_runs_48h": runs["total_count"], "read": sum(taken.values()),
-            "causes": dict(sorted(causes.items(), key=lambda c: (-c[1], c[0]))), "records": records}
+            "causes": dict(sorted(causes.items(), key=lambda c: (-c[1], c[0]))), "records": records,
+            "standstills": standstills(call, newest)}
+
+
+def standstills(call: Callable[[str], Any], newest: Mapping[str, list[tuple[Any, ...]]]) -> list[dict[str, Any]]:
+    """A workflow that failed STANDSTILL times in a row for the same cause on the same main, with no success since.
+
+    Repeating it under unchanged conditions moves nothing; that is named here, once per workflow, and is no
+    task. One further read per workflow, and only for one that already shows the pattern."""
+    found = []
+    for name, failures in sorted(newest.items()):
+        row = failures[:STANDSTILL]
+        key, main = row[0][0], row[0][1]
+        if len(row) < STANDSTILL or not isinstance(main, str) or not main or any((k, m) != (key, main) for k, m, _, _ in row):
+            continue
+        last = call(f"actions/workflows/{name}/runs?branch=main&status=success&per_page=1").get("workflow_runs") or []
+        if last and str(last[0].get("created_at", "")) >= str(row[-1][3]):
+            continue                        # it has worked since: no standstill
+        same = [f for f in failures if (f[0], f[1]) == (key, main)]
+        found.append({"workflow": name, "cause": key.split(": ", 1)[1], "main": main, "failures_in_a_row": len(same),
+                      "since": same[-1][3], "runs": [f[2] for f in same]})
+    return found
 
 
 def identity(record: Mapping[str, Any]) -> dict[str, Any]:

@@ -31,19 +31,31 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # Only the merge step may wait for GitHub's allowance. A hanging checkout held this workflow's
-        # single slot for 36 minutes and no pull request was merged (28.12.2026, run 52280218496).
+        id: checkout
+        # A hanging checkout held this workflow's single slot for 36 minutes and no pull request was merged
+        # (28.12.2026, run 52280218496). Every step has a limit of its own, so a step that exceeds it fails
+        # and is read as a failure, and the job's limit never has to cancel anything.
         timeout-minutes: 5
         with:
           ref: main
+      - name: Give the current main what an interrupted run still owes it
+        # Read from the repository, not from a run's memory: a main without a run of its own test.
+        # A failure here stops no merge; the next run reads the same state again.
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_auto_merge.py resume
       - name: Merge the oldest pull request the standing rule covers
         id: merge
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 90 # may wait for GitHub's hourly allowance; below the job's limit, so that it fails and is not cancelled
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_auto_merge.py execute
       - name: Let the repository continue on the new main
         timeout-minutes: 5
-        if: steps.merge.outputs.merged == 'true'
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main

@@ -208,6 +208,29 @@ class QueueTests(unittest.TestCase):
         self.api.prs[2] = {"state": "closed", "merged": True}
         self.assertEqual(self.admit()["result"], "QUEUE_EMPTY")
 
+    def test_a_place_left_behind_by_a_merged_pull_request_holds_nobody_back(self):
+        """A run that ends between its merge and the return of the place (timeout, lost runner, cancellation)."""
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.assertEqual(self.admit()["lease"]["pr"], 1)
+        self.assertEqual(q.foreign_lease(self.api, 2), 1)                 # open: the place is respected
+        self.assertEqual(q.take_turn(self.api, 2, self.api.refs["heads/main"]), "WAITS_FOR_LEASE_OF_PR_1")
+        self.api.prs[1] = {"state": "closed", "merged": True}             # merged, the place never returned
+        self.assertIsNone(q.foreign_lease(self.api, 2))
+        self.assertEqual(q.take_turn(self.api, 2, self.api.refs["heads/main"]), "LEASE_HELD")
+        self.assertEqual(q.read(self.api)[1]["lease"]["pr"], 2)
+
+    def test_a_place_of_an_interrupted_run_is_resumed_by_its_own_pull_request_only(self):
+        """Ended after taking the place and before the merge: the same pull request goes on, nobody else."""
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.admit()
+        main = self.api.refs["heads/main"]
+        self.assertEqual(q.take_turn(self.api, 1, main), "LEASE_HELD")
+        self.assertEqual(q.take_turn(self.api, 2, main), "WAITS_FOR_LEASE_OF_PR_1")
+        with self.assertRaisesRegex(q.QueueHold, "LEASE_HELD_BY_PR_1"):
+            q.promote(self.api, 2, sha("head2"))
+
     def test_bind_requires_the_head_to_contain_main(self):
         self.enqueue(1)
         self.admit()
