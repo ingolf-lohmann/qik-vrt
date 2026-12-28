@@ -29,6 +29,8 @@ class Fake:
                    "base": {"ref": "main", "sha": MAIN}, "head": {"sha": HEAD, "repo": {"full_name": REPO}}, "merged": False}
         self.files, self.checks, self.reviews = [{"filename": "tools/x.py"}], [check(), check("s1"), check("idle", "skipped")], []
         self.behind, self.gate, self.refuse, self.calls, self.commits, self.ref = 0, None, None, [], {}, None
+        # main as the repository leaves it after a merge of its own: its test run and the executor's wake exist
+        self.tests_of_main, self.wakes, self.main_commit = 1, 1, {"author": {"login": "github-actions[bot]"}, "parents": [1, 2]}
         for key, value in over.items():
             setattr(self, key, value)
 
@@ -41,6 +43,9 @@ class Fake:
                     f"compare/{MAIN}...{HEAD}": lambda: {"behind_by": self.behind, "status": "ahead"},
                     f"commits/{HEAD}/check-runs": lambda: {"check_runs": self.checks},
                     f"commits/{HEAD}/statuses": lambda: [{"context": subject.STATUS, "state": self.gate}] if self.gate else [],
+                    "actions/workflows/qikvrt_ci.yml/runs": lambda: {"total_count": self.tests_of_main},
+                    "actions/workflows/qikvrt_backlog_executor.yml/runs": lambda: {"total_count": self.wakes},
+                    f"commits/{MAIN}": lambda: self.main_commit,
                     f"git/ref/{queue.REF}": self._ref, **{f"git/commits/{c}": lambda m=m: {"message": m, "tree": {"sha": "t"}}
                                                           for c, m in self.commits.items()},
                     f"git/commits/{HEAD}": lambda: {"tree": {"sha": "t"}}, f"git/commits/{'c' * 40}": lambda: {"tree": {"sha": "t"}}}[route]()
@@ -155,26 +160,43 @@ class OneSlot(unittest.TestCase):
         found = re.search(r"(?m)^ {8}timeout-minutes: (\d+)", "\n" + step)
         return int(found.group(1)) if found else None
 
+    @staticmethod
+    def condition(step):
+        found = re.search(r"(?m)^ {8}if: (.*)$", step)
+        return found.group(1) if found else None
+
     def test_every_step_fails_on_its_own_limit_before_the_job_is_cancelled(self):
         """28.12.2026: a checkout hung for 36 minutes (run 52280218496). A step over its limit fails, and a
         failed run is read and named; a job over its limit is cancelled, and that is read by nobody."""
         self.assertIn("cancel-in-progress: false", self.TEXT)
         job = int(re.search(r"(?m)^ {4}timeout-minutes: (\d+)", self.TEXT).group(1))
-        steps = self.steps()
-        self.assertEqual(len(steps), 6)
-        for step in steps:
-            merging = "qikvrt_auto_merge.py execute" in step
-            self.assertEqual(self.limit(step), 90 if merging else 5, step.splitlines()[0])
-        self.assertLess(90 + 5 * 5, job + 20)       # the merge may wait for the allowance; the rest is short
-        self.assertLess(90, job)
+        limits = [self.limit(step) for step in self.steps()]
+        self.assertEqual(limits, [5, 75, 5, 5, 5])
+        self.assertIn("qikvrt_auto_merge.py execute", self.steps()[1])
+        self.assertLessEqual(sum(limits) + 5, job)      # room for what GitHub does before and after the steps
 
-    def test_a_failed_step_holds_neither_the_merge_nor_what_follows_it(self):
-        resume, merge, *after = self.steps()[1:]
-        for step in (resume, merge):
-            self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", step)
-        for step in after:
-            self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", step)
-        self.assertLess(self.TEXT.index("qikvrt_auto_merge.py resume"), self.TEXT.index("qikvrt_auto_merge.py execute"))
+    def test_what_follows_a_merge_runs_although_the_merge_step_ended_with_a_hold(self):
+        checkout, merge, develop, wake, test = self.steps()
+        self.assertIsNone(self.condition(checkout))
+        self.assertIsNone(self.condition(merge))                 # without the checkout there is nothing to run
+        self.assertEqual(self.condition(develop), "${{ !cancelled() && steps.merge.outputs.merged == 'true' }}")
+        self.assertEqual(self.condition(wake), "${{ !cancelled() && (steps.merge.outputs.merged == 'true' "
+                                               "|| steps.merge.outputs.owed_executor == 'true') }}")
+        self.assertEqual(self.condition(test), "${{ !cancelled() && steps.wake.outcome != 'failure' && "
+                                               "(steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_ci == 'true') }}")
+
+    def test_the_test_of_main_is_the_evidence_and_is_started_last_and_not_after_a_failed_wake(self):
+        """owed() reads the test run as the sign that the wake was given. That holds only in this order."""
+        wake, test = self.TEXT.index("qikvrt_backlog_executor.yml/dispatches"), self.TEXT.index("qikvrt_ci.yml/dispatches")
+        self.assertLess(self.TEXT.index("qikvrt_self_development.yml/dispatches"), wake)
+        self.assertLess(wake, test)
+        self.assertIn("        id: wake\n", self.steps()[3])
+        self.assertIn("steps.wake.outcome != 'failure'", self.steps()[4])
+
+    def test_the_tool_only_reads_what_is_owed_and_starts_none_of_it(self):
+        """Who starts the executor stays written in the workflow, where the Owner's two guards read it."""
+        source = (Path(__file__).resolve().parents[1] / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"[\w.]+/dispatches", source), ["qikvrt_required_review_gate.yml/dispatches"])
 
     def test_the_slot_is_shared_with_no_other_workflow(self):
         """Whatever holds the merge slot holds merges only: the executor, the synchronisation and the tests run on."""
@@ -184,118 +206,207 @@ class OneSlot(unittest.TestCase):
         self.assertEqual(others, [])
 
 
-class Owed:
-    """main, its test runs, and the dispatches; optionally one dispatch that gets no answer."""
-
-    def __init__(self, runs=0, lost=None):
-        self.runs, self.lost, self.posts = runs, lost, []
-
-    def call(self, method, path, body=None):
-        if (method, path) == ("GET", "git/ref/heads/main"):
-            return {"object": {"sha": MAIN}}
-        if method == "GET" and path == f"actions/workflows/qikvrt_ci.yml/runs?head_sha={MAIN}&per_page=1":
-            return {"total_count": self.runs}
-        if method == "POST" and path.endswith("/dispatches"):
-            name = path.split("/")[2]
-            if name == self.lost:
-                self.lost = None
-                raise queue.ApiError(None, "transport")
-            self.posts.append((name, body))
-            self.runs += name == "qikvrt_ci.yml"
-            return None
-        raise AssertionError((method, path))
-
-
-class Resumption(unittest.TestCase):
+class Debt(unittest.TestCase):
     """What a merge owes the new main is read from the repository, so no ended run can take it along."""
 
-    def test_a_main_with_its_test_run_is_owed_nothing(self):
-        api = Owed(runs=1)
-        self.assertEqual(subject.resume(api.call), {"state": "NOTHING_OWED", "main": MAIN, "started": []})
-        self.assertEqual(api.posts, [])
+    def reads(self, api):
+        return [path for method, path in api.calls if method == "GET"]
 
-    def test_a_main_without_a_test_run_gets_everything_a_push_would_have_started(self):
-        api = Owed()
-        out = subject.resume(api.call, origin="77")
-        self.assertEqual((out["state"], out["started"]), ("RESUMED", list(subject.FOLLOW_UPS)))
-        self.assertEqual(api.posts, [("qikvrt_self_development.yml", {"ref": "main"}),
-                                     ("qikvrt_backlog_executor.yml", {"ref": "main", "inputs": {"origin": "77"}}),
-                                     ("qikvrt_ci.yml", {"ref": "main"})])
-        self.assertEqual(subject.resume(api.call)["state"], "NOTHING_OWED")      # once is enough
+    def test_a_main_with_its_test_run_is_owed_nothing_and_costs_one_read(self):
+        api = Fake()
+        self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "reason": "MAIN_HAS_ITS_TEST_RUN"})
+        self.assertEqual(self.reads(api), [f"actions/workflows/qikvrt_ci.yml/runs?branch=main&head_sha={MAIN}&per_page=1"])
 
-    def test_an_interrupted_resumption_is_still_owed(self):
-        for lost in subject.FOLLOW_UPS:
-            with self.subTest(lost=lost):
-                api = Owed(lost=lost)
-                with self.assertRaises(queue.ApiError):
-                    subject.resume(api.call)
-                self.assertNotIn("qikvrt_ci.yml", [name for name, _ in api.posts])   # the evidence comes last
-                self.assertEqual(subject.resume(api.call)["started"], list(subject.FOLLOW_UPS))
+    def test_a_merge_by_the_repository_without_its_test_run_is_owed_both(self):
+        api = Fake(tests_of_main=0, wakes=0)
+        self.assertEqual(subject.owed(api.call, MAIN), {"executor": True, "ci": True, "reason": "MERGE_WITHOUT_ITS_TEST_RUN"})
+        self.assertIn(f"actions/workflows/qikvrt_backlog_executor.yml/runs?head_sha={MAIN}&event=workflow_dispatch&per_page=1", self.reads(api))
 
-    def test_an_unknown_answer_starts_nothing(self):
-        api = Owed()
-        api.runs = None
-        self.assertEqual(subject.resume(api.call)["state"], "NOTHING_OWED")
+    def test_the_executor_is_owed_once_per_main_however_often_the_test_cannot_be_started(self):
+        api = Fake(tests_of_main=0, wakes=1)            # woken at this main already; the test still missing
+        for _ in range(10):
+            self.assertEqual((subject.owed(api.call, MAIN)["executor"], subject.owed(api.call, MAIN)["ci"]), (False, True))
 
-    def test_the_workflow_dispatches_the_same_three_as_the_resumption(self):
-        for workflow in subject.FOLLOW_UPS:
-            self.assertIn(f"{workflow}/dispatches", OneSlot.TEXT)
+    def test_what_a_person_pushed_owes_nothing(self):
+        for commit in ({"author": {"login": "ingolf-lohmann"}, "parents": [1, 2]},      # merged by a person: a push event
+                       {"author": {"login": subject.BOT}, "parents": [1]},              # no merge
+                       {"author": None, "parents": [1, 2]}, {}):
+            with self.subTest(commit=commit):
+                api = Fake(tests_of_main=0, wakes=0, main_commit=commit)
+                self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "reason": "NOT_A_MERGE_BY_THE_REPOSITORY"})
+
+    def test_an_unknown_count_starts_nothing(self):
+        self.assertEqual(subject.owed(Fake(tests_of_main=None).call, MAIN)["ci"], False)
+        self.assertEqual(subject.owed(Fake(tests_of_main=0, wakes=None).call, MAIN)["executor"], False)
+
+    def test_reading_the_debt_stops_no_merge_and_writes_nothing(self):
+        api = Fake(tests_of_main=0, wakes=0)
+        real = api.call
+
+        def call(method, path, body=None):
+            if path.startswith("actions/workflows/qikvrt_ci.yml/runs"):
+                api.calls.append((method, path))
+                raise queue.ApiError(502, "bad gateway")
+            return real(method, path, body)
+        with mock.patch.object(api, "call", call):
+            out = subject.execute(api, REPO, wait=lambda s: None)
+        self.assertEqual(out["state"], "MERGED")
+        self.assertTrue(out["owed"]["reason"].startswith("NOT_MEASURED ApiError"))
+        self.assertEqual([path.rsplit("/", 1)[-1] for method, path in api.calls if method != "GET"], ["dispatches", "merge"])
+        self.assertEqual([path for method, path in api.calls if method == "POST"],
+                         ["actions/workflows/qikvrt_required_review_gate.yml/dispatches"])
+
+    def test_the_debt_reaches_the_workflow_only_when_this_run_did_not_merge(self):
+        for fake, lines in ((Fake(tests_of_main=0, wakes=0, pr=None), ["merged=false", "owed_executor=true", "owed_ci=true"]),
+                            (Fake(tests_of_main=0, wakes=1, pr=None), ["merged=false", "owed_executor=false", "owed_ci=true"]),
+                            (Fake(pr=None), ["merged=false", "owed_executor=false", "owed_ci=false"]),
+                            (Fake(tests_of_main=0, wakes=0, gate="success"), ["merged=true", "owed_executor=false", "owed_ci=false"])):
+            with self.subTest(lines=lines), tempfile.TemporaryDirectory() as folder:
+                if fake.pr is None:                     # nothing open: the run only reads what is owed
+                    fake.pr = {"number": 7, "state": "open", "draft": True, "base": {"ref": "main", "sha": MAIN},
+                               "head": {"sha": HEAD, "repo": {"full_name": REPO}}}
+                output = Path(folder) / "out"
+                with mock.patch.object(queue, "GhApi", return_value=fake), mock.patch.object(subject.time, "sleep", lambda s: None), \
+                        mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), mock.patch("sys.stdout"):
+                    self.assertEqual(subject.main(["execute", "--repository", REPO]), 0)
+                self.assertEqual(output.read_text(encoding="utf-8").split(), lines)
 
 
-class Unanswered(Fake):
-    """A merge request that gets no answer; `applied` says whether GitHub merged nevertheless."""
+HEAD8, MERGE7, MERGE8 = "e" * 40, "c" * 40, "f" * 40
 
-    def __init__(self, applied, status=None, **over):
+
+class World(Fake):
+    """Two ready pull requests on a main that moves when one is merged. `fate` is what happens to the merge of 7."""
+
+    def __init__(self, fate, **over):
         super().__init__(gate="success", **over)
-        self.applied, self.status, self.puts = applied, status, 0
+        self.fate, self.puts, self.main, self.blind = fate, [], MAIN, False
+        self.prs = {7: self.pr, 8: {**self.pr, "number": 8, "head": {"sha": HEAD8, "repo": {"full_name": REPO}}}}
+
+    def land(self, number, commit):
+        self.prs[number] = {**self.prs[number], "state": "closed", "merged": True, "merge_commit_sha": commit}
+        self.main, self.tests_of_main, self.wakes = commit, 0, 0      # a merge with GITHUB_TOKEN: nothing starts by itself
 
     def call(self, method, path, body=None):
-        if method == "PUT" and path == "pulls/7/merge":
+        route = path.split("?")[0]
+        if method == "PUT":
             self.calls.append((method, path))
-            self.puts += 1
-            if self.applied:
-                self.pr = {**self.pr, "state": "closed", "merged": True, "merge_commit_sha": "c" * 40}
-            raise queue.ApiError(self.status, "transport")
+            number = int(route.split("/")[1])
+            self.puts.append(number)
+            if self.prs[number]["head"]["sha"] != body["sha"] or self.main != MAIN:
+                raise queue.ApiError(405, "not up to date with main")       # GitHub's strict policy
+            if number == 8:
+                self.land(8, MERGE8)
+                return {"sha": MERGE8}
+            if self.fate.startswith("refused"):
+                raise queue.ApiError(405, self.fate)
+            if self.fate != "lost":
+                self.land(7, MERGE7)
+            if self.fate == "answered":
+                return {"sha": MERGE7}
+            if self.fate == "applied, the pull request cannot be read":
+                self.blind = True
+            raise queue.ApiError({"applied, error after 200": 200, "applied, 502": 502}.get(self.fate), "transport")
+        if method != "GET":
+            return super().call(method, path, body)
+        self.calls.append((method, path))
+        if route == "pulls":
+            return [p for p in self.prs.values() if p["state"] == "open"]
+        if route == "git/ref/heads/main":
+            return {"object": {"sha": self.main}}
+        if route.startswith("pulls/") and route.count("/") == 1:
+            if self.blind and route == "pulls/7":
+                raise queue.ApiError(None, "transport")
+            return self.prs[int(route.split("/")[1])]
+        if route.startswith("compare/"):
+            current = route.split("/")[1].split("...")[0] == MAIN == self.main
+            return {"behind_by": 0, "status": "ahead"} if current else {"behind_by": 1, "status": "diverged"}
+        if route in (f"commits/{MERGE7}", f"commits/{MERGE8}"):
+            return {"author": {"login": "github-actions[bot]"}, "parents": [1, 2]}
+        if route == f"git/commits/{MERGE7}" and self.fate == "answered" and getattr(self, "tree_unreadable", False):
+            raise queue.ApiError(502, "bad gateway")
+        if route in (f"git/commits/{HEAD8}", f"git/commits/{MERGE7}", f"git/commits/{MERGE8}"):
+            return {"tree": {"sha": "t"}}
+        for number in (7, 8):
+            head = self.prs[number]["head"]["sha"]
+            answers = {f"pulls/{number}/reviews": self.reviews, f"pulls/{number}/files": [{"filename": f"tools/x{number}.py"}],
+                       f"commits/{head}/check-runs": {"check_runs": self.checks},
+                       f"commits/{head}/statuses": [{"context": subject.STATUS, "state": "success"}]}
+            if route in answers:
+                return answers[route]
+        self.calls.pop()
         return super().call(method, path, body)
 
 
 class MergeRecovery(unittest.TestCase):
-    """The one step without a short limit: its result may stay unknown, and must then be read, never repeated."""
+    """The one step without a short limit: its result may stay unknown. It is then read, never repeated, never lost."""
 
-    def test_a_merge_that_happened_without_an_answer_is_read_back_and_counts(self):
-        for status in (None, 502):
-            with self.subTest(status=status):
-                api = Unanswered(applied=True, status=status)
-                out = subject.execute(api, REPO, wait=lambda s: None)
-                self.assertEqual((out["state"], out["merge_commit"], out["tree"]), ("MERGED", "c" * 40, "t"))
-                self.assertEqual(api.puts, 1)
-                self.assertIsNone(queue.read(api)[1]["lease"])
+    def run_once(self, world):
+        return subject.execute(world, REPO, wait=lambda s: None)
 
-    def test_an_unconfirmed_merge_is_not_sent_again_and_nothing_else_is_merged(self):
-        api = Unanswered(applied=False)
-        out = subject.execute(api, REPO, wait=lambda s: None)
-        self.assertEqual((out["state"], out["pull_request"]), ("MERGE_UNCONFIRMED", 7))
-        self.assertIn(queue.UNOBSERVED, out["seen"]["7"])
-        self.assertEqual(api.puts, 1)
-        self.assertIsNone(queue.read(api)[1]["lease"])          # the place is given back: the next run decides anew
+    def test_the_world_merges_seven_when_nothing_goes_wrong(self):
+        world = World("answered")
+        out = self.run_once(world)
+        self.assertEqual((out["state"], out["pull_request"], out["merge_commit"], world.puts), ("MERGED", 7, MERGE7, [7]))
 
-    def test_a_refusal_stays_a_refusal(self):
-        api = Fake(refuse="405 not allowed", gate="success")
-        self.assertEqual(subject.execute(api, REPO, wait=lambda s: None)["state"], "NOTHING_READY")
+    def test_a_merge_that_happened_without_a_usable_answer_is_read_back_and_counts(self):
+        for fate in ("applied, no answer", "applied, 502", "applied, error after 200"):
+            with self.subTest(fate=fate):
+                world = World(fate)
+                out = self.run_once(world)
+                self.assertEqual((out["state"], out["pull_request"], out["merge_commit"], out["tree"]), ("MERGED", 7, MERGE7, "t"))
+                self.assertEqual(world.puts, [7])                       # sent once, and nothing else merged in this run
+                self.assertIsNone(queue.read(world)[1]["lease"])
+                self.assertIsNone(subject.unsettled(out))
 
-    def test_the_run_after_an_unanswered_merge_finds_main_owed(self):
-        """Run 1 merges, hears nothing and cannot read the pull request either. Run 2 reads the debt from main."""
-        api = Unanswered(applied=True)
-        real = api.call
+    def test_an_unconfirmed_merge_is_not_sent_again_and_holds_nobody_back(self):
+        world = World("lost")
+        out = self.run_once(world)
+        self.assertTrue(out["seen"]["7"].startswith(f"MERGE_UNCONFIRMED {queue.UNOBSERVED}"))
+        self.assertEqual((out["state"], out["pull_request"], world.puts), ("MERGED", 8, [7, 8]))      # 8 is merged in the same run
+        self.assertTrue(subject.unsettled(out).startswith("#7 MERGE_UNCONFIRMED"))                 # and the run is not green
 
-        def blind(method, path, body=None):
-            if (method, path) == ("GET", "pulls/7") and api.puts:
-                raise queue.ApiError(None, "transport")
-            return real(method, path, body)
-        with mock.patch.object(api, "call", blind):
-            self.assertEqual(subject.execute(api, REPO, wait=lambda s: None)["state"], "MERGE_UNCONFIRMED")
-        owed = Owed()
-        self.assertEqual(subject.resume(owed.call)["state"], "RESUMED")
+    def test_a_merge_that_landed_unseen_lets_nothing_be_merged_onto_the_unknown_main(self):
+        world = World("applied, the pull request cannot be read")
+        out = self.run_once(world)
+        self.assertEqual(out["state"], "NOTHING_READY")
+        self.assertTrue(out["seen"]["7"].startswith("MERGE_UNCONFIRMED"))
+        self.assertEqual(world.puts, [7])                               # 8 is behind the main that moved: never sent
+        # the next run reads the debt of exactly this main: merged by the repository, no test run, no wake
+        world.blind = False
+        again = self.run_once(world)
+        self.assertEqual((again["owed"]["executor"], again["owed"]["ci"], world.puts), (True, True, [7]))
+        self.assertEqual(again["owed"]["reason"], "MERGE_WITHOUT_ITS_TEST_RUN")
+
+    def test_a_merge_whose_tree_cannot_be_read_is_reported_as_merged_with_a_hold(self):
+        world = World("answered", tree_unreadable=True)
+        out = self.run_once(world)
+        self.assertEqual((out["state"], out["pull_request"], out["merge_commit"], out["tree"]), ("MERGED", 7, MERGE7, None))
+        self.assertTrue(out["hold"].startswith("TREE_NOT_READ_AFTER_PROMOTION"))
+        self.assertEqual(world.puts, [7])
+        self.assertIsNone(queue.read(world)[1]["lease"])
+
+    def test_a_refusal_stays_a_refusal_and_the_next_one_is_tried(self):
+        world = World("refused: required status check is expected")
+        out = self.run_once(world)
+        self.assertTrue(out["seen"]["7"].startswith("MERGE_REFUSED"))
+        self.assertEqual((out["state"], out["pull_request"]), ("MERGED", 8))
+        self.assertIsNone(subject.unsettled(out))
+
+    def test_a_run_with_an_unsettled_merge_still_hands_over_what_follows_and_then_fails(self):
+        for world, lines in ((World("lost"), ["merged=true", "owed_executor=false", "owed_ci=false"]),
+                             (World("answered", tree_unreadable=True), ["merged=true", "owed_executor=false", "owed_ci=false"]),
+                             (World("applied, the pull request cannot be read"), ["merged=false", "owed_executor=false", "owed_ci=false"])):
+            with self.subTest(fate=world.fate), tempfile.TemporaryDirectory() as folder:
+                output, said = Path(folder) / "out", []
+                with mock.patch.object(queue, "GhApi", return_value=world), mock.patch.object(subject.time, "sleep", lambda s: None), \
+                        mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), mock.patch("sys.stdout"), \
+                        mock.patch("sys.stderr") as stderr:
+                    code = subject.main(["execute", "--repository", REPO])
+                    said = "".join(call.args[0] for call in stderr.write.call_args_list if call.args)
+                self.assertEqual(code, 2)
+                self.assertTrue(said.startswith("HOLD AUTO_MERGE execute: "), said)
+                self.assertEqual(output.read_text(encoding="utf-8").split(), lines)     # written before the run fails
 
 
 class Execution(unittest.TestCase):
@@ -319,7 +430,8 @@ class Execution(unittest.TestCase):
     def test_outdated_or_silent_gate_merges_nothing(self):
         old = Fake()
         old.pr["base"]["sha"] = "d" * 40
-        self.assertEqual(subject.execute(old, REPO, wait=lambda s: None), {"state": "NOTHING_READY", "seen": {}})
+        out = subject.execute(old, REPO, wait=lambda s: None)
+        self.assertEqual((out["state"], out["seen"]), ("NOTHING_READY", {}))
         silent = Fake()
         real = silent.call
         with mock.patch.object(silent, "call", lambda m, p, b=None: None if m == "POST" else real(m, p, b)):

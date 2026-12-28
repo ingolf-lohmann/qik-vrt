@@ -3,7 +3,8 @@ name: QIK-VRT backlog executor
 # The virtual Mega ST executes the repository's host-independent obligations
 # (tools/qikvrt_megast_executor.py): claim -> execute -> verify -> release -> manage.
 # It needs no host of the Owner. Events start it, no clock (Owner, 28.12.2026): a push to main, a merge
-# by the merge executor (it dispatches), a release, a message of the peer on issue #765, its own successor.
+# by the merge executor (it dispatches; a wake that an ended run took along is made up by its next run, once
+# per main), a release, a message of the peer on issue #765, its own successor.
 # An event only opens the question whether a premise has changed; claim answers it by reading.
 # Handlers run read-only inside the published OCI image; only claim and release
 # may write, and only the fenced ref refs/qikvrt/megast-executor/control and beside it

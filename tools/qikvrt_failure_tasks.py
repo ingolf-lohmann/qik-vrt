@@ -32,7 +32,7 @@ PER_WORKFLOW, RUNS = 8, 60          # at most 1 + 2 * RUNS reads, and only when 
 FRAME = re.compile(r'  File "([^"]+)", line \d+, in (\S+)')
 NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
 ALLOWANCE = re.compile(r"rate limit|RATE_LIMIT", re.I)
-TIMED_OUT = re.compile(r"has timed out after \d+ minutes?|exceeded the maximum execution time")
+TIMED_OUT = re.compile(r"\bhas timed out\b|exceeded the maximum execution time")
 STANDSTILL = 3                      # so many failures in a row, same cause, same main: nothing moves by repeating it
 REFUSED = re.compile(r"\b(?:HTTP[ _]?|_|: )(403|429|5\d\d)\b")
 
@@ -149,19 +149,29 @@ def standstills(call: Callable[[str], Any], newest: Mapping[str, list[tuple[Any,
     """A workflow that failed STANDSTILL times in a row for the same cause on the same main, with no success since.
 
     Repeating it under unchanged conditions moves nothing; that is named here, once per workflow, and is no
-    task. One further read per workflow, and only for one that already shows the pattern."""
+    task. One further read per workflow, and only for one that already shows the pattern. Only failed runs
+    are read: a cancelled run and a green run that achieved nothing are not seen here."""
     found = []
     for name, failures in sorted(newest.items()):
-        row = failures[:STANDSTILL]
-        key, main = row[0][0], row[0][1]
-        if len(row) < STANDSTILL or not isinstance(main, str) or not main or any((k, m) != (key, main) for k, m, _, _ in row):
+        key, main = failures[0][0], failures[0][1]
+        row = []
+        for failure in failures:                # newest first; the row ends where cause or main differ
+            if (failure[0], failure[1]) != (key, main):
+                break
+            row.append(failure)
+        if len(row) < STANDSTILL or not isinstance(main, str) or not main:
             continue
-        last = call(f"actions/workflows/{name}/runs?branch=main&status=success&per_page=1").get("workflow_runs") or []
-        if last and str(last[0].get("created_at", "")) >= str(row[-1][3]):
-            continue                        # it has worked since: no standstill
-        same = [f for f in failures if (f[0], f[1]) == (key, main)]
-        found.append({"workflow": name, "cause": key.split(": ", 1)[1], "main": main, "failures_in_a_row": len(same),
-                      "since": same[-1][3], "runs": [f[2] for f in same]})
+        entry = {"workflow": name, "cause": key.split(": ", 1)[1], "main": main}
+        try:
+            last = call(f"actions/workflows/{name}/runs?branch=main&status=success&per_page=1").get("workflow_runs") or []
+        except RuntimeError as exc:             # said for this workflow; the rest of the observation stands
+            found.append({**entry, "state": "NOT_MEASURED", "reason": re.sub(r"[0-9]{5,}", "#", str(exc))[:200]})
+            continue
+        since = str(last[0].get("created_at", "")) if last else ""
+        row = [f for f in row if str(f[3]) > since]     # what failed before the last success is no part of the row
+        if len(row) >= STANDSTILL:
+            found.append({**entry, "state": "STANDSTILL", "failures_in_a_row": len(row), "since": row[-1][3],
+                          "runs": [f[2] for f in row]})
     return found
 
 

@@ -41,14 +41,21 @@ Grenze: Ein Erfolg, den das Tor vor der Vergabe des Platzes gemeldet hat, bleibt
 
 Anlass: Der Lauf 52280218496 hing 36 Minuten im Checkout. Der Workflow läuft einzeln und bricht den laufenden Lauf nie ab; in dieser Zeit wurde nichts gemergt.
 
-- **Zeitgrenzen:** Jeder Schritt hat eine eigene Grenze, fünf Minuten, der Merge-Schritt 90 Minuten, weil er auf GitHubs Stundenkontingent warten darf. Ein Schritt über seiner Grenze schlägt fehl. Ein Fehllauf wird gelesen und benannt; ein vom Job-Limit abgebrochener Lauf nicht.
-- **Nichts geht verloren:** Was ein Merge dem neuen `main` schuldet (Selbstentwicklung, Executor, Test des Commits), liest `resume` aus dem Repository: Ein `main` ohne eigenen Lauf von `QIKVRT CI` ist noch alles schuldig. Der Test wird zuletzt gestartet; fehlt er, holt der nächste Lauf alles nach. Die beiden anderen lassen je einen Besitzer zu und tun nichts doppelt.
-- **Unbestimmter Merge:** Bleibt die Antwort auf den Merge aus oder kommt sie von einem gestörten Server, wird der PR gelesen und der Merge nie erneut gesendet. Zeigt der PR den Merge, zählt er, mit Rücklesung des Trees. Zeigt er ihn nicht, endet der Lauf mit `MERGE_UNCONFIRMED`, merged nichts weiter und gibt den Platz zurück; der nächste Lauf entscheidet neu aus dem beobachteten Zustand.
-- **Verwaister Platz:** Ein Platz, dessen PR nicht mehr offen ist, hält niemanden auf. Ein Platz eines noch offenen PR bleibt ihm bis zum Ablauf; nur er selbst setzt fort.
-- **Stillstand:** Die Selbstentwicklung liest die Fehlläufe ohnehin (`tools/qikvrt_failure_tasks.py`). Drei Fehlläufe eines Workflows in Folge mit derselben Ursache am selben `main`, ohne Erfolg seither, nennt sie als `standstills`. Das ist ein Befund, keine Aufgabe.
-- **Nichts anderes wartet:** Ein fehlgeschlagener Schritt hält weder den Merge noch die Folgeschritte auf. Den Platz dieses Workflows teilt kein anderer; Executor, Synchronisation und Tests laufen weiter.
+- **Zeitgrenzen:** Jeder Schritt hat eine eigene Grenze: fünf Minuten, der Merge-Schritt 75 Minuten, weil er einmal auf GitHubs Stundenkontingent warten darf. Zusammen 95 Minuten, unter den 100 des Jobs. Ein Schritt über seiner Grenze schlägt fehl; Fehlläufe werden gelesen und benannt. Erst die Grenze des Jobs bricht ab.
+- **Nichts geht verloren:** Was ein Merge dem neuen `main` schuldet, liest der Merge-Schritt aus dem Repository (`owed`), nicht aus dem Gedächtnis eines Laufs. Schuldig ist nur ein Merge-Commit des Repositorys selbst (`github-actions[bot]`, zwei Eltern) ohne eigenen Lauf von `QIKVRT CI` auf `main`. Dann startet der Workflow den Test nach, und den Executor, falls er an diesem Commit noch keinen Lauf bekommen hat: höchstens einmal je `main`. Der Test ist der Beleg und wird zuletzt gestartet, nie nach einem gescheiterten Weckruf. Was ein Mensch pusht, löst seine Ereignisse selbst aus und schuldet nichts. Kosten: eine Leseanfrage je Lauf, drei nur im Schuldfall.
+- **Unbestimmter Merge:** Bleibt die Antwort auf den Merge aus, kommt sie von einem gestörten Server oder nennt sie keinen Commit, wird der PR gelesen und der Merge in diesem Lauf nie erneut gesendet. Zeigt der PR den Merge, zählt er, mit Rücklesung des Trees. Zeigt er ihn nicht, heißt das `MERGE_UNCONFIRMED`; der Platz geht zurück, der nächste PR wird an frisch gelesenem `main` beurteilt. Was nicht auf dem aktuellen `main` steht, weist GitHub ab (strikte Pflichtprüfung im Ruleset); darauf stützt sich dieser Fall.
+- **Merge ohne Rücklesung:** Ist gemergt, aber der Tree nicht lesbar oder ungleich, meldet der Lauf den Merge mit Vorbehalt (`TREE_NOT_READ_AFTER_PROMOTION`, `TREE_MISMATCH_AFTER_PROMOTION`), nie als abgelehnt. Die Folgeschritte laufen, denn `main` hat sich bewegt.
+- **Kein grüner Lauf mit offenem Ausgang:** Ein Lauf mit unbestätigtem Merge oder Vorbehalt schreibt erst seine Ausgaben und endet dann als Fehllauf mit `HOLD AUTO_MERGE execute: …`.
+- **Verwaister Platz:** Ein Platz, dessen PR nicht mehr offen ist, hält niemanden auf. Ist das nicht lesbar, gilt der Platz weiter. Ein Platz eines noch offenen PR bleibt ihm bis zum Ablauf nach 45 Minuten; nur er selbst setzt fort.
+- **Stillstand:** Die Selbstentwicklung liest die Fehlläufe ohnehin (`tools/qikvrt_failure_tasks.py`). Drei Fehlläufe eines Workflows in Folge mit derselben Ursache am selben `main`, ohne Erfolg seither, nennt sie als `standstills`. Ein Schritt über seiner Grenze heißt `TIMED_OUT`. Das ist ein Befund im Bericht, keine Aufgabe.
 
-Grenzen: Fällt GitHub Actions ganz aus, läuft auch der Beobachter nicht. Einen Lauf, der hängt, ohne eine Grenze zu erreichen, beendet erst die Grenze. Die Stillstandsmeldung steht im Bericht der Selbstentwicklung; sie löst nichts aus.
+Grenzen:
+- Fällt GitHub Actions ganz aus, läuft auch der Beobachter nicht.
+- Der Beobachter liest nur Fehlläufe. Einen abgebrochenen Lauf sieht er nicht, einen grünen Lauf ohne Wirkung auch nicht.
+- Ein Platz eines offenen PR, dessen Lauf vor dem Merge endete, hält andere bis zu 45 Minuten auf. Ein Eintrag in der Warteschlange, den ein beendeter Lauf zurückließ, bleibt stehen, solange der PR offen ist.
+- Die Liste der Läufe kann GitHub verzögert zeigen; dann wird einmal zu viel gestartet. Executor und Test vertragen das.
+- Der Wortlaut eines Zeitlimits im Log ist an keinem eigenen Lauf geprüft; bisher hat keiner eine Schrittgrenze erreicht.
+- Die Stillstandsmeldung löst nichts aus.
 
 ## Erster Einsatz, 25.12.2026
 

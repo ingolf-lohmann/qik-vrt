@@ -419,7 +419,11 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         text = (ROOT / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
         steps = [s for s in text.split("      - name: ") if "qikvrt_backlog_executor.yml/dispatches" in s]
         self.assertEqual(len(steps), 1)
-        self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", steps[0])
+        # Besides its own merge, only a merge of the repository whose wake an ended run took along (28.12.2026):
+        # read from the repository by the merge step, once per main (tests.test_qikvrt_auto_merge.Debt).
+        self.assertIn("if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true') }}", steps[0])
+        tool = (ROOT / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
+        self.assertNotIn("qikvrt_backlog_executor.yml/dispatches", tool)        # the tool reads; only this step starts
         self.assertIn("-f ref=main", steps[0])
         self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
         self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))

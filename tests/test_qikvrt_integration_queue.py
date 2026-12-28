@@ -89,7 +89,7 @@ class FakeGitHub:
             tree = self.commits[head]["tree"] if self.refs["heads/main"] in self._ancestors(head) else sha("mixed")
             self.commits[merge] = {"tree": tree, "parents": [self.refs["heads/main"], head], "message": ""}
             self.refs["heads/main"] = merge
-            self.prs[pr] = {"state": "closed", "merged": True}
+            self.prs[pr] = {"state": "closed", "merged": True, "merge_commit_sha": merge}
             return {"sha": merge, "merged": True}
         raise AssertionError((method, path))
 
@@ -270,6 +270,91 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(out["tree"], self.api.commits[head]["tree"])
         self.assertEqual(out["release"], "RELEASED")
         self.assertEqual(self.admit()["lease"]["pr"], 2)        # the next PR is admitted
+
+    def admitted(self, name="pr1"):
+        for pr in (1, 2):
+            self.enqueue(pr)
+        self.admit()
+        head = self.api.head_on_main(name)
+        self.bind(1, head)
+        return head
+
+    def failing(self, when, error, applied=True):
+        """The fake GitHub with one kind of request that gets no usable answer; a merge is applied or not first."""
+        real = self.api.call
+
+        def call(method, path, body=None):
+            if when(method, path):
+                if method == "PUT" and applied:
+                    real(method, path, body)
+                self.api.calls.append((method, path, "failed"))
+                raise error
+            return real(method, path, body)
+        return mock.patch.object(self.api, "call", call)
+
+    def test_a_merge_without_a_usable_answer_is_read_and_never_sent_again(self):
+        for status in (None, 500, 502, 408, 200):       # 200: the request ended with an error after a success line
+            with self.subTest(status=status):
+                self.setUp()
+                head = self.admitted()
+                with self.failing(lambda m, p: (m, p) == ("PUT", "pulls/1/merge"), q.ApiError(status, "x")):
+                    try:
+                        out = q.promote(self.api, 1, head)
+                    except q.QueueHold as exc:
+                        self.fail(f"a merge that happened was reported as {exc}")
+                self.assertEqual((out["result"], out["tree"], out["release"]), ("PROMOTED", self.api.commits[head]["tree"], "RELEASED"))
+                self.assertEqual(out["merge_commit"], self.api.refs["heads/main"])
+                sent = [c for c in self.api.calls if c[:2] == ("PUT", "pulls/1/merge")]
+                self.assertEqual(len([c for c in sent if len(c) == 3]), 1)      # one request, without an answer
+                self.assertEqual(len([v for v in self.api.commits.values() if head in v["parents"]]), 1)   # applied once
+
+    def test_a_merge_that_is_not_shown_is_unobserved_and_the_place_stays_with_the_caller(self):
+        head = self.admitted()
+        with self.failing(lambda m, p: (m, p) == ("PUT", "pulls/1/merge"), q.ApiError(None, "x"), applied=False):
+            with self.assertRaisesRegex(q.QueueHold, q.UNOBSERVED) as held:
+                q.promote(self.api, 1, head)
+        self.assertNotIsInstance(held.exception, q.PromotedHold)
+        self.assertEqual(q.read(self.api)[1]["lease"]["pr"], 1)           # promote decides nothing it has not seen
+
+    def test_a_refusal_is_an_answer_and_nothing_is_read_after_it(self):
+        for status in (403, 405, 409, 422):
+            with self.subTest(status=status):
+                self.setUp()
+                head = self.admitted()
+                with self.failing(lambda m, p: (m, p) == ("PUT", "pulls/1/merge"), q.ApiError(status, "refused"), applied=False):
+                    with self.assertRaises(q.ApiError):
+                        q.promote(self.api, 1, head)
+                self.assertEqual(self.api.calls[-1][:2], ("PUT", "pulls/1/merge"))
+
+    def test_a_merge_whose_tree_cannot_be_read_is_a_merge_with_a_hold_never_a_refusal(self):
+        head = self.admitted()
+        with self.failing(lambda m, p: m == "GET" and p.startswith("git/commits/") and p.endswith(sha("merge" + head)),
+                          q.ApiError(502, "bad gateway")):
+            with self.assertRaisesRegex(q.PromotedHold, "TREE_NOT_READ_AFTER_PROMOTION") as held:
+                q.promote(self.api, 1, head)
+        self.assertEqual(held.exception.merge_commit, self.api.refs["heads/main"])
+        self.assertIsNone(q.read(self.api)[1]["lease"])                   # the place was returned all the same
+
+    def test_a_tree_that_differs_is_a_merge_with_a_hold_as_well(self):
+        head = self.admitted()
+        self.api.commits[head]["parents"] = []                             # the fake then merges a mixed tree
+        with self.assertRaisesRegex(q.QueueHold, "TREE_MISMATCH_AFTER_PROMOTION") as held:
+            q.promote(self.api, 1, head)
+        self.assertIsInstance(held.exception, q.PromotedHold)
+
+    def test_a_place_that_cannot_be_returned_after_the_merge_holds_nobody_back(self):
+        head = self.admitted()
+        with self.failing(lambda m, p: m in ("POST", "PATCH") and "git/" in p, q.ApiError(502, "x")):
+            out = q.promote(self.api, 1, head)
+        self.assertEqual((out["result"], out["release"]), ("PROMOTED", "NOT_RELEASED"))
+        self.assertEqual(q.read(self.api)[1]["lease"]["pr"], 1)            # left behind ...
+        self.assertIsNone(q.foreign_lease(self.api, 2))                    # ... and holding nobody
+        self.assertEqual(q.take_turn(self.api, 2, self.api.refs["heads/main"]), "LEASE_HELD")
+
+    def test_a_holder_not_known_to_be_closed_keeps_the_place(self):
+        self.admitted()
+        with self.failing(lambda m, p: (m, p) == ("GET", "pulls/1"), q.ApiError(502, "x")):
+            self.assertEqual(q.foreign_lease(self.api, 2), 1)
 
     def test_promote_refuses_without_admission(self):
         self.enqueue(1)

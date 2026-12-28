@@ -56,6 +56,14 @@ class QueueHold(RuntimeError):
     """A typed refusal; the state is unchanged."""
 
 
+class PromotedHold(QueueHold):
+    """The merge happened; what was to be read afterwards was not read, or did not match."""
+
+    def __init__(self, reason: str, merge_commit: str):
+        super().__init__(f"{reason}:{merge_commit}")
+        self.merge_commit = merge_commit
+
+
 class ApiError(RuntimeError):
     def __init__(self, status: int | None, message: str = ""):
         super().__init__(f"{status}: {message}")
@@ -240,9 +248,12 @@ def foreign_lease(api: Any, pr: int) -> int | None:
     A place whose pull request is no longer open holds nobody back: a run that ended between its merge and
     the return of the place would otherwise stop every other merge until the place expires."""
     lease = read(api)[1]["lease"]
-    if not _live(lease, _now()) or lease["pr"] == pr or not _pr_open(api, lease["pr"]):
+    if not _live(lease, _now()) or lease["pr"] == pr:
         return None
-    return lease["pr"]
+    try:
+        return lease["pr"] if _pr_open(api, lease["pr"]) else None
+    except ApiError:
+        return lease["pr"]                  # not known to be closed: the place stands
 
 
 def take_turn(api: Any, pr: int, main: str) -> str:
@@ -379,26 +390,38 @@ def promote(api: Any, pr: int, head: str) -> dict[str, Any]:
     verdict = gate(state, _now(), pr, head, main)
     if not verdict["admitted"]:
         raise QueueHold(verdict["reason"])
+    promoted, answer = None, "no answer"
     try:
-        merged = api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"})
-        promoted = _sha(merged.get("sha"), "merge_commit")
+        promoted = (api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"}) or {}).get("sha")
     except ApiError as exc:
-        if exc.status is not None and exc.status < 500:
+        if exc.status is not None and 400 <= exc.status < 500 and exc.status != 408:
             raise                               # a refusal is an answer: nothing was merged
-        # No answer, or one of a failing server: the merge may have happened. It is read and never sent again.
+        answer = str(exc.status)
+    if not (isinstance(promoted, str) and SHA.match(promoted)):
+        # No answer, a failing server, or an answer that names no commit: the merge may have happened.
+        # It is read and never sent again.
         try:
             seen = api.call("GET", f"pulls/{pr}")
         except ApiError:
             seen = {}
-        if seen.get("merged") is not True:
-            raise QueueHold(f"{UNOBSERVED}:{exc.status}") from exc
-        promoted = _sha(seen.get("merge_commit_sha"), "merge_commit")
-    t_promoted = api.call("GET", f"git/commits/{promoted}")["tree"]["sha"]
-    t_qualified = api.call("GET", f"git/commits/{head}")["tree"]["sha"]
-    done = transact(api, lambda s, now: release(s, now, pr))
+        if seen.get("merged") is not True or not SHA.match(str(seen.get("merge_commit_sha"))):
+            raise QueueHold(f"{UNOBSERVED}:{answer}")
+        promoted = seen["merge_commit_sha"]
+    # From here on the merge is a fact. Nothing below may report it as refused.
+    try:
+        t_promoted = api.call("GET", f"git/commits/{promoted}")["tree"]["sha"]
+        t_qualified = api.call("GET", f"git/commits/{head}")["tree"]["sha"]
+    except (ApiError, KeyError, TypeError):
+        t_promoted = t_qualified = None
+    try:
+        released = transact(api, lambda s, now: release(s, now, pr))["result"]
+    except (QueueHold, ApiError):
+        released = "NOT_RELEASED"               # the place of a merged pull request holds nobody back
+    if t_promoted is None:
+        raise PromotedHold("TREE_NOT_READ_AFTER_PROMOTION", promoted)
     if t_promoted != t_qualified:
-        raise QueueHold(f"TREE_MISMATCH_AFTER_PROMOTION:{promoted}")
-    return {"result": "PROMOTED", "merge_commit": promoted, "tree": t_promoted, "release": done["result"]}
+        raise PromotedHold("TREE_MISMATCH_AFTER_PROMOTION", promoted)
+    return {"result": "PROMOTED", "merge_commit": promoted, "tree": t_promoted, "release": released}
 
 
 def main(argv: list[str] | None = None) -> int:
