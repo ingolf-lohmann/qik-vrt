@@ -263,3 +263,88 @@ def mediate(
         resumption_event=inputs.get("resumption_event", "next kernel event; await bound receipt on the reviewer channel"),
     )
     return result
+
+
+# --- executor binding --------------------------------------------------------
+# Wires the mediation into the existing backlog executor so the open review
+# obligation is PERSISTED (a backlog item + its receipts) and RESUMED by any
+# executor event -- without the generating session. Only a DONE receipt
+# completes it; ATTEMPTED keeps it open, so the obligation survives a full loss
+# of its origin session and is re-attempted by the next, different instance.
+
+def review_obligation_item(change: Mapping[str, Any], *, codeowners_accounts: Sequence[str],
+                           delegation: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Build the persistent backlog item that carries the open review obligation.
+
+    Enrolled through the existing authorised executor (never a hand edit of the
+    live graph). capability ``needs_cross_client_tool`` is already a runner
+    capability; ``gate`` none; it stays open (ATTEMPTED) until an authenticated
+    independent receipt resolves it (DONE).
+    """
+    return {
+        "id": f"REVIEW:{change['pull_request']}:{str(change['head_sha'])[:12]}",
+        "title": f"Independent review of PR #{change['pull_request']} at {str(change['head_sha'])[:12]}",
+        "priority": 1, "status": "open", "authorization": "granted",
+        "capability": "needs_cross_client_tool", "gate": "none", "blocked_by": [],
+        "runner_handler": "reviewer_mediation",
+        "runner_args": {
+            "pull_request": int(change["pull_request"]), "head_sha": str(change["head_sha"]),
+            "tree_sha": str(change["tree_sha"]), "author_login": _login(change["author_login"]),
+            "codeowners_accounts": list(codeowners_accounts),
+            "delegation": dict(delegation) if delegation else None,
+        },
+    }
+
+
+def _authenticated_approval(review: Mapping[str, Any], candidates: Sequence[str], change: Mapping[str, Any]) -> bool:
+    """A native review counts only by its GitHub-authenticated author, never by a
+    claimed field: this is the independent authentication that defeats two
+    identities steered by one generating instance (Owner gap B). It must be an
+    authorised independent non-bot reviewer, APPROVED, bound to the exact head.
+    """
+    user = review.get("user") or {}
+    if user.get("type") == "Bot" or bool(review.get("is_bot")):
+        return False
+    login = user.get("login") or review.get("login")
+    if not isinstance(login, str) or _is_bot(login):
+        return False
+    low = login.casefold()
+    if low == _login(change["author_login"]).casefold():
+        return False                               # author/executor can never self-approve
+    if low not in {c.casefold() for c in candidates}:
+        return False                               # not an authorised independent reviewer
+    if review.get("state") != "APPROVED":
+        return False
+    return str(review.get("commit_id")) == str(change["head_sha"])
+
+
+def handle_reviewer_mediation(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Backlog handler: resume an open review obligation from the persisted item
+    alone, in any executor instance. DONE only on an authenticated independent
+    approval bound to the exact head; otherwise ATTEMPTED (stays open)."""
+    a = item.get("runner_args") or {}
+    change = {"pull_request": a["pull_request"], "head_sha": a["head_sha"],
+              "tree_sha": a["tree_sha"], "author_login": a["author_login"]}
+    authorised = authorised_reviewers(a.get("codeowners_accounts") or [], a.get("delegation"))
+    candidates = [r for r in authorised if independent(r, change)]
+    if not candidates:
+        return {"state": "ATTEMPTED", "cause": "NO_INDEPENDENT_REVIEWER",
+                "findings": {"authorised": authorised, "independent": [], "human_required": False}}
+    reviews: Callable[[int], Sequence[Mapping[str, Any]]] = ctx.get("reviews") or (lambda pr: [])
+    for review in reviews(int(change["pull_request"])):
+        if _authenticated_approval(review, candidates, change):
+            user = review.get("user") or {}
+            return {"state": "DONE", "cause": "REVIEW_RECEIPT_VERIFIED",
+                    "findings": {"reviewer": user.get("login") or review.get("login"),
+                                 "head_sha": change["head_sha"], "independent": True,
+                                 "authenticated_origin": "github_native_review"}}
+    # No authenticated independent approval yet: the obligation survives and the
+    # next executor event re-attempts it. A reachability probe, if provided,
+    # separates "reviewer not reachable" from "reachable, awaiting judgement".
+    probe: Callable[[str], bool] = ctx.get("reachable_probe") or (lambda r: False)
+    reachable = [r for r in candidates if probe(r)]
+    cause = "AWAITING_INDEPENDENT_APPROVAL" if reachable else "REVIEWER_UNREACHABLE_RECOVERY_PENDING"
+    return {"state": "ATTEMPTED", "cause": cause,
+            "findings": {"independent_candidates": candidates, "reachable": reachable,
+                         "head_sha": change["head_sha"], "human_required": False,
+                         "note": "local obligation-graph state; the repository evolution is not blocked"}}

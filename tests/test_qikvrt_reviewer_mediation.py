@@ -155,5 +155,77 @@ class RecoveryObligationRecord(unittest.TestCase):
         self.assertIn("only the dependent integration gate", rec["blocks"])
 
 
+class ExecutorBindingInstanceIndependentChain(unittest.TestCase):
+    """The acceptance object: the instance-independently closed effect chain,
+    not the state machine alone. Uses the real backlog executor run_loop so that
+    persistence (a backlog item + its receipts), event-driven resumption (every
+    run re-reads open items) and instance independence (a fresh ctx = a different
+    instance) are exercised end to end, offline.
+
+    Regression target: not A_origin and P_review and E_reachable => eventually R_verified.
+    """
+
+    def setUp(self):
+        from tools import qikvrt_backlog_executor as X
+        from tools.qikvrt_reviewer_mediation import review_obligation_item
+        self.X = X
+        self.item = review_obligation_item(MIRROR_CHANGE, codeowners_accounts=CODEOWNERS, delegation=DELEGATE)
+
+    def _approved_ctx(self):
+        def reviews(pr):
+            return [{"user": {"login": OWNER, "type": "User"}, "state": "APPROVED", "commit_id": "080ad873"}]
+        return {"reviews": reviews, "run_id": "instance-2", "main_sha": "x"}
+
+    def test_item_is_auto_selectable_by_the_executor(self):
+        # authorization granted, gate none, runner capability, registered handler
+        self.assertIn(self.item["capability"], self.X.RUNNER_CAPABILITIES)
+        self.assertIn(self.item["runner_handler"], self.X.HANDLERS)
+
+    def test_origin_session_lost_then_reachable_reviewer_closes_the_chain(self):
+        X = self.X
+        # Instance 1 (the "origin") runs, no review yet -> ATTEMPTED, obligation stays open.
+        r1 = X.run_loop([self.item], [], {"reviews": lambda pr: [], "reachable_probe": lambda r: False})
+        self.assertEqual(r1[0]["state"], "ATTEMPTED")
+        self.assertFalse(X.valid_done([self.item], r1))  # not completed
+
+        # Origin session is gone. A DIFFERENT instance, carrying only the persisted
+        # item + receipts (no origin memory), now sees a reachable, responding
+        # independent reviewer. The chain closes without the origin's return.
+        r2 = X.run_loop([self.item], list(r1), self._approved_ctx())
+        done = [r for r in r2 if r["state"] == "DONE"]
+        self.assertTrue(done, "a different instance must close the obligation")
+        self.assertEqual(done[0]["cause"], "REVIEW_RECEIPT_VERIFIED")
+        self.assertIn(self.item["id"], X.valid_done([self.item], r1 + r2))
+
+    def test_gap_B_only_the_authenticated_reviewer_counts(self):
+        X = self.X
+        # A receipt that merely CLAIMS the owner but is authenticated as the author
+        # (two identities, one controller) must not resolve the obligation.
+        def forged(pr):
+            return [{"user": {"login": "Claude Mirror", "type": "User"}, "login": OWNER,
+                     "state": "APPROVED", "commit_id": "080ad873"}]
+        r = X.run_loop([self.item], [], {"reviews": forged})
+        self.assertEqual(r[0]["state"], "ATTEMPTED")
+        # A bot approval is likewise rejected.
+        def bot(pr):
+            return [{"user": {"login": "x[bot]", "type": "Bot"}, "state": "APPROVED", "commit_id": "080ad873"}]
+        self.assertEqual(X.run_loop([self.item], [], {"reviews": bot})[0]["state"], "ATTEMPTED")
+
+    def test_blocked_review_does_not_stop_other_obligations(self):
+        X = self.X
+        from tools.qikvrt_reviewer_mediation import review_obligation_item
+        resolved_item = review_obligation_item(
+            dict(MIRROR_CHANGE, pull_request=2000, head_sha="feedface"),
+            codeowners_accounts=CODEOWNERS, delegation=DELEGATE)
+        def reviews(pr):
+            if pr == 2000:
+                return [{"user": {"login": OWNER, "type": "User"}, "state": "APPROVED", "commit_id": "feedface"}]
+            return []  # PR 1024 reviewer unreachable
+        out = X.run_loop([self.item, resolved_item], [], {"reviews": reviews})
+        by_id = {r["item_id"]: r["state"] for r in out}
+        self.assertEqual(by_id[self.item["id"]], "ATTEMPTED")       # blocked
+        self.assertEqual(by_id[resolved_item["id"]], "DONE")         # continued independently
+
+
 if __name__ == "__main__":
     unittest.main()
