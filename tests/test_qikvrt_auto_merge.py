@@ -142,6 +142,19 @@ class AfterTheMerge(unittest.TestCase):
             self.assertIn("-f ref=main", step)
 
 
+class OneSlot(unittest.TestCase):
+    def test_only_the_merge_step_may_hold_the_single_slot_for_long(self):
+        """The workflow runs one at a time and never cancels the running one. A step that hangs holds
+        every later merge back (28.12.2026: checkout hung for 36 minutes, run 52280218496)."""
+        text = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: false", text)
+        steps = text.split("    steps:\n", 1)[1].split("\n      - ")
+        self.assertEqual(len(steps), 5)
+        for step in steps:
+            limited = "\n        timeout-minutes: 5\n" in "\n" + step
+            self.assertEqual(limited, "qikvrt_auto_merge.py execute" not in step, step.splitlines()[0])
+
+
 class Execution(unittest.TestCase):
     def test_gate_first_then_one_head_bound_merge_through_the_queue(self):
         api = Fake()
