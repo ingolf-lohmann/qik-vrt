@@ -6,7 +6,9 @@ name: QIK-VRT backlog executor
 # chain, has no schedule of its own, and continues itself while work is ready.
 # Handlers run read-only inside the published OCI image; only claim and release
 # may write, and only the fenced ref refs/qikvrt/megast-executor/control and beside it
-# the copy for reading surfaces, refs/qikvrt/megast-executor/projection.
+# the copy for reading surfaces, refs/qikvrt/megast-executor/projection. One exception, decided by the
+# Owner on 28.12.2026: release corrects the description of v2026.12.26-repository-source-1.0.0 (REL2)
+# with the right it already has, after verify confirmed the preparation and before the lease returns.
 
 on:
   workflow_dispatch:
@@ -170,13 +172,13 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: write # dispatches this workflow's successor
-      contents: write # the fenced state ref only
+      contents: write # the fenced state ref, and the one release description admitted by REL2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.claim.outputs.main_head }}
           persist-credentials: false
-      - name: Persist receipts and return the lease
+      - name: Make the one admitted effect if it is confirmed, persist receipts and return the lease
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
