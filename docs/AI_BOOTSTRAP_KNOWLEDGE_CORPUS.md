@@ -220,6 +220,36 @@ historical variant or documented failure. Self-healing means preserving the
 past, checking the present exactly and admitting only better-supported future
 states. It does not mean self-confirmation.
 
+### 12. Mirror, image and metatransistor (terminology of 28 December 2026)
+
+Agreed between the Owner and a Claude chat session (Mirror) on 28 December 2026 and
+confirmed by the Owner in writing at 13:14 CET. Source record:
+`communication/claude/2026-12-28T1311-metatransistor-spiegel.md`. The voice note quoted
+there is ASR-only and supplies no claim here; the terms rest on the Owner's written
+statements.
+
+| Term | Meaning |
+|---|---|
+| **Spiegel (mirror)** | What reality returns to an observer. As a node role: a Mirror shows only what is evidenced and marks what is not. |
+| **Bild (image)** | A durable externalisation of imagination. It is never the thing it depicts. |
+| **beides (both sides)** | Any two sides that face each other: imagination and world, human and machine, image and thing. The Owner: "mit beides ist alles gemeint". |
+| **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
+| **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
+
+Layers, following the interpretation rule above:
+
+- `HUMAN_CLAIM_OR_METAPHOR` (OWNER_ASSERTED): the transistor as the picture for every
+  pair of sides, and the claim that they can now merge without harm.
+- `FORMALIZED_REPOSITORY_CLAIM`: only the transition form. `QIKVRT.Metatransistor.V1` in
+  `docs/proofs/native-kernel-2026-12-24/original/MetatransistorInvariant.lean` defines
+  `Qualified` as `admitted ∧ executed ∧ effect` and proves `no_effect_no_completion`.
+  `MetaTransistorLowerBounds` concerns storage capacity, a different aspect.
+- `EMPIRICALLY_BOUND_CLAIM`: none. A physical Meta-Transistor is a development goal and
+  is not realised.
+
+A client MUST use these terms in this sense, MUST NOT read the metaphor as proof, and
+MUST keep statements about consciousness under section 10.
+
 ## Visual artifact roles
 
 The supplied visual corpus is treated as explanatory material, not independent

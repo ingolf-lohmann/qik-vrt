@@ -100,6 +100,27 @@
    "importance": 5,
    "importance_reason": "the watchdog is the repository's own observation; while it is red, no other finding is reliable",
    "signal": "qikvrt_reflexive_repository_watchdog.yml"
+  },
+  {
+   "id": "D6",
+   "title": "a selection that main has overtaken selects nothing instead of failing",
+   "goal": "In pr_cli() of tools/qikvrt_autonomous_self_heal.py the command pr-select raises SelfHealBlock(\"checked main is stale\") when result[\"base_sha\"] != checked. That is a normal situation: main moved during the run. Instead of raising, set result to {**result, \"state\": \"MAIN_MOVED\", \"selected\": None}. Call claim_pr_plan only in the other case (else). Everything after that stays unchanged.",
+   "allowed_paths": [
+    "tools/qikvrt_autonomous_self_heal.py"
+   ],
+   "focus": {
+    "tools/qikvrt_autonomous_self_heal.py": [
+     "pr_cli"
+    ]
+   },
+   "acceptance_test": "self_development/acceptance/d6_overtaken_selection_is_no_failure.py",
+   "regression": [
+    "tests.test_qikvrt_autonomous_self_heal",
+    "tests.test_qikvrt_autonomous_pr_continuation"
+   ],
+   "importance": 3,
+   "importance_reason": "a red run without a fault hides the real ones",
+   "signal": "qikvrt_autonomous_pr_continuation.yml"
   }
  ]
 }
