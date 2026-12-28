@@ -252,6 +252,44 @@ def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, 
                                  binding.get("obligation") if isinstance(binding, Mapping) else None, None)[0]
 
 
+def _public_json(url: str, timeout: float = 20.0) -> dict[str, Any]:
+    """One anonymous GET with certificate and host name verification; a redirect is not followed."""
+    request = urllib.request.Request(url, headers={"User-Agent": "qikvrt-public-readback", "Accept": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as reply:
+            return {"status": reply.status, "body": json.loads(reply.read(1_000_000))}
+    except urllib.error.HTTPError as exc:
+        return {"status": exc.code}
+    except ValueError:
+        return {"status": 200}
+    except (OSError, http.client.HTTPException) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def handle_public_service_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Does every declared name serve exactly the decided package to anybody, over valid HTTPS?
+
+    The terminal names its own package, so this proves which service answers under the name. It does not
+    prove on which machine it runs: `host_identity_proof` stays false (R3.4)."""
+    a = item.get("runner_args") or {}
+    read: Callable[[str], dict[str, Any]] = ctx.get("public_json", _public_json)
+    seen, causes = {}, set()
+    for host in a["hosts"]:
+        reply = read(f"https://{host}/api/terminal")
+        body = reply.get("body") if isinstance(reply.get("body"), Mapping) else {}
+        subject = body.get("subject") if isinstance(body.get("subject"), Mapping) else {}
+        seen[host] = {"status": reply.get("status"), "error": reply.get("error"), "state": body.get("state"),
+                      "manifest_sha256": body.get("manifest_sha256"), "source_head": subject.get("head")}
+        causes.add("NO_VALID_HTTPS_ANSWER" if "error" in reply else
+                   "ANOTHER_SERVICE_ANSWERS" if body.get("schema") != "qikvrt-self-host-terminal/v1" else
+                   "ANOTHER_PACKAGE_IS_SERVED" if (body.get("manifest_sha256"), subject.get("head")) != (a["manifest_sha256"], a["source_head"])
+                   else "TERMINAL_NOT_READY" if body.get("state") != "NATIVE_TEMDD_READY" else "PUBLIC_DOMAIN_SERVES_THE_DECIDED_PACKAGE")
+    good = causes == {"PUBLIC_DOMAIN_SERVES_THE_DECIDED_PACKAGE"}
+    return {"state": "DONE" if good else "ATTEMPTED",
+            "cause": causes.pop() if len(causes) == 1 else "NAMES_ANSWER_DIFFERENTLY",
+            "findings": {"hosts": seen, "host_identity_proof": False}}
+
+
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
     """Plain-HTTP read on port 80: does the host serve the name at all?"""
     request = urllib.request.Request(f"http://{host}/", method="HEAD", headers={"User-Agent": "qikvrt-backlog-executor"})
@@ -516,6 +554,7 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
+            "public_service_readback": ("hosts",),
             "falsification_probe": ("probe_sha256",),
             "peer_binding_readback": ("holds", "can_execute_in_place"),
             "release_description": ("commit", "tree", "release_id", "notes_blob", "body_sha256"),
@@ -938,6 +977,7 @@ def handle_release_description(item: Mapping[str, Any], ctx: Mapping[str, Any]) 
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "release_description": handle_release_description,
     "peer_binding_readback": handle_peer_binding_readback,
+    "public_service_readback": handle_public_service_readback,
     "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
     "address_probe": handle_address_probe,

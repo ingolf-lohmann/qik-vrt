@@ -287,6 +287,9 @@ class _Once:
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
     "peer_binding_readback": _peer_answered,
+    # the domain has been moved to its server: seen at the next claim, not after the back-off
+    "public_service_readback": lambda control, it, receipt: backlog.handle_public_service_readback(
+        it, {"public_json": lambda url: backlog._public_json(url, 5.0)})["state"] == "DONE",
 }
 
 
