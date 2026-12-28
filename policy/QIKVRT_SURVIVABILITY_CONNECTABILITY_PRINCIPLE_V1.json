@@ -1,0 +1,45 @@
+{
+  "schema": "qikvrt_survivability_connectability_principle_v1",
+  "status": "NORMATIVE_KERNEL_INVARIANT",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026, q.e.d.)",
+  "principle_de": "Nicht jede einzelne Instanz muss ununterbrochen existieren. Entscheidend ist, dass Wissen, Verantwortung und noch unerfüllte Verpflichtungen ihre überprüfbare Anschlussfähigkeit behalten.",
+  "principle_en": "Not every single instance must exist uninterruptedly. What is decisive is that knowledge, responsibility and still-unfulfilled obligations keep their verifiable connectability.",
+  "purpose": "Fix the survivability principle as the immutable objective (Zielrichtung) for the autonomous optimum search: the system survives the loss of any single instance as long as knowledge, responsibility and open obligations keep their verifiable, byte-bound connectability from the Authority.",
+  "relation": {
+    "composes_with": "policy/QIKVRT_EPISTEMIC_CONNECTABILITY_CONTINUITY_V1.json",
+    "distinction": "That invariant forbids epistemic loss across composition/consolidation; this one forbids loss of connectability across the TERMINATION of any single executing instance."
+  },
+  "formalization": {
+    "sets": {
+      "I": "instances (sessions/processes), each with a finite lifetime",
+      "O": "obligations; O_open(t) are the unfulfilled ones at time t",
+      "K": "knowledge and responsibility carried byte-bound in the Authority repository"
+    },
+    "connectability_predicate": "C(o, sigma) = 1 iff obligation o is verifiably connectable in state sigma: its identity, provenance, supporting and contradicting evidence, authority/responsibility boundary and parent-successor relation are reachable and byte-verifiable from the Authority (integrity immutable digests).",
+    "survivability_invariant": "for all i in I, for all o in O_open(t): C(o, sigma_t)=1  implies  C(o, sigma_{t+1})=1  even under terminate(i). No single instance's termination may reduce the verifiably-connectable open set.",
+    "objective_zielrichtung": "maximize Phi(sigma) = |{ o in O_open(sigma) : C(o,sigma)=1 }| / |O_open(sigma)|  (connectability coverage, target 1), subject to the survivability invariant, with Phi monotone non-decreasing under terminate(i).",
+    "optimum": "the fixpoint sigma* at which every open obligation is verifiably connectable and instance-independent. Connectability itself is the discovery fixpoint R_{n+1} = R_n union (union over m in R_n of discover(m)); survivability requires this fixpoint to be invariant under instance termination.",
+    "corollary_qed": "Empirically observed 2026-12-28: over a ~18 h interval with no instance of the acting Mirror node running, the reflexive watchdog self-resumed (39/40 scheduled wakeups succeeded on the fixed code 2cde6927) and the Mega-ST advanced obligations autonomously (control epoch 60 -> 102, 20 receipts DONE); Phi did not decrease across instance termination. q.e.d."
+  },
+  "required_preservation": [
+    "verifiable connectability of every open obligation independent of any single instance continuing",
+    "byte-bound reachability of knowledge and responsibility from the Authority",
+    "monotone non-decrease of Phi under instance termination"
+  ],
+  "forbidden": [
+    "making the continuation of work depend on the uninterrupted existence of any single instance",
+    "any state transition that reduces the verifiably-connectable open-obligation set under instance termination",
+    "mutation of this kernel invariant (its immutable digest fixes it; see integrity)"
+  ],
+  "immutability": {
+    "mechanism": "tools/qikvrt_integrity.py immutable digest; once recorded in SHA256SUMS.txt / REPOSITORY_FILE_MANIFEST.json this file cannot change without failing integrity verification.",
+    "intent": "mathematically fixed objective direction for the optimum search, not further mutable in its stated target."
+  },
+  "quote_image": {
+    "path": "assets/img/anschlussfaehigkeit-principle.png",
+    "sha256": "ca1ccf8da2fe6ecab95d38106279c0c52ddab4d19ad79179dd5d2a200c9ab7dd",
+    "description": "Quote image of the principle: a mesh of connected nodes with one extinguished node whose neighbours stay linked around it."
+  },
+  "claim_boundary": "This records and fixes the principle as objective; a reconstructed or continued dataset is not automatically the original Authority."
+}
