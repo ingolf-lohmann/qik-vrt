@@ -237,19 +237,15 @@ class Lifecycle(unittest.TestCase):
             successors.append(M.release(self.control, plan, None, [item()], T0)["successor"])
         self.assertEqual(successors, [True, True, False, False, False])
 
-    def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
-        now, gaps = T0, []
-        for run in range(1, 18):
-            plan = self.claim(run=run, now=now)
-            self.assertTrue(plan["work"])
-            M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
-            receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(minutes=1)
-            while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(minutes=1)
-            gaps.append(gap / dt.timedelta(minutes=1))
-            now += gap
-        self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
+    def test_an_unverified_attempt_is_not_repeated_because_time_passed_and_never_abandoned(self):
+        plan = self.claim()
+        M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        for days in (0, 1, 8, 400):
+            idle = self.claim(run=2 + days, now=T0 + dt.timedelta(days=days))
+            self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
+        self.assertEqual(M.read(self.control)[1]["phase"], "OPEN")
+        with patch.object(M, "woken", return_value={"E1"}):             # its premise has changed
+            self.assertTrue(self.claim(run=9)["work"])
 
     def test_partial_progress_cannot_spend_global_failure_budget(self):
         items = [item("A"), item("B"), item("C", blocked_by=["A"]), item("D", blocked_by=["B"])]
@@ -568,14 +564,14 @@ class IdleClassification(unittest.TestCase):
         self.assertEqual(self.ids([o2, n1], nodes=[node]), ["N1"])              # flag ignored: observe first
         self.assertEqual(self.ids([o2, n1], self.done(n1), nodes=[node]), ["O2"])  # observed reachable: continue
 
-    def test_an_unchanged_diagnosis_is_not_repeated_before_its_backoff(self):
+    def test_an_unchanged_diagnosis_is_not_repeated(self):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
-                          "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": M.iso(self.NOW - dt.timedelta(minutes=3))}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 min of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(minutes=1), nodes=[])
-        self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
+                          "item_digest": M.backlog.item_digest(n1), "attempts": 3, "mechanism": "m",
+                          "observed_at": M.iso(self.NOW - dt.timedelta(days=30))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # thirty days are no reason
+        for reason in ({"woken": ["N1"]}, {"mechanism": "another"}):
+            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], **reason)], ["N1"])
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
@@ -799,7 +795,7 @@ class RecursiveBindingRecovery(unittest.TestCase):
         return {"id": name, "title": name, "priority": 1, "status": "open", "authorization": "granted",
                 "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback", **more}
 
-    def test_projection_places_every_open_item_once_and_dates_the_next_attempt(self):
+    def test_projection_places_every_open_item_once_and_names_what_it_waits_for(self):
         items = [self.view_item(f"A{n:02}") for n in range(12)]                       # more than one run takes
         items += [self.view_item("W"), self.view_item("C", activation="clock"),
                   self.view_item("B", gate="human_production"), self.view_item("D", status="done")]
@@ -808,10 +804,8 @@ class RecursiveBindingRecovery(unittest.TestCase):
         state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {"W": receipt}}
         seen = M.projection(items, state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
         waiting = {w["id"]: w for w in seen["waiting"]}
-        self.assertEqual(waiting["W"]["not_before"], M.iso(self.NOW + 2 * M.RETRY))
+        self.assertEqual((waiting["W"]["not_before"], waiting["W"]["waits_for"]), (None, "CHANGED_PREMISE"))
         self.assertEqual((waiting["C"]["clock_only"], waiting["C"]["not_before"]), (True, None))
-        self.assertFalse(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt) - dt.timedelta(seconds=1)))
-        self.assertTrue(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt)))
         placed = seen["ready"] + list(waiting) + [o["id"] for o in seen["open"]["obligations"]]
         self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
         self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
@@ -1101,9 +1095,9 @@ class ExternalChangeWake(unittest.TestCase):
         done = self.receipt(it); done["REL1"]["state"] = "DONE"
         stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
         seen_published = self.receipt(it, published=True)
-        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:49:29
-        for receipts, now in ((done, self.NOW), (stale, self.NOW), (seen_published, self.NOW), (self.receipt(it), late)):
-            self.assertEqual(M.woken(api, [it], receipts, now), set())
+        blind = self.receipt(it); blind["REL1"]["observed"] = False                          # due anyway
+        for receipts in (done, stale, seen_published, blind):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
         self.assertEqual(api.paths, [])
         other = item("E1")
         self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
@@ -1117,7 +1111,7 @@ class ExternalChangeWake(unittest.TestCase):
             self.assertEqual(M.woken(self.Api({"draft": False, "body": body}), [it], {"REL3": receipt}, self.NOW), wake)
 
     def test_the_wake_never_bypasses_done(self):
-        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", self.NOW, woken=True))
+        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", woken=True, mechanism="another"))
 
     def test_the_release_event_wakes_the_executor(self):
         wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
@@ -1197,7 +1191,7 @@ class PeerAnswerWake(unittest.TestCase):
         self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
         channel = json.loads(channels.pop())
         condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
-                     f"{channel['user_id']} && contains(github.event.comment.body, '{M.backlog.REPLY_SCHEMA}')")
+                     f"{channel['user_id']})")
         self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
@@ -1305,16 +1299,17 @@ class ProgressInvariant(unittest.TestCase):
     @staticmethod
     def attempted(it, at, attempts=1):
         return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
-                "attempts": attempts, "observed_at": M.iso(at), "findings": {}}
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}, "mechanism": M.MECHANISM}
 
-    def claim(self, items, now):
-        with patch.object(M, "woken", return_value=set()):
+    def claim(self, items, now, changed=()):
+        with patch.object(M, "woken", return_value=set(changed)):
             return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
 
     def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
         fresh = item("Z", priority=999)
         self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        self.state({it["id"]: dict(self.attempted(it, T0), mechanism="another") for it in blocked})
         plan = self.claim(blocked + [fresh], T0)
         self.assertTrue(plan["work"])
         self.assertIn("Z", plan["items"])
@@ -1327,11 +1322,12 @@ class ProgressInvariant(unittest.TestCase):
         # the low-priority ones waited longest: they come first now
         receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
         self.state(receipts)
-        plan = self.claim(blocked, T0)
+        plan = M.ready_items(blocked, receipts, T0, mechanism="another")
+        plan = {"items": [it["id"] for it in plan]}
         self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
         self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
 
-    def test_a_retry_not_yet_due_stays_held_and_never_counts_as_done(self):
+    def test_an_unchanged_premise_holds_its_obligation_and_never_counts_as_done(self):
         held = item("H")
         self.state({"H": self.attempted(held, T0)})
         plan = self.claim([held, item("W", priority=5)], T0)
@@ -1356,6 +1352,7 @@ class ProgressInvariant(unittest.TestCase):
         with patch.object(M, "woken", side_effect=AssertionError("independent work waited on external probe")):
             plan = M.claim(self.control, [blocked, item("B")], run_id=9, attempt=1, main_head=MAIN, now=T0)
         self.assertEqual(list(plan["items"]), ["B"])
+        self.assertTrue(self.control.load(self.control.ref)["probes_owed"])     # but the event is not lost
 
     def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
@@ -1369,7 +1366,7 @@ class ProgressInvariant(unittest.TestCase):
     def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
         a, c = item("A"), item("C", priority=0, blocked_by=["A"])
         self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
-        plan = self.claim([a, c], T0)
+        plan = self.claim([a, c], T0, {"A"})
         self.assertEqual(list(plan["items"]), ["A"])
 
     def test_the_lease_still_admits_one_owner(self):

@@ -112,13 +112,16 @@ class Chain(unittest.TestCase):
                                ("die", "EXECUTION_INTERRUPTED"), ("huge", "FINDINGS_TOO_LARGE")):
             with self.subTest(handler):
                 self.control, self.started, self.items = Memory(), [], self.family(handler)
-                for _ in range(4):          # no time passes: nobody waits for A's back-off
+                for _ in range(8):          # no time passes
                     released = self.epoch()
                     if not released.get("successor"):
                         break
                 self.assertEqual([self.state(k) for k in "ABCD"], ["ATTEMPTED", "DONE", None, "DONE"])
                 self.assertEqual(self.receipts()["A"]["cause"], cause)
-                self.assertEqual(sum("A" in unit for unit in self.started), 1)      # and A is not hammered meanwhile
+                blind = handler in ("fault", "hang", "die")     # nothing observed: again, but alone, last and bounded
+                self.assertEqual([unit for unit in self.started[1:] if "A" in unit], [["A"]] * (2 if blind else 0))
+                done = max(k for k, unit in enumerate(self.started) if "D" in unit)
+                self.assertTrue(all(k > done for k, unit in enumerate(self.started) if unit == ["A"]))
                 self.assertEqual(M.resting_phase(self.items, self.receipts()), "OPEN")  # nothing is declared done for it
 
     def test_a_result_finished_before_the_machine_died_survives_byte_for_byte_and_is_not_repeated(self):
@@ -164,9 +167,9 @@ class Chain(unittest.TestCase):
                     break
         self.assertEqual([self.state(k) for k in "ABE"], [None, "DONE", "DONE"])
         self.assertEqual(self.started, [["A", "B", "E"], ["A"], ["B"], ["E"], ["A"]])
-        self.assertEqual(successors, [True, True, True, True, False])    # bounded: afterwards the clock
+        self.assertEqual(successors, [True, True, True, True, False])    # bounded: afterwards the next event
         self.assertEqual(self.control.load(self.control.ref)["unresolved"]["A"]["count"], 3)
-        self.assertTrue(self.epoch()["done"])       # the cause is gone: the next tick fulfils it
+        self.assertTrue(self.epoch()["done"])       # the cause is gone: the next event fulfils it
         self.assertEqual((self.state("A"), self.control.load(self.control.ref)["unresolved"]), ("DONE", {}))
 
     def test_one_that_cannot_be_judged_does_not_take_the_judgement_of_the_others(self):
@@ -204,7 +207,7 @@ class Chain(unittest.TestCase):
                 pass
             self.assertEqual([self.state(k) for k in "ABCD"], ["ATTEMPTED", "DONE", None, "DONE"])
             self.assertEqual(self.epoch()["reason"], "NOTHING_EXECUTABLE")
-        with patch.object(B, "_public_json", lambda url, timeout=20: up):       # same instant, back-off still running
+        with patch.object(B, "_public_json", lambda url, timeout=20: up):       # same instant
             self.assertTrue(self.epoch()["successor"])
             self.epoch()
         self.assertEqual([self.state(k) for k in "ABCD"], ["DONE"] * 4)

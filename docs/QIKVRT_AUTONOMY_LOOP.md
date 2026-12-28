@@ -47,8 +47,8 @@ auto-ausführbar.
 ## Repository-native Ausführung im virtuellen Mega ST
 
 Die Schleife läuft auch ohne Sitzung und ohne Host des Owners im Repository
-selbst. `.github/workflows/qikvrt_backlog_executor.yml` wird über die bestehende
-Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
+selbst. `.github/workflows/qikvrt_backlog_executor.yml` wird durch Ereignisse
+geweckt, nicht durch eine Uhr, und führt offene Punkte im veröffentlichten Mega-ST-Image aus
 (`tools/qikvrt_megast_executor.py`):
 
 1. **claim:** Images suchen, die ein erfolgreicher Lauf aus einem Commit von
@@ -69,26 +69,38 @@ Uhr geweckt und führt offene Punkte im veröffentlichten Mega-ST-Image aus
 `claim` startet zu jedem Besitzer einen eigenen Wächterlauf
 (`tools/qikvrt_megast_sentinel.py`). Endet der Besitzer, ohne die Lease
 zurückzugeben, startet der Wächter den Nachfolger. Fällt auch der Wächter aus,
-übernimmt die Uhr. Ein normaler Abbruch durch einen Menschen gibt die Lease
+übernimmt das nächste Ereignis. Ein normaler Abbruch durch einen Menschen gibt die Lease
 zurück und bleibt ein Stopp.
 
-**Regel des Owners vom 26.12.2026:** „Solange das Backlog nicht leer ist, ist der Idle-Zustand unzulässig.“
-Darum bleibt der Wächter nach einem ordentlichen Ende, schläft bis zur nächsten Fälligkeit und startet dann den
-Executor. Ein neuerer Besitzer hat seinen eigenen Wächter, der ältere geht. Hat ein Mensch den Lauf abgebrochen, startet er nichts. Vor Ablauf seiner Laufzeit übergibt er
-an einen neuen Lauf. Findet ein Lauf nichts Fälliges und steht kein Wächter, startet er einen. Die Phase heißt zwischen zwei Durchgängen `OPEN`, solange etwas offen ist; `IDLE` gibt es nur
-bei leerem Backlog. Anlass: Am 26.12. waren um 10:32 UTC sechs Punkte fällig, um 11:28 UTC hatte sie noch niemand
-gestartet.
+**Regel des Owners vom 28.12.2026, 11:50 Uhr (löst die Regel vom 26.12. über wachsende Wartezeiten ab):**
+Zeit ist kein Grund, eine Verpflichtung zu wiederholen. Eine unerfüllte Verpflichtung läuft erneut nur, wenn sich
+ihre Voraussetzung nachweislich geändert hat. Das ist genau einer dieser Fälle:
+
+- Der Punkt selbst wurde geändert (anderer Digest).
+- Der ausführende Mechanismus ist ein anderer (`mechanism`, SHA-256 über Executor und Handler).
+- Der letzte Versuch hat nichts beobachtet (`observed: false`): Störung, Zeitüberschreitung, Abbruch der Maschine
+  oder ein Ergebnis, das die Gegenprobe nicht bestätigt hat. Höchstens drei direkte Versuche, danach beim nächsten Ereignis.
+- Eine selbst ausgeführte Wirkung wartet auf ihre Rücklesung (einmal, im direkten Nachfolger).
+- Eine nur lesende Sonde in `claim` findet jetzt einen anderen Ausgang als die Quittung.
+
+Ein Ereignis öffnet nur diese Frage: Push auf `main`, Merge durch den Merge-Ausführer, Veröffentlichung oder Änderung
+eines Releases, Nachricht des Peers auf #765, der direkte Nachfolger. Hatte `claim` neue Arbeit und hat deshalb nicht
+gefragt, holt der Nachfolger das nach (`probes_owed`); das Ereignis geht nicht verloren. Ändert sich nichts, endet der
+Lauf ohne Ausführung. Der Wächter endet mit seinem Besitzer und wartet auf kein Datum. Bei offenen Punkten heißt die
+Phase weiter `OPEN`, `IDLE` gibt es nur bei leerem Backlog.
+
+**Grenze:** Änderungen außerhalb des Repositorys ohne eigenes Ereignis (DNS, TLS eines fremden Servers) werden erst beim
+nächsten Ereignis bemerkt.
 
 R1 und R2 sind Generalproben: Der Wächter schießt den ersten Besitzer selbst ab.
-R2 wird nur durch die Uhr zugelassen. Erst deren Erfolg heißt
+R2 wurde damals nur durch die Uhr zugelassen (erledigt, Geschichte). Erst deren Erfolg heißt
 `INTRINSIC_CONTINUATION_VERIFIED`; eine durch Merge gestartete Probe belegt nur
 die Wiederaufnahme ohne Eingriff.
 
 Zustand, Epoche und Quittungen liegen in `refs/qikvrt/megast-executor/control`.
 Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
 Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
-geschrieben. Erfolglose Versuche warten 1, 2, 4 … Minuten, höchstens eine Woche
-(Owner, 26.12.2026; vorher ab einer Stunde).
+geschrieben.
 
 Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
 Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,
