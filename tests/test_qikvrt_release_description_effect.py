@@ -99,6 +99,89 @@ class OneEffect(unittest.TestCase):
         self.assertEqual(M.fulfilled([self.item], {"REL2": receipt}),
                          {"executor_effects": 1, "executor_questions": 0, "executor_readings": 0, "by_commit": 0})
 
+    def test_persistent_http_525_does_not_block_independent_effect_cycle_or_its_successor(self):
+        # Existing handlers + actual claim/verify/apply/release/EMP code; injected provider 525,
+        # not live deployment. A -> C is blocked; REL2 -> D must progress in two successor epochs.
+        a = copy.deepcopy(next(i for i in M.all_items() if i["id"] == "V1"))
+        a.update(activation="event", priority=0)
+        d = copy.deepcopy(next(i for i in M.all_items() if i["id"] == "REL3"))
+        d.update(id="D", blocked_by=["REL2"], priority=2)
+        c = dict(d, id="C", blocked_by=[a["id"]])
+        items = [a, self.item, c, d]
+        self.ctx["public_json"] = lambda url: {"status": 525}
+        patcher = patch.object(B, "_public_json", lambda *args: {"status": 525})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        claims, states, history = [], [], []
+        for epoch in range(1, 4):
+            plan = dict(M.claim(self.hub, items, run_id=epoch, attempt=1,
+                                main_head=MAIN, now=self.now), repository="o/r")
+            claims.append(set(plan["items"]))
+            history.append((plan["control"], self.hub.load(plan["control"])))
+            receipts = []
+            for name in plan["items"]:
+                i = next(i for i in items if i["id"] == name)
+                out = B.HANDLERS[i["runner_handler"]](i, self.ctx)
+                receipts.append({"item_id": name, "item_digest": B.item_digest(i), **out,
+                    "decision": {"arch": "MC68000_FAMILY", "D0": 0, "D4": 1},
+                    "inputs": M.admission_inputs(i, identity=True, lease=True, presented=epoch, current=epoch)})
+            with patch.object(M, "all_items", return_value=items):
+                v = M.verify(self.hub, plan, {"epoch": epoch, "receipts": receipts,
+                             "image": {"commit": IMAGES[0], "digest": DIGEST}}, M.ROOT,
+                             digest_of=lambda _: DIGEST, context=self.ctx)
+            v = M.apply_effect(self.hub, plan, v, items, self.now)
+            result = M.release(self.hub, plan, v, items, self.now)
+            states.append(self.hub.load(result["control"]))
+            history.append((result["control"], states[-1]))
+            if epoch < 3:
+                self.assertTrue(result["successor"])
+            self.now += dt.timedelta(seconds=1)  # A remains in its first retry interval
+        self.assertEqual(claims, [{"V1", "REL2"}, {"REL2"}, {"D"}])
+        final = states[-1]["receipts"]
+        self.assertTrue(all(host["status"] == 525 for host in final["V1"]["findings"]["hosts"].values()))
+        self.assertEqual(final["V1"]["state"], "ATTEMPTED")
+        self.assertEqual(final["V1"]["attempts"], 1)
+        self.assertNotIn("C", final)
+        self.assertEqual(final["REL2"]["state"], "DONE")
+        self.assertEqual(final["D"]["state"], "DONE")
+        self.assertEqual(final["REL2"]["effect_ack"]["state"], "EFFECT_ACK_DONE")
+        self.assertEqual(len(self.hub.patches), 1)
+        self.assertFalse(result["successor"])
+        self.assertEqual(states[1]["discovery"]["causes"]["REL2"]["enabled"], ["D"])
+        self.assertTrue(E.fulfilled(final["REL2"]))
+        self.assertTrue(E.fulfilled(final["D"]))
+        ledger = E.fold(E.empty(), history)
+        self.assertEqual(ledger["violations"], [])
+        self.assertEqual(ledger["obligations"][f"V1@{B.item_digest(a)}"]["state"], "OPEN")
+        self.assertEqual(ledger["obligations"][f"REL2@{B.item_digest(self.item)}"]["fulfilled_epoch"], 2)
+        self.assertEqual(ledger["obligations"][f"D@{B.item_digest(d)}"]["fulfilled_epoch"], 3)
+
+    def test_ambiguous_post_write_readback_is_preserved_instead_of_losing_the_receipt(self):
+        plan, v = self.verified()
+        original = self.hub.call
+        def fail_after_patch(method, path, body=None):
+            if method == "GET" and path.endswith("releases/7") and self.hub.patches:
+                raise RuntimeError("HTTP 525")
+            return original(method, path, body)
+        with patch.object(self.hub, "call", side_effect=fail_after_patch):
+            out = M.apply_effect(self.hub, plan, v, [self.item], self.now)
+        released = M.release(self.hub, plan, out, [self.item], self.now)
+        r = self.hub.load(released["control"])["receipts"]["REL2"]
+        self.assertEqual(r["cause"], "EFFECT_UNCONFIRMED")
+        self.assertIn("HTTP 525", r["applied"]["readback_error"])
+        self.assertFalse(r["applied"]["confirmed"])
+        self.assertEqual(r["state"], "ATTEMPTED")
+        # No blind write retry when the observed body proves the change already exists.
+        self.now += dt.timedelta(days=1)
+        self.assertEqual(self.epoch()[1]["state"], "DONE")
+        self.assertEqual(len(self.hub.patches), 1)
+
+    def test_corrupted_preparation_protocol_cannot_authorize_an_effect(self):
+        plan, v = self.verified()
+        v["results"]["REL2"]["effect_ack"]["responsibility_protocol"]["input_id"] = "wrong-subject"
+        M.apply_effect(self.hub, plan, v, [self.item], self.now)
+        self.assertEqual(self.hub.patches, [])
+
     def test_the_same_state_made_by_somebody_else_is_no_effect_of_the_executor(self):
         self.hub.release["body"] = B.release_description(self.item["runner_args"], "o/r")
         _, receipt = self.epoch()

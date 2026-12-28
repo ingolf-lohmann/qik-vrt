@@ -46,6 +46,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -83,7 +84,6 @@ ADMITTED = {"D0": 0, "D4": 1}
 
 
 # Handlers that prepare a change outside this repository's control ref. Everything else only reads.
-EFFECT_HANDLERS = frozenset({"release_description"})
 EFFECT_APPLIED = "EFFECT_APPLIED_AWAITING_READBACK"
 EFFECT_MARGIN = dt.timedelta(minutes=10)  # an effect starts only while the lease outlives its job
 
@@ -785,9 +785,8 @@ def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -
 
 
 def made_here(receipt: Mapping[str, Any]) -> bool:
-    applied = receipt.get("applied") or {}
-    return (applied.get("confirmed") is True
-            and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
+    return any(adapter.readback_cause == receipt.get("cause") and adapter.attributed(receipt)
+               for adapter in EFFECT_ADAPTERS.values())
 
 
 def fulfilled(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
@@ -862,8 +861,13 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     if interrupted:
         following["unresolved"] = with_strikes(state, interrupted["items"], ())
-    ready = isolate(ready_items(items, state["receipts"], now, clock=clock, limit=None,
-                                woken=woken(control, items, state["receipts"], now)), following)
+    ready = ready_items(items, state["receipts"], now, clock=clock, limit=None)
+    # New work and the readback of an effect do not wait for probes of the outside world.
+    if not any((state["receipts"].get(it["id"]) or {}).get("item_digest") != backlog.item_digest(it)
+               or state["receipts"][it["id"]].get("cause") == EFFECT_APPLIED for it in ready):
+        ready = ready_items(items, state["receipts"], now, clock=clock, limit=None,
+                            woken=woken(control, items, state["receipts"], now))
+    ready = isolate(ready, following)
     if not ready and not recovered:
         idle = classify_idle(items, state["receipts"], now)
         # work that an authorized peer could do, but that nothing here hands to it, is not "nothing"
@@ -1064,7 +1068,8 @@ def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], sub
         risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
         responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
         connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
-        reasons=(("EFFECT_REOBSERVED_ON_PUBLIC_SURFACE" if receipt["cause"] == "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE"
+        reasons=(("EFFECT_REOBSERVED_ON_PUBLIC_SURFACE" if receipt["cause"] in
+                  {adapter.readback_cause for adapter in EFFECT_ADAPTERS.values()}
                   else "READ_ONLY_OBLIGATION_REOBSERVED"),) if verified else ("REOBSERVATION_INCOMPLETE",),
         evidence_refs=(reference,), required_evidence_refs=(reference,)))
     eap.verify_protocol(result.protocol)
@@ -1083,6 +1088,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
     items = {it["id"]: it for it in all_items(root)}
     context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
     executed = {r["item_id"]: r for r in execution["receipts"]}
+    if len(executed) != len(execution["receipts"]) or not set(executed) <= set(state["unit"]["items"]):
+        raise Hold("EXECUTION_RECEIPT_IDENTITY_MISMATCH")
     results = {}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["gcc"])
@@ -1119,7 +1126,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
             except Exception as exc:    # no judgement on this one: it stays unresolved, the others keep theirs
                 print(json.dumps({"item": name, "unresolved": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
     return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
-            "results": results, "general_effect_ack_done": False}
+            "results": results, "general_effect_ack_done": False,
+            **({"interrupted": execution["interrupted"]} if execution.get("interrupted") else {})}
 
 
 # ------------------------------------------------------------ the one admitted effect
@@ -1127,52 +1135,123 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
 RELEASE_IDENTITY = ("id", "tag_name", "target_commitish", "name", "draft", "prerelease", "published_at")
 
 
+def apply_release_description(control: Any, plan: Mapping[str, Any], state: Mapping[str, Any],
+                              item: Mapping[str, Any], receipt: dict[str, Any], now: dt.datetime) -> None:
+    """REL2-specific change, never a generic permission to modify a provider.
+
+    Readbacks local to this adapter do not spend the shared control-ref retry budget.
+    Store the attempt before the PATCH in the returned receipt; after ambiguous
+    transport only read, never repeat a PATCH within this epoch.
+    """
+    started = time.monotonic()
+    prefix = f"repos/{plan['repository']}/"
+    get = lambda path: control.api.call("GET", path.removeprefix(prefix))
+    ready = limited(lambda: backlog.HANDLERS[item["runner_handler"]](
+        item, {"repository": plan["repository"], "api": get}), ITEM_LIMIT)
+    if (ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"]):
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    path = f"releases/{int(ready['findings']['release_id'])}"
+    before, latest = limited(lambda: (get(path), get("releases/latest")["id"]), ITEM_LIMIT)
+    target = backlog.release_description(item["runner_args"], plan["repository"])
+    applied = {"operation": f"PATCH {path} body", "epoch": plan["epoch"], "run_id": state["holder"]["run_id"],
+               "at": iso(now_utc()), "before_sha256": backlog._text_sha256(before["body"]), "before_body": before["body"]}
+    if applied["before_sha256"] != item["runner_args"]["replaces_sha256"] or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    if now + dt.timedelta(seconds=time.monotonic() - started) >= parse_time(state["lease_expires_at"]) - EFFECT_MARGIN:
+        receipt["cause"] = "EFFECT_LEASE_MARGIN_INSUFFICIENT"
+        return
+    receipt["applied"] = applied
+    try:
+        control.api.call("PATCH", path, {"body": target})
+    except RuntimeError as exc:
+        applied["error"] = str(exc)[:200]
+    # If this GET fails, the dispatcher preserves the ambiguous attempt and
+    # continues with unrelated verified obligations.
+    after, latest_after = limited(lambda: (get(path), get("releases/latest")["id"]), ITEM_LIMIT)
+    applied.update(after_sha256=backlog._text_sha256(after["body"]),
+                   only_the_description_changed=all(after.get(k) == before.get(k) for k in RELEASE_IDENTITY)
+                   and [x["id"] for x in after["assets"]] == [x["id"] for x in before["assets"]]
+                   and latest_after == latest)
+    applied["confirmed"] = applied["after_sha256"] == backlog._text_sha256(target) and applied["only_the_description_changed"]
+    receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+
+
+def release_description_attributed(receipt: Mapping[str, Any]) -> bool:
+    applied = receipt.get("applied") or {}
+    return (applied.get("confirmed") is True
+            and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
+
+
+@dataclass(frozen=True)
+class EffectAdapter:
+    """An explicitly admitted implementation, including its effect attribution.
+
+    Each new operation must add reviewed code, an exact authorization and an
+    independent observation contract; a backlog entry alone grants no write.
+    """
+    apply: Callable[..., None]
+    readback_cause: str
+    attributed: Callable[[Mapping[str, Any]], bool]
+
+
+EFFECT_ADAPTERS = {"release_description": EffectAdapter(
+    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed)}
+EFFECT_HANDLERS = frozenset(EFFECT_ADAPTERS)
+
+
+def valid_preparation(result: Mapping[str, Any], name: str, digest: str, subject: str) -> bool:
+    from src import qikvrt_effect_ack as eap
+    try:
+        r, evidence, ack = result["receipt"], result["evidence"], result["effect_ack"]
+        protocol = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(protocol)
+        return (r["item_id"] == name and r["item_digest"] == digest and r["state"] == "ATTEMPTED"
+                and result["state"] == "ATTEMPTED" and r["cause"] == "EFFECT_PREPARED"
+                and all(evidence.get(k) is True for k in ("origin", "context", "decision", "prepared"))
+                and evidence.get("verified") is False and ack.get("ordinary_release") is False
+                and protocol.state is eap.EffectState.EFFECT_ACK_CONTINUE
+                and protocol.input_id == subject + ":" + name
+                and protocol.input_hash == sha256(canonical(r))
+                and protocol.evidence_refs == (sha256(canonical(evidence)),))
+    except (KeyError, TypeError, ValueError, eap.ProtocolIntegrityError):
+        return False
+
+
 def apply_effect(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any],
                  items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
-    """Make a prepared and independently confirmed change, as the owner of the lease and before returning it.
-
-    The job already holds the right to write contents for the control ref; nothing is added to it. The
-    change is one PATCH of the field `body` of one release. It is never repeated blindly: the readback
-    decides, and a successor finds either the prepared or the changed description. The result stays
-    ATTEMPTED; only the next epoch's public readback can make it DONE."""
+    """The generalized cycle: confirmed preparation, fenced operation adapter,
+    independently reobserved result in a successor epoch. Never release on apply.
+    """
     out = json.loads(canonical(verification))
     index = {it["id"]: it for it in items}
     for name, result in out["results"].items():
         item, receipt = index.get(name, {}), result["receipt"]
-        if (item.get("runner_handler") not in EFFECT_HANDLERS or receipt["cause"] != "EFFECT_PREPARED"
-                or result["evidence"].get("prepared") is not True):
+        adapter = EFFECT_ADAPTERS.get(item.get("runner_handler"))
+        if adapter is None or receipt["cause"] != "EFFECT_PREPARED":
             continue
+        # These are shared control-plane gates and deliberately outside the adapter exception boundary.
         head, state = read(control)
+        digest = backlog.item_digest(item)
         if (head != plan["control"] or head != out["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]
-                or state["unit"]["items"].get(name) != backlog.item_digest(item) or item.get("status") != "open"
-                or not backlog.runner_executable(item) or now + EFFECT_MARGIN >= parse_time(state["lease_expires_at"])):
-            continue    # not (any longer) the admitted owner of exactly this obligation
-        prefix = f"repos/{plan['repository']}/"
-        get = lambda path: control.call("GET", path.removeprefix(prefix))
-        ready = backlog.HANDLERS[item["runner_handler"]](item, {"repository": plan["repository"], "api": get})
-        if (ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"]):
-            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
-            continue
-        path = f"releases/{int(ready['findings']['release_id'])}"
-        before, latest = get(path), get("releases/latest")["id"]
-        target = backlog.release_description(item["runner_args"], plan["repository"])
-        applied = {"operation": f"PATCH {path} body", "epoch": plan["epoch"], "run_id": state["holder"]["run_id"],
-                   "at": iso(now_utc()), "before_sha256": backlog._text_sha256(before["body"]), "before_body": before["body"]}
-        if applied["before_sha256"] != item["runner_args"]["replaces_sha256"] or control.head() != head:
-            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+                or out.get("epoch") != state["epoch"] or state["unit"]["items"].get(name) != digest or item.get("status") != "open"
+                or not backlog.runner_executable(item) or now + EFFECT_MARGIN >= parse_time(state["lease_expires_at"])
+                or not valid_preparation(result, name, digest, f"megast:{plan['repository']}:{state['epoch']}")):
             continue
         try:
-            control.api.call("PATCH", path, {"body": target})
-        except RuntimeError as exc:
-            applied["error"] = str(exc)[:200]
-        after = get(path)
-        applied.update(after_sha256=backlog._text_sha256(after["body"]),
-                       only_the_description_changed=all(after.get(k) == before.get(k) for k in RELEASE_IDENTITY)
-                       and [x["id"] for x in after["assets"]] == [x["id"] for x in before["assets"]]
-                       and get("releases/latest")["id"] == latest)
-        applied["confirmed"] = applied["after_sha256"] == backlog._text_sha256(target) and applied["only_the_description_changed"]
-        receipt["applied"] = applied
-        receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+            adapter.apply(control, plan, state, item, receipt, now)
+        except Hold:
+            raise   # shared fencing/control-plane failure is not an adapter failure
+        except Exception as exc:
+            # One provider operation failed; do not throw away other obligations or
+            # the evidence of a possibly issued effect. No completion is minted here.
+            if receipt.get("applied") is not None:
+                receipt["applied"].update(confirmed=False, readback_error=f"{type(exc).__name__}: {exc}"[:200])
+                receipt["cause"] = "EFFECT_UNCONFIRMED"
+            else:
+                receipt["cause"] = "EFFECT_ADAPTER_UNAVAILABLE"
+                receipt["adapter_error"] = f"{type(exc).__name__}: {exc}"[:200]
     return out
 
 
@@ -1284,11 +1363,17 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
                 receipts[name]["applied"] = applied
+            if result["receipt"].get("adapter_error"):
+                receipts[name]["adapter_error"] = result["receipt"]["adapter_error"]
     # `failures` counts units in a row without a single result; who caused it is told by the strikes.
     failures = 0 if answered else state["failures"] + 1
     unresolved = with_strikes(state, state["unit"]["items"], answered)
     following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
                  "failures": failures, "receipts": receipts, "unresolved": unresolved, "discovery_required": True}
+    if verification is not None and verification.get("interrupted"):
+        following["execution_interruption"] = {
+            "epoch": state["epoch"], "run_id": state["holder"]["run_id"], "failure": verification["interrupted"],
+            "missing_receipts": sorted(set(state["unit"]["items"]) - set(answered)), "received": sorted(answered)}
     if any(r["state"] == "DONE" and r.get("epoch") == state["epoch"] for r in receipts.values()):
         nodes, bindings = load_nodes(), load_bindings()
         scan = discover_after_release(items, state["receipts"], receipts, now, head,
