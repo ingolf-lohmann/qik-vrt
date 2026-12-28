@@ -151,13 +151,13 @@ def technical_update_plan(snapshot, reviews, statuses, marker):
     same = latest.get("state") == state and latest.get("description") == description
     # GitHub dismisses stale approvals on push, never stale change requests, and
     # this executor records a non-adverse disposition only as COMMENT. Without
-    # this its own REQUEST_CHANGES on a superseded head (e.g. from an API-quota
-    # 403) would block the pull request forever. Only this executor's own
-    # marked change requests on other heads, only after APPROVE on this head.
+    # this its own REQUEST_CHANGES (e.g. from an API-quota 403) would block the
+    # pull request forever. Only this executor's own marked change requests, only
+    # after APPROVE on this exact head. Owner, 26 December 2026: also one on this
+    # very head, once the same check has turned green in a rerun (#980).
     dismiss = sorted(int(x["id"]) for x in reviews
                      if decision["state"] == "APPROVE" and x.get("state") == "CHANGES_REQUESTED"
                      and (x.get("user") or {}).get("login") == "github-actions[bot]"
-                     and x.get("commit_id") != snapshot["head_sha"]
                      and isinstance(x.get("body"), str) and x["body"].startswith(f"<!-- {marker} head=")
                      and isinstance(x.get("id"), int))
     action = ("NOOP" if same and not review_required and not dismiss

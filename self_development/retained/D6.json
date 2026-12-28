@@ -1,0 +1,14 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/d6_overtaken_selection_is_no_failure.py"
+ ],
+ "faulty": {
+  "tools/qikvrt_autonomous_self_heal.py": "844d2dd3a9b9a68d289f1faf953e6dd7dde1e69f"
+ },
+ "id": "D6",
+ "patch_sha256": "a3de4f98310228c55fb203a9315d5001840de036bbb12cc4017465538bfa1de0",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51923317332",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "a selection that main has overtaken selects nothing instead of failing"
+}
