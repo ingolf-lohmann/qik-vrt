@@ -10,6 +10,9 @@ name: QIK-VRT backlog executor
 # the copy for reading surfaces, refs/qikvrt/megast-executor/projection. One exception, decided by the
 # Owner on 28.12.2026: release corrects the description of v2026.12.26-repository-source-1.0.0 (REL2)
 # with the right it already has, after verify confirmed the preparation and before the lease returns.
+# A second one, decided by the Owner on 28.12.2026, 12:11: release puts a repair candidate of the bound peer,
+# qualified in the same way, on a branch qikvrt-repair/<digest> and opens its pull request. It never writes
+# main, a workflow or an authorization; tests, review gate and merge decide as for every pull request.
 
 on:
   workflow_dispatch:
@@ -135,7 +138,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: write # dispatches this workflow's successor
-      contents: write # the fenced state ref, and the one release description admitted by REL2
+      contents: write # the fenced state ref, the one release description admitted by REL2, a branch qikvrt-repair/*
+      pull-requests: write # opens the pull request of a qualified repair candidate (repair_candidate); merges nothing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

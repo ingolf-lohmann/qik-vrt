@@ -253,9 +253,11 @@ class OneEffect(unittest.TestCase):
         rights = {job: sorted(re.findall(r"^      ([a-z-]+): write", text, re.M)) for job, text in
                   re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1])}
         self.assertEqual(rights, {"claim": ["actions", "contents"], "execute": [], "verify": [],
-                                  "release": ["actions", "contents"], "manage": ["contents"]})
-        self.assertEqual(M.EFFECT_HANDLERS, {"release_description"})
-        self.assertEqual([i["id"] for i in M.all_items() if i.get("runner_handler") in M.EFFECT_HANDLERS], ["REL2"])
+                                  # 28.12.2026, 12:11 (Owner): release opens the pull request of a qualified repair candidate
+                                  # (tests/test_repair_candidate.py). No other job got a right, and it merges nothing.
+                                  "release": ["actions", "contents", "pull-requests"], "manage": ["contents"]})
+        self.assertEqual(M.EFFECT_HANDLERS, {"release_description", "repair_candidate"})
+        self.assertEqual([i["id"] for i in M.all_items() if i.get("runner_handler") in M.EFFECT_HANDLERS], ["RC1", "REL2"])
 
 
 if __name__ == "__main__":

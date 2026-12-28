@@ -89,6 +89,15 @@ gefragt, holt der Nachfolger das nach (`probes_owed`); das Ereignis geht nicht v
 Lauf ohne Ausführung. Der Wächter endet mit seinem Besitzer und wartet auf kein Datum. Bei offenen Punkten heißt die
 Phase weiter `OPEN`, `IDLE` gibt es nur bei leerem Backlog.
 
+**Selbstreparatur (Owner, 28.12.2026, 12:11 Uhr):** Der Executor übernimmt einen Reparaturkandidaten selbst. Handler
+`repair_candidate` liest einen benannten Kommentar des gebundenen Peers auf #765 und qualifiziert jeden Diff-Block:
+Urheber und App, erklärter SHA-256, nur Kern und Tests (`repairable`), exakter Anschluss an die Dateien von `main`.
+Nach der Bestätigung durch `verify` schreibt `release` unter der Lease Git-Objekte, den Branch `qikvrt-repair/<Digest>`
+und dessen Pull Request. Tests, Review-Tor und Merge entscheiden wie bei jedem Pull Request. `DONE` ist erst der in
+`main` zurückgelesene Kandidat. Der Text wird nur als Daten angewandt; `main`, Workflows, Policies, Autorisierungen
+und ein geschlossener Pull Request bleiben unberührt. Ein Kommentar allein bewirkt nichts: Die Quelle muss als
+Verpflichtung im Backlog stehen. Neue oder gelöschte Dateien nimmt der Handler nicht an.
+
 **Grenze:** Änderungen außerhalb des Repositorys ohne eigenes Ereignis (DNS, TLS eines fremden Servers) werden erst beim
 nächsten Ereignis bemerkt.
 

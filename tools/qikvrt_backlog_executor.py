@@ -995,7 +995,137 @@ def handle_release_description(item: Mapping[str, Any], ctx: Mapping[str, Any]) 
     return {"state": "ATTEMPTED", "cause": "EFFECT_PREPARED", "findings": findings}
 
 
+# ------------------------------------------------------------ repair candidates (Owner, 28.12.2026, 12:11)
+# A candidate is a diff persisted by the bound peer on its channel. Its text is data: it is parsed, bound by its
+# declared digest and applied to file contents as text. Nothing of it is executed by a privileged job.
+REPAIR_SOURCE = {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+REPAIR_PATHS = ("tools/qikvrt_megast_executor.py", "tools/qikvrt_backlog_executor.py", "tools/qikvrt_megast_sentinel.py")
+REPAIR_TESTS = re.compile(r"tests/test_[a-z0-9_]+\.py\Z")
+REPAIR_BLOCK = re.compile(r"SHA-256 ([0-9a-f]{64})</summary>\s*```diff\n(.*?)```", re.S)
+REPAIR_BRANCH = "qikvrt-repair/"
+_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def repairable(path: str) -> bool:
+    """The executor's own kernel and tests. Never a workflow, a policy, an authorization or a generated file."""
+    return path in REPAIR_PATHS or REPAIR_TESTS.match(path) is not None
+
+
+def parse_patch(text: str) -> dict[str, list[tuple[int, int, list[str], list[str]]]] | None:
+    """Changes to existing text files only; anything else (new, deleted, renamed, binary, mode) is no candidate."""
+    files: dict[str, list[tuple[int, int, list[str], list[str]]]] = {}
+    lines, k = text.split("\n"), 0
+    if lines[-1] != "":
+        return None
+    lines.pop()
+    while k < len(lines):
+        head = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", lines[k])
+        if not head or head[1] != head[2] or head[1] in files:
+            return None
+        path, k = head[1], k + 1
+        if not (k + 2 < len(lines) and re.fullmatch(r"index [0-9a-f]+\.\.[0-9a-f]+ 100644", lines[k])
+                and lines[k + 1] == "--- a/" + path and lines[k + 2] == "+++ b/" + path):
+            return None
+        k, files[path] = k + 3, []
+        while k < len(lines) and lines[k].startswith("@@"):
+            at = _HUNK.match(lines[k])
+            if not at:
+                return None
+            old, new, k = [], [], k + 1
+            while k < len(lines) and lines[k][:1] in (" ", "-", "+"):
+                if lines[k][0] != "+":
+                    old.append(lines[k][1:])
+                if lines[k][0] != "-":
+                    new.append(lines[k][1:])
+                k += 1
+            if (len(old), len(new)) != (int(at[2] or 1), int(at[4] or 1)) or not old:
+                return None
+            files[path].append((int(at[1]), int(at[3]), old, new))
+        if not files[path]:
+            return None
+    return files or None
+
+
+def apply_patch(content: str, hunks: Sequence[tuple[int, int, list[str], list[str]]], reverse: bool = False) -> str | None:
+    """Exact text or nothing: a hunk fits where it says, or at the one other place that has exactly its lines."""
+    if not content.endswith("\n"):
+        return None
+    lines, shift = content.split("\n")[:-1], 0
+    for a, c, old, new in hunks:
+        start, old, new = (c, new, old) if reverse else (a, old, new)
+        at = start - 1 + shift
+        if lines[at:at + len(old)] != old:
+            found = [n for n in range(len(lines) - len(old) + 1) if lines[n:n + len(old)] == old]
+            if len(found) != 1:
+                return None
+            at = found[0]
+        lines[at:at + len(old)] = new
+        shift = at - (start - 1) + len(new) - len(old)
+    return "\n".join(lines) + "\n"
+
+
+def git_blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def repair_plan(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """Recognize and qualify the candidates of one persisted comment; read-only.
+
+    Identity: the comment is the bound peer's, on its channel. Integrity: a block counts with the SHA-256 it
+    declares. Admissibility: every path is the kernel's own. Connection: it fits the files of main exactly.
+    EFFECT_PREPARED carries the resulting file contents beside the outcome, for the one who holds the lease."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+    comment = api(f"{base}/issues/comments/{int(a['comment_id'])}")
+    held = lambda cause, findings: ({"state": "ATTEMPTED", "cause": cause, "findings": findings}, {})
+    if not ((comment.get("user") or {}).get("id") == REPAIR_SOURCE["user_id"]
+            and (comment.get("performed_via_github_app") or {}).get("slug") == REPAIR_SOURCE["app"]
+            and str(comment.get("issue_url", "")).endswith(f"/{ctx['repository']}/issues/{REPAIR_SOURCE['issue']}")):
+        return held("REPAIR_SOURCE_NOT_BOUND", {"comment_id": int(a["comment_id"])})
+    rejected, qualified = [], []
+    for declared, body in REPAIR_BLOCK.findall(comment.get("body") or ""):
+        actual = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        files = parse_patch(body) if actual == declared else None
+        if files is None or not all(repairable(path) for path in files):
+            rejected.append({"declared_sha256": declared, "sha256": actual, "reason": "DIGEST_MISMATCH" if actual != declared
+                             else "NOT_A_PLAIN_CHANGE" if files is None else "PATH_NOT_REPAIRABLE"})
+        else:
+            qualified.append((declared, files))
+    findings: dict[str, Any] = {"comment_id": int(a["comment_id"]), "rejected": rejected}
+    if not qualified:
+        return held("REPAIR_CANDIDATE_NOT_QUALIFIED", findings)
+    main = api(f"{base}/git/ref/heads/main")["object"]["sha"]
+    integrated = []
+    for digest, files in qualified:
+        now = {path: base64.b64decode(api(f"{base}/contents/{path}?ref={main}")["content"]).decode("utf-8") for path in sorted(files)}
+        branch = REPAIR_BRANCH + digest[:16]
+        pulls = api(f"{base}/pulls?head={ctx['repository'].split('/')[0]}:{branch}&state=all&per_page=20")
+        if all(apply_patch(now[path], files[path], reverse=True) is not None for path in files):
+            merged = next((p for p in pulls if p.get("merged_at")), None)
+            integrated.append({"patch_sha256": digest, "blobs": {path: git_blob(now[path].encode()) for path in now},
+                               "pull_request": merged and merged["number"], "merge_commit": merged and merged["merge_commit_sha"]})
+            continue
+        result = {path: apply_patch(now[path], files[path]) for path in now}
+        findings.update(patch_sha256=digest, paths=sorted(files), branch=branch, integrated=integrated,
+                        base_blobs={path: git_blob(now[path].encode()) for path in now})
+        if any(text is None for text in result.values()):
+            return held("REPAIR_CANDIDATE_NOT_CONNECTABLE", findings)
+        findings["result_blobs"] = {path: git_blob(result[path].encode()) for path in result}
+        if pulls:       # one pull request per candidate; a closed one is a decision of the gates, never overridden
+            still = next((p for p in pulls if p["state"] == "open"), None)
+            return held("REPAIR_PULL_REQUEST_OPEN" if still else "REPAIR_PULL_REQUEST_CLOSED_UNMERGED",
+                        {**findings, "pull_request": (still or pulls[0])["number"]})
+        return {"state": "ATTEMPTED", "cause": "EFFECT_PREPARED", "findings": findings}, {p: t.encode() for p, t in result.items()}
+    return {"state": "DONE", "cause": "REPAIR_INTEGRATED_IN_MAIN", "findings": {**findings, "integrated": integrated}}, {}
+
+
+def handle_repair_candidate(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    return repair_plan(item, ctx)[0]
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "repair_candidate": handle_repair_candidate,
     "release_description": handle_release_description,
     "peer_binding_readback": handle_peer_binding_readback,
     "public_service_readback": handle_public_service_readback,

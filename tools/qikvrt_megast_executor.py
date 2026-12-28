@@ -1185,6 +1185,86 @@ def release_description_attributed(receipt: Mapping[str, Any]) -> bool:
             and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
 
 
+GENERATED = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
+
+
+def materialize(root: Path, main: str, base_blobs: Mapping[str, str], contents: Mapping[str, bytes]) -> dict[str, bytes] | None:
+    """The candidate's files on exactly this main, with the integrity files main's own tool derives from them."""
+    def git(*arguments: str, cwd: Path = root) -> str:
+        return subprocess.run(["git", "-C", str(cwd), *arguments], check=True, capture_output=True, text=True, timeout=300).stdout
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder) / "tree"
+        if subprocess.run(["git", "-C", str(root), "cat-file", "-e", main + "^{commit}"], capture_output=True).returncode:
+            git("fetch", "-q", "--depth", "1", "origin", main)
+        git("worktree", "add", "-q", "--detach", str(tree), main)
+        try:
+            if any(backlog.git_blob((tree / path).read_bytes()) != blob for path, blob in base_blobs.items()):
+                return None
+            for path, data in contents.items():
+                (tree / path).write_bytes(data)
+            subprocess.run([sys.executable, "-B", "tools/qikvrt_integrity.py", "generate"], cwd=tree, check=True,
+                           capture_output=True, timeout=600)
+            changed = [line[3:] for line in git("status", "--porcelain", cwd=tree).splitlines()]
+            return {path: (tree / path).read_bytes() for path in changed}
+        finally:
+            git("worktree", "remove", "--force", str(tree))
+
+
+def apply_repair_candidate(control: Any, plan: Mapping[str, Any], state: Mapping[str, Any],
+                           item: Mapping[str, Any], receipt: dict[str, Any], now: dt.datetime) -> None:
+    """One branch and one pull request from one qualified candidate; never main, never a workflow.
+
+    The preparation bound source, digest, paths and exact base; an independent job confirmed it. Here the
+    holder of the lease writes Git objects, a branch named by the candidate's digest and its pull request.
+    Tests, review gate and merge stay with the gates every pull request passes. Nothing is repeated in this epoch."""
+    started = time.monotonic()
+    prefix, api = f"repos/{plan['repository']}/", control.api
+    get = lambda path: api.call("GET", path.removeprefix(prefix))
+    ready, contents = limited(lambda: backlog.repair_plan(item, {"repository": plan["repository"], "api": get}), ITEM_LIMIT)
+    found = ready["findings"]
+    if (ready["cause"], found) != ("EFFECT_PREPARED", receipt["findings"]) or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    main = get("git/ref/heads/main")["object"]["sha"]
+    files = materialize(ROOT, main, found["base_blobs"], contents)
+    if (files is None or set(files) - set(contents) - set(GENERATED) or not set(contents) <= set(files)
+            or any(not backlog.repairable(path) for path in contents)):
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    if now + dt.timedelta(seconds=time.monotonic() - started) >= parse_time(state["lease_expires_at"]) - EFFECT_MARGIN:
+        receipt["cause"] = "EFFECT_LEASE_MARGIN_INSUFFICIENT"
+        return
+    branch = found["branch"]
+    applied = receipt["applied"] = {"operation": f"POST pulls {branch} -> main", "epoch": plan["epoch"], "branch": branch,
+                                    "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "base": main,
+                                    "patch_sha256": found["patch_sha256"], "confirmed": False}
+    entries = [{"path": path, "mode": "100644", "type": "blob", "sha": api.call("POST", "git/blobs", {
+        "content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]} for path, data in sorted(files.items())]
+    tree = api.call("POST", "git/trees", {"base_tree": get(f"git/commits/{main}")["tree"]["sha"], "tree": entries})["sha"]
+    source = f"https://github.com/{plan['repository']}/issues/{backlog.REPAIR_SOURCE['issue']}#issuecomment-{found['comment_id']}"
+    title = f"repair: candidate {found['patch_sha256'][:12]} of the bound peer, integrated by the executor"
+    text = (f"{title}\n\nSource: {source}\nPatch SHA-256: {found['patch_sha256']}\nObligation: {item['id']}, epoch {plan['epoch']}, "
+            f"run {state['holder']['run_id']}\nBase: {main}\n")
+    commit = api.call("POST", "git/commits", {"message": text, "tree": tree, "parents": [main]})["sha"]
+    applied.update(commit=commit, tree=tree)
+    api.call("POST", "git/refs", {"ref": "refs/heads/" + branch, "sha": commit})
+    number = api.call("POST", "pulls", {"title": title, "head": branch, "base": "main", "body": text + (
+        "\nPrepared in the Mega ST, confirmed by the independent job, written by the holder of the lease. "
+        "The candidate's text was applied as data. Tests, review gate and merge decide as for every pull request.\n")})["number"]
+    applied["pull_request"] = number
+    seen = limited(lambda: (get(f"pulls/{number}"), {path: get(f"contents/{path}?ref={commit}")["sha"] for path in contents}), ITEM_LIMIT)
+    applied["confirmed"] = (seen[0]["head"]["sha"] == commit and seen[0]["base"]["ref"] == "main" and seen[0]["state"] == "open"
+                            and seen[1] == found["result_blobs"])
+    receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+
+
+def repair_candidate_attributed(receipt: Mapping[str, Any]) -> bool:
+    applied = receipt.get("applied") or {}
+    return applied.get("confirmed") is True and any(
+        done.get("pull_request") == applied.get("pull_request") and done.get("patch_sha256") == applied.get("patch_sha256")
+        for done in (receipt.get("findings") or {}).get("integrated") or [])
+
+
 class EffectAdapter(NamedTuple):
     """An explicitly admitted implementation, including its effect attribution.
 
@@ -1197,7 +1277,8 @@ class EffectAdapter(NamedTuple):
 
 
 EFFECT_ADAPTERS = {"release_description": EffectAdapter(
-    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed)}
+    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed),
+    "repair_candidate": EffectAdapter(apply_repair_candidate, "REPAIR_INTEGRATED_IN_MAIN", repair_candidate_attributed)}
 EFFECT_HANDLERS = frozenset(EFFECT_ADAPTERS)
 
 
