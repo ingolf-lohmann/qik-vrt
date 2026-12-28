@@ -1,0 +1,17 @@
+{
+  "_license": {
+    "license": "CC-BY-NC-ND-4.0",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "rights_holder": "Ingolf Lohmann",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "classification": "machine_readable_repository_governance"
+  },
+  "schema": "qikvrt_obligation_graph_binding_v1",
+  "state": "BOUND",
+  "binds_commit": "191ba097c1c53c162bc0298fb6519b04e71537cf",
+  "binds_tree": "5f438104fe5ace47ba4013c33f36337d0faf514d",
+  "parent_commit": "54d52a9a0291f5d7be0e41ecc256e8491e6840a6",
+  "subject": "state/autonomy/QIKVRT_RELEASE_OBLIGATION_GRAPH_V1.json",
+  "note": "External digest binding of the finished commit that introduced the obligation-graph revision. Emitted in the following commit because a file cannot contain the SHA of the commit that introduces it. The graph's bound_head names the parent; this receipt names the finished commit and its tree.",
+  "claim_boundary": "Binds bytes and commit identity only; not an independent review or a merge."
+}
