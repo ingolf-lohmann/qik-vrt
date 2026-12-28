@@ -704,6 +704,14 @@ def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
                 "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
                           "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence", "result"]},
                 "forbidden": ["credential values", "any mutation", "reporting a field that was not read"]}
+        # Optional exact result pins are part of the authenticated question, not
+        # merely documentation. Old operation digests remain unchanged.
+        if "expected_result" in a:
+            expected = a["expected_result"]
+            if not isinstance(expected, dict) or not expected or any(
+                    k not in a["fields"] or v is None for k, v in expected.items()):
+                raise ValueError(f"{it['id']}: invalid expected_result")
+            body["expected_result"] = expected
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         out.append(dict(body, query_sha256=digest))
     return out
@@ -794,7 +802,8 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
     read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
     seen = []
-    if a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
+    # A generic delivery marker cannot fulfil an exact-value operation.
+    if "expected_result" not in a and a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
         return {"state": "DONE", "cause": "HOLDER_DELIVERED_BINDING",
                 "findings": {"holds": True, "can_execute_in_place": True, "evidence": done}}
     for ref, commit in refs(a["channel"]):
@@ -851,7 +860,19 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
             and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
             and reply.get("query_sha256") == a["query_sha256"]
             and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)
-            and (not a.get("fields") or _is_result(reply, a["fields"])))
+            and (not a.get("fields") or _is_result(reply, a["fields"]))
+            and ("expected_result" not in a or _matches_expected_result(reply, a)))
+
+
+def _matches_expected_result(reply: Mapping[str, Any], a: Mapping[str, Any]) -> bool:
+    """Fail closed for a checkpoint or other exact result: null, wrong type,
+    stale digest or a report without the observed values cannot fulfil it."""
+    expected, result, fields = a.get("expected_result"), reply.get("result"), a.get("fields")
+    return (isinstance(expected, dict) and bool(expected) and isinstance(fields, list)
+            and isinstance(result, dict) and reply["holds"] is True
+            and reply["can_execute_in_place"] is True
+            and all(k in fields and k in result and v is not None
+                    and type(result[k]) is type(v) and result[k] == v for k, v in expected.items()))
 
 
 RESULT_LIMIT = 4000     # it is kept in the receipt and handed from job to job
