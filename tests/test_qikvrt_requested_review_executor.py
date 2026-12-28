@@ -164,7 +164,7 @@ class RequestedReviewExecutorTests(unittest.TestCase):
         self.assertEqual(again["action"], "NOOP")
         self.assertEqual(again["evidence_sha256"], plan["evidence_sha256"])
 
-    def test_own_superseded_change_requests_are_withdrawn_only_after_exact_head_approve(self):
+    def test_own_change_requests_are_withdrawn_only_after_exact_head_approve(self):
         snapshot = self.snapshot(); head = snapshot["head_sha"]
         old = {"id": 7, "state": "CHANGES_REQUESTED", **self.technical_review(head="c" * 40)}
         same_head = {"id": 8, "state": "CHANGES_REQUESTED", **self.technical_review(head=head)}
@@ -175,13 +175,15 @@ class RequestedReviewExecutorTests(unittest.TestCase):
         reviews = [self.technical_review(), old, same_head, foreign, unmarked, comment]
         plan = MODULE.technical_update_plan(snapshot, reviews, [], "fixture-review")
         self.assertEqual(plan["decision"]["state"], "APPROVE")
-        self.assertEqual(plan["dismiss_review_ids"], [7])
+        self.assertEqual(plan["dismiss_review_ids"], [7, 8])
         # An otherwise unchanged state is not NOOP while a superseded request stands.
         again = MODULE.technical_update_plan(snapshot, reviews, [self.status_for(plan)], "fixture-review")
-        self.assertEqual((again["action"], again["dismiss_review_ids"]), ("STATUS_ONLY", [7]))
+        self.assertEqual((again["action"], again["dismiss_review_ids"]), ("STATUS_ONLY", [7, 8]))
         snapshot["workflow_runs"][0]["conclusion"] = "failure"
         adverse = MODULE.technical_update_plan(snapshot, reviews, [], "fixture-review")
         self.assertEqual(adverse["dismiss_review_ids"], [])
+        snapshot["workflow_runs"][0].update(status="in_progress", conclusion=None)   # the rerun has not ended yet
+        self.assertEqual(MODULE.technical_update_plan(snapshot, reviews, [], "fixture-review")["dismiss_review_ids"], [])
 
     def test_regression_and_unavailable_execution_do_not_keep_stale_success(self):
         snapshot = self.snapshot(); reviews = [self.technical_review()]
