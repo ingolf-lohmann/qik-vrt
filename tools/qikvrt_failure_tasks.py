@@ -32,7 +32,7 @@ PER_WORKFLOW, RUNS = 8, 60          # at most 1 + 2 * RUNS reads, and only when 
 FRAME = re.compile(r'  File "([^"]+)", line \d+, in (\S+)')
 NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
 ALLOWANCE = re.compile(r"rate limit|RATE_LIMIT", re.I)
-TIMED_OUT = re.compile(r"\bhas timed out\b|exceeded the maximum execution time")
+TIMED_OUT = re.compile(r"(?m)^##\[error\]The (?:action|job)\b[^\n]*(?:has timed out|exceeded the maximum execution time)")
 STANDSTILL = 3                      # so many failures in a row, same cause, same main: nothing moves by repeating it
 REFUSED = re.compile(r"\b(?:HTTP[ _]?|_|: )(403|429|5\d\d)\b")
 

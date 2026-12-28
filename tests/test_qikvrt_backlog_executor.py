@@ -423,7 +423,8 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         # read from the repository by the merge step, once per main (tests.test_qikvrt_auto_merge.Debt).
         self.assertIn("if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true') }}", steps[0])
         tool = (ROOT / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
-        self.assertNotIn("qikvrt_backlog_executor.yml/dispatches", tool)        # the tool reads; only this step starts
+        self.assertEqual((tool.count("/dispatches"), tool.count('"POST"')), (1, 1))   # the tool sends one request, to its gate
+        self.assertIn('call("POST", "actions/workflows/qikvrt_required_review_gate.yml/dispatches"', tool)
         self.assertIn("-f ref=main", steps[0])
         self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
         self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))

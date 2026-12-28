@@ -133,7 +133,7 @@ class NoClock(unittest.TestCase):
         self.assertRegex(merge, r"(?s)if: [^\n]*merged[^\n]*\n(?:(?!- name).)*qikvrt_backlog_executor.yml/dispatches")
         # No tool starts it past this reading: the merge executor's tool sends one kind of request only, to its gate.
         tool = (WORKFLOWS.parents[1] / "tools/qikvrt_auto_merge.py").read_text()
-        self.assertEqual(re.findall(r"[\w.]+/dispatches", tool), ["qikvrt_required_review_gate.yml/dispatches"])
+        self.assertEqual((tool.count("/dispatches"), tool.count("qikvrt_required_review_gate.yml/dispatches")), (1, 1))
 
 
 if __name__ == "__main__":

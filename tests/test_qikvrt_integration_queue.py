@@ -316,6 +316,35 @@ class QueueTests(unittest.TestCase):
         self.assertNotIsInstance(held.exception, q.PromotedHold)
         self.assertEqual(q.read(self.api)[1]["lease"]["pr"], 1)           # promote decides nothing it has not seen
 
+    def test_only_a_pull_request_that_says_merged_and_names_the_commit_counts_as_merged(self):
+        lost = lambda m, p: (m, p) == ("PUT", "pulls/1/merge")
+        for shown in ({"state": "open", "merged": False, "merge_commit_sha": sha("githubs test merge")},   # every open one has it
+                      {"state": "closed", "merged": True},                                                  # merged, commit not named
+                      {"state": "closed", "merged": True, "merge_commit_sha": None},
+                      {"state": "closed", "merged": "true", "merge_commit_sha": sha("x")}):
+            with self.subTest(shown=shown):
+                self.setUp()
+                head = self.admitted()
+                with self.failing(lost, q.ApiError(None, "x"), applied=False):
+                    self.api.prs[1] = shown
+                    with self.assertRaisesRegex(q.QueueHold, q.UNOBSERVED):
+                        q.promote(self.api, 1, head)
+
+    def test_an_answer_that_names_no_commit_is_read_from_the_pull_request(self):
+        for answer in ({}, {"merged": True}, {"sha": "not a commit"}, None):
+            with self.subTest(answer=answer):
+                self.setUp()
+                head = self.admitted()
+                real = self.api.call
+
+                def call(method, path, body=None, answer=answer):
+                    result = real(method, path, body)
+                    return answer if (method, path) == ("PUT", "pulls/1/merge") else result
+                with mock.patch.object(self.api, "call", call):
+                    out = q.promote(self.api, 1, head)
+                self.assertEqual((out["result"], out["merge_commit"]), ("PROMOTED", self.api.refs["heads/main"]))
+                self.assertEqual(sum(c == ("PUT", "pulls/1/merge") for c in self.api.calls), 1)
+
     def test_a_refusal_is_an_answer_and_nothing_is_read_after_it(self):
         for status in (403, 405, 409, 422):
             with self.subTest(status=status):

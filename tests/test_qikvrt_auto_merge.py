@@ -196,7 +196,8 @@ class OneSlot(unittest.TestCase):
     def test_the_tool_only_reads_what_is_owed_and_starts_none_of_it(self):
         """Who starts the executor stays written in the workflow, where the Owner's two guards read it."""
         source = (Path(__file__).resolve().parents[1] / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"[\w.]+/dispatches", source), ["qikvrt_required_review_gate.yml/dispatches"])
+        self.assertEqual((source.count("/dispatches"), source.count("qikvrt_required_review_gate.yml/dispatches")), (1, 1))
+        self.assertEqual(source.count('"POST"'), 1)             # that one request; everything else it sends is a read or the merge
 
     def test_the_slot_is_shared_with_no_other_workflow(self):
         """Whatever holds the merge slot holds merges only: the executor, the synchronisation and the tests run on."""
@@ -214,12 +215,12 @@ class Debt(unittest.TestCase):
 
     def test_a_main_with_its_test_run_is_owed_nothing_and_costs_one_read(self):
         api = Fake()
-        self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "reason": "MAIN_HAS_ITS_TEST_RUN"})
+        self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "because": "MAIN_HAS_ITS_TEST_RUN"})
         self.assertEqual(self.reads(api), [f"actions/workflows/qikvrt_ci.yml/runs?branch=main&head_sha={MAIN}&per_page=1"])
 
     def test_a_merge_by_the_repository_without_its_test_run_is_owed_both(self):
         api = Fake(tests_of_main=0, wakes=0)
-        self.assertEqual(subject.owed(api.call, MAIN), {"executor": True, "ci": True, "reason": "MERGE_WITHOUT_ITS_TEST_RUN"})
+        self.assertEqual(subject.owed(api.call, MAIN), {"executor": True, "ci": True, "because": "MERGE_WITHOUT_ITS_TEST_RUN"})
         self.assertIn(f"actions/workflows/qikvrt_backlog_executor.yml/runs?head_sha={MAIN}&event=workflow_dispatch&per_page=1", self.reads(api))
 
     def test_the_executor_is_owed_once_per_main_however_often_the_test_cannot_be_started(self):
@@ -233,11 +234,25 @@ class Debt(unittest.TestCase):
                        {"author": None, "parents": [1, 2]}, {}):
             with self.subTest(commit=commit):
                 api = Fake(tests_of_main=0, wakes=0, main_commit=commit)
-                self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "reason": "NOT_A_MERGE_BY_THE_REPOSITORY"})
+                self.assertEqual(subject.owed(api.call, MAIN), {"executor": False, "ci": False, "because": "NOT_A_MERGE_BY_THE_REPOSITORY"})
 
     def test_an_unknown_count_starts_nothing(self):
-        self.assertEqual(subject.owed(Fake(tests_of_main=None).call, MAIN)["ci"], False)
-        self.assertEqual(subject.owed(Fake(tests_of_main=0, wakes=None).call, MAIN)["executor"], False)
+        for api in (Fake(tests_of_main=None), Fake(tests_of_main=0, wakes=None), Fake(tests_of_main=0, wakes="0"),
+                    Fake(tests_of_main=0, wakes=False)):
+            debt = subject.owed(api.call, MAIN)
+            self.assertEqual((debt["executor"], debt["ci"]), (False, False), debt)     # never the test without knowing of the wake
+
+    def test_a_body_that_is_no_json_stops_no_merge_either(self):
+        api = Fake(gate="success")
+        real = api.call
+
+        def call(method, path, body=None):
+            if path.startswith("actions/workflows/qikvrt_ci.yml/runs"):
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+            return real(method, path, body)
+        with mock.patch.object(api, "call", call):
+            out = subject.execute(api, REPO, wait=lambda s: None)
+        self.assertEqual((out["state"], out["owed"]["because"][:23]), ("MERGED", "NOT_MEASURED ValueError"))
 
     def test_reading_the_debt_stops_no_merge_and_writes_nothing(self):
         api = Fake(tests_of_main=0, wakes=0)
@@ -251,25 +266,42 @@ class Debt(unittest.TestCase):
         with mock.patch.object(api, "call", call):
             out = subject.execute(api, REPO, wait=lambda s: None)
         self.assertEqual(out["state"], "MERGED")
-        self.assertTrue(out["owed"]["reason"].startswith("NOT_MEASURED ApiError"))
+        self.assertTrue(out["owed"]["because"].startswith("NOT_MEASURED ApiError"))
         self.assertEqual([path.rsplit("/", 1)[-1] for method, path in api.calls if method != "GET"], ["dispatches", "merge"])
         self.assertEqual([path for method, path in api.calls if method == "POST"],
                          ["actions/workflows/qikvrt_required_review_gate.yml/dispatches"])
 
-    def test_the_debt_reaches_the_workflow_only_when_this_run_did_not_merge(self):
-        for fake, lines in ((Fake(tests_of_main=0, wakes=0, pr=None), ["merged=false", "owed_executor=true", "owed_ci=true"]),
-                            (Fake(tests_of_main=0, wakes=1, pr=None), ["merged=false", "owed_executor=false", "owed_ci=true"]),
-                            (Fake(pr=None), ["merged=false", "owed_executor=false", "owed_ci=false"]),
-                            (Fake(tests_of_main=0, wakes=0, gate="success"), ["merged=true", "owed_executor=false", "owed_ci=false"])):
-            with self.subTest(lines=lines), tempfile.TemporaryDirectory() as folder:
-                if fake.pr is None:                     # nothing open: the run only reads what is owed
-                    fake.pr = {"number": 7, "state": "open", "draft": True, "base": {"ref": "main", "sha": MAIN},
-                               "head": {"sha": HEAD, "repo": {"full_name": REPO}}}
-                output = Path(folder) / "out"
-                with mock.patch.object(queue, "GhApi", return_value=fake), mock.patch.object(subject.time, "sleep", lambda s: None), \
-                        mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), mock.patch("sys.stdout"):
-                    self.assertEqual(subject.main(["execute", "--repository", REPO]), 0)
-                self.assertEqual(output.read_text(encoding="utf-8").split(), lines)
+    def outputs(self, api, code=0):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "out"
+            with mock.patch.object(queue, "GhApi", return_value=api), mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), \
+                    mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+                self.assertEqual(subject.main(["execute", "--repository", REPO]), code)
+            return output.read_text(encoding="utf-8").split() if output.exists() else None
+
+    @staticmethod
+    def idle(**over):
+        """Nothing to merge: the one pull request is a draft, so the run only reads what main is owed."""
+        return Fake(pr={"number": 7, "state": "open", "draft": True, "base": {"ref": "main", "sha": MAIN},
+                        "head": {"sha": HEAD, "repo": {"full_name": REPO}}}, **over)
+
+    def test_the_debt_reaches_the_workflow_as_step_outputs(self):
+        self.assertEqual(self.outputs(self.idle(tests_of_main=0, wakes=0)), ["owed_executor=true", "owed_ci=true", "merged=false"])
+        self.assertEqual(self.outputs(self.idle(tests_of_main=0, wakes=1)), ["owed_executor=false", "owed_ci=true", "merged=false"])
+        self.assertEqual(self.outputs(self.idle()), ["owed_executor=false", "owed_ci=false", "merged=false"])
+        self.assertEqual(self.outputs(Fake(gate="success")), ["owed_executor=false", "owed_ci=false", "merged=true"])
+
+    def test_the_debt_is_handed_over_before_anything_else_can_end_the_run(self):
+        """A run that reads the debt and then fails on something unrelated still says what main is owed."""
+        api = Fake(tests_of_main=0, wakes=0, gate="success")
+        real = api.call
+
+        def call(method, path, body=None):
+            if path.startswith("pulls/7/files"):
+                raise queue.ApiError(502, "bad gateway")
+            return real(method, path, body)
+        api.call = call
+        self.assertEqual(self.outputs(api, code=2), ["owed_executor=true", "owed_ci=true"])
 
 
 HEAD8, MERGE7, MERGE8 = "e" * 40, "c" * 40, "f" * 40
@@ -366,6 +398,13 @@ class MergeRecovery(unittest.TestCase):
         self.assertEqual((out["state"], out["pull_request"], world.puts), ("MERGED", 8, [7, 8]))      # 8 is merged in the same run
         self.assertTrue(subject.unsettled(out).startswith("#7 MERGE_UNCONFIRMED"))                 # and the run is not green
 
+    def test_the_commit_of_githubs_test_merge_on_an_open_pull_request_proves_no_merge(self):
+        world = World("lost")
+        world.prs[7] = {**world.prs[7], "merge_commit_sha": "9" * 40}      # every open pull request has one
+        out = self.run_once(world)
+        self.assertTrue(out["seen"]["7"].startswith("MERGE_UNCONFIRMED"), out["seen"])
+        self.assertNotEqual(out.get("merge_commit"), "9" * 40)
+
     def test_a_merge_that_landed_unseen_lets_nothing_be_merged_onto_the_unknown_main(self):
         world = World("applied, the pull request cannot be read")
         out = self.run_once(world)
@@ -376,7 +415,7 @@ class MergeRecovery(unittest.TestCase):
         world.blind = False
         again = self.run_once(world)
         self.assertEqual((again["owed"]["executor"], again["owed"]["ci"], world.puts), (True, True, [7]))
-        self.assertEqual(again["owed"]["reason"], "MERGE_WITHOUT_ITS_TEST_RUN")
+        self.assertEqual(again["owed"]["because"], "MERGE_WITHOUT_ITS_TEST_RUN")
 
     def test_a_merge_whose_tree_cannot_be_read_is_reported_as_merged_with_a_hold(self):
         world = World("answered", tree_unreadable=True)
@@ -393,20 +432,30 @@ class MergeRecovery(unittest.TestCase):
         self.assertEqual((out["state"], out["pull_request"]), ("MERGED", 8))
         self.assertIsNone(subject.unsettled(out))
 
+    def finish(self, world):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "out"
+            with mock.patch.object(queue, "GhApi", return_value=world), mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), \
+                    mock.patch("sys.stdout") as stdout, mock.patch("sys.stderr") as stderr:
+                code = subject.main(["execute", "--repository", REPO])
+                said = ["".join(c.args[0] for c in stream.write.call_args_list if c.args) for stream in (stdout, stderr)]
+            return code, output.read_text(encoding="utf-8").split(), said
+
     def test_a_run_with_an_unsettled_merge_still_hands_over_what_follows_and_then_fails(self):
-        for world, lines in ((World("lost"), ["merged=true", "owed_executor=false", "owed_ci=false"]),
-                             (World("answered", tree_unreadable=True), ["merged=true", "owed_executor=false", "owed_ci=false"]),
-                             (World("applied, the pull request cannot be read"), ["merged=false", "owed_executor=false", "owed_ci=false"])):
-            with self.subTest(fate=world.fate), tempfile.TemporaryDirectory() as folder:
-                output, said = Path(folder) / "out", []
-                with mock.patch.object(queue, "GhApi", return_value=world), mock.patch.object(subject.time, "sleep", lambda s: None), \
-                        mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), mock.patch("sys.stdout"), \
-                        mock.patch("sys.stderr") as stderr:
-                    code = subject.main(["execute", "--repository", REPO])
-                    said = "".join(call.args[0] for call in stderr.write.call_args_list if call.args)
+        for world, merged in ((World("lost"), "true"), (World("answered", tree_unreadable=True), "true"),
+                              (World("applied, the pull request cannot be read"), "false")):
+            with self.subTest(fate=world.fate):
+                code, lines, (_, errors) = self.finish(world)
                 self.assertEqual(code, 2)
-                self.assertTrue(said.startswith("HOLD AUTO_MERGE execute: "), said)
-                self.assertEqual(output.read_text(encoding="utf-8").split(), lines)     # written before the run fails
+                self.assertTrue(errors.startswith("HOLD AUTO_MERGE execute: "), errors)
+                self.assertEqual(lines, ["owed_executor=false", "owed_ci=false", f"merged={merged}"])     # written before it fails
+
+    def test_the_observer_names_such_a_run_after_its_hold_whichever_stream_arrives_first(self):
+        from tools import qikvrt_failure_tasks
+        code, _, (result, hold) = self.finish(World("lost"))
+        self.assertEqual(code, 2)
+        for log in (result + hold, hold + result):
+            self.assertEqual(qikvrt_failure_tasks.cause(log)[:46], "NAMED AUTO_MERGE execute: #7 MERGE_UNCONFIRMED", log[-300:])
 
 
 class Execution(unittest.TestCase):

@@ -145,8 +145,12 @@ class Derivation(unittest.TestCase):
     def test_a_step_over_its_limit_is_named(self):
         for line in ("##[error]The action 'Run actions/checkout@3d3c42e' has timed out after 5 minutes.\n",
                      "##[error]The action has timed out.\n",
-                     "##[error]The job has exceeded the maximum execution time of 1h40m0s\n"):
+                     "##[error]The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 100 minutes.\n"):
             self.assertEqual(subject.cause(line), "TIMED_OUT", line)
+        # only GitHub's own word about a step or a job: a program that reports a timeout keeps its own cause
+        self.assertEqual(subject.cause("System.TimeoutException: The operation has timed out.\n"), "NOT_NAMED_IN_THE_LOG")
+        self.assertEqual(subject.cause("BLOCK the peer has timed out\n"), "NAMED the peer has timed out")
+        self.assertEqual(subject.cause(CRASHED.replace("HTTP 403", "the request has timed out")), "CRASH")
 
     HUNG = "##[error]The action 'Run actions/checkout' has timed out after 5 minutes.\n"
 
