@@ -175,7 +175,8 @@
      "node": "original-linux-user-session",
      "state": "UNQUERIED",
      "channel": "communication/original-linux-session",
-     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST"}
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST",
+                  "verified_step": "Authenticated original host identity receipt verified"}
     }
    ]
   },
@@ -234,8 +235,8 @@
    "holders": [
     {
      "node": "github-actions-runner",
-     "state": "NOT_HELD",
-     "evidence": "26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
+     "state": "HOLDS",
+     "evidence": "28.12.2026: job release of qikvrt_backlog_executor.yml has had contents: write all along, which is what GitHub requires for a release description; the Owner admitted exactly this operation (REL2). Before, 26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
     },
     {
      "node": "codex",
