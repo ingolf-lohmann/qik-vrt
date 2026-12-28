@@ -476,7 +476,8 @@
         "tools/offline-audio-transcription/package-lock.json",
         ".github/workflows/qikvrt_universal_ontology_formalization.yml",
         ".github/workflows/qikvrt_autonomous_pr_continuation.yml",
-        ".github/workflows/qikvrt_quota_governor.yml"
+        ".github/workflows/qikvrt_quota_governor.yml",
+        ".github/workflows/qikvrt_suite_profile.yml"
       ],
       "cache_class": "hosted-toolcache",
       "cache_locations": [

@@ -159,11 +159,54 @@ def manifest_completion(state: dict, request: dict) -> tuple:
     cert = {"B": B, "cei": cei, "epoch": state["epoch"], "generation": state.get("generation", 0),
             "work_unit": request["work_unit"], "independent": indep_store,
             "attributed_dims": attr_store, "conjuncts": conj_store}
-    state["completion_certificate"] = cert
-    state.setdefault("completed_work_units", {})[request["work_unit"]] = {
-        "epoch": state["epoch"], "generation": state.get("generation", 0),
-        "accepted_at": now, "certificate_sha256": certificate_digest(cert)}
-    return state, {"done": True, "cei": cei, "reasons": []}
+    # Stage both results under the caller's fence. Discovery failure must never
+    # leave a certificate or a completed work unit behind.
+    name, digest = request["work_unit"], certificate_digest(cert)
+    completed = dict(state.get("completed_work_units", {}))
+    if completed.get(name, {}).get("certificate_sha256") != digest:
+        completed[name] = {"epoch": state["epoch"], "generation": state.get("generation", 0),
+                           "accepted_at": now, "certificate_sha256": digest}
+    candidate = dict(state, completion_certificate=cert, completed_work_units=completed)
+    if not verify_completion(candidate, name, now):
+        return state, {"done": False, "cei": cei, "reasons": ["CERTIFICATE_RECHECK_FAILED"]}
+    scans = dict(state.get("completion_discoveries", {}))
+    if digest not in scans:
+        scans[digest] = discover_after_certificate(candidate, cert)
+    scan = scans[digest]
+    if (not isinstance(scan, dict) or scan.get("cause") != digest or scan.get("work_unit") != name
+            or scan.get("grants_execution") is not False):
+        raise CompletionError("INVALID_COMPLETION_DISCOVERY")
+    state.update(completion_certificate=cert, completed_work_units=completed, completion_discoveries=scans)
+    return state, {"done": True, "cei": cei, "reasons": [], "discovery": digest}
+
+
+def discover_after_certificate(state: dict, cert: dict) -> dict:
+    """Evaluate the caller's catalog, never a request-supplied authorization.
+    Historical completions are causal inputs only. No result grants execution."""
+    catalog = state.get("evolution_catalog", {})
+    completed = state["completed_work_units"]
+    if not isinstance(catalog, dict):
+        raise CompletionError("INVALID_EVOLUTION_CATALOG")
+    found = {"obligation": [], "possibility": []}
+    waiting = {}
+    if not all(isinstance(key, str) and key for key in catalog):
+        raise CompletionError("INVALID_EVOLUTION_ID")
+    for key, rule in sorted(catalog.items()):
+        if (not isinstance(rule, dict) or rule.get("kind") not in found
+                or not isinstance(rule.get("requires"), list)
+                or not all(isinstance(dep, str) for dep in rule["requires"])):
+            raise CompletionError("INVALID_EVOLUTION_RULE")
+        if key in completed:
+            continue
+        missing = sorted(set(rule["requires"]) - completed.keys())
+        if missing:
+            waiting[key] = missing
+        else:
+            found[rule["kind"]].append(key)
+    return {"cause": certificate_digest(cert), "work_unit": cert["work_unit"],
+            "catalog_sha256": hashlib.sha256(_canon(catalog)).hexdigest(),
+            "completed_sha256": hashlib.sha256(_canon(completed)).hexdigest(),
+            "found": found, "waiting": waiting, "grants_execution": False}
 
 def certificate_digest(cert: dict) -> str:
     return hashlib.sha256(_canon(cert)).hexdigest()

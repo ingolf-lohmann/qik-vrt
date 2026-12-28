@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   # A run asked for one pull request waits in its own line: a newer event run used to displace it (25 Dec 2026, #923, #927).
-  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
     # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
     name: Publish native governance status (execution only)
     if: >-
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
       (github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -61,7 +61,7 @@ jobs:
           from pathlib import Path
           from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner
           from tools.qikvrt_auto_merge import BASIS, decide, test_state
-          from tools.qikvrt_integration_queue import GhApi
+          from tools.qikvrt_integration_queue import GhApi, foreign_lease
 
           repo = os.environ['REPOSITORY']
           requested = os.environ.get('REQUESTED_PR', '').strip()
@@ -120,6 +120,11 @@ jobs:
                   tested=test_state(gh_json(f'repos/{repo}/commits/{head}/check-runs?check_name=test&filter=latest&per_page=100')['check_runs'])
                   if tested != 'SUCCESS':
                       decision={**decision, 'gate_state': 'pending', 'first_blocker': tested}
+              if decision['gate_state'] == 'success':
+                  # One writer at a time: while another pull request holds the lease, main must not move under it.
+                  other=foreign_lease(GhApi(repo), number)
+                  if other:
+                      decision={**decision, 'gate_state': 'pending', 'first_blocker': f'LEASE_HELD_BY_PR_{other}'}
               current=gh_json(f'repos/{repo}/pulls/{number}')
               if current['head']['sha'] != head or current['base']['sha'] != pr['base']['sha']:
                   raise SystemExit('BLOCK: native governance subject drifted before status publication')

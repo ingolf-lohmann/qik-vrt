@@ -16,6 +16,7 @@ from collections import Counter
 from typing import Any,Iterable,Mapping
 from tools import qikvrt_batch003_remaining_archive_probe as probe
 from tools import qikvrt_content_disposition_batch_003_subject_172dd9bc2738fa43_compat as previous
+from tools.qikvrt_zenodo_actions import ZenodoError
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE=ROOT/'release/zenodo-corpus-proof-2026-07-28/canonical-union'
 B3=BASE/'content-disposition-batch-003'
@@ -247,7 +248,7 @@ def main():
   else:
    if args.materialize:materialize()
    result=verify_materialized()
- except (probe.E,DispositionError,OSError,UnicodeError,ValueError,json.JSONDecodeError) as ex:
+ except (probe.E,DispositionError,OSError,UnicodeError,ValueError,json.JSONDecodeError,ZenodoError) as ex:
   print(json.dumps({'state':'BLOCK','failure_class':'REMAINING_ARCHIVE_CONTENT_DISPOSITION_INVALID','reason':str(ex),'pass':False,'final_pass':False,'effect_ack_done':False,'zenodo_mutation_authorized':False,'proof_corpus_published_on_zenodo':False},ensure_ascii=False,sort_keys=True));return 2
  print(json.dumps(result,ensure_ascii=False,indent=2 if args.json else None,sort_keys=True));return 0
 if __name__=='__main__':raise SystemExit(main())
