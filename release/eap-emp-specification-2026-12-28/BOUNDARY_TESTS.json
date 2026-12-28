@@ -10,7 +10,7 @@
   "byte_identity": {
     "eap_txt_equals_ietf_archive": true,
     "eap_xml_equals_ietf_archive": true,
-    "eap_html_equals_ietf_archive": true
+    "eap_html": "not included: the archive's HTML is not byte-stable"
   },
   "not_established": [
     "IETF consensus or RFC status of either document",

@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: CC-BY-NC-ND-4.0 · Copyright 2026 Ingolf Lohmann. -->
 # Protokollspezifikationen: EAP und EMP
 
-Persistiert auf Anweisung von Ingolf Lohmann vom 28.12.2026, in der Form, in der die Veröffentlichung bei der IETF begonnen wurde (Internet-Drafts).
+Auf Anweisung von Ingolf Lohmann vom 28.12.2026: beide Spezifikationen in der Form, in der die Veröffentlichung bei der IETF begonnen wurde (Internet-Drafts). Die Dateien liegen im vorhandenen Ordner `external/ietf/`; EAP lag dort bereits, EMP ist neu.
 
 | Protokoll | Dokument | Stand |
 |---|---|---|
-| Effect Acknowledgement Protocol (EAP) | [`eap/draft-lohmann-qikvrt-effect-ack-03.txt`](eap/draft-lohmann-qikvrt-effect-ack-03.txt), [`.xml`](eap/draft-lohmann-qikvrt-effect-ack-03.xml), [`.html`](eap/draft-lohmann-qikvrt-effect-ack-03.html) | Bytegleich mit dem IETF-Archiv. Aktiver individueller Internet-Draft vom 2.8.2026, kein RFC, kein IETF-Konsens. |
-| Effect Management Protocol (EMP) | [`emp/draft-lohmann-qikvrt-effect-management-00.txt`](emp/draft-lohmann-qikvrt-effect-management-00.txt), [`.xml`](emp/draft-lohmann-qikvrt-effect-management-00.xml), [`.html`](emp/draft-lohmann-qikvrt-effect-management-00.html) | Revision -00 vom 28.12.2026, mit xml2rfc 3.34.0 gerendert. Nicht bei der IETF eingereicht. |
+| Effect Acknowledgement Protocol (EAP) | [`draft-lohmann-qikvrt-effect-ack-03.txt`](../../external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt), [`.xml`](../../external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml) | Text und Quelle bytegleich mit dem IETF-Archiv. Aktiver individueller Internet-Draft vom 2.8.2026, kein RFC, kein IETF-Konsens. Im selben Ordner liegt die spätere Fassung -04 vom 22.12.2026; sie ist nicht eingereicht. |
+| Effect Management Protocol (EMP) | [`draft-lohmann-qikvrt-effect-management-00.txt`](../../external/ietf/draft-lohmann-qikvrt-effect-management-00.txt), [`.xml`](../../external/ietf/draft-lohmann-qikvrt-effect-management-00.xml), [`.html`](../../external/ietf/draft-lohmann-qikvrt-effect-management-00.html) | Revision -00 vom 28.12.2026, mit xml2rfc 3.34.0 gerendert. Nicht bei der IETF eingereicht. |
 
 **Rundlauf und Verweise auf laufende Software:** [`release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md`](../../release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md).
 

@@ -8,7 +8,8 @@
       "name": "draft-lohmann-qikvrt-effect-ack",
       "revision": "03",
       "published": "IETF archive, individual Internet-Draft, 2026-08-02",
-      "datatracker": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/"
+      "datatracker": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/",
+      "later_candidate_in_repository": "draft-lohmann-qikvrt-effect-ack-04 (2026-12-22), not submitted to the IETF, not part of this record"
     },
     "EMP": {
       "name": "draft-lohmann-qikvrt-effect-management",
@@ -19,7 +20,7 @@
   "files": [
     {
       "name": "draft-lohmann-qikvrt-effect-ack-03.txt",
-      "repository_path": "docs/protocols/eap/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
       "bytes": 55792,
       "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
       "what": "EAP, revision -03, canonical text",
@@ -27,60 +28,45 @@
     },
     {
       "name": "draft-lohmann-qikvrt-effect-ack-03.xml",
-      "repository_path": "docs/protocols/eap/draft-lohmann-qikvrt-effect-ack-03.xml",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
       "bytes": 51131,
       "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
       "what": "EAP, revision -03, RFCXML source",
       "source": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml"
     },
     {
-      "name": "draft-lohmann-qikvrt-effect-ack-03.html",
-      "repository_path": "docs/protocols/eap/draft-lohmann-qikvrt-effect-ack-03.html",
-      "bytes": 119010,
-      "sha256": "120a3663205979e1fdd0f566e34c5476ba0f43ec5ed2977c11226d3ff3f1e5d1",
-      "what": "EAP, revision -03, HTML",
-      "source": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.html"
-    },
-    {
       "name": "draft-lohmann-qikvrt-effect-management-00.txt",
-      "repository_path": "docs/protocols/emp/draft-lohmann-qikvrt-effect-management-00.txt",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
       "bytes": 32863,
       "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
       "what": "EMP, revision -00, text rendered by xml2rfc 3.34.0"
     },
     {
       "name": "draft-lohmann-qikvrt-effect-management-00.xml",
-      "repository_path": "docs/protocols/emp/draft-lohmann-qikvrt-effect-management-00.xml",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
       "bytes": 32798,
-      "sha256": "949d968e8bd2c3875fd1c09551b0ed382fc56d9d7b559ca2cbdd8fef21fb26b5",
+      "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
       "what": "EMP, revision -00, RFCXML source"
-    },
-    {
-      "name": "draft-lohmann-qikvrt-effect-management-00.html",
-      "repository_path": "docs/protocols/emp/draft-lohmann-qikvrt-effect-management-00.html",
-      "bytes": 93715,
-      "sha256": "defdb345f9782bcdf1428c1139da5b94135d78f7b8f51350195aec947c4fda85",
-      "what": "EMP, revision -00, HTML rendered by xml2rfc 3.34.0"
     },
     {
       "name": "QIKVRT_EAP_EMP_ROUNDTRIP.md",
       "repository_path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
-      "bytes": 8718,
-      "sha256": "f2bede559d7b14e967c8646f6392a6c6ead23795e6e853025cfd9a93929be34a",
+      "bytes": 8874,
+      "sha256": "e34bf72e2113635b49d948b3429a129ab7781b378f0d33f678e67eac6798d419",
       "what": "The round trip, step by step, with links to working software"
     },
     {
       "name": "EVIDENCE_READBACK.json",
       "repository_path": "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json",
-      "bytes": 5151,
-      "sha256": "42cd37c6bed89b5870fb61fba43431542d5fcbc4ce12d520fee63e1ecb49a367",
+      "bytes": 5668,
+      "sha256": "5873e3108cea03a7d5d1dd303b121119fe8e6026646e68404f229c7fb9dbe0cd",
       "what": "What was read and run on 2026-12-28"
     },
     {
       "name": "CLAIM_MATRIX.json",
       "repository_path": "release/eap-emp-specification-2026-12-28/CLAIM_MATRIX.json",
-      "bytes": 4697,
-      "sha256": "6a5604bf0b48675105cdca73db7c877bf13c3bc2c992a2720daf7e32cccc9f33",
+      "bytes": 4690,
+      "sha256": "5c463cecbe4eb5c8f3e46ee5e79b35028c44c92363b5d273b7fbb0ae31f06e43",
       "what": "Every statement with class and limit"
     },
     {
@@ -93,8 +79,8 @@
     {
       "name": "BOUNDARY_TESTS.json",
       "repository_path": "release/eap-emp-specification-2026-12-28/BOUNDARY_TESTS.json",
-      "bytes": 1236,
-      "sha256": "51f3bdfa42d219cf56844504a4a8052a2c7edb6a8bb3101b407c62398e74a36d",
+      "bytes": 1265,
+      "sha256": "d751b85e4296f5fe978e23eba0448502aba37e797b3d3cd87dae62e9fddc7ac8",
       "what": "Negative tests and what is not established"
     },
     {
@@ -107,8 +93,8 @@
     {
       "name": "LICENSE_NOTICE.md",
       "repository_path": "release/eap-emp-specification-2026-12-28/LICENSE_NOTICE.md",
-      "bytes": 892,
-      "sha256": "14a35c05330435a858654bbd63e41a80084ea30ac3b8700810349fc0c42bbbe7",
+      "bytes": 912,
+      "sha256": "fba6612f81060e18a5e20009b9641d8886fabcb25e7acf2c1a18199c5b624626",
       "what": "Rights"
     },
     {

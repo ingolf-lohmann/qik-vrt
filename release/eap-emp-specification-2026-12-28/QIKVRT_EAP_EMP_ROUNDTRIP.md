@@ -9,8 +9,8 @@ Deutsche Kurzfassung: Dieses Dokument bündelt die Spezifikation des Effect Ackn
 
 | File | What it is |
 |---|---|
-| `draft-lohmann-qikvrt-effect-ack-03.txt`, `.xml`, `.html` | EAP, revision -03, byte-identical with the copies in the IETF archive |
-| `draft-lohmann-qikvrt-effect-management-00.txt`, `.xml`, `.html` | EMP, revision -00, in the same form; not submitted to the IETF at its date |
+| `draft-lohmann-qikvrt-effect-ack-03.txt`, `.xml` | EAP, revision -03: canonical text and source, byte-identical with the copies in the IETF archive |
+| `draft-lohmann-qikvrt-effect-management-00.txt`, `.xml` | EMP, revision -00, in the same form; not submitted to the IETF at its date |
 | `QIKVRT_EAP_EMP_ROUNDTRIP.md` | this document |
 | `SPECIFICATION_MANIFEST.json` | the specification and documentation files with size and SHA-256, their sources, and the links to the software |
 | `EVIDENCE_READBACK.json` | what was read and run on 28 December 2026 for the statements below |
@@ -82,6 +82,7 @@ Ledger on 28 December 2026 through epoch 105: 39 obligation identities, 23 fulfi
 ## 5. What this record does not claim
 
 - EAP -03 is an individual Internet-Draft. It is not an RFC, not an IETF standard and not IETF consensus.
+- The repository also holds a later candidate revision -04 of the EAP draft. It has not been submitted to the IETF and is not part of this record.
 - EMP -00 has not been submitted to the IETF.
 - There is one implementation. Interoperability with an independent implementation is not shown.
 - The tests show the named behaviours. They do not prove that the implementation meets every requirement of the specifications.

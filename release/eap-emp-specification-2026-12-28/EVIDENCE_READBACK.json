@@ -95,31 +95,37 @@
       {
         "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt",
         "http_status": 200,
-        "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0"
+        "fetched_sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+        "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+        "byte_identical": true
       },
       {
         "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml",
         "http_status": 200,
-        "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b"
-      },
-      {
-        "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.html",
-        "http_status": 200,
-        "sha256": "120a3663205979e1fdd0f566e34c5476ba0f43ec5ed2977c11226d3ff3f1e5d1"
+        "fetched_sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+        "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+        "byte_identical": true
       }
     ],
     "emp_in_archive": {
       "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-management-00.txt",
       "http_status": 404
     },
-    "earlier_record_of_the_text": "docs/publications/2026-07-31-survival-anschlussfaehigsten/maximality-2026-10-15/IETF_ALL_REVISIONS_READBACK.json names the same SHA-256 for the .txt, read on 2026-10-15"
+    "earlier_record_of_the_text": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.PUBLICATION_RECEIPT.json (2026-08-02) and docs/publications/2026-07-31-survival-anschlussfaehigsten/maximality-2026-10-15/IETF_ALL_REVISIONS_READBACK.json (2026-10-15) name the same SHA-256 for the .txt",
+    "html_not_included": "The archive also serves an .html. Its bytes differ between readings (2026-08-02: ee3ca155..., 2026-12-28: 120a3663...), so it is no stable copy and not part of this record.",
+    "later_candidate_in_repository": {
+      "name": "draft-lohmann-qikvrt-effect-ack-04",
+      "dated": "2026-12-22",
+      "submitted_to_ietf": false,
+      "part_of_this_record": false
+    }
   },
   "emp_render": {
     "id": "EV-emp-render",
     "tool": "xml2rfc 3.34.0, --text --html --no-network",
-    "source_sha256": "949d968e8bd2c3875fd1c09551b0ed382fc56d9d7b559ca2cbdd8fef21fb26b5",
+    "source_sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
     "text_sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
-    "html_sha256": "defdb345f9782bcdf1428c1139da5b94135d78f7b8f51350195aec947c4fda85",
-    "warnings": 0
+    "warnings": 0,
+    "candidate_record": "external/ietf/draft-lohmann-qikvrt-effect-management-00.CANDIDATE.json"
   }
 }

@@ -10,12 +10,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / "release/eap-emp-specification-2026-12-28"
-EAP = ROOT / "docs/protocols/eap"
-EMP = ROOT / "docs/protocols/emp"
-# SHA-256 of the IETF archive copies of revision -03, read on 2026-12-28 (.txt also on 2026-10-15).
+EAP = EMP = ROOT / "external/ietf"
+# SHA-256 of the IETF archive copies of revision -03, read on 2026-12-28 (.txt also on 2026-08-02 and 2026-10-15).
+# The archive's .html is not byte-stable and therefore no part of the record.
 IETF = {"draft-lohmann-qikvrt-effect-ack-03.txt": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
-        "draft-lohmann-qikvrt-effect-ack-03.xml": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
-        "draft-lohmann-qikvrt-effect-ack-03.html": "120a3663205979e1fdd0f566e34c5476ba0f43ec5ed2977c11226d3ff3f1e5d1"}
+        "draft-lohmann-qikvrt-effect-ack-03.xml": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b"}
 
 
 class Specifications(unittest.TestCase):
@@ -57,6 +56,11 @@ class Specifications(unittest.TestCase):
         manifest = json.loads((RELEASE / "SPECIFICATION_MANIFEST.json").read_text())
         names = [f["name"] for f in manifest["files"]]
         self.assertEqual(len(names), len(set(names)))      # Zenodo stores a flat file set
+        self.assertFalse([n for n in names if n.endswith(".html")])
+        candidate = json.loads((EMP / "draft-lohmann-qikvrt-effect-management-00.CANDIDATE.json").read_text())
+        self.assertEqual((candidate["submitted"], candidate["state"]), (False, "CANDIDATE_NOT_SUBMITTED"))
+        for kind, artifact in candidate["artifacts"].items():
+            self.assertEqual(hashlib.sha256((EMP / artifact["filename"]).read_bytes()).hexdigest(), artifact["sha256"], kind)
         for name, digest in IETF.items():
             self.assertEqual(next(f["sha256"] for f in manifest["files"] if f["name"] == name), digest)
 

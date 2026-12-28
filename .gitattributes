@@ -7,6 +7,6 @@ LICENSES/CC-BY-NC-ND-4.0.txt text eol=lf whitespace=-blank-at-eof
 formalization/QIKVRT_Formalization_v1.0/** -whitespace
 # Byte-identical xml2rfc 3.34.0 render: preserve generated whitespace and hash.
 external/ietf/draft-lohmann-qikvrt-effect-ack-02.html -whitespace
-# Byte-identical copies of the IETF archive and xml2rfc 3.34.0 renders: preserve whitespace and hashes.
-docs/protocols/eap/** -whitespace
-docs/protocols/emp/** -whitespace
+# xml2rfc 3.34.0 renders of the EMP draft: preserve generated whitespace and hashes.
+external/ietf/draft-lohmann-qikvrt-effect-management-00.html -whitespace
+external/ietf/draft-lohmann-qikvrt-effect-management-00.txt -whitespace
