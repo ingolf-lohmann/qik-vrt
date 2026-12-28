@@ -292,6 +292,34 @@ def acquire(api: Any, plan: Mapping[str, Any], run_id: int) -> dict[str, Any]:
             "lease_expires_at": record["lease_expires_at"]}
 
 
+def _require_shared_reference_traversal(plan: Mapping[str, Any]) -> None:
+    """Mandatory shared-reference traversal at the productive effect site (issue #928
+    review defect 3). When the plan carries an active shared-reference enforcement block
+    -- which the policy-driven planner populates from the committed enforcement contract,
+    not from a per-call caller flag -- the fenced writer must NOT advance a ref until the
+    productive writer has been admitted by the shared-reference walk for exactly this
+    effect. A missing or non-admitted traversal is fail-closed as FenceBlocked, so the
+    authoritative Git-ref mutation cannot be reached by bypassing the gate.
+
+    When no enforcement block is present the writer's existing behaviour is unchanged, so
+    enabling enforcement is a committed-policy act and does not silently strand live flows."""
+    enforcement = plan.get("shared_reference")
+    if not isinstance(enforcement, Mapping):
+        return
+    try:
+        import qikvrt_shared_reference_walk as _walk
+    except Exception as exc:  # the guard is fail-closed: no helper, no effect
+        raise FenceBlocked("SHARED_REFERENCE_HELPER_UNAVAILABLE " + str(exc)) from None
+    try:
+        _walk.require_participation(
+            enforcement["ledger"], enforcement["participant_id"],
+            enforcement.get("effect_kind", "MERGE"), enforcement.get("ctx", {}))
+    except _walk.MandatoryTraversalError as exc:
+        raise FenceBlocked("SHARED_REFERENCE_TRAVERSAL_REQUIRED " + str(exc)) from None
+    except (KeyError, TypeError) as exc:
+        raise FenceBlocked("SHARED_REFERENCE_ENFORCEMENT_MALFORMED " + str(exc)) from None
+
+
 def publish(api: Any, plan: Mapping[str, Any], candidate: str,
             *, effect_ref: str) -> dict[str, Any]:
     """Branch and fence advance atomically; stale writer cannot publish."""
@@ -299,6 +327,10 @@ def publish(api: Any, plan: Mapping[str, Any], candidate: str,
     candidate = _sha(candidate)
     if source == candidate:
         raise FenceBlocked("NOOP_BRANCH_PUBLICATION")
+    # Mandatory shared-reference traversal at the productive effect site (issue #928
+    # review defect 3): when enforcement is active, the ref mutation below is
+    # unreachable without an admitted traversal record for exactly this effect.
+    _require_shared_reference_traversal(plan)
     claim = plan.get("writer_claim")
     old_control = _sha(plan.get("control_sha"))
     if not isinstance(claim, Mapping) or claim.get("state") != "CLAIMED":

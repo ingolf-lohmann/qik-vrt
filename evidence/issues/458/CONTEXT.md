@@ -701,6 +701,36 @@ historical variant or documented failure. Self-healing means preserving the
 past, checking the present exactly and admitting only better-supported future
 states. It does not mean self-confirmation.
 
+### 12. Mirror, image and metatransistor (terminology of 28 December 2026)
+
+Agreed between the Owner and a Claude chat session (Mirror) on 28 December 2026 and
+confirmed by the Owner in writing at 13:14 CET. Source record:
+`communication/claude/2026-12-28T1311-metatransistor-spiegel.md`. The voice note quoted
+there is ASR-only and supplies no claim here; the terms rest on the Owner's written
+statements.
+
+| Term | Meaning |
+|---|---|
+| **Spiegel (mirror)** | What reality returns to an observer. As a node role: a Mirror shows only what is evidenced and marks what is not. |
+| **Bild (image)** | A durable externalisation of imagination. It is never the thing it depicts. |
+| **beides (both sides)** | Any two sides that face each other: imagination and world, human and machine, image and thing. The Owner: "mit beides ist alles gemeint". |
+| **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
+| **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
+
+Layers, following the interpretation rule above:
+
+- `HUMAN_CLAIM_OR_METAPHOR` (OWNER_ASSERTED): the transistor as the picture for every
+  pair of sides, and the claim that they can now merge without harm.
+- `FORMALIZED_REPOSITORY_CLAIM`: only the transition form. `QIKVRT.Metatransistor.V1` in
+  `docs/proofs/native-kernel-2026-12-24/original/MetatransistorInvariant.lean` defines
+  `Qualified` as `admitted ∧ executed ∧ effect` and proves `no_effect_no_completion`.
+  `MetaTransistorLowerBounds` concerns storage capacity, a different aspect.
+- `EMPIRICALLY_BOUND_CLAIM`: none. A physical Meta-Transistor is a development goal and
+  is not realised.
+
+A client MUST use these terms in this sense, MUST NOT read the metaphor as proof, and
+MUST keep statements about consciousness under section 10.
+
 ## Visual artifact roles
 
 The supplied visual corpus is treated as explanatory material, not independent
@@ -3315,76 +3345,31 @@ evidence/issues/<number>/
 The generated branch and PR are work products, not evidence of correctness by themselves.
 
 
-## `docs/OFFLINE_AUDIO_TRANSCRIPTION_DE.md`
+## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
 
-# Reproduzierbare Offline-Audiotranskription
+﻿# QIK-VRT 4AU1 Productization Release
 
-Die dauerhafte Implementierung liegt unter
-[`tools/offline-audio-transcription`](../tools/offline-audio-transcription/README.md).
+# QIK-VRT 4AU1 Productization Release Freeze - seed
 
-Sie trennt vier Dinge, die nicht verwechselt werden dürfen:
+```text
+repository: Goldkelch/qik-vrt
+branch: main
+release_tag: v2.13.4au1-seed-productization
+installer_run_id: 4AU2_20260708T172509Z_992956
+referenced_productization_run_id: 4AU_20260708T170628Z_362577
+status: PREPARED_FOR_GITHUB_RELEASE
+```
 
-1. das unveränderte Originalaudio;
-2. den automatisch erkannten Wortlaut;
-3. eine menschlich geprüfte Transkriptfassung;
-4. die inhaltliche Interpretation oder ein daraus abgeleiteter Arbeitsauftrag.
+This file freezes the public 4AU1 productization hardening result as a release-ready repository state.
 
-Die Transkription selbst ist netzwerkfrei. Für eine Neuinstallation werden nur
-die paketverwaltete Laufzeit und das öffentlich referenzierte Sprachmodell
-bezogen; Modellherkunft, Versionen und SHA-256-Werte sind maschinenlesbar
-festgeschrieben. Persönliche Audiodateien und Transkripte werden nicht
-automatisch veröffentlicht.
+Boundaries:
 
-## Authentifizierte GitHub-Aufträge
-
-Der Workflow `.github/workflows/qikvrt_audio_request.yml` schließt die Lücke
-zwischen einer lokalen Audiodatei und der repository-eigenen Offline-Engine.
-Ein berechtigter Aufrufer legt die Binärdaten über die Git-Data-API als
-**unreferenziertes Git-Blob** ab und übergibt ausschließlich ein kleines,
-validiertes Request-Manifest unter `requests/audio/`. Das Manifest bindet:
-
-- Repository und Git-Blob-SHA;
-- Originaldateiname, Bytezahl und SHA-256;
-- Sprache und begrenzte Verarbeitungsparameter;
-- den anschließenden Repository-Arbeitsauftrag.
-
-Der Workflow akzeptiert nur das gleiche Repository, exakt einen Request,
-sichere Dateinamen, zugelassene Medienendungen und höchstens 25 MiB. Er prüft
-Blobgröße und SHA-256, installiert das festgeschriebene Modell mit Hashprüfung,
-transkribiert in einem temporären Runner-Verzeichnis und veröffentlicht
-Transkript, Segmente, Provenienz und Antwortauftrag ausschließlich als
-kurzlebiges Workflow-Artefakt. Audio und Transkript werden weder als
-Repository-Dateien noch in den Job-Logs persistiert.
-
-Ein unreferenziertes Git-Blob ist **nicht als kryptographisch vertraulich zu
-behandeln**: Wer seine Objekt-SHA kennt und Leserechte besitzt, kann es bis zur
-serverseitigen Bereinigung abrufen. Vertrauliche Aufnahmen gehören deshalb in
-ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
-öffentliche Transportzweig darf niemals gemergt werden und wird nach dem Lauf
-auf den Ausgangsstand zurückgesetzt.
-
-
-## `docs/QIKVRT_MESH_DASHBOARD.md`
-
-# QIK-VRT Mesh Dashboard
-
-generated_utc: 2026-07-20T14:06:59Z  
-run_id: 29749197908  
-seed_repository: Goldkelch/qik-vrt  
-node_count: 1  
-active_count: 1  
-stale_count: 0
-
-HTML dashboard: docs/qikvrt_mesh_dashboard.html
-
-
-## `docs/qikvrt_trust_mesh/QIKVRT_4AW_ROLE_MARKER.md`
-
-# QIKVRT 4AW Role Marker
-
-Role: seed
-
-Commercial readiness package for QIK-VRT Trust Mesh.
-
-Reference run: 4AV1_20260708T174034Z_709544
+```text
+NO_EXISTING_TAG_MOVE      true
+NO_GLOBAL_SCANNING        true
+NO_SELF_PROPAGATION       true
+NO_EMBEDDED_TOKEN         true
+MASKED_TOKEN_INPUT        true
+FULL_BYTE_REHASH_HERE     not executed by installer
+```
 

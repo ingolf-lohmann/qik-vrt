@@ -25,11 +25,48 @@
      "evidence"
     ]
    },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
    "forbidden": [
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "0c400c7d222cde12bdfb138e77a7ebb0ab52fa9da5d83687cc5bef63ee598599"
+   "query_sha256": "3f6bb7d98ab40b340655289af29b6e1732390fecf0471c46a0eac9ec437212f6",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-dns-api-key:original-linux-user-session",
+   "binding": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-dns-api-key.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "28412936886c4bf2024a06acde0ecbbfb63d25d64f3432758b0994922530ac01"
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -52,11 +89,21 @@
      "evidence"
     ]
    },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
    "forbidden": [
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "5388c43af73826c7d621e5270d433d48fab94dff0f740cb7da5d034bd6589c61"
+   "query_sha256": "87539d04ceef962d04f8b8fef30ae58c6dc5e23febeb54a7463de13cd37f0468",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -79,11 +126,21 @@
      "evidence"
     ]
    },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
    "forbidden": [
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "3616957814deba3f866077d59a1a059e0b4127b7175c65e31f667fde4b686ed5"
+   "query_sha256": "c240882fa6877187c19416a9f389f44674e550dc839e5fe16ac233dd5eb5ee6f",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -106,11 +163,48 @@
      "evidence"
     ]
    },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
    "forbidden": [
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "26c16f5cdc0e90112e4c335d1b832f76da4e4f17b9d6aa3628f3c22a8b3e9461"
+   "query_sha256": "7b27cc283cad9bbd25a233eefc3790497cd8bd69ff56ce5020e99124d84f5374",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:linux-host-mtls:original-linux-user-session",
+   "binding": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/linux-host-mtls.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "b0aa2a2837cd59ca28469c1dad57c065ba0fa9d55f2d1bde14fd560fa5a31e1f"
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -133,11 +227,139 @@
      "evidence"
     ]
    },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
    "forbidden": [
     "credential values",
     "copying the binding to another node"
    ],
-   "query_sha256": "6dee829a4c6dfcde2e5cbdf95ef3e0402ce7633082d1e4b2406808d7c8d4220f"
+   "query_sha256": "7dfc465ab8db397f4fe3247f5579560cfec1a0f84754a71690ee5377a25730c7",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  }
+ ],
+ "operations": [
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "R3.C",
+   "binding": "onedrive-recovery-archive",
+   "peer": "codex",
+   "operation": "Read the existing authenticated OneDrive S1 checkpoint QIKVRT_S1_DURABLE_CHECKPOINT_94b1638e_READBACK.json by its private approved locator and verify its original bytes, archive/inner ZIP/sealed.tar/MANIFEST.json chain, exact package file hashes and separate bootstrap pin; return the non-secret result pins and evidence of independent durable readback. The existing recovery task consumes the checkpoint in place; no production mutation, no new infrastructure, no credential values, no private locator in this reply.",
+   "result_fields": [
+    "archive_sha256",
+    "manifest_sha256",
+    "files_verified",
+    "mismatches",
+    "bootstrap_sha256",
+    "checkpoint_receipt_sha256",
+    "checkpoint_readback_verified"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "expected_result": {
+    "archive_sha256": "5027f71fdc9190b39b6431d84577d7ce6439f62dfdf5f333e0a3a9e2ed46209c",
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "files_verified": 253,
+    "mismatches": 0,
+    "bootstrap_sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+    "checkpoint_receipt_sha256": "228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f",
+    "checkpoint_readback_verified": true
+   },
+   "query_sha256": "808bb60ecfb07893208f0b56a035006e37a6f29dd402bc0170e76708c9a71356"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "S1",
+   "binding": "openai-site-project",
+   "peer": "codex",
+   "operation": "read the custom-domain record of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea (domain appgdom_6ac4b489bd548191a69f7d87618db3aa) as its owner, read-only; an empty record type is an empty list, never omitted",
+   "result_fields": [
+    "domain",
+    "provider_status",
+    "ssl_status",
+    "required_a",
+    "required_aaaa",
+    "required_txt",
+    "observed_at"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "query_sha256": "76ef7a70ec1387ec8bcd1797a9710fe011d60d9a38bad2a953123351346ddc52"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "S3.1",
+   "binding": "openai-site-project",
+   "peer": "codex",
+   "operation": "read, as owner and read-only, which origin the site of project appgprj_6ac4018a3e0c8191a06187c296d6c7ea uses for its runtime endpoints, and what its own readiness readback reports; runtime_origin is the literal NOT_CONFIGURED if none is set, an empty list is given as an empty list; names of settings only, never their secret values",
+   "result_fields": [
+    "site_url",
+    "runtime_origin",
+    "runtime_endpoints",
+    "ready",
+    "open_requirements",
+    "observed_at"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "query_sha256": "290bf2a658988b1e1499c74cc66b49f4261200b102452ea038a3f7a008822834"
   }
  ]
 }

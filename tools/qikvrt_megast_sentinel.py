@@ -8,10 +8,14 @@ owner. It looks at the owner with widening gaps. When the owner has ended and
 the durable state still names it as holder, the lease was never returned: that
 is the stall, and the executor is activated once more. The successor then
 continues the same unit with a higher epoch. The sentinel cannot write the
-state; it holds no content right. If it is lost itself, the clock takes over.
+state; it holds no content right. If it is lost itself, the next event recovers
+the unit (claim sees the lease of a finished run).
+
+It ends with its owner (Owner, 28 December 2026: no waiting for dates). It never
+waits for an obligation; what is ready is started by the release job itself.
 
 Someone who cancels an owner run normally stops it: the release job still
-returns the lease, so there is no stall and no successor.
+returns the lease, so there is no stall and no successor; the sentinel leaves too.
 
 Rehearsal: for a unit with a falsification item marked "crash_once" the
 sentinel kills the first owner during execution (force-cancel, no clean-up
@@ -34,7 +38,8 @@ from tools import qikvrt_megast_executor as megast  # noqa: E402
 
 EXECUTOR = "qikvrt_backlog_executor.yml"
 LOOKS = (15, 30, 60, 120, 240)      # seconds between looks; the last one repeats
-LONGEST_OWNER = 2 * 3600            # beyond this the clock decides (lease expiry)
+LONGEST_OWNER = 3 * 3600            # above the sum of the owner's job timeouts (75 + 4 * 15 minutes)
+MOST_STALLS = megast.MAX_DIRECT_SUCCESSORS + megast.backlog.MAX_ITEMS_PER_RUN   # in a row without any result
 CRASH_LOOKS = 100                   # every 4 s: how long an execute step is awaited
 SETTLE_LOOKS = 5
 
@@ -93,11 +98,8 @@ def watch(control: Any, items: Sequence[Mapping[str, Any]], *, owner: int, attem
     state = held()
     if state is None:
         return {"state": "LEASE_RETURNED", "owner": owner, "crash_injected": crashed}
-    # A unit that keeps killing its owners is retried ever more slowly.
-    if state["failures"]:
-        pause(min(60 * 2 ** (state["failures"] - 1), 3600))
-        if held() is None:
-            return {"state": "LEASE_RETURNED", "owner": owner, "crash_injected": crashed}
+    if state["failures"] >= MOST_STALLS:    # every item has been alone by now: more of the same changes nothing
+        return {"state": "HELD_FOR_THE_NEXT_EVENT", "owner": owner, "epoch": state["epoch"], "crash_injected": crashed}
     control.call("POST", f"actions/workflows/{EXECUTOR}/dispatches", {"ref": "main", "inputs": {"origin": str(own_run)}})
     return {"state": "STALL_DETECTED_SUCCESSOR_STARTED", "owner": owner, "epoch": state["epoch"],
             "owner_conclusion": run.get("conclusion"), "crash_injected": crashed}
@@ -109,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--attempt", type=int, required=True)
     args = parser.parse_args(argv)
     try:
-        items = megast.backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json"))
+        items = megast.all_items(ROOT)
         control = megast.Control(os.environ["GITHUB_REPOSITORY"])
         control.patience = megast.OUTWAIT
         result = watch(control, items, owner=args.owner, attempt=args.attempt,

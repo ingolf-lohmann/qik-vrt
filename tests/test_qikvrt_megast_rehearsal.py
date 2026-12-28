@@ -3,6 +3,7 @@
 # Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
 """Sentinel, effect management and the rehearsal of the intrinsic continuation."""
 import copy
+from pathlib import Path
 import datetime as dt
 import shutil
 import unittest
@@ -117,6 +118,34 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual((result["state"], len(result["fulfilled"]), result["open"]), ("EMP_CONSISTENT", 1, []))
         self.assertFalse(self.claim(200, clock=True)["work"])  # never executed again
 
+    def test_emp_checks_the_same_clock_chain_for_missing_or_tampered_discovery(self):
+        result = self.crash_and_recover()
+        self.assertEqual(next(iter(result["rehearsals"].values()))["root_event"], "schedule")
+        history = E.history(self.github, None)
+        commit, state = history[-1]
+        self.assertEqual(state["discovery"]["causes"]["R1"]["enabled"], [])
+        self.assertTrue(E.replay_discovery(self.github, commit, state))
+        rebuilt = copy.deepcopy(state)
+        rebuilt["discovery"]["frontier"]["ready"] = ["invented"]
+        rebuilt["discovery_digest"] = M.sha256(M.canonical(rebuilt["discovery"]))
+        self.assertFalse(E.replay_discovery(self.github, commit, rebuilt))
+        rebuilt = copy.deepcopy(state)
+        rebuilt["discovery_inputs"][0][0]["title"] = "another catalog"
+        self.assertFalse(E.replay_discovery(self.github, commit, rebuilt))
+        for change in ("missing", "result", "receipt", "claim"):
+            corrupt = copy.deepcopy(state)
+            if change == "missing":
+                del corrupt["discovery"], corrupt["discovery_required"]
+            if change == "result":
+                corrupt["discovery"]["frontier"]["ready"].append("invented")
+            if change == "receipt":
+                corrupt["receipts"]["R1"]["cause"] = "changed"
+            if change == "claim":
+                corrupt["discovery"]["claim"] = "0"*40
+                corrupt["discovery_digest"] = M.sha256(M.canonical(corrupt["discovery"]))
+            book = E.fold(E.empty(), history[:-1] + [(commit, corrupt)])
+            self.assertIn("INVALID_COMPLETION_DISCOVERY", [v["kind"] for v in book["violations"]])
+
     def test_a_chain_started_by_a_merge_is_only_a_recovery_without_intervention(self):
         verdict = next(iter(self.crash_and_recover(event="push", origin=None)["rehearsals"].values()))
         self.assertEqual((verdict["verdict"], verdict["root_event"]), ("RECOVERY_WITHOUT_INTERVENTION_VERIFIED", "push"))
@@ -156,7 +185,7 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(self.watch()["state"], "LEASE_RETURNED")
         self.assertEqual(self.github.posts, [])
 
-    def test_a_real_crash_is_detected_with_widening_looks_and_a_crash_loop_slows_down(self):
+    def test_a_real_crash_is_succeeded_at_once_and_a_crash_loop_ends(self):
         self.items = [{**PROBE, "runner_args": {}}]
         self.github.run(OWNER, "push", "ingolf-lohmann")
         self.claim(OWNER)
@@ -164,10 +193,14 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(self.watch()["state"], "STALL_DETECTED_SUCCESSOR_STARTED")
         self.assertEqual(self.github.slept, 15 + 30 + 60 + 120 + 240 * 3)
         state = M.read(self.github)[1]
-        self.github.ref = self.github.store({**state, "failures": 4}, self.github.ref)
+        self.github.ref = self.github.store({**state, "failures": S.MOST_STALLS - 1}, self.github.ref)
         self.github.slept = 0
-        self.watch()
-        self.assertEqual(self.github.slept, 480)
+        self.assertEqual(self.watch()["state"], "STALL_DETECTED_SUCCESSOR_STARTED")
+        self.github.ref = self.github.store({**state, "failures": S.MOST_STALLS}, self.github.ref)
+        posts = len(self.github.posts)
+        self.assertEqual(self.watch()["state"], "HELD_FOR_THE_NEXT_EVENT")
+        self.assertEqual((self.github.slept, len(self.github.posts)), (0, posts))   # no waiting, no further start
+        self.assertTrue(self.claim(200)["work"])                                    # the next event recovers the unit
 
     def test_a_resumed_unit_is_never_killed_again(self):
         unit = {"items": {"R1": "x"}, "recovered_from_epoch": None}
@@ -206,6 +239,26 @@ class Rehearsal(unittest.TestCase):
                 book = E.fold(self.ledger.load(first), [("c" * 40, {**good, **change})])
                 self.assertIn(kind, [v["kind"] for v in book["violations"]])
 
+    def test_the_first_fulfilment_of_a_superseded_entry_is_no_second_one(self):
+        """27.12.2026, epoch 39: five first answers were recorded as FULFILLED_TWICE."""
+        self.crash_and_recover()
+        good, commit = M.read(self.github)[1], self.github.ref
+        key = f"R1@{B.item_digest(PROBE)}"
+        book = self.ledger.load(self.ledger.ref)
+        book["obligations"][key].update(state="SUPERSEDED", fulfilled_epoch=None)
+        self.assertEqual(E.fold(book, [(commit, good)])["violations"], [])
+        wrong = {"commit": commit, "item": "R1", "kind": "FULFILLED_TWICE"}
+        other = {"commit": commit, "item": "R1", "kind": "FULFILMENT_WITHDRAWN"}
+        again = E.rejudge(self.github, {**book, "violations": [wrong, other]})
+        self.assertEqual(again["violations"], [other])                          # nothing else is forgiven
+        self.assertEqual(again["withdrawn_violations"], [{**wrong, "reason": "FIRST_FULFILMENT"}])
+        self.assertEqual(again["obligations"][key]["fulfilled_epoch"], good["receipts"]["R1"]["epoch"])
+        real = {**self.ledger.load(self.ledger.ref), "violations": [wrong]}      # fulfilled before: it stands
+        self.assertEqual(E.rejudge(self.github, real)["violations"], [wrong])
+
+    def test_the_ledger_knows_the_synthesized_questions(self):
+        self.assertIn("megast.all_items(ROOT)", Path(E.__file__).read_text())
+
     def again(self, good):
         receipt = copy.deepcopy(good["receipts"]["R1"])
         evidence = dict.fromkeys(("origin", "context", "decision", "verified"), True)
@@ -226,6 +279,15 @@ class Rehearsal(unittest.TestCase):
         self.assertFalse(E.fulfilled(forged))
         self.assertTrue(E.fulfilled(good["receipts"]["R1"]))
 
+    def test_the_sentinel_ends_with_its_owner_and_waits_for_no_date(self):
+        self.items = [{**PROBE, "runner_args": {}}]
+        self.github.run(OWNER, "push", "ingolf-lohmann", status="completed", conclusion="success")
+        self.finish(self.claim(OWNER), "ATTEMPTED")
+        self.assertEqual(M.read(self.github)[1]["phase"], "OPEN")          # never IDLE while something is open
+        self.assertEqual(self.watch()["state"], "OWNER_ALREADY_SUCCEEDED_OR_RELEASED")
+        self.assertEqual((self.github.slept, self.github.posts), (0, []))
+        self.assertFalse(hasattr(S, "stay"))
+
     def test_a_rewritten_history_is_not_accepted(self):
         self.crash_and_recover()
         self.github.ref = self.github.store({**M.read(self.github)[1], "failures": 1}, None)
@@ -242,13 +304,16 @@ class Wiring(unittest.TestCase):
         self.assertEqual(data["run-name"], "Mega ST sentinel for run ${{ inputs.owner_run }}")
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
         steps = executor["jobs"]["claim"]["steps"]
-        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", steps[-1]["run"])
-        self.assertEqual(steps[-1]["if"], "steps.claim.outputs.work == 'true'")
-        self.assertEqual(steps[1]["env"]["QIKVRT_ROOT_EVENT"], "${{ github.event.workflow_run.event }}")
+        start = next(s for s in steps if s.get("name", "").startswith("Start the sentinel"))
+        self.assertIn("qikvrt_megast_sentinel.yml/dispatches", start["run"])
+        self.assertEqual(start["if"], "steps.claim.outputs.work == 'true'")
+        self.assertNotIn("QIKVRT_ROOT_EVENT", steps[1]["env"])
         self.assertGreater(data["jobs"]["watch"]["timeout-minutes"] * 60,
-                           S.LONGEST_OWNER + S.LOOKS[-1] + 3600 + sum(M.OUTWAIT))  # looks, slowest retry, one refusal
+                           S.LONGEST_OWNER + S.LOOKS[-1] + sum(M.OUTWAIT))  # looks, one refusal
+        jobs = executor["jobs"]
+        self.assertGreaterEqual(S.LONGEST_OWNER, 60 * sum(jobs[k]["timeout-minutes"] for k in jobs))
 
-    def test_a_clock_tick_outwaits_an_exhausted_hour(self):
+    def test_an_event_outwaits_an_exhausted_hour(self):
         self.assertGreaterEqual(sum(M.OUTWAIT), 3600)
         executor = yaml.safe_load((WORKFLOWS / "qikvrt_backlog_executor.yml").read_text())
         self.assertGreater(executor["jobs"]["claim"]["timeout-minutes"] * 60, sum(M.OUTWAIT) + 600)

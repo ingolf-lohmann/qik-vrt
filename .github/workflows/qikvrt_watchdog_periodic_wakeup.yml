@@ -51,15 +51,22 @@ jobs:
             count="$(jq -er '.total_count | select(type == "number" and . >= 0 and . == floor)' <<< "$activity")" || { echo "INVALID_RUN_INVENTORY" >&2; exit 1; }
             case "$count" in ''|*[!0-9]*) echo "INVALID_RUN_INVENTORY" >&2; exit 1;; esac
             if [ "$count" -gt 0 ]; then
-              jq -e --arg state "$state" --arg head "$expected_head" '
-                .workflow_runs | length == 1 and
-                (.[0].status == $state and .[0].head_sha == $head)
+              # The GitHub status filter is not the run's reported .status: a run found under
+              # status=requested/pending/waiting commonly reports .status=queued or in_progress.
+              # Requiring .status == the query term turned a genuine active run into a false
+              # UNVERIFIED_WATCHDOG_ACTIVITY stall (watchdog exit 2). Verify the run itself:
+              # exactly the current head and not completed; its reported status sets the lease.
+              jq -e --arg head "$expected_head" '
+                (.workflow_runs | length) >= 1 and
+                .workflow_runs[0].head_sha == $head and
+                ((.workflow_runs[0].status // "") | . != "" and . != "completed")
               ' <<< "$activity" >/dev/null || { echo "UNVERIFIED_WATCHDOG_ACTIVITY" >&2; exit 2; }
               created="$(jq -er '.workflow_runs[0].created_at' <<< "$activity")"
               started="$(date -u -d "$created" +%s)" || { echo "INVALID_WATCHDOG_CREATION_TIME" >&2; exit 2; }
               age=$(( $(date -u +%s) - started ))
+              actual_status="$(jq -er '.workflow_runs[0].status' <<< "$activity")"
               lease="$QUEUE_LEASE_SECONDS"
-              if [ "$state" = in_progress ]; then lease="$PROGRESS_LEASE_SECONDS"; fi
+              if [ "$actual_status" = in_progress ]; then lease="$PROGRESS_LEASE_SECONDS"; fi
               if [ "$age" -lt 0 ] || [ "$age" -ge "$lease" ]; then
                 echo "STALE_WATCHDOG_ACTIVITY: state=$state age=$age lease=$lease; HOLD; preserve run; no dispatch." >&2
                 exit 2

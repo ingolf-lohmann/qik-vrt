@@ -19,7 +19,21 @@
     "canonical_https_url": "https://github.com/Goldkelch/qik-vrt.git",
     "canonical_api_repository": "https://api.github.com/repos/Goldkelch/qik-vrt",
     "canonical_entrypoint": "/AI",
-    "default_branch": "main"
+    "default_branch": "main",
+    "node_status": "FAILED",
+    "failed_since": "2026-10-15",
+    "failure_evidence": [
+      "Seit Mitte Oktober 2026 antworten Lesezugriffe auf Goldkelch/qik-vrt mit HTTP 404, obwohl das Konto Zugriffsrechte listet (docs/publications/2026-07-31-survival-anschlussfaehigsten/maximality-2026-10-15/CLAIM_MATRIX.json).",
+      "https://goldkelch.github.io/ antwortet 404 (docs/monitor/scheibenhard-original.html).",
+      "Backlog O7: sechs Executor-Versuche bis 26.12.2026, jeweils NODE_UNREADABLE MIRROR:anonymous=404,vantage_token=404 (refs/qikvrt/megast-executor/control).",
+      "Owner 26.12.2026: Anmeldung als Goldkelch nicht mehr moeglich; eine fruehere Anfrage an den GitHub-Support blieb ohne Antwort."
+    ],
+    "failure_rule": "#/authority_succession (OWNER_IRREVERSIBLE_AUTHORITY_SUCCESSION_20261016)",
+    "failure_recorded": {
+      "by": "Claude (Mirror) im Auftrag von Ingolf Lohmann",
+      "owner_approval": "2026-12-26T09:41+01:00",
+      "history_preserved": true
+    }
   },
   "selection_rule": {
     "source_of_truth": "canonical_upstream.repository",
