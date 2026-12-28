@@ -685,6 +685,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
             "ready": [it["id"] for it in ready],
             "inventory": inventory(items, receipts),
             "fulfilled": fulfilled(items, receipts),
+            "discovery": (state or {}).get("discovery"),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -764,7 +765,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
     failures = state["failures"] + (1 if recovered else 0)
-    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures,
+                 "receipts": state["receipts"], "discovery_required": True}
     interrupted = state.get("unit") if recovered else None
     if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
         # Continuation, not replacement: the successor takes over the interrupted
@@ -772,6 +774,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         # head and the same qualified images -- so obligation identity and state
         # continuity hold across the crash. A unit that keeps crashing is resumed
         # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        if "discovery_catalog" in state:
+            following["discovery_catalog"] = state["discovery_catalog"]
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
@@ -789,6 +793,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
+        following["discovery_catalog"] = sha256(canonical([items, load_nodes(), load_bindings()]))
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
@@ -992,12 +997,89 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
 
 # ------------------------------------------------------------ release
 
+def check_completion(result, name, digest, subject):
+    """Treat the verify handoff as data. Bind the actual EAP to this receipt and observation."""
+    from src import qikvrt_effect_ack as eap
+    r, evidence, ack = result["receipt"], result["evidence"], result["effect_ack"]
+    try:
+        p = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(p)
+    except (KeyError, TypeError, ValueError, eap.ProtocolIntegrityError) as exc:
+        raise Hold("INVALID_COMPLETION_PROTOCOL") from exc
+    if not (r.get("item_id") == name and r.get("item_digest") == digest and r.get("state") == "DONE"
+            and all(evidence.get(k) is True for k in ("verified", "origin", "context", "decision"))
+            and evidence.get("effect", {}).get("same") is True and ack.get("ordinary_release") is True
+            and p.state is eap.EffectState.EFFECT_ACK_DONE and p.input_id == subject + ":" + name
+            and p.input_hash == sha256(canonical(r)) and p.evidence_refs == (sha256(canonical(evidence)),)):
+        raise Hold("COMPLETION_SUBJECT_MISMATCH")
+
+
+def discovery_frontier(items, receipts, now, nodes, bindings):
+    """Use the same admission predicates as claim, including gates and back-off."""
+    view = backlog.overlay(items, list(receipts.values()))
+    idle = classify_idle(items, receipts, now, nodes=nodes, bindings=bindings)
+    return {"open": sorted(it["id"] for it in view if it.get("status") != "done"),
+            "ready": [it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)],
+            "waiting": waiting_items(items, receipts, now, nodes),
+            "possibilities": idle["proposed_recovery"], "cycles": idle["cycles"],
+            "capabilities": sorted(established(view) | reachable_capabilities(observe_nodes(nodes, view)))}
+
+
+def discover_after_release(items, previous, receipts, now, claim_ref, main_head, epoch, *,
+                           nodes=None, bindings=None):
+    """One atomic post-state for a batch. For each cause, remove just that
+    completion and recompute to distinguish joint prerequisites from coincidences."""
+    nodes = load_nodes() if nodes is None else nodes
+    bindings = load_bindings() if bindings is None else bindings
+    now = parse_time(iso(now))  # replay the identical retry boundary
+    post = discovery_frontier(items, receipts, now, nodes, bindings)
+    causes = {}
+    for name, r in sorted(receipts.items()):
+        if r.get("epoch") != epoch or r["state"] != "DONE":
+            continue
+        without = dict(receipts)
+        without.pop(name)
+        if name in previous:
+            without[name] = previous[name]
+        prior = discovery_frontier(items, without, now, nodes, bindings)
+        causes[name] = {"receipt": sha256(canonical(r)),
+                        "enabled": sorted(set(post["ready"]) - set(prior["ready"])),
+                        "opened": sorted(set(post["capabilities"]) - set(prior["capabilities"])),
+                        "proposed": [p["id"] for p in post["possibilities"] if p not in prior["possibilities"]]}
+    return {"schema": "qikvrt_completion_discovery_v1", "claim": claim_ref, "epoch": epoch,
+            "main_head": main_head, "observed_at": iso(now), "causes": causes, "frontier": post,
+            "catalog": sha256(canonical([items, nodes, bindings])), "grants_execution": False}
+
+
+def verify_discovery(state, claim_ref, main_head):
+    """Check all and only new completions against the immutable claim and receipt bytes."""
+    scan = state.get("discovery")
+    done = {k: r for k, r in state["receipts"].items()
+            if r.get("epoch") == state["epoch"] and r.get("state") == "DONE"}
+    if not done:
+        return scan is None
+    if (not isinstance(scan, dict) or not isinstance(scan.get("causes"), dict)
+            or not isinstance(scan.get("frontier"), dict)
+            or not all(isinstance(scan["frontier"].get(k), list) for k in
+                       ("open", "ready", "waiting", "possibilities", "cycles", "capabilities"))):
+        return False
+    return (scan.get("schema") == "qikvrt_completion_discovery_v1"
+            and scan.get("grants_execution") is False and scan.get("claim") == claim_ref
+            and scan.get("epoch") == state["epoch"] and scan.get("main_head") == main_head
+            and state.get("discovery_digest") == sha256(canonical(scan))
+            and set(scan["causes"]) == set(done)
+            and all(isinstance(scan["causes"][k], dict)
+                    and scan["causes"][k].get("receipt") == sha256(canonical(r))
+                    and r.get("main_head") == main_head for k, r in done.items()))
+
+
 def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any] | None,
             items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
     head, state = read(control)
     if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
         raise Hold("STALE_FENCING_EPOCH")
     receipts = dict(state["receipts"])
+    current = {it["id"]: backlog.item_digest(it) for it in items}
     complete = False
     if verification is not None:
         if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
@@ -1005,6 +1087,10 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         complete = set(verification["results"]) == set(state["unit"]["items"])
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
+            if result["state"] == "DONE":
+                if current.get(name) != digest:
+                    raise Hold("DISCOVERY_CATALOG_DRIFT")
+                check_completion(result, name, digest, f"megast:{plan['repository']}:{state['epoch']}")
             prior = receipts.get(name)
             attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
@@ -1014,10 +1100,23 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
     failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
-                                   "phase": resting_phase(items, receipts), "failures": failures,
-                                   "receipts": receipts})
-    more = bool(ready_items(items, receipts, now))
+    following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
+                 "failures": failures, "receipts": receipts, "discovery_required": True}
+    if any(r["state"] == "DONE" and r.get("epoch") == state["epoch"] for r in receipts.values()):
+        nodes, bindings = load_nodes(), load_bindings()
+        scan = discover_after_release(items, state["receipts"], receipts, now, head,
+                                      state["unit"]["main_head"], state["epoch"], nodes=nodes, bindings=bindings)
+        if state.get("discovery_catalog", scan["catalog"]) != scan["catalog"]:
+            raise Hold("DISCOVERY_CATALOG_DRIFT")
+        # Retain exactly the public inputs for independent replay even after main moves.
+        following.update(discovery=scan, discovery_digest=sha256(canonical(scan)),
+                         discovery_inputs=[items, nodes, bindings])
+        more = bool(scan["frontier"]["ready"])
+    else:
+        more = bool(ready_items(items, receipts, now))
+    if not verify_discovery(following, head, state["unit"]["main_head"]):
+        raise Hold("DISCOVERY_INCOMPLETE")
+    commit = write(control, head, following)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
             "successor": more and failures < MAX_DIRECT_SUCCESSORS}

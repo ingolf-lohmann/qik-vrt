@@ -118,6 +118,34 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual((result["state"], len(result["fulfilled"]), result["open"]), ("EMP_CONSISTENT", 1, []))
         self.assertFalse(self.claim(200, clock=True)["work"])  # never executed again
 
+    def test_emp_checks_the_same_clock_chain_for_missing_or_tampered_discovery(self):
+        result = self.crash_and_recover()
+        self.assertEqual(next(iter(result["rehearsals"].values()))["root_event"], "schedule")
+        history = E.history(self.github, None)
+        commit, state = history[-1]
+        self.assertEqual(state["discovery"]["causes"]["R1"]["enabled"], [])
+        self.assertTrue(E.replay_discovery(self.github, commit, state))
+        rebuilt = copy.deepcopy(state)
+        rebuilt["discovery"]["frontier"]["ready"] = ["invented"]
+        rebuilt["discovery_digest"] = M.sha256(M.canonical(rebuilt["discovery"]))
+        self.assertFalse(E.replay_discovery(self.github, commit, rebuilt))
+        rebuilt = copy.deepcopy(state)
+        rebuilt["discovery_inputs"][0][0]["title"] = "another catalog"
+        self.assertFalse(E.replay_discovery(self.github, commit, rebuilt))
+        for change in ("missing", "result", "receipt", "claim"):
+            corrupt = copy.deepcopy(state)
+            if change == "missing":
+                del corrupt["discovery"], corrupt["discovery_required"]
+            if change == "result":
+                corrupt["discovery"]["frontier"]["ready"].append("invented")
+            if change == "receipt":
+                corrupt["receipts"]["R1"]["cause"] = "changed"
+            if change == "claim":
+                corrupt["discovery"]["claim"] = "0"*40
+                corrupt["discovery_digest"] = M.sha256(M.canonical(corrupt["discovery"]))
+            book = E.fold(E.empty(), history[:-1] + [(commit, corrupt)])
+            self.assertIn("INVALID_COMPLETION_DISCOVERY", [v["kind"] for v in book["violations"]])
+
     def test_a_chain_started_by_a_merge_is_only_a_recovery_without_intervention(self):
         verdict = next(iter(self.crash_and_recover(event="push", origin=None)["rehearsals"].values()))
         self.assertEqual((verdict["verdict"], verdict["root_event"]), ("RECOVERY_WITHOUT_INTERVENTION_VERIFIED", "push"))
