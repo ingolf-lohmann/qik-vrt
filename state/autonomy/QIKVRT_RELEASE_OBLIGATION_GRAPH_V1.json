@@ -10,7 +10,7 @@
   "status": "NORMATIVE_OBLIGATION_GRAPH",
   "owner_attribution": "Ingolf Lohmann",
   "owner_assertion": "OWNER_ASSERTED (28.12.2026): order (a)->(b)->(c), independent branches may proceed in parallel; the order must be effective in the existing QIK-VRT execution kernel as a persisted obligation graph, each verified completion selecting its causally-connectable successors without renewed principal prompt.",
-  "bound_head": "3b5952e6de69206eb240d3ca68f2289cf4704867",
+  "bound_head": "pending_commit",
   "invariants": [
     "REUSE_BEFORE_CREATE",
     "SINGLE_WRITER",
@@ -56,6 +56,36 @@
       "gate": "human_production",
       "capability": "needs_authenticated_provider_access",
       "note": "Locally bounded blockade; must NOT hold up b/b2 or further platforms. Origin-TLS fix at the VPS via the IONOS key delivered as the sealed secret ionos-production (the one key step is the Owner's); executed by the admitted executor, no credential replay, no login as the Owner."
+    },
+    {
+      "id": "a1",
+      "title": "Enforce the Mega ST toolchain pin (not merely document it)",
+      "derived_from": "byte_for_byte_reproduction_proof (HEAD b6182784)",
+      "spawned_by": "evolution_invariant",
+      "implementation": {
+        "status": "candidate_done",
+        "branch": "qikvrt/watermark-convention",
+        "changes": [
+          "tools/qikvrt_megast.py: select_compiler() verifies -dumpversion==14, else QualificationIncomplete",
+          "tools/qikvrt_megast.py: _require_resources(); reference build checked against REFERENCE_PRG_SHA256",
+          "tools/qikvrt_verify.py: QualificationIncomplete -> exit 2 (INCOMPLETE), build/boot failure -> exit 1 (FAIL)",
+          "tests/test_qikvrt_megast.py: 6 binding regression rows"
+        ],
+        "regression_table": {
+          "gcc13_and_gcc14_present": "gcc14 selected (PASS)",
+          "only_gcc13_present": "INCOMPLETE exit 2",
+          "pinned_compiler_present": "reference hash bf48a520 confirmed",
+          "two_independent_builds": "byte-identical",
+          "hatari_fullsystem_boot": "seed 18",
+          "manipulated_control": "seed 22 rejected"
+        },
+        "evidence": "all 6 rows green (13/13 unittest); verifier exit 0/2 demonstrated"
+      },
+      "qualification": {
+        "status": "open",
+        "requires": "independent native code-owner review of the candidate; not self-approvable; reviewer(w) != author(w)"
+      },
+      "blocked_by": []
     }
   ],
   "edges": [
@@ -66,8 +96,22 @@
     [
       "b",
       "c"
+    ],
+    [
+      "a1",
+      "a"
     ]
   ],
   "parallelism": "b, b2 and c are independent branches and may advance in parallel; the a->b->c order is the priority, not a hard serialization, except that durable binding of b and productive effect of c presuppose a.",
-  "claim_boundary": "Persists the plan as an obligation graph with successor-selection semantics; it performs no review, no merge, no production mutation, and holds no credentials."
+  "claim_boundary": "Persists the plan as an obligation graph with successor-selection semantics; it performs no review, no merge, no production mutation, and holds no credentials.",
+  "evolution_invariant": "A verified completion generates its own next development obligation; the kernel persists it, assigns it to an authorized carrier, and qualifies it independently after fulfilment.",
+  "parallel_open_obligations": [
+    {
+      "id": "am",
+      "title": "Autonomous reviewer/access mediation for Claude",
+      "ref": "tools/qikvrt_reviewer_mediation.py (PR #1031)",
+      "status": "open",
+      "note": "Independent of a1/a/b/c; pursued in parallel per owner direction."
+    }
+  ]
 }

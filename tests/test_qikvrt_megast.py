@@ -67,5 +67,61 @@ class MegaST(unittest.TestCase):
             self.assertFalse(result.exists())
 
 
+import os
+import pathlib
+import shutil
+import tempfile as _tempfile
+from unittest import mock
+
+from tools import qikvrt_megast as M
+from tools.qikvrt_megast import (
+    PINNED_CC, PINNED_CC_MAJOR, PREFIX, REFERENCE_PRG_SHA256, QualificationIncomplete,
+    build_reference_prg, select_compiler, sha)
+
+_HAVE_PINNED = bool(shutil.which(PINNED_CC)) and M._gcc_major(PINNED_CC) == str(PINNED_CC_MAJOR)
+_BINUTILS = all(shutil.which(PREFIX + b) for b in ("as", "ld", "objdump", "objcopy"))
+_TOS = os.environ.get("QIKVRT_TOS")
+_HAVE_BOOT = (_HAVE_PINNED and _BINUTILS and bool(_TOS)
+             and all(shutil.which(t) for t in ("hatari", "mformat", "mmd", "mcopy", "mtype")))
+
+
+class EnforcedToolchainPin(unittest.TestCase):
+    """Binding re-qualification of the enforced (not merely documented) compiler pin."""
+
+    @unittest.skipUnless(_HAVE_PINNED, "pinned m68k gcc 14 absent")
+    def test_row1_gcc13_and_gcc14_present_selects_gcc14(self):
+        self.assertEqual(select_compiler(), PINNED_CC)
+
+    def test_row2_only_gcc13_is_incomplete_exit2(self):
+        def only_gcc13(name):
+            return "/usr/bin/" + name if name == PREFIX + "gcc" else None
+        with mock.patch.object(M.shutil, "which", side_effect=only_gcc13), \
+             mock.patch.object(M, "_gcc_major", lambda name: "13"):
+            with self.assertRaises(QualificationIncomplete):
+                select_compiler()
+
+    @unittest.skipUnless(_HAVE_PINNED and _BINUTILS, "pinned toolchain absent")
+    def test_row3_pinned_compiler_confirms_reference_hash(self):
+        self.assertEqual(sha(build_reference_prg()), REFERENCE_PRG_SHA256)
+
+    @unittest.skipUnless(_HAVE_PINNED and _BINUTILS, "pinned toolchain absent")
+    def test_row4_two_independent_builds_are_byte_identical(self):
+        self.assertEqual(build_reference_prg(), build_reference_prg())
+
+    @unittest.skipUnless(_HAVE_BOOT, "ROM/hatari/mtools absent (set QIKVRT_TOS)")
+    def test_row5_fullsystem_boot_seed_18(self):
+        with _tempfile.TemporaryDirectory() as d:
+            info = M.boot(pathlib.Path(_TOS), pathlib.Path(d) / "run")
+            self.assertEqual(info["guest_seed"], 18)
+            self.assertTrue(info["matches_reference"])
+
+    @unittest.skipUnless(_HAVE_BOOT, "ROM/hatari/mtools absent (set QIKVRT_TOS)")
+    def test_row6_manipulated_control_seed_22_rejected(self):
+        with _tempfile.TemporaryDirectory() as d:
+            info = M.boot(pathlib.Path(_TOS), pathlib.Path(d) / "run", control=True)
+            self.assertEqual(info["guest_seed"], 22)
+            self.assertFalse(info["matches_reference"])
+
+
 if __name__ == "__main__":
     unittest.main()

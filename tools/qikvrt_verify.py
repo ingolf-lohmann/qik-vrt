@@ -474,13 +474,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--control", action="store_true", help="megast-full: test a one-byte change in an isolated copy")
     args = ap.parse_args(argv)
     if args.mode == "megast-full":
-        from tools.qikvrt_megast import boot
+        from tools.qikvrt_megast import boot, QualificationIncomplete
         if args.tos is None or not args.outdir:
             ap.error("megast-full requires --tos and --outdir")
         try:
             result = boot(args.tos, pathlib.Path(args.outdir), control=args.control)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as err:
+        except QualificationIncomplete as err:
+            # Absent pinned toolchain or resource: INCOMPLETE, never a false PASS or FAIL.
             print(f"megast-full INCOMPLETE: {err}", file=sys.stderr)
+            return 2
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as err:
+            # A reached-but-failed build/boot (e.g. reference-hash or seed mismatch): FAIL.
+            print(f"megast-full FAIL: {err}", file=sys.stderr)
             return 1
         print(json.dumps({key: result[key] for key in
                          ("case", "guest_seed", "python_seed", "binary", "matches_reference")}))

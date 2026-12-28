@@ -38,9 +38,86 @@ HATARI = (
 ).split()
 SHOTS = {360: "boot", 1020: "seed", 2100: "desktop"}
 
+# Enforced toolchain pin. A documented pin is not a pin: the build verifies the
+# actual compiler version and refuses reproducible qualification on any deviation.
+PINNED_CC = PREFIX + "gcc-14"
+PINNED_CC_MAJOR = 14
+REFERENCE_PRG_SHA256 = "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195"
+
+
+class QualificationIncomplete(RuntimeError):
+    """A required toolchain/resource is absent: INCOMPLETE, never a false PASS or FAIL."""
+
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _gcc_major(name: str) -> str | None:
+    try:
+        result = subprocess.run([name, "-dumpversion"], capture_output=True,
+                                text=True, timeout=20)
+    except OSError:
+        return None
+    return result.stdout.strip().split(".")[0] if result.returncode == 0 else None
+
+
+def select_compiler() -> str:
+    """Return the pinned m68k gcc 14 only. The actual -dumpversion is checked; any other
+    version (e.g. a host default gcc 13) raises QualificationIncomplete so qualification
+    cannot proceed on a non-reference compiler."""
+    for name in (PINNED_CC, PREFIX + "gcc"):
+        if shutil.which(name) and _gcc_major(name) == str(PINNED_CC_MAJOR):
+            return name
+    raise QualificationIncomplete(
+        f"PINNED_COMPILER_UNAVAILABLE: {PINNED_CC} (gcc {PINNED_CC_MAJOR}) required; "
+        "reproducible qualification refused on a non-reference compiler")
+
+
+def _require_resources() -> None:
+    missing = [t for t in (HATARI[0], "mformat", "mmd", "mcopy", "mtype")
+               if not shutil.which(t)]
+    if missing:
+        raise QualificationIncomplete("MISSING_RESOURCE: " + ", ".join(missing))
+
+
+def build_reference_prg(root: Path = ROOT, *, control: bool = False,
+                        cc: str | None = None) -> bytes:
+    """Build QIKVRT.PRG from repository source with the pinned compiler, without a ROM or
+    emulator. The reference build must equal REFERENCE_PRG_SHA256 (checked by the caller)."""
+    cc = cc or select_compiler()
+    inputs = {path: (root / path).read_bytes() for path in (C_SOURCE, START, SCRIPT)}
+    if control:
+        if inputs[C_SOURCE].count(ROOT_NAME.encode()) != 1:
+            raise ValueError("Cannot isolate the control input")
+        inputs[C_SOURCE] = inputs[C_SOURCE].replace(
+            ROOT_NAME.encode(), (ROOT_NAME[:-1] + "X").encode())
+    with tempfile.TemporaryDirectory(prefix="qikvrt-prg-") as tmp:
+        work = Path(tmp)
+        env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp, LC_ALL="C", TZ="UTC",
+                   SOURCE_DATE_EPOCH="1780185600")
+
+        def run(*cmd: str) -> subprocess.CompletedProcess:
+            result = subprocess.run(cmd, cwd=work, env=env, capture_output=True, timeout=60)
+            if result.returncode:
+                raise RuntimeError(f"{cmd[0]} returned {result.returncode}: "
+                                   + result.stderr.decode(errors="replace")[-800:])
+            return result
+
+        for name, data in inputs.items():
+            (work / Path(name).name).write_bytes(data)
+        run(cc, "-m68000", "-mpcrel", "-std=c90", "-ffreestanding", "-fno-builtin",
+            "-fno-stack-protector", "-fno-pie", "-Os", "-c", Path(C_SOURCE).name,
+            "-o", "witness.o")
+        run(PREFIX + "as", "-m68000", "-o", "start.o", Path(START).name)
+        relocations = run(PREFIX + "objdump", "-r", "start.o", "witness.o").stdout
+        if set(re.findall(rb"\bR_68K_\w+", relocations)) != {b"R_68K_PC16"}:
+            raise ValueError("TOS payload must use PC-relative references only")
+        run(PREFIX + "ld", "-T", Path(SCRIPT).name, "-o", "guest.elf", "start.o", "witness.o")
+        run(PREFIX + "objcopy", "-O", "binary", "-j", ".text", "guest.elf", "guest.bin")
+        payload = (work / "guest.bin").read_bytes()
+        header = struct.pack(">H6IH", 0x601A, len(payload), 0, 8192, 0, 0, 0, 1)
+        return header + payload
 
 
 def validate(console: str, trace: str, expected: int) -> dict:
@@ -80,6 +157,7 @@ def boot(rom: Path, destination: Path, *, root: Path = ROOT,
         raise ValueError("Expected etos192de.img from EmuTOS 1.4 (192 KiB, DE)")
     if destination.exists():
         raise FileExistsError(f"Choose an unused output path: {destination}")
+    _require_resources()
     inputs = {path: (root / path).read_bytes() for path in (C_SOURCE, START, SCRIPT)}
     lineage = ROOT_NAME
     if control:
@@ -90,8 +168,7 @@ def boot(rom: Path, destination: Path, *, root: Path = ROOT,
     expected = derive_seed(lineage)
     if control and expected == derive_seed(ROOT_NAME):
         raise ValueError("Control must differ from the reference")
-    cc = next((name for name in (PREFIX + "gcc", PREFIX + "gcc-14")
-               if shutil.which(name)), PREFIX + "gcc")
+    cc = select_compiler()
     with tempfile.TemporaryDirectory(prefix="qikvrt-st-") as tmp:
         work = Path(tmp)
         # Isolate all emulator and FAT settings from the user's default profile.
@@ -126,6 +203,9 @@ def boot(rom: Path, destination: Path, *, root: Path = ROOT,
         header = struct.pack(">H6IH", 0x601A, len(payload), 0, 8192, 0, 0, 0, 1)
         prg = work / "QIKVRT.PRG"
         prg.write_bytes(header + payload)
+        if not control and sha(header + payload) != REFERENCE_PRG_SHA256:
+            raise ValueError("PRG_REFERENCE_HASH_MISMATCH: built program does not match "
+                             "the pinned reference; qualification refused")
         os.utime(prg, (1780185600, 1780185600))
         run("mformat", "-f", "720", "-N", "0x51494B56", "-C", "-i", "QIKVRT.ST", "::")
         run("mmd", "-i", "QIKVRT.ST", "::AUTO")
