@@ -8,20 +8,25 @@
   },
   "schema": "qikvrt_megast_independent_repro_v1",
   "status": "EVIDENCE",
-  "note": "Independent full-system Mega ST reproduction by the Mirror node (not relying on the Owner's binaries): built the TOS program from repository source and booted EmuTOS 1.4 under Hatari headless.",
+  "note": "Independent full-system Mega ST reproduction by the Mirror node, built from repository source and booted under Hatari headless. Byte-for-byte reproduction of the Owner's QIKVRT.PRG achieved with the pinned m68k gcc 14.",
   "emulator": "Hatari v2.4.1 (Mirror side)",
   "owner_emulator": "Hatari 2.5.0",
   "rom_sha256": "168e90ddbdfb8312174b72106f6431cfeb0f52c36e8d51d7647515fe3bdad447",
   "reference": {
     "guest_seed": 18,
-    "matches_reference": true
+    "matches_reference": true,
+    "prg_sha256": "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195"
   },
   "control": {
     "guest_seed": 22,
     "matches_reference": false
   },
-  "prg_sha256_mirror": "040997afe76e55d015786e4a6fc446632b3f16eb32d9af8bf54b0b2264d4ac81",
+  "prg_sha256_mirror": "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195",
   "prg_sha256_owner": "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195",
-  "byte_identity": "NOT byte-identical across toolchains: Mirror m68k gcc 13 vs Owner gcc 14 -> different codegen. The 6-bit seed (18) and the build recipe reproduce exactly; the .prg bytes are reproducible per toolchain version, not across versions.",
-  "claim_boundary": "Reproduces the full-system result and recipe; the seed is a reproducibility value, not a proof of authorship/authenticity."
+  "byte_identity": "ACHIEVED: Mirror rebuild == Owner QIKVRT.PRG, bit for bit, with pinned gcc 14. Deterministic across repeated builds (ref1==ref2). My earlier gcc-13 divergence was a Mirror toolchain error, now corrected.",
+  "claim_boundary": "Reproduces the full-system result and recipe; the seed is a reproducibility value, not a proof of authorship/authenticity.",
+  "compiler_pinned": "m68k-linux-gnu-gcc 14.2.0 (REQUIRED for byte identity)",
+  "correction": "Supersedes the prior claim 'NOT byte-identical across toolchains'. Byte identity holds; it requires the pinned compiler version (gcc 14), not merely the same gcc major family.",
+  "recipe_finding": "tools/qikvrt_megast.py selects (PREFIX+'gcc', PREFIX+'gcc-14') first-match; plain gcc wins when present, so cross-system byte identity depends on the host's default gcc. Pinning gcc-14 first would make byte identity reproducible across systems. OFFERED to the Owner as a one-line reviewer finding; not applied unilaterally (author != reviewer).",
+  "effectiveness": "Node a (active working Mega ST carrier) is effective now, independent of the governance merge of #1035."
 }
