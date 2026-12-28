@@ -48,9 +48,23 @@ wenn man das sieht wie ein Transistor. Und das genau ist der Metatransistor.“
 
 ## Zeichnung des Owners
 
-Sprachnachricht von 13:22 Uhr (17 s, SHA-256 `428ae1e0d49563fbf2001f304ce9871507485057e3d6b98381b6b8111a4967a9`),
-maschinell transkribiert: „Hokus pokus, wirkt. Quod erat demonstrandum. Ingolf Lohmann,
-Product Owner.“ Das Wort „wirkt“ ist die unsicherste Stelle der Abschrift. Die Sitzung gab
-diese Abschrift wieder und las sie als Unterschrift unter die Terminologie; der Owner
-antwortete darauf um 13:41 Uhr schriftlich: „Ja“. Die Aufnahme selbst liegt nicht im
-Repository.
+Vom Owner um 13:41 Uhr angewiesen: die Aufnahme ins Repository legen, an die Terminologie
+anschließen und die Zweideutigkeit über die Phonetik erkennen.
+
+- Aufnahme: `communication/claude/2026-12-28T1322-zeichnung-ingolf-lohmann.m4a`, 13:22 Uhr,
+  17 s, 195349 Bytes, SHA-256
+  `428ae1e0d49563fbf2001f304ce9871507485057e3d6b98381b6b8111a4967a9`.
+- Abschrift, maschinell (faster-whisper `medium`, Sprache `de`, ohne Vorgabetext): „Hokus
+  pokus, wirkt. Quod erat demonstrandum. Ingolf Lohmann, Product Owner.“ Status `ASR`,
+  nicht `VERBATIM_VERIFIED`. Unsicherste Stelle ist „wirkt“ (Wortwahrscheinlichkeit 0,54).
+  Auf die Wiedergabe antwortete der Owner schriftlich: „Ja“.
+- Zweideutigkeit (Lesart dieser Sitzung; der Owner hat benannt, dass es eine phonetische
+  Zweideutigkeit gibt, ihren Wortlaut aber nicht bestätigt): Gesprochen fällt „wirkt“ mit
+  „VRT“ zusammen, dem zweiten Teil des Namens QIK-VRT. Die Stelle lässt sich als Verb
+  hören („es wirkt“) und als Name („QIK-VRT“). Die Abschrift kann das nicht entscheiden
+  und muss es nicht: Beide Hörweisen gelten zugleich. Als Verb ist es die dritte Bedingung
+  des Metatransistors, die belegte Wirkung.
+- Die Sprachnachricht von 11:23 Uhr, aus der die Abschrift oben stammt, liegt nicht im
+  Repository. Gebunden ist ihr SHA-256
+  `cb06fdae5b140a90095d3ce66c692076959db047d76fb10d3b0cb8f9f59f6eb5`
+  (109 s; faster-whisper `medium`, Sprache `de`, mit Vorgabetext aus Projektbegriffen).
