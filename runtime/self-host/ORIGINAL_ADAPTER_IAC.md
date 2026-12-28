@@ -63,8 +63,10 @@ stays as narrow as it is.
 **`linux-host-mtls` is answered by effect.** After admission the adapter hands the
 five scoped bindings to the protected `qikvrt-production` environment. The job
 "Original Linux host identity and admitted deployment via mutual TLS REST" of
-`qikvrt_ci.yml` authenticates with exactly these bindings and is green only then.
-The Mega-ST executor reads that job (`delivery` in
+`qikvrt_ci.yml` authenticates with exactly these bindings. The job is also green
+on `HOLD_PROTECTED_INPUT_DELIVERY`, without any host contact, so only its step
+"Authenticated original host identity receipt verified" proves the handover.
+The Mega-ST executor reads that step (`delivery` in
 `state/autonomy/EXECUTION_CAPABILITIES_V1.json`) and takes it as the holder's
 answer. No second message and no wider permission is needed.
 

@@ -47,6 +47,8 @@ Seit dem Audit vom 27.12.2026 legt der Executor die Ausgabe von `project` dort a
 `refs/qikvrt/megast-executor/projection`, Datei `state.json`, Schema `qikvrt_operative_projection_v1`.
 
 - `inventory`: alle Verpflichtungen, Backlog und abgeleitete Fragen (`derived`) zusammen. `attempted` ist Teil von `open`.
+- `fulfilled`: wer erfüllt hat. `executor_effects` sind selbst ausgeführte Wirkungen nach außen; `executor_readings` und
+  `executor_questions` sind nur Rücklesungen und beantwortete Fragen; `by_commit` hat ein Autor als erledigt eingetragen.
 - `decision`: letzte geänderte Entscheidung der Zulassung (`work`, `reason`, `run_id`). `waiting[].not_before`: frühester
   neuer Versuch. `open`: was fehlt, samt Schleifen und nötigen menschlichen Eingriffen.
 - **Gültigkeit:** Die Angaben gelten für `control.commit` und `source_head`. Weicht der aktuelle Steuer-Ref ab, heißt der

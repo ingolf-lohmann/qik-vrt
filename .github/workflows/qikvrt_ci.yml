@@ -1901,6 +1901,19 @@ jobs:
             ${{ runner.temp }}/host-start.json
           if-no-files-found: error
           retention-days: 30
+      # The job is also green on a named HOLD without any host contact. Only this step proves the
+      # handover; the executor reads it by name (`verified_step` of the linux-host-mtls holder).
+      - name: Authenticated original host identity receipt verified
+        if: success() && steps.host.outputs.hold == ''
+        env:
+          EXPECTED_HEAD: ${{ needs.container.outputs.head }}
+        run: |
+          python3 -B - <<'PYVERIFIEDHOST'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ['RUNNER_TEMP'])/'host-identity.json').read_bytes())
+          assert r['host_identity_verified'] is True and r['source_head']==os.environ['EXPECTED_HEAD']
+          PYVERIFIEDHOST
 
   container_public_readback:
     name: Independent exact-domain TLS and terminal acceptance

@@ -557,7 +557,11 @@ class RecursiveBindingRecovery(unittest.TestCase):
         it = next(i for i in M.all_items() if i["id"] == "Q:linux-host-mtls:original-linux-user-session")
         delivery = it["runner_args"]["delivery"]
         self.assertIn(f"name: {delivery['job']}\n", (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        self.assertIn(f"- name: {delivery['verified_step']}\n        if: success() && steps.host.outputs.hold == ''\n",
+                      (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        # "hold": green without host contact, booked as delivered in epoch 78 on 28.12.2026
         for conclusions, state in ((["success"], "DONE"), (["failure", "success"], "ATTEMPTED"),
+                                   (["hold"], "ATTEMPTED"), (["hold", "success"], "ATTEMPTED"), (["no steps"], "ATTEMPTED"),
                                    (["skipped", "success"], "DONE"), (["skipped"], "ATTEMPTED"), ([], "ATTEMPTED")):
             def get(path):
                 path = path.removeprefix("repos/o/r/")
@@ -565,8 +569,11 @@ class RecursiveBindingRecovery(unittest.TestCase):
                     self.assertIn("branch=main&status=completed", path)
                     return {"workflow_runs": [{"id": n, "head_sha": "h"} for n in range(len(conclusions))]}
                 if path.startswith("actions/runs/"):
-                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"},
-                                     {"id": 1, "name": delivery["job"], "conclusion": conclusions[int(path.split("/")[2])]}]}
+                    c = conclusions[int(path.split("/")[2])]
+                    job = {"id": 1, "name": delivery["job"], "conclusion": "success" if c in ("hold", "no steps") else c}
+                    if c != "no steps":
+                        job["steps"] = [{"name": delivery["verified_step"], "conclusion": "skipped" if c == "hold" else c}]
+                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"}, job]}
                 return []
             out = M.backlog.handle_peer_binding_readback(it, {"repository": "o/r", "api": get})
             self.assertEqual(out["state"], state, conclusions)
@@ -1203,6 +1210,19 @@ class PublishedProjection(unittest.TestCase):
         self.assertGreater(count["derived"], 0)
         self.assertEqual(count["done"] + count["open"], count["total"])
         self.assertEqual(self.seen({question["id"]: dict(receipt, item_digest="old")})["inventory"]["attempted"], 0)
+
+    def test_readings_and_commits_never_count_as_effects(self):
+        items = M.all_items()
+        question = next(i for i in items if i["id"].startswith("Q:"))
+        reading = next(i for i in items if i.get("runner_handler") and i["status"] != "done" and not i["id"].startswith("Q:"))
+        receipts = {i["id"]: {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": i["id"], "state": "DONE", "attempts": 1,
+                              "item_digest": M.backlog.item_digest(i), "observed_at": "2026-12-28T00:00:00Z"}
+                    for i in (question, reading)}
+        seen = self.seen(receipts)
+        self.assertEqual({k: seen["fulfilled"][k] for k in ("executor_effects", "executor_questions", "executor_readings")},
+                         {"executor_effects": 0, "executor_questions": 1, "executor_readings": 1})
+        self.assertEqual(sum(seen["fulfilled"].values()), seen["inventory"]["done"])
+        self.assertLessEqual(M.EFFECT_HANDLERS, set(M.backlog.HANDLERS))
 
     def test_it_is_written_once_per_change_and_only_to_its_own_ref(self):
         out = Memory()
