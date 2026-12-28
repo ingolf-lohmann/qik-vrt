@@ -655,12 +655,19 @@ else:raise RuntimeError('unexpected fixture operation')
             return result, calls, output
 
     def test_missing_job_inputs_have_durable_diagnostics_before_any_host_call(self):
+        # Owner 28.12.2026: no red CI. Nothing delivered = host not provisioned: a green named HOLD.
+        # A partial delivery is broken and stays red. Neither contacts a host or deploys.
         for variant, missing in (('credential', 1), ('all-credentials', 5)):
             with self.subTest(variant=variant):
                 result, calls, output = self.run_workflow(variant=variant, enabled='true', published='success')
-                self.assertNotEqual(result.returncode, 0)
+                if missing == 5:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(output, 'hold=HOLD_PROTECTED_INPUT_DELIVERY\n')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(output, '')
                 self.assertEqual(calls, [])
-                self.assertEqual(output, '')
+                self.assertNotIn('deployed=true', output)
                 receipt = self.last_material_receipt
                 self.assertIsNotNone(receipt)
                 self.assertEqual(receipt['state'], 'HOLD_PROTECTED_INPUT_DELIVERY')
