@@ -93,6 +93,8 @@ def fold(ledger: Mapping[str, Any], states: Sequence[tuple[str, Mapping[str, Any
             before = unit.get("recovered_from_epoch")
             claims[str(epoch)] = {"commit": commit, "holder": state["holder"], "main_head": unit["main_head"],
                                   "items": unit["items"], "recovered_from_epoch": before}
+            if state.get("discovery_required"):
+                claims[str(epoch)]["discovery_required"] = True
             for name, digest in unit["items"].items():
                 entry = obligations.setdefault(f"{name}@{digest}", {
                     "item_id": name, "state": "OPEN", "epochs": [], "interrupted_epochs": [], "fulfilled_epoch": None})
@@ -102,6 +104,12 @@ def fold(ledger: Mapping[str, Any], states: Sequence[tuple[str, Mapping[str, Any
                 if before is not None and before in entry["epochs"]:
                     entry["interrupted_epochs"].append(before)
         else:
+            claim = claims.get(str(epoch), {})
+            if claim.get("discovery_required") or state.get("discovery_required"):
+                if not megast.verify_discovery(state, claim.get("commit"), claim.get("main_head")):
+                    violations.append({"commit": commit, "kind": "INVALID_COMPLETION_DISCOVERY", "epoch": epoch})
+                elif state.get("discovery"):
+                    claim["discovery_digest"] = state["discovery_digest"]
             if epoch < book["epoch"]:
                 violations.append({"commit": commit, "kind": "EPOCH_WENT_BACK", "epoch": epoch})
             for name, receipt in state["receipts"].items():
@@ -195,6 +203,32 @@ def rehearse(control: Any, book: Mapping[str, Any], entry: Mapping[str, Any]) ->
     return {"verdict": verdict, "root_event": root, "gates": gates, "epochs": entry["epochs"]}
 
 
+def replay_discovery(control, commit, state):
+    """Read the actual predecessor and recompute the frontier without today's catalog."""
+    parents = control.parents(commit)
+    if len(parents) != 1:
+        return False
+    ref = parents[0]
+    claim = control.load(ref)
+    try:
+        scan = state["discovery"]
+        items, nodes, bindings = state["discovery_inputs"]
+        if (claim["phase"] != "CLAIMED" or claim["epoch"] != state["epoch"]
+                or not megast.verify_discovery(state, ref, claim["unit"]["main_head"])
+                or claim.get("discovery_catalog", scan["catalog"]) != scan["catalog"]):
+            return False
+        for name in scan["causes"]:
+            r = state["receipts"][name]
+            if (r["observed_at"] != scan["observed_at"] or r["item_digest"] != claim["unit"]["items"][name]
+                    or r["run_id"] != claim["holder"]["run_id"] or not fulfilled(r)):
+                return False
+        return scan == megast.discover_after_release(
+            items, claim["receipts"], state["receipts"], megast.parse_time(scan["observed_at"]),
+            ref, claim["unit"]["main_head"], state["epoch"], nodes=nodes, bindings=bindings)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
 def manage(control: Any, ledger: Any, current: Mapping[str, str], rehearsals: Sequence[str] = ()) -> dict[str, Any]:
     before = ledger.head()
     book = empty() if before is None else ledger.load(before)
@@ -202,6 +236,12 @@ def manage(control: Any, ledger: Any, current: Mapping[str, str], rehearsals: Se
         raise megast.Hold("EMP_LEDGER_INVALID")
     states = history(control, book["through"])
     following = fold(rejudge(control, book), states)
+    for commit, state in states:
+        if state.get("discovery"):
+            if not replay_discovery(control, commit, state):
+                following["violations"].append({"commit": commit, "kind": "DISCOVERY_REPLAY_FAILED"})
+            else:
+                following["claims"][str(state["epoch"])]["discovery_replayed_at"] = commit
     # An edited obligation is a new one; what was open of the old version is superseded, not lost.
     alive = {f"{name}@{digest}" for name, digest in current.items()}
     for key, entry in following["obligations"].items():
