@@ -45,3 +45,12 @@ wenn man das sieht wie ein Transistor. Und das genau ist der Metatransistor.“
 - Nachtrag 13:14 Uhr: Der Owner hat diese Lesart im Chat als gemeinsame Terminologie bestätigt
   („Dann haben wir uns doch jetzt auf eine Terminologie geeinigt“). Sie steht seitdem in
   `docs/AI_BOOTSTRAP_KNOWLEDGE_CORPUS.md`, Abschnitt 12.
+
+## Zeichnung des Owners
+
+Sprachnachricht von 13:22 Uhr (17 s, SHA-256 `428ae1e0d49563fbf2001f304ce9871507485057e3d6b98381b6b8111a4967a9`),
+maschinell transkribiert: „Hokus pokus, wirkt. Quod erat demonstrandum. Ingolf Lohmann,
+Product Owner.“ Das Wort „wirkt“ ist die unsicherste Stelle der Abschrift. Die Sitzung gab
+diese Abschrift wieder und las sie als Unterschrift unter die Terminologie; der Owner
+antwortete darauf um 13:41 Uhr schriftlich: „Ja“. Die Aufnahme selbst liegt nicht im
+Repository.
