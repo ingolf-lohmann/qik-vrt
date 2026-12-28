@@ -6,43 +6,6 @@
  "queries": [
   {
    "schema": "qikvrt_capability_query_v1",
-   "id": "Q:github-release-publication:codex",
-   "binding": "github-release-publication",
-   "establishes": "needs_release_publisher",
-   "operation": "replace the description of the published GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt by a reference to release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md, with the node's own, already authorized identity; tag, commit and files stay unchanged",
-   "peer": "codex",
-   "channel": "communication/codex",
-   "reply": {
-    "where": "a branch under communication/codex/ carrying capability-replies/github-release-publication.json",
-    "schema": "qikvrt_capability_reply_v1",
-    "fields": [
-     "schema",
-     "binding",
-     "peer",
-     "query_sha256",
-     "holds",
-     "can_execute_in_place",
-     "evidence"
-    ]
-   },
-   "reply_comment": {
-    "where": "a fenced json block in a comment on issue #765",
-    "author_user_id": 371222110,
-    "via_app": "chatgpt-codex-connector"
-   },
-   "forbidden": [
-    "credential values",
-    "copying the binding to another node"
-   ],
-   "query_sha256": "644215a05490eb004ab6975d56df660f7b1a18c6f6812220acecc72d99801463",
-   "comment_channel": {
-    "issue": 765,
-    "user_id": 371222110,
-    "app": "chatgpt-codex-connector"
-   }
-  },
-  {
-   "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-dns-api-key:codex",
    "binding": "ionos-dns-api-key",
    "establishes": "needs_dns_provider_write",
@@ -77,6 +40,33 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-dns-api-key:original-linux-user-session",
+   "binding": "ionos-dns-api-key",
+   "establishes": "needs_dns_provider_write",
+   "operation": "IONOS DNS readback of the raumzeitterminal.de zone (write stays gated on an authenticated origin)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-dns-api-key.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "28412936886c4bf2024a06acde0ecbbfb63d25d64f3432758b0994922530ac01"
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -191,6 +181,33 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:linux-host-mtls:original-linux-user-session",
+   "binding": "linux-host-mtls",
+   "establishes": "needs_host",
+   "operation": "authenticated host channel to the origin (QIKVRT_LINUX_HOST_* binding)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/linux-host-mtls.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "b0aa2a2837cd59ca28469c1dad57c065ba0fa9d55f2d1bde14fd560fa5a31e1f"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:openai-site-project:codex",
    "binding": "openai-site-project",
    "establishes": "needs_site_provider_access",
@@ -228,6 +245,51 @@
   }
  ],
  "operations": [
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "R3.C",
+   "binding": "onedrive-recovery-archive",
+   "peer": "codex",
+   "operation": "Read the existing authenticated OneDrive S1 checkpoint QIKVRT_S1_DURABLE_CHECKPOINT_94b1638e_READBACK.json by its private approved locator and verify its original bytes, archive/inner ZIP/sealed.tar/MANIFEST.json chain, exact package file hashes and separate bootstrap pin; return the non-secret result pins and evidence of independent durable readback. The existing recovery task consumes the checkpoint in place; no production mutation, no new infrastructure, no credential values, no private locator in this reply.",
+   "result_fields": [
+    "archive_sha256",
+    "manifest_sha256",
+    "files_verified",
+    "mismatches",
+    "bootstrap_sha256",
+    "checkpoint_receipt_sha256",
+    "checkpoint_readback_verified"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "expected_result": {
+    "archive_sha256": "5027f71fdc9190b39b6431d84577d7ce6439f62dfdf5f333e0a3a9e2ed46209c",
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "files_verified": 253,
+    "mismatches": 0,
+    "bootstrap_sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+    "checkpoint_receipt_sha256": "228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f",
+    "checkpoint_readback_verified": true
+   },
+   "query_sha256": "808bb60ecfb07893208f0b56a035006e37a6f29dd402bc0170e76708c9a71356"
+  },
   {
    "schema": "qikvrt_peer_operation_request_v1",
    "id": "S1",

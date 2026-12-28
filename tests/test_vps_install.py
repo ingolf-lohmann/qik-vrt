@@ -26,6 +26,12 @@ class VpsInstallTests(unittest.TestCase):
         for image in ("NODE_IMAGE", "PYTHON_IMAGE", "EDGE_IMAGE"):
             self.assertRegex(self.value(image), r"@sha256:[0-9a-f]{64}$")
 
+    def test_the_executor_waits_for_exactly_this_package_on_the_domain(self):
+        item = next(i for i in json.loads((ROOT / "docs/QIKVRT_BACKLOG.json").read_text())["items"] if i["id"] == "V1")
+        self.assertEqual(item["runner_args"]["manifest_sha256"], self.value("MANIFEST_SHA256"))
+        self.assertEqual(item["runner_args"]["source_head"], self.value("SOURCE_HEAD"))
+        self.assertIn('"$DOMAIN, www.$DOMAIN {"'.strip('"'), self.text)
+
     def test_shell_syntax(self):
         subprocess.run(["sh", "-n", str(SCRIPT)], check=True)
 

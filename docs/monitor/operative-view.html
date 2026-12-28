@@ -147,8 +147,7 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
     add(box, "p", "Startet mit dem nächsten Lauf des Systems.");
   } else {
     add(box, "strong", known(STATE, seen.open.state));
-    var timed = seen.waiting.filter(function (w) { return w.not_before; });
-    if (timed.length) add(box, "p", "Frühester nächster Versuch: " + when(timed[0].not_before) + ".");
+    if (seen.waiting.length) add(box, "p", seen.waiting.length + " Aufgaben warten auf eine geänderte Voraussetzung.");
   }
   var all = Object.keys(seen.items), done = all.filter(function (id) { return seen.items[id].status === "done"; });
   add(box, "p", done.length + " von " + all.length + " Aufgaben sind erledigt.", "soft");
@@ -156,9 +155,7 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
   section("Jetzt ausführbar", "In dieser Reihenfolge, festgelegt vom System.", seen.ready, function (li, entry, id) {
     add(li, "div", "Alle Voraussetzungen sind erfüllt.", "go"); last(li, id);
   }, true);
-  section("Wartet auf den nächsten Versuch", "Nach jedem erfolglosen Versuch verdoppelt sich die Wartezeit, höchstens auf eine Woche. Danach startet der nächste Lauf des Systems.", seen.waiting, function (li, entry, id) {
-    if (entry.not_before) add(li, "div", "Frühestens " + when(entry.not_before), "wait");
-    if (entry.clock_only) add(li, "div", "Startet nur, wenn die Uhr des Repositorys auslöst.", "wait");
+  section("Wartet auf eine Änderung", "Der letzte Versuch blieb ohne Erfolg. Ein neuer startet erst, wenn sich die Voraussetzung nachweislich geändert hat, nicht nach Zeit.", seen.waiting, function (li, entry, id) {
     last(li, id);
   }, true);
   section("Dafür fehlt noch etwas", null, seen.open.obligations, function (li, entry) {
