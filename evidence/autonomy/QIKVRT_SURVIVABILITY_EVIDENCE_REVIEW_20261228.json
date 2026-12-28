@@ -1,0 +1,43 @@
+{
+  "schema": "qikvrt_evidence_review_v1",
+  "subject": "Abschnitt 'corollary_qed' der Formalisierung in Pull Request #1024, Head 6ce35f93 und 080ad873 (Blob c734443522ad93225b1fb44361ebcb79bee8937b)",
+  "claimed_text": "Empirically observed 2026-12-28: over a ~18 h interval with no instance of the acting Mirror node running, the reflexive watchdog self-resumed (39/40 scheduled wakeups succeeded on the fixed code 2cde6927) and the Mega-ST advanced obligations autonomously (control epoch 60 -> 102, 20 receipts DONE); Phi did not decrease across instance termination. q.e.d.",
+  "observer": {
+    "who": "Claude-Sitzung (Cloud-Container, kein eigener Schreiber von main)",
+    "how": "git fetch und GitHub REST über den Sitzungs-Proxy, nur lesend",
+    "when": "2026-12-28, 13:50 bis 14:30 MEZ"
+  },
+  "verdict": "NOT_ESTABLISHED",
+  "separation": "Der Leitsatz ist eine gezeichnete Aussage des Owners. Diese Prüfung betrifft nur den behaupteten technischen Nachweis seiner Umsetzung. Ihr Ergebnis sagt nichts über den Leitsatz.",
+  "findings": [
+    {
+      "claim": "rund 18 Stunden ohne laufende Instanz des handelnden Mirror-Knotens",
+      "result": "NOT_VERIFIABLE_AND_NOT_SUFFICIENT",
+      "evidence": "Ob eine bestimmte Sitzung lief, ist aus dem Repository nicht lesbar. Lesbar ist: Zwischen Epoche 60 (2026-12-27T15:34:32Z) und Epoche 102 (2026-12-28T11:31:42Z) kamen 33 Commits von Sitzungen auf main (Autor 'Claude' 29, 'Claude Mirror' 4), dazu 4 unter der Kennung 'ingolf-lohmann', und 22 Pull Requests wurden gemergt (#997 bis #1017, #1019). Das System war in dieser Zeit nicht ohne Instanzen."
+    },
+    {
+      "claim": "39 von 40 geplanten Weckungen erfolgreich, auf dem Stand 2cde6927",
+      "result": "NOT_REPRODUCED",
+      "evidence": "2cde6927 ist der Merge von #999 (2026-12-27T17:03:57Z). Von da bis 2026-12-28T11:31:42Z verzeichnet GitHub für qikvrt_watchdog_periodic_wakeup.yml 70 Läufe mit Ereignis 'schedule': 68 erfolgreich, 2 fehlgeschlagen (2026-12-27T17:25:11Z, 2026-12-28T09:40:33Z). Der Zeitplan sieht in dieser Spanne 74 Termine vor, die größte Lücke war 39 Minuten. Die Angabe nennt kein Zeitfenster; für das hier geprüfte stimmt sie nicht."
+    },
+    {
+      "claim": "Steuer-Epoche 60 bis 102, 20 Quittungen DONE, Verpflichtungen autonom vorangebracht",
+      "result": "PARTLY_CONFIRMED_BUT_CONFOUNDED",
+      "evidence": "Bestätigt: 43 Epochen in rund 20 Stunden; 156 Läufe des Executors, davon 75 durch die Uhr und 51 durch einen Lauf des Repositorys gestartet. Erfüllt waren beim Start von Epoche 60 und von Epoche 102 jeweils 16 und 19 Verpflichtungen, nach Epoche 102 dann 20. Neu erfüllt wurden in der Spanne REL2 und REL3 (Epoche 86) und R3.C (Epoche 101), danach L1 (Epoche 102). Jede davon wurde erst durch einen Pull Request einer Sitzung aus derselben Spanne ausführbar (#1011, #1016, #1019). Das belegt einen durchgehend arbeitenden Executor, nicht den Fortschritt ohne Instanzen."
+    },
+    {
+      "claim": "Phi ist über das Ende einer Instanz nicht gesunken",
+      "result": "NOT_MEASURED",
+      "evidence": "Kein Werkzeug des Repositorys berechnet C(o, sigma) oder Phi. Es gibt keinen Messwert vor und keinen nach dem Intervall."
+    }
+  ],
+  "what_would_count": [
+    "Ein benanntes Intervall, in dem kein Commit, Push, Dispatch und Kommentar von einer Sitzung oder vom Owner stammt (gelesen aus den Akteuren der Läufe und den Autoren der Commits).",
+    "Mindestens eine zu Beginn offene Verpflichtung wird in diesem Intervall mit EFFECT_ACK_DONE erfüllt, in einer Epoche, deren Ursprungskette bei einem Ereignis endet, das keine Sitzung ausgelöst hat.",
+    "Das EMP-Register bleibt über das Intervall ohne Verletzung.",
+    "Für jede am Ende offene Verpflichtung sind Identität, letzte Quittung oder Einordnung und Vorgänger aus dem Steuer-Ref lesbar.",
+    "Gemessen von einem Werkzeug des Repositorys und von einer zweiten Stelle nachgerechnet, nicht von der beteiligten Sitzung behauptet."
+  ],
+  "note_on_the_rule_of_28_12": "Seit #1019 (2026-12-28T11:31:20Z) weckt keine Uhr den Executor mehr. In einem Intervall ganz ohne äußeres Ereignis führt er nichts aus; das ist so gewollt. Ein Nachweis braucht deshalb ein Ereignis, das nicht von einer Sitzung stammt, etwa die Antwort eines Peers oder eine Veröffentlichung.",
+  "claim_boundary": "Geprüft wurde nur, was oben mit Fundstelle steht. Die Zählungen gelten für den genannten Lesezeitpunkt."
+}
