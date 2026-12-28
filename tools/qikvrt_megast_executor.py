@@ -252,7 +252,7 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
 # These causes mean that nothing was observed. No unchanged premise can hold such an obligation back.
 UNOBSERVED = frozenset({"HANDLER_FAULT", "HANDLER_TIMEOUT", "EXECUTION_INTERRUPTED", "EFFECT_PREPARED"})
 # What executes and judges. Another mechanism is another premise for every unfulfilled obligation.
-MECHANISM = sha256(b"\0".join(Path(f).read_bytes() for f in (__file__, backlog.__file__)))
+MECHANISM = sha256(b"\0".join(Path(f).read_bytes() for f in (__file__, backlog.__file__, backlog.candidate.__file__)))
 
 
 def due(receipt: Mapping[str, Any] | None, digest: str, *, woken: bool = False, mechanism: str | None = None) -> bool:
@@ -340,9 +340,19 @@ def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str
 # Read-only: has the premise of an unfulfilled receipt changed since? The handler still decides in the
 # machine and the verification after it; a probe admits a new attempt, never a result.
 PROBE_LIMIT = 45
+def _candidates_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has a candidate arrived, or has the disposition of a known one changed (its pull request merged or closed)?"""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix))}), PROBE_LIMIT)
+    before = receipt.get("findings") or {}
+    return (now["cause"], now["findings"]["candidates"]) != (receipt["cause"], before.get("candidates"))
+
+
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
     "peer_binding_readback": _peer_answered,
+    "source_candidate": _candidates_changed,
 }
 
 
@@ -937,7 +947,7 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
     if not identity["ok"]:
         raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
     items = {it["id"]: it for it in all_items(root)}
-    context = {"repository": plan["repository"], "api": public_api, "root": root}
+    context = {"repository": plan["repository"], "api": public_api, "root": root, "main_head": plan["main_head"]}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
         result["admission_program_sha256"] = sha256(program.read_bytes())
@@ -1087,7 +1097,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
     image = execution["image"]
     origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
     items = {it["id"]: it for it in all_items(root)}
-    context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
+    context = {"repository": plan["repository"], "api": public_api, "root": root,
+               "main_head": state["unit"]["main_head"], **(context or {})}
     executed = {r["item_id"]: r for r in execution["receipts"]}
     if len(executed) != len(execution["receipts"]) or not set(executed) <= set(state["unit"]["items"]):
         raise Hold("EXECUTION_RECEIPT_IDENTITY_MISMATCH")
@@ -1179,6 +1190,168 @@ def apply_release_description(control: Any, plan: Mapping[str, Any], state: Mapp
     receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
 
 
+# ------------------------------------------------------------ the admitted source writer
+
+candidate = backlog.candidate
+INTEGRITY_FILES = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
+CANDIDATE_TESTS = (("qikvrt_ci.yml", lambda branch, number: {"ref": branch}),
+                   ("qikvrt_requested_review_executor.yml", lambda branch, number: {"ref": "main", "inputs": {"pr": str(number)}}))
+_GENERATE = ("import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom tools import qikvrt_integrity as i\n"
+             "raise SystemExit(0 if getattr(i, sys.argv[3])(pathlib.Path(sys.argv[2])).ok else 1)")
+
+
+def candidate_tree(root: Path, base: str, contents: Mapping[str, bytes | None],
+                   modes: Mapping[str, str]) -> tuple[dict[str, bytes], str]:
+    """The generated integrity files and the tree of `base` with `contents`, from a throw-away work tree.
+
+    The candidate's bytes are written and hashed, never run: the integrity tool is the one of the
+    checkout (`root`), which tools/qikvrt_source_candidate.py does not let a candidate touch."""
+    def git(*arguments: str, at: Path = root) -> str:
+        done = subprocess.run(["git", "-C", str(at), *arguments], capture_output=True, text=True, timeout=300)
+        if done.returncode:
+            raise RuntimeError(f"git {arguments[0]}: {(done.stderr or done.stdout).strip()[-200:]}")
+        return done.stdout.strip()
+
+    if git("rev-parse", "HEAD") != base:
+        raise RuntimeError("CHECKOUT_IS_NOT_THE_PREPARED_BASE")
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder) / "tree"
+        git("worktree", "add", "--detach", str(tree), base)
+        try:
+            inside_tree = tree.resolve()
+            for path, data in contents.items():
+                target = tree / path
+                existing = target.parent
+                while not existing.exists():
+                    existing = existing.parent
+                if target.is_symlink() or not existing.resolve().is_relative_to(inside_tree):
+                    raise RuntimeError("PATH_LEAVES_THE_WORK_TREE " + path)
+                if data is None:
+                    target.unlink()
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                target.chmod(0o755 if modes.get(path) == "100755" else 0o644)
+            for action in ("generate", "generate", "verify"):
+                git("add", "-A", at=tree)
+                done = subprocess.run([sys.executable, "-I", "-B", "-c", _GENERATE, str(root), str(tree), action],
+                                      capture_output=True, text=True, timeout=300)
+                if done.returncode:
+                    raise RuntimeError(f"integrity {action}: {(done.stderr or done.stdout).strip()[-200:]}")
+            git("add", "-A", at=tree)
+            return {name: (tree / name).read_bytes() for name in INTEGRITY_FILES}, git("write-tree", at=tree)
+        finally:
+            subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(tree)], capture_output=True)
+
+
+def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping[str, Any],
+                           item: Mapping[str, Any], receipt: dict[str, Any], now: dt.datetime, *,
+                           build: Callable[..., tuple[dict[str, bytes], str]] | None = None) -> None:
+    """The candidate's own, narrow right to write source (Owner, 28.12.2026), used once and gone with the lease.
+
+    Bound to: the work item and the peer of the obligation, the exact comment and diff by digest, the
+    admitted paths, the exact head and tree of main, this epoch's lease. It creates one new branch
+    megast/candidate/<comment>-<digest> with one commit and opens its pull request. It never moves an
+    existing ref and never merges: tests, review gate and integration queue decide as for every pull
+    request. A branch that exists is only read, so an unclear attempt is never repeated."""
+    started = time.monotonic()
+    repository = plan["repository"]
+    prefix = f"repos/{repository}/"
+    get = lambda path: control.api.call("GET", path.removeprefix(prefix))
+    context = {"repository": repository, "api": get, "main_head": plan["main_head"]}
+    ready = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, context), ITEM_LIMIT)
+    prepared = (ready.get("findings") or {}).get("prepared") or {}
+    branch = str(prepared.get("branch") or "")
+    if ((ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"])
+            or not branch.startswith(candidate.BRANCH_PREFIX) or control.head() != plan["control"]):
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    applied: dict[str, Any] = {"operation": f"create refs/heads/{branch} and open its pull request", "epoch": plan["epoch"],
+                               "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "branch": branch,
+                               "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"]}
+    late = lambda: now + dt.timedelta(seconds=time.monotonic() - started) >= parse_time(state["lease_expires_at"]) - EFFECT_MARGIN
+    if prepared["kind"] == "integration":
+        comment = get(f"issues/comments/{int(prepared['comment'])}")
+        found = backlog.trusted_candidates([comment], item["runner_args"])
+        head, root_tree, tree = backlog._main_tree(context, get)
+        read = lambda sha: base64.b64decode(get(f"git/blobs/{sha}")["content"])
+        judged = candidate.qualify(found[0][1], tree, read, candidate.EFFECT_HANDLERS) if found else {"state": "REFUSED"}
+        if (not found or hashlib.sha256(found[0][1]).hexdigest() != prepared["patch_sha256"]
+                or candidate.text_sha256(comment["body"]) != prepared["body_sha256"]
+                or f"/issues/{int(item['runner_args']['issue'])}" not in comment.get("issue_url", "")
+                or (head, root_tree) != (prepared["base"], prepared["base_tree"])
+                or get("git/ref/heads/main")["object"]["sha"] != head
+                or judged["state"] != "QUALIFIED" or judged["files"] != prepared["files"]):
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            return
+        entry = candidate.readback_item(prepared["comment"], prepared["patch_sha256"], judged["files"])
+        contents = dict(judged["contents"])
+        contents[candidate.BACKLOG] = candidate.with_readback(
+            contents[candidate.BACKLOG] if contents.get(candidate.BACKLOG) is not None else read(tree[candidate.BACKLOG][1]), entry)
+        modes = {**{path: tree[path][0] for path in contents if path in tree}, **{f["path"]: f["mode"] for f in judged["files"]}}
+        generated, expected = (build or candidate_tree)(ROOT, head, contents, modes)
+        if late():
+            receipt["cause"] = "EFFECT_LEASE_MARGIN_INSUFFICIENT"
+            return
+        entries = []    # objects no ref points to yet: making them again changes nothing
+        for path, data in {**contents, **generated}.items():
+            blob = None if data is None else control.call(
+                "POST", "git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
+            if data is not None and blob != candidate.blob_id(data):
+                raise RuntimeError("BLOB_IS_NOT_THE_COMPUTED_ONE " + path)
+            entries.append({"path": path, "mode": modes.get(path, "100644"), "type": "blob", "sha": blob})
+        made = control.call("POST", "git/trees", {"base_tree": root_tree, "tree": entries})["sha"]
+        if made != expected:
+            receipt["cause"] = "EFFECT_TREE_MISMATCH"
+            return
+        message = (f"candidate(#{int(item['runner_args']['issue'])}): integrate repair candidate {int(prepared['comment'])}\n\n"
+                   f"Diff SHA-256 {prepared['patch_sha256']}, applied without tolerance on {head}.\n"
+                   f"Written by the Mega ST executor, epoch {plan['epoch']}, run {state['holder']['run_id']}. No session wrote this commit.\n")
+        commit = control.call("POST", "git/commits", {"message": message, "tree": made, "parents": [head]})["sha"]
+        if control.head() != plan["control"]:
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            return
+        applied.update(commit=commit, tree=made, base=head, readback=entry["id"])
+        receipt["applied"] = applied     # stored before the write: after an unclear answer only read
+        try:
+            control.api.call("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
+        except RuntimeError as exc:
+            applied["error"] = str(exc)[:200]
+        if get(f"git/ref/heads/{branch}")["object"]["sha"] != commit:
+            applied["confirmed"] = False
+            receipt["cause"] = "EFFECT_UNCONFIRMED"
+            return
+    else:
+        receipt["applied"] = applied
+    issue = int(item["runner_args"]["issue"])
+    body = (f"Gehört zu Arbeitsauftrag #{issue}. Vom Mega-ST-Executor übernommen, nicht von einer Sitzung.\n\n"
+            f"- **Kandidat:** https://github.com/{repository}/issues/{issue}#issuecomment-{int(prepared['comment'])}\n"
+            f"- **Diff:** SHA-256 `{prepared['patch_sha256']}`, ohne Toleranz angewendet\n"
+            f"- **Übernahme:** Epoche {plan['epoch']}, Lauf {state['holder']['run_id']}, Control `{plan['control']}`\n"
+            f"- **Nachlesen auf main:** Verpflichtung `CAND:{int(prepared['comment'])}` ist im Backlog eingetragen\n\n"
+            "Die Integritätsdateien sind neu erzeugt. Tests, Freigabetor und Integrationsschlange entscheiden wie bei jedem Pull Request.\n\n"
+            "Keine unabhängige Prüfung: Der Executor hat Herkunft, Prüfsummen, Pfade und Anwendbarkeit geprüft, nicht den Inhalt.\n")
+    try:
+        control.api.call("POST", "pulls", {"title": f"candidate(#{issue}): Reparaturkandidat {int(prepared['comment'])} übernehmen",
+                                           "head": branch, "base": "main", "body": body, "draft": False})
+    except RuntimeError as exc:
+        applied["pull_request_error"] = str(exc)[:200]
+    pulls = get(f"pulls?head={repository.split('/')[0]}:{branch}&state=open&per_page=5")
+    applied["confirmed"] = bool(pulls) and pulls[0]["head"]["sha"] == applied.get("commit", pulls[0]["head"]["sha"])
+    if applied["confirmed"]:
+        applied["pull_request"] = pulls[0]["number"]
+        for workflow, body_of in CANDIDATE_TESTS:   # a token push starts no workflow; the tests are started explicitly
+            try:
+                control.api.call("POST", f"actions/workflows/{workflow}/dispatches", body_of(branch, pulls[0]["number"]))
+            except RuntimeError as exc:
+                applied.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}"[:160])
+    receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+
+
+def source_candidate_attributed(receipt: Mapping[str, Any]) -> bool:
+    return (receipt.get("applied") or {}).get("confirmed") is True
+
+
 def release_description_attributed(receipt: Mapping[str, Any]) -> bool:
     applied = receipt.get("applied") or {}
     return (applied.get("confirmed") is True
@@ -1197,7 +1370,9 @@ class EffectAdapter(NamedTuple):
 
 
 EFFECT_ADAPTERS = {"release_description": EffectAdapter(
-    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed)}
+    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed),
+    "source_candidate": EffectAdapter(apply_source_candidate, "CANDIDATE_IN_FLIGHT", source_candidate_attributed)}
+assert tuple(EFFECT_ADAPTERS) == candidate.EFFECT_HANDLERS
 EFFECT_HANDLERS = frozenset(EFFECT_ADAPTERS)
 
 
