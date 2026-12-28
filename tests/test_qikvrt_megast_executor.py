@@ -251,6 +251,30 @@ class Lifecycle(unittest.TestCase):
             now += gap
         self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
 
+    def test_partial_progress_cannot_spend_global_failure_budget(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A"]), item("D", blocked_by=["B"])]
+        # Shared carrier had already exhausted the no-progress budget.
+        initial = self.control.store({"schema": M.SCHEMA, "epoch": 5, "phase": "OPEN",
+                                      "failures": M.MAX_DIRECT_SUCCESSORS, "receipts": {}}, None)
+        self.control.ref = initial
+        plan = self.claim(items=items)
+        verification = self.verification(plan)
+        del verification["results"]["A"]  # container interrupted; B has an independently verified receipt
+        verification["interrupted"] = {"commit": IMAGES[0], "reason": "INTERRUPTED"}
+        released = M.release(self.control, plan, verification, items, T0)
+        self.assertEqual(released["failures"], 0)
+        self.assertTrue(released["successor"])
+        state = self.control.load(released["control"])
+        self.assertEqual(state["receipts"]["B"]["state"], "DONE")
+        self.assertNotIn("A", state["receipts"])
+        self.assertEqual(state["execution_interruption"]["missing_receipts"], ["A"])
+        self.assertEqual(state["execution_interruption"]["received"], ["B"])
+        self.assertEqual(state["discovery"]["causes"]["B"]["enabled"], ["D"])
+        plan = self.claim(run=2, items=items)
+        self.assertEqual(set(plan["items"]), {"D"})     # A left no result: it follows alone, after all others
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        self.assertEqual(set(self.claim(run=3, items=items)["items"]), {"A"})
+
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
         M.release(self.control, plan, self.verification(plan), [item()], T0)
@@ -382,6 +406,14 @@ class DecisionAndVerification(unittest.TestCase):
         result = M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: digest)["results"]["E1"]
         self.assertEqual(result["state"] == "DONE", result["effect_ack"]["state"] == "EFFECT_ACK_DONE")
         return result["state"]
+
+    def test_foreign_or_duplicate_execution_receipts_stop_the_verification(self):
+        control, plan, execution = self.executed()
+        own = execution["receipts"][0]
+        for receipts in ([own, own], [own, dict(own, item_id="NOT_IN_THIS_UNIT")]):
+            with self.assertRaisesRegex(M.Hold, "EXECUTION_RECEIPT_IDENTITY_MISMATCH"):
+                M.verify(control, plan, dict(execution, receipts=receipts), M.ROOT, digest_of=lambda _: DIGEST)
+        self.assertEqual(self.verdict(control, plan, execution), "DONE")    # the unit's own receipt still counts
 
     def test_a_reobserved_effect_is_done_and_a_general_done_is_never_claimed(self):
         control, plan, execution = self.executed()
@@ -1305,6 +1337,25 @@ class ProgressInvariant(unittest.TestCase):
         plan = self.claim([held, item("W", priority=5)], T0)
         self.assertEqual(list(plan["items"]), ["W"])
         self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_the_executor_loads_by_path_without_being_registered(self):
+        # The selector's tests load this file by path, outside sys.modules. A @dataclass under
+        # postponed annotations cannot be built there: 11 routing tests failed (#1015 review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("megast_by_path", M.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        adapter = module.EFFECT_ADAPTERS["release_description"]
+        self.assertEqual(adapter.readback_cause, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE")
+        with self.assertRaises(AttributeError):
+            adapter.apply = None    # an admitted adapter stays immutable
+
+    def test_fresh_independent_work_does_not_wait_for_optional_external_wake_probe(self):
+        blocked = item("A")
+        self.state({"A": self.attempted(blocked, T0)})
+        with patch.object(M, "woken", side_effect=AssertionError("independent work waited on external probe")):
+            plan = M.claim(self.control, [blocked, item("B")], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertEqual(list(plan["items"]), ["B"])
 
     def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
