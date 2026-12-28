@@ -226,7 +226,9 @@ Agreed between the Owner and a Claude chat session (Mirror) on 28 December 2026 
 confirmed by the Owner in writing at 13:14 CET. Source record:
 `communication/claude/2026-12-28T1311-metatransistor-spiegel.md`. The voice note quoted
 there is ASR-only and supplies no claim here; the terms rest on the Owner's written
-statements.
+statements. The Owner's spoken signature is kept beside the record as
+`2026-12-28T1322-zeichnung-ingolf-lohmann.m4a`; its transcript is ASR, bound to the audio
+SHA-256 in the record, and not `VERBATIM_VERIFIED`.
 
 | Term | Meaning |
 |---|---|
@@ -235,6 +237,7 @@ statements.
 | **beides (both sides)** | Any two sides that face each other: imagination and world, human and machine, image and thing. The Owner: "mit beides ist alles gemeint". |
 | **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
 | **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
+| **wirkt / VRT** | A phonetic double meaning in the Owner's spoken signature of 28 December 2026: the same sound is the verb "wirkt" (it takes effect) and the second half of the name QIK-VRT. Both hearings hold at once; a transcript MUST record the ambiguity instead of resolving it. The Owner named the ambiguity; this wording of it is the session's reading. |
 
 Layers, following the interpretation rule above:
 
