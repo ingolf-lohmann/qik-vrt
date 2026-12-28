@@ -1,0 +1,43 @@
+name: QIKVRT pull request sync
+
+# Brings the next pull request up to main so the integration queue cannot stall (Owner 26.12.2026
+# 10:25): every merge regenerates the integrity files and leaves every other pull request conflicted;
+# the queue lets conflicted ones pass, and when all conflict nothing merges. One run, one pull request,
+# in queue order. GitHub performs the merge (update-branch bound to the expected head); this workflow
+# pushes only the three generated files, fast-forward only. It never approves and never merges.
+
+on:
+  workflow_run:
+    # QIKVRT CI: every move of main by a push and every test of a pull request. The backlog executor:
+    # the automatic merge dispatches it after each of its merges (a token merge starts no CI), so this
+    # hears those merges too without listening to a recursive completion (storm guard, 23.12.2026).
+    workflows: ["QIKVRT CI", "QIK-VRT backlog executor", "QIKVRT watchdog periodic wakeup"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qikvrt-pr-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.repository == 'ingolf-lohmann/qik-vrt' &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write # starts the tests of the synchronized head (a token push starts none)
+      contents: write # pushes the regenerated integrity files and asks GitHub to update the branch
+      pull-requests: write # update-branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Bring the next pull request in queue order up to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_pr_sync.py step

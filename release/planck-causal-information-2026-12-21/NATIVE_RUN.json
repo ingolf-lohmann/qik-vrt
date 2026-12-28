@@ -1,0 +1,18 @@
+{
+  "schema": "qikvrt_planck_causal_information_native_run_v1",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "head": "b4662a409b17c3ea56955f09753ae8f9a3be3fdc",
+  "tree": "a74464793c85938b2b5f4c0e8a29e48eac04d5fa",
+  "run_id": "50866065451",
+  "run_attempt": "1",
+  "verify": "OK 16 claims; 2 negatives rejected\n",
+  "axioms": [
+    "'QIKVRT.PlanckCausalInformation.PCI_T01_half_erasure' depends on axioms: [propext, Quot.sound]",
+    "'QIKVRT.PlanckCausalInformation.PCI_T02_bekenstein_saturation' depends on axioms: [propext, Quot.sound]",
+    "'QIKVRT.PlanckCausalInformation.PCI_T03_size_independent_power' depends on axioms: [propext, Quot.sound]",
+    "'QIKVRT.PlanckCausalInformation.PCI_T04_two_ticks' does not depend on any axioms",
+    "'QIKVRT.PlanckCausalInformation.PCI_T05_information_needs_distinction' does not depend on any axioms",
+    "'QIKVRT.PlanckCausalInformation.PCI_T06_distinction_is_readable' does not depend on any axioms",
+    "'QIKVRT.PlanckCausalInformation.PCI_T07_erasure_removes_information' does not depend on any axioms"
+  ]
+}

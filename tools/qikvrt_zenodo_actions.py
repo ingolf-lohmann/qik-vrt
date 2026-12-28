@@ -30,7 +30,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 
@@ -731,6 +731,19 @@ class ZenodoClient:
         self.poll_interval = poll_interval
         self.sleeper = sleeper
 
+    def probes(self) -> Iterator[None]:
+        """Widening wait: probe now, then after doubling gaps, last at the unchanged total budget."""
+        budget, waited, gap = (self.poll_attempts - 1) * self.poll_interval, 0.0, self.poll_interval
+        yield
+        if self.poll_interval == 0:
+            for _ in range(self.poll_attempts - 1):
+                yield
+        while waited < budget:
+            pause = min(gap, budget - waited)
+            self.sleeper(pause)
+            waited, gap = waited + pause, gap * 2
+            yield
+
     def url(self, path: str) -> str:
         return validate_response_url(path, self.base_url)
 
@@ -846,13 +859,11 @@ class ZenodoClient:
             if not location:
                 raise ZenodoError("asynchronous paper creation returned no safe location")
             location = validate_response_url(location, self.base_url)
-            for attempt in range(self.poll_attempts):
+            for _ in self.probes():
                 status, candidate = self.get(location, accept=(200, 202, 404))
                 if status == 200 and "id" in candidate:
                     deposition = candidate
                     break
-                if attempt + 1 < self.poll_attempts:
-                    self.sleeper(self.poll_interval)
         _record_id(deposition, "paper deposition")
         _doi_from_deposition(deposition, "paper deposition")
         return deposition
@@ -892,7 +903,7 @@ class ZenodoClient:
             if linked_id == source:
                 latest_draft_raw = None
         if not isinstance(latest_draft_raw, str):
-            for attempt in range(self.poll_attempts):
+            for _ in self.probes():
                 status, candidate = self.get(
                     f"/api/deposit/depositions/{source}",
                     accept=(200, 202, 404),
@@ -912,10 +923,8 @@ class ZenodoClient:
                     if linked_id != source:
                         break
                     latest_draft_raw = None
-                if attempt + 1 < self.poll_attempts:
-                    self.sleeper(self.poll_interval)
         if not isinstance(latest_draft_raw, str) and concept is not None:
-            for attempt in range(self.poll_attempts):
+            for _ in self.probes():
                 candidates: list[dict[str, Any]] = []
                 for item in self.list_owned_depositions():
                     try:
@@ -947,8 +956,6 @@ class ZenodoClient:
                         f"{self.base_url}/deposit/depositions/{candidate_id}"
                     )
                     break
-                if attempt + 1 < self.poll_attempts:
-                    self.sleeper(self.poll_interval)
         if not isinstance(latest_draft_raw, str):
             raise ZenodoError("new-version response has no links.latest_draft")
         latest_draft = validate_response_url(latest_draft_raw, self.base_url)
@@ -981,14 +988,12 @@ class ZenodoClient:
         # can disappear/return 403 from the editable-deposition namespace.
         # In all three cases, only an independently gated public record is
         # accepted as evidence of publication.
-        for attempt in range(self.poll_attempts):
+        for _ in self.probes():
             status, value = self.get(
                 f"/api/records/{record_id}", accept=(200, 202, 404)
             )
             if status == 200:
                 return "published", value
-            if attempt + 1 < self.poll_attempts:
-                self.sleeper(self.poll_interval)
         raise ZenodoError(f"Zenodo record {record_id} is neither an editable draft nor published")
 
     @staticmethod
@@ -1036,14 +1041,12 @@ class ZenodoClient:
             ):
                 raise ZenodoError("inherited file deletion endpoint escaped its deposition")
             self.request("DELETE", safe_delete_url, accept=(200, 202, 204, 404))
-        for attempt in range(self.poll_attempts):
+        for _ in self.probes():
             status, value = self.get(
                 f"/api/deposit/depositions/{deposition_id}", accept=(200, 202)
             )
             if status == 200 and not self._server_files(value):
                 return
-            if attempt + 1 < self.poll_attempts:
-                self.sleeper(self.poll_interval)
         raise ZenodoError(
             f"timed out waiting for inherited files to be deleted from {deposition_id}"
         )
@@ -1155,7 +1158,7 @@ class ZenodoClient:
     ) -> dict[str, Any]:
         expected_metadata = dict(metadata)
         expected_metadata.pop("prereserve_doi", None)
-        for attempt in range(self.poll_attempts):
+        for _ in self.probes():
             status, value = self.get(
                 f"/api/deposit/depositions/{record_id}", accept=(200, 202)
             )
@@ -1167,8 +1170,6 @@ class ZenodoClient:
                 and isinstance(links.get("bucket"), str)
             ):
                 return value
-            if attempt + 1 < self.poll_attempts:
-                self.sleeper(self.poll_interval)
         raise ZenodoError(f"timed out waiting for editable Zenodo metadata {record_id}")
 
     def wait_for_gated_record(
@@ -1182,7 +1183,7 @@ class ZenodoClient:
         initial: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         last_error: ZenodoError | None = None
-        for attempt in range(self.poll_attempts):
+        for attempt, _ in enumerate(self.probes()):
             if attempt == 0 and initial is not None:
                 status, value = 200, dict(initial)
             else:
@@ -1205,8 +1206,6 @@ class ZenodoClient:
                     return value
                 except ZenodoError as exc:
                     last_error = exc
-            if attempt + 1 < self.poll_attempts:
-                self.sleeper(self.poll_interval)
         if last_error is not None:
             raise ZenodoError(
                 f"Zenodo record {record_id} did not pass the final GET gate: {last_error}"

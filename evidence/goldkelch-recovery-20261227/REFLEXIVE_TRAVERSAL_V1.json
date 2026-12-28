@@ -1,0 +1,52 @@
+{
+ "schema": "qikvrt_reflexive_repository_recovery_traversal_v1",
+ "recorded_at": "2026-12-27T18:10:00Z",
+ "authority_head": "2cde692737b7da15d4602d63deec14412c1f1d12",
+ "by": "Claude Mirror node, read-only git-object traversal (no repository substance recreated, no new controller)",
+ "question": "Reflexive re-opening of Goldkelch/qik-vrt from preserved manifestations, independent of the original URL (catalyst analysis 27.12.2026).",
+ "decisive_finding": "The Goldkelch historical substance is the common git ancestry of the current authority repository; it is preserved and fully reachable here, so REUSE_BEFORE_CREATE holds and nothing is recreated.",
+ "verified_in_git": {
+  "entry_commit": "dcc63ba23564422224d3ce71a31dc8856c0c2abf",
+  "entry_commit_subject": "Prepare QIK-VRT competition submission package (2026-07-21)",
+  "is_ancestor_of_main": true,
+  "parent": "a8a9cb2666a91411489d4fc90a5306908f8428ea (readable)",
+  "commits_reachable_from_entry": 779,
+  "objects_in_entry_tree": 2338,
+  "mesh_seed_history_preserved_as_commits": {
+   "audit_run_29753095894": "aa11cb38 QIKVRT 4AV1 Seed Mesh Audit Export",
+   "mesh_run_29749197908": "761f1c71 QIKVRT 4AV1 Seed Dashboard Publish"
+  }
+ },
+ "entry_point_resolution": {
+  "historical_commit_dcc63ba": "PRESENT as a git object in ingolf-lohmann/qik-vrt and ancestor of main",
+  "release_tag_v2026_07_22_effect_ack_universality_1_0_0": "not a release/tag here (HTTP 404); its tree is bound in .zenodo.json related_identifiers",
+  "audit_run_29753095894": "actions run HTTP 404 (ephemeral); its work preserved as commit aa11cb38",
+  "mesh_run_29749197908": "actions run HTTP 404 (ephemeral); its work preserved as commit 761f1c71",
+  "mesh_seed_Goldkelch_qik_vrt": "identity marker preserved in tracked files (.zenodo.json, CITATION.cff)"
+ },
+ "external_archive_identified": {
+  "source": ".zenodo.json related_identifiers on main",
+  "zenodo_dois": [
+   "10.5281/zenodo.21498773 (isDocumentedBy)",
+   "10.5281/zenodo.21488116 (references)",
+   "10.5281/zenodo.20712301 (references)"
+  ],
+  "goldkelch_tree": "https://github.com/Goldkelch/qik-vrt/tree/v2026.07.22-effect-ack-universality-1.0.0 (isSupplementTo)",
+  "reachability_from_this_session": "NOT_VERIFIED: zenodo.org rate-limited by the shared fetch service and the API path is robots-disallowed; identification only"
+ },
+ "goldkelch_github_shell": {
+  "state": "NOT_ATTACHABLE_IN_THIS_SESSION",
+  "reason": "add_repo refused for a checkout-layout limit, not access: a repository named qik-vrt (ingolf-lohmann) is already attached. The Goldkelch GitHub-side metadata (issues, PRs, releases, actions runs) needs a fresh session with goldkelch/qik-vrt as a source."
+ },
+ "authorization": {
+  "reuse_before_create": "substance already present; nothing recreated",
+  "single_writer": "unchanged",
+  "note": "a reconstructed dataset is NOT automatically the original Authority"
+ },
+ "derived_discovery_obligations_notes": [
+  "Verify the Zenodo archive (10.5281/zenodo.21498773 and referenced DOIs) reachability and byte-content as an independent external copy of the substance.",
+  "Attach goldkelch/qik-vrt in a fresh session to recover its GitHub-side metadata (issues, PRs, releases, runs) that are not in git.",
+  "Traverse the 779-commit ancestry for specific named historical artifacts on demand; each verified object may extend the reachable set."
+ ],
+ "effect_ack": "EFFECT_ACK_CONTINUE (not DONE): git substance verified-reachable; external archive identified not yet verified; GitHub-side shell and productive reconnection open."
+}
