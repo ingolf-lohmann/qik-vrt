@@ -26,7 +26,7 @@ bei geschlossener Site weiter.
 | S6 | Schritt ausführen | Job `execute` im veröffentlichten Image | vorhanden |
 | S7 | Wirkung unabhängig prüfen | Job `verify`, EAP; Job `manage`, EMP | vorhanden |
 | S8 | Evidenz persistieren | Job `release`, Steuer-Ref | vorhanden |
-| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, GitHub-Uhr; Merge-Ausführer startet den Executor nach jedem eigenen Merge (#955) | für einen Schritt belegt: Uhr-Lauf 51880027358 startete Executor-Lauf 51880046237 (Aufnahme, Ausführung, Prüfung, Persistenz von O7); Ergebnis `ATTEMPTED` |
+| S9 | Intrinsisch fortsetzen | Nachfolger-Dispatch, Sentinel, Ereignisse (seit 28.12.2026 keine Uhr); Merge-Ausführer startet den Executor nach jedem eigenen Merge (#955) | für einen Schritt belegt: Uhr-Lauf 51880027358 startete Executor-Lauf 51880046237 (Aufnahme, Ausführung, Prüfung, Persistenz von O7); Ergebnis `ATTEMPTED` |
 | S10 | Produktive End-to-End-Abnahme | über die Site ausgelöster Schritt mit Rücklesung | offen |
 
 „Vorhanden“ bezeichnet den Quellstand. Ein Nachweis gilt nur für den jeweils genannten Lauf.
@@ -40,6 +40,22 @@ bei geschlossener Site weiter.
    Zugangsdaten stehen nie im Browser oder im Quelltext.
 4. Ergebnis ist erst das Receipt im Steuer-Ref, nicht die Annahme des Aufrufs.
 5. Zustände älter als die letzte Rücklesung heißen „unbekannt“, nie „aktuell“.
+
+## Veröffentlichte Projektion
+
+Seit dem Audit vom 27.12.2026 legt der Executor die Ausgabe von `project` dort ab, wo eine reine Leseseite sie findet:
+`refs/qikvrt/megast-executor/projection`, Datei `state.json`, Schema `qikvrt_operative_projection_v1`.
+
+- `inventory`: alle Verpflichtungen, Backlog und abgeleitete Fragen (`derived`) zusammen. `attempted` ist Teil von `open`.
+- `fulfilled`: wer erfüllt hat. `executor_effects` sind selbst ausgeführte und öffentlich zurückgelesene Wirkungen; stellt
+  jemand anders denselben Zustand her, zählt das nicht als eigene Wirkung; `executor_readings` und
+  `executor_questions` sind nur Rücklesungen und beantwortete Fragen; `by_commit` hat ein Autor als erledigt eingetragen.
+- `decision`: letzte geänderte Entscheidung der Zulassung (`work`, `reason`, `run_id`). `waiting[].waits_for`:
+  `CHANGED_PREMISE`, wartet auf eine geänderte Voraussetzung; `not_before` ist seit 28.12.2026 immer leer. `open`: was fehlt, samt Schleifen und nötigen menschlichen Eingriffen.
+- **Gültigkeit:** Die Angaben gelten für `control.commit` und `source_head`. Weicht der aktuelle Steuer-Ref ab, heißt der
+  Zustand „unbekannt“ (Regel 5). `ready` heißt „ausführbar“, nicht „zugelassen“.
+- Unveränderter Inhalt wird nicht neu geschrieben; `observed_at` nennt dann den Beginn seiner Gültigkeit.
+- Die Kopie ist nur für Leser. Der Executor liest sie nie zurück; `authority`, `scheduler` und `grants_execution` sind `false`.
 
 ## Seite für Menschen
 
