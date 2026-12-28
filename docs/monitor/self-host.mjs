@@ -213,6 +213,8 @@ const env = {QIKVRT_MONITOR_SOURCE_HEAD:manifest.source_head,QIKVRT_MONITOR_SOUR
   QIKVRT_MONITOR_SOURCE_REPOSITORY:manifest.source_repository,QIKVRT_MONITOR_NODE_ID:config.node_id,
   QIKVRT_MESH_WORK_PEERS:JSON.stringify(config.mesh_work_peers || []),
   QIKVRT_MONITOR_STATE_DIR:join(config.state_dir,'monitor'),QIKVRT_MONITOR_REPOSITORIES:JSON.stringify(repositories)};
+// P2: the server reads the token itself and refuses a file that is not owner-only.
+if (config.executor_dispatch_token_file) env.QIKVRT_EXECUTOR_DISPATCH_TOKEN_FILE=config.executor_dispatch_token_file;
 if (config.adapter === 'github' && config.github_webhook_secret_file) env.QIKVRT_GITHUB_WEBHOOK_SECRET = readFileSync(config.github_webhook_secret_file,'utf8').trim();
 if(config.mesh_file){env.QIKVRT_MESH_FILE=join(config.state_dir,config.mesh_file);
   env.QIKVRT_MESH_FILE_TOKEN=readFileSync(config.terminal_token_file,'utf8').trim();

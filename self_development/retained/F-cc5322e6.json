@@ -1,0 +1,15 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/derived_crash.py",
+  "{\"argv\": [\"--preflight\", \"--json\"], \"callee\": \"materialization_preflight\", \"callee_module\": \"tools.qikvrt_batch003_remaining_archive_probe\", \"exception\": \"tools.qikvrt_zenodo_actions.ZenodoError\", \"module\": \"tools.qikvrt_content_disposition_batch_003_remaining_archives\"}"
+ ],
+ "faulty": {
+  "tools/qikvrt_content_disposition_batch_003_remaining_archives.py": "682419b11ff23eceabfdd95367001618b2a175a4"
+ },
+ "id": "F-cc5322e6",
+ "patch_sha256": "bcd4a62cbe0883c51c4ceabc0b22b356a2f8b59fb46815b804365ae0e773a36f",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52018903829",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "qikvrt_content_disposition_batch_003_remaining_archives.py names a ZenodoError instead of ending in a traceback"
+}
