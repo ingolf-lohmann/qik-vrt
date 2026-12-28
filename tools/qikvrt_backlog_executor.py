@@ -729,13 +729,16 @@ def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any
 
 def delivered(delivery: Mapping[str, Any], get: Callable[[str], Any]) -> str | None:
     """Some holders answer by effect: the original host may only hand its binding to the protected
-    environment, it may not write branches. The job on main that authenticates with exactly this
-    binding is green only then. Its last finished run decides; red or absent proves nothing."""
+    environment, it may not write branches. The job on main authenticates with exactly this binding,
+    but is also green on a named HOLD without host contact, so its verifying step has to have
+    succeeded itself. The last finished run decides; red, HOLD or absent proves nothing."""
     runs = get(f"actions/workflows/{delivery['workflow']}/runs?branch=main&status=completed&per_page=5")["workflow_runs"]
     for run in runs:
         for job in get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]:
             if job["name"] == delivery["job"] and job["conclusion"] in ("success", "failure"):
-                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if job["conclusion"] == "success" else None
+                proven = job["conclusion"] == "success" and any(
+                    s.get("name") == delivery["verified_step"] and s.get("conclusion") == "success" for s in job.get("steps") or [])
+                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if proven else None
     return None
 
 

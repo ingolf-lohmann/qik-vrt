@@ -175,7 +175,8 @@
      "node": "original-linux-user-session",
      "state": "UNQUERIED",
      "channel": "communication/original-linux-session",
-     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST"}
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST",
+                  "verified_step": "Authenticated original host identity receipt verified"}
     }
    ]
   },
