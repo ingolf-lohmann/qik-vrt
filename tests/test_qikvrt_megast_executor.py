@@ -76,9 +76,16 @@ class Lifecycle(unittest.TestCase):
                 "repository": "o/r"}
 
     def verification(self, plan, state="DONE"):
+        results = {}
+        for name, digest in plan["items"].items():
+            receipt = {"item_id": name, "item_digest": digest, "state": state,
+                       "cause": "C", "decision": {}, "findings": {}}
+            good = state == "DONE"
+            evidence = dict(origin=good, context=good, decision=good, effect={"same": good}, verified=good)
+            results[name] = {"receipt": receipt, "evidence": evidence, "state": state,
+                             "effect_ack": M.effect_protocol(receipt, evidence, f"megast:o/r:{plan['epoch']}")}
         return {"control": plan["control"], "epoch": plan["epoch"], "image": {"digest": DIGEST},
-                "results": {name: {"receipt": {"cause": "C", "decision": {}, "findings": {}}, "evidence": {},
-                                   "effect_ack": {}, "state": state} for name in plan["items"]}}
+                "results": results}
 
     def test_claim_execute_release_makes_the_receipt_durable_and_then_rests(self):
         plan = self.claim()
@@ -89,6 +96,87 @@ class Lifecycle(unittest.TestCase):
         idle = self.claim(run=2)
         self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
         self.assertEqual(self.control.ref, before)  # an idle tick writes nothing
+
+    def test_every_nonempty_completion_subset_has_exactly_its_own_causes(self):
+        # Exhaust the three-parent join, partial verification, withheld gates and clock-only work.
+        parents = ["A", "B", "C"]
+        for bits in itertools.product((False, True), repeat=3):
+            self.control = Memory()
+            items = [item(k) for k in parents] + [item("join", blocked_by=parents),
+                     item("manual", blocked_by=parents, gate="human_production"),
+                     item("clock", blocked_by=parents, activation="clock")]
+            plan = self.claim(items=items)
+            v = self.verification(plan)
+            completed = {k for k, done in zip(parents, bits) if done}
+            v["results"] = {k: v["results"][k] for k in completed}
+            released = M.release(self.control, plan, v, items, T0)
+            state = self.control.load(released["control"])
+            self.assertEqual(set(state.get("discovery", {}).get("causes", {})), completed)
+            if completed:
+                ready = state["discovery"]["frontier"]["ready"]
+                self.assertEqual(set(ready), {"join"} if all(bits) else set(parents) - completed)
+                self.assertTrue(released["successor"])
+
+    def test_joint_completion_reopens_only_admissible_work(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A", "B"]),
+                 item("P", blocked_by=["A"], gate="human_production"), item("D", blocked_by=["C"])]
+        plan = self.claim(items=items)
+        v = self.verification(plan)
+        released = M.release(self.control, plan, v, items, T0)
+        state = self.control.load(released["control"])
+        scan = state["discovery"]
+        self.assertTrue(released["successor"])
+        self.assertEqual(scan["frontier"]["ready"], ["C"])
+        self.assertEqual(scan["frontier"]["open"], ["C", "D", "P"])
+        self.assertEqual({k: x["enabled"] for k, x in scan["causes"].items()}, {"A": ["C"], "B": ["C"]})
+        self.assertEqual(scan, M.discover_after_release(items, {}, state["receipts"], T0, plan["control"], MAIN, 1))
+        with self.assertRaises(M.Hold):
+            M.release(self.control, plan, v, items, T0)
+        self.assertEqual(list(self.claim(run=2, items=items)["items"]), ["C"])
+
+    def test_empty_scan_is_durable_and_later_catalog_change_is_seen(self):
+        plan = self.claim()
+        released = M.release(self.control, plan, self.verification(plan), [item()], T0)
+        state = self.control.load(released["control"])
+        self.assertEqual(state["discovery"]["frontier"]["open"], [])
+        self.assertFalse(released["successor"])
+        self.assertFalse(self.claim(run=2)["work"])
+        self.assertEqual(self.control.ref, released["control"])
+        plan = self.claim(run=3, items=[item(), item("new", blocked_by=["E1"])])
+        self.assertEqual(list(plan["items"]), ["new"])
+
+    def test_discovery_fault_leaves_original_claim_recoverable(self):
+        plan = self.claim()
+        with patch.object(M, "discovery_frontier", side_effect=RuntimeError("crash")):
+            with self.assertRaises(RuntimeError):
+                M.release(self.control, plan, self.verification(plan), [item()], T0)
+        self.assertEqual(self.control.ref, plan["control"])
+        self.assertEqual(self.control.load(self.control.ref)["receipts"], {})
+        new = self.claim(run=2, now=T0 + M.LEASE)
+        self.assertEqual(new["reason"], "RESUMED")
+        released = M.release(self.control, new, self.verification(new), [item()], T0 + M.LEASE)
+        self.assertIn("E1", self.control.load(released["control"])["discovery"]["causes"])
+
+    def test_unverified_or_substituted_result_cannot_create_discovery(self):
+        plan = self.claim()
+        for field in ("receipt", "evidence", "effect_ack"):
+            v = self.verification(plan)
+            v["results"]["E1"][field] = {}
+            with self.assertRaises(M.Hold):
+                M.release(self.control, plan, v, [item()], T0)
+            self.assertEqual(self.control.ref, plan["control"])
+        with self.assertRaises(M.Hold):
+            M.release(self.control, plan, self.verification(plan), [item(title="changed")], T0)
+        released = M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        self.assertNotIn("discovery", self.control.load(released["control"]))
+
+    def test_discovery_and_done_lose_the_same_cas(self):
+        plan = self.claim()
+        self.control.race = "b" * 40
+        with self.assertRaisesRegex(M.Hold, "CONTROL_CAS_LOST"):
+            M.release(self.control, plan, self.verification(plan), [item()], T0)
+        self.assertEqual(self.control.ref, "b" * 40)
+        self.assertFalse(self.control.load(plan["control"])["receipts"])
 
     def test_only_one_owner_while_the_lease_is_active(self):
         self.claim(run=1)
@@ -149,19 +237,39 @@ class Lifecycle(unittest.TestCase):
             successors.append(M.release(self.control, plan, None, [item()], T0)["successor"])
         self.assertEqual(successors, [True, True, False, False, False])
 
-    def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
-        now, gaps = T0, []
-        for run in range(1, 12):
-            plan = self.claim(run=run, now=now)
-            self.assertTrue(plan["work"])
-            M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
-            receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(hours=1)
-            while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(hours=1)
-            gaps.append(gap / dt.timedelta(hours=1))
-            now += gap
-        self.assertEqual(gaps, [1, 2, 4, 8, 16, 32, 64, 128, 168, 168, 168])
+    def test_an_unverified_attempt_is_not_repeated_because_time_passed_and_never_abandoned(self):
+        plan = self.claim()
+        M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        for days in (0, 1, 8, 400):
+            idle = self.claim(run=2 + days, now=T0 + dt.timedelta(days=days))
+            self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
+        self.assertEqual(M.read(self.control)[1]["phase"], "OPEN")
+        with patch.object(M, "woken", return_value={"E1"}):             # its premise has changed
+            self.assertTrue(self.claim(run=9)["work"])
+
+    def test_partial_progress_cannot_spend_global_failure_budget(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A"]), item("D", blocked_by=["B"])]
+        # Shared carrier had already exhausted the no-progress budget.
+        initial = self.control.store({"schema": M.SCHEMA, "epoch": 5, "phase": "OPEN",
+                                      "failures": M.MAX_DIRECT_SUCCESSORS, "receipts": {}}, None)
+        self.control.ref = initial
+        plan = self.claim(items=items)
+        verification = self.verification(plan)
+        del verification["results"]["A"]  # container interrupted; B has an independently verified receipt
+        verification["interrupted"] = {"commit": IMAGES[0], "reason": "INTERRUPTED"}
+        released = M.release(self.control, plan, verification, items, T0)
+        self.assertEqual(released["failures"], 0)
+        self.assertTrue(released["successor"])
+        state = self.control.load(released["control"])
+        self.assertEqual(state["receipts"]["B"]["state"], "DONE")
+        self.assertNotIn("A", state["receipts"])
+        self.assertEqual(state["execution_interruption"]["missing_receipts"], ["A"])
+        self.assertEqual(state["execution_interruption"]["received"], ["B"])
+        self.assertEqual(state["discovery"]["causes"]["B"]["enabled"], ["D"])
+        plan = self.claim(run=2, items=items)
+        self.assertEqual(set(plan["items"]), {"D"})     # A left no result: it follows alone, after all others
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        self.assertEqual(set(self.claim(run=3, items=items)["items"]), {"A"})
 
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
@@ -295,10 +403,29 @@ class DecisionAndVerification(unittest.TestCase):
         self.assertEqual(result["state"] == "DONE", result["effect_ack"]["state"] == "EFFECT_ACK_DONE")
         return result["state"]
 
+    def test_foreign_or_duplicate_execution_receipts_stop_the_verification(self):
+        control, plan, execution = self.executed()
+        own = execution["receipts"][0]
+        for receipts in ([own, own], [own, dict(own, item_id="NOT_IN_THIS_UNIT")]):
+            with self.assertRaisesRegex(M.Hold, "EXECUTION_RECEIPT_IDENTITY_MISMATCH"):
+                M.verify(control, plan, dict(execution, receipts=receipts), M.ROOT, digest_of=lambda _: DIGEST)
+        self.assertEqual(self.verdict(control, plan, execution), "DONE")    # the unit's own receipt still counts
+
     def test_a_reobserved_effect_is_done_and_a_general_done_is_never_claimed(self):
         control, plan, execution = self.executed()
         self.assertEqual(self.verdict(control, plan, execution), "DONE")
         self.assertIs(M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)["general_effect_ack_done"], False)
+
+    def test_verified_job_handoff_releases_the_scan_in_the_same_commit(self):
+        control, plan, execution = self.executed()
+        result = M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
+        released = M.release(control, plan, json.loads(M.canonical(result)),
+                             [it for it in ITEMS if it["id"] == "E1"], T0)
+        state = json.loads(M.canonical(control.load(released["control"])))
+        self.assertTrue(M.verify_discovery(state, plan["control"], MAIN))
+        self.assertEqual(list(state["discovery"]["causes"]), ["E1"])
+        self.assertEqual(state["discovery"]["frontier"]["ready"], [])
+        self.assertFalse(released["successor"])
 
     def test_forged_or_foreign_results_are_not_done(self):
         good = self.executed()[2]["receipts"][0]
@@ -437,14 +564,14 @@ class IdleClassification(unittest.TestCase):
         self.assertEqual(self.ids([o2, n1], nodes=[node]), ["N1"])              # flag ignored: observe first
         self.assertEqual(self.ids([o2, n1], self.done(n1), nodes=[node]), ["O2"])  # observed reachable: continue
 
-    def test_an_unchanged_diagnosis_is_not_repeated_before_its_backoff(self):
+    def test_an_unchanged_diagnosis_is_not_repeated(self):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
-                          "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": "2026-12-25T17:30:00Z"}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 h of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(hours=4), nodes=[])
-        self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
+                          "item_digest": M.backlog.item_digest(n1), "attempts": 3, "mechanism": "m",
+                          "observed_at": M.iso(self.NOW - dt.timedelta(days=30))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # thirty days are no reason
+        for reason in ({"woken": ["N1"]}, {"mechanism": "another"}):
+            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], **reason)], ["N1"])
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
@@ -515,6 +642,72 @@ class RecursiveBindingRecovery(unittest.TestCase):
         unenumerated = self.binding([local, ask], enumerated=False)
         self.assertEqual(self.state(unenumerated, self.reply(unenumerated, "codex", False))["system_wide"],
                          "UNKNOWN_SYSTEM_WIDE")
+
+    def test_a_host_carriers_missing_channel_becomes_an_object_of_recovery(self):
+        # Owner 27.12.2026: after the networked peer (codex) answers no, a host-bound
+        # holder with no channel leaves the binding UNKNOWN_SYSTEM_WIDE and unaskable --
+        # the system waits on a precondition from outside. Giving that carrier its own
+        # channel makes the binding RECOVERY_EXECUTABLE: the missing connectivity is
+        # itself the delivered obligation, with no HOLDS asserted until the carrier answers.
+        host = {"id": "original-linux-user-session", "authorized": True, "reachable": False,
+                "capabilities": ["needs_host"]}
+        nodes = [self.RUNNER, self.PEER, host]
+        local = {"node": "github-actions-runner", "state": "NOT_HELD"}
+        codex = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex"}
+        before = self.binding([local, codex, {"node": "original-linux-user-session", "state": "UNQUERIED"}])
+        st = M.binding_state(before, nodes, self.reply(before, "codex", False))
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["unaskable"], ["original-linux-user-session"])
+        self.assertEqual(st["queries"], [])
+        after = self.binding([local, codex,
+                              {"node": "original-linux-user-session", "state": "UNQUERIED",
+                               "channel": "communication/original-linux-session"}])
+        st = M.binding_state(after, nodes, self.reply(after, "codex", False))
+        self.assertEqual(st["system_wide"], "RECOVERY_EXECUTABLE")
+        self.assertEqual(st["unaskable"], [])
+        self.assertIn("Q:prov:original-linux-user-session", st["queries"])
+
+    def test_real_register_gives_the_original_linux_carrier_a_channel(self):
+        reg = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
+        host = [(b["id"], h) for b in reg["bindings"] for h in b["holders"]
+                if h["node"] == "original-linux-user-session"]
+        self.assertTrue(host)
+        self.assertTrue(all(h.get("channel") == "communication/original-linux-session" for _, h in host))
+        self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
+
+    def test_the_documented_reply_path_is_the_one_that_is_read(self):
+        doc = (M.ROOT / "runtime/self-host/ORIGINAL_ADAPTER_IAC.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{M.backlog.REPLY_DIR}/<binding>.json`", doc)
+        self.assertNotIn(f"/{M.backlog.REPLY_DIR}/", doc)
+
+    def test_the_original_host_answers_by_its_handover(self):
+        it = next(i for i in M.all_items() if i["id"] == "Q:linux-host-mtls:original-linux-user-session")
+        delivery = it["runner_args"]["delivery"]
+        self.assertIn(f"name: {delivery['job']}\n", (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        self.assertIn(f"- name: {delivery['verified_step']}\n        if: success() && steps.host.outputs.hold == ''\n",
+                      (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        # "hold": green without host contact, booked as delivered in epoch 78 on 28.12.2026
+        for conclusions, state in ((["success"], "DONE"), (["failure", "success"], "ATTEMPTED"),
+                                   (["hold"], "ATTEMPTED"), (["hold", "success"], "ATTEMPTED"), (["no steps"], "ATTEMPTED"),
+                                   (["skipped", "success"], "DONE"), (["skipped"], "ATTEMPTED"), ([], "ATTEMPTED")):
+            def get(path):
+                path = path.removeprefix("repos/o/r/")
+                if path.startswith("actions/workflows/"):
+                    self.assertIn("branch=main&status=completed", path)
+                    return {"workflow_runs": [{"id": n, "head_sha": "h"} for n in range(len(conclusions))]}
+                if path.startswith("actions/runs/"):
+                    c = conclusions[int(path.split("/")[2])]
+                    job = {"id": 1, "name": delivery["job"], "conclusion": "success" if c in ("hold", "no steps") else c}
+                    if c != "no steps":
+                        job["steps"] = [{"name": delivery["verified_step"], "conclusion": "skipped" if c == "hold" else c}]
+                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"}, job]}
+                return []
+            out = M.backlog.handle_peer_binding_readback(it, {"repository": "o/r", "api": get})
+            self.assertEqual(out["state"], state, conclusions)
+            receipt = {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED", "attempts": 10,
+                       "item_digest": M.backlog.item_digest(it), "observed_at": M.iso(self.NOW)}
+            api = type("Api", (), {"call": lambda self, method, path, body=None: get(path)})()
+            self.assertEqual(M.woken(api, [it], {it["id"]: receipt}, self.NOW), {it["id"]} if state == "DONE" else set())
 
     def test_holding_without_in_place_execution_is_its_own_finding(self):
         # review 26.12.2026 00:22: holds=true, can_execute_in_place=false was read as NOT_HELD and,
@@ -598,11 +791,64 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(json.dumps(state), before)
         self.assertIsNone(M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])["next_step"])
 
+    def view_item(self, name, **more):
+        return {"id": name, "title": name, "priority": 1, "status": "open", "authorization": "granted",
+                "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback", **more}
+
+    def test_projection_places_every_open_item_once_and_names_what_it_waits_for(self):
+        items = [self.view_item(f"A{n:02}") for n in range(12)]                       # more than one run takes
+        items += [self.view_item("W"), self.view_item("C", activation="clock"),
+                  self.view_item("B", gate="human_production"), self.view_item("D", status="done")]
+        receipt = {"item_digest": M.backlog.item_digest(items[12]), "state": "ATTEMPTED", "attempts": 2,
+                   "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1}
+        state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {"W": receipt}}
+        seen = M.projection(items, state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        waiting = {w["id"]: w for w in seen["waiting"]}
+        self.assertEqual((waiting["W"]["not_before"], waiting["W"]["waits_for"]), (None, "CHANGED_PREMISE"))
+        self.assertEqual((waiting["C"]["clock_only"], waiting["C"]["not_before"]), (True, None))
+        placed = seen["ready"] + list(waiting) + [o["id"] for o in seen["open"]["obligations"]]
+        self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
+        self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
+
+    def test_page_for_humans_only_shows_the_projection(self):
+        hostile = self.view_item("X", title="</script><script>alert(1)</script>")
+        seen = M.projection([hostile], None, None, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        template = M.VIEW_PATH.read_text(encoding="utf-8")
+        page = M.render_view(seen)
+        self.assertEqual(page.count("</script>"), template.count("</script>"))        # data cannot leave its slot
+        embedded = page.split('id="projection">', 1)[1].split("</script>", 1)[0]
+        self.assertEqual(json.loads(embedded), json.loads(json.dumps(seen)))
+        for forbidden in ("fetch(", "XMLHttpRequest", "innerHTML", "setInterval", "setTimeout", "localStorage",
+                          "WebSocket", "EventSource", "<form", "<button", "src="):
+            self.assertNotIn(forbidden, template)
+        with self.assertRaises(M.Hold):
+            M.render_view(seen, "no slot")
+
     def test_unauthorized_holder_never_counts(self):
         b = self.binding([{"node": "stranger", "state": "HOLDS", "channel": "communication/stranger"}])
-        self.assertEqual(self.state(b)["system_wide"], "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
+        self.assertEqual(self.state(b)["system_wide"], "UNKNOWN_SYSTEM_WIDE")
         self.assertEqual(M.backlog.capability_queries({"nodes": self.nodes(), "bindings": [
             self.binding([{"node": "stranger", "state": "UNQUERIED", "channel": "communication/stranger"}])]}), [])
+
+    def test_exhaustion_requires_nonempty_and_definite_holder_states(self):
+        for holders in ([], [{"node": "codex", "state": "INDETERMINATE"}]):
+            with self.subTest(holders=holders):
+                st = self.state(self.binding(holders))
+                self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+
+    def test_declared_capability_requires_accounting_not_assumed_possession(self):
+        candidate = {"id": "candidate", "authorized": True, "reachable": False,
+                     "capabilities": ["needs_authenticated_provider_access"]}
+        nodes = self.nodes() + [candidate]
+        b = self.binding([{"node": "codex", "state": "NOT_HELD"}])
+        st = M.binding_state(b, nodes, {})
+        self.assertEqual(st["system_wide"], "UNKNOWN_SYSTEM_WIDE")
+        self.assertEqual(st["unaccounted_relevant_nodes"], ["candidate"])
+        self.assertEqual(st["executor"], [])
+        self.assertEqual(st["queries"], [])
+        b["holders"].append({"node": "candidate", "state": "NOT_HELD"})
+        self.assertEqual(M.binding_state(b, nodes, {})["system_wide"],
+                         "EXHAUSTED_SYSTEM_WIDE_VERIFIED")
 
     def obligation(self, **kw):
         it = {"id": "R3.4", "title": "t", "priority": 1, "status": "open", "authorization": "granted",
@@ -678,6 +924,83 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual((none["state"], none["cause"]), ("ATTEMPTED", "NO_BOUND_REPLY_ON_CHANNEL"))
 
 
+class HolderChannelRecovery(unittest.TestCase):
+    """Owner 26.12.2026 14:21: NoReply^n does not imply HumanRequired; the absent reply is
+    the subject of recovery. A holder that cannot write its branch channel answers on a
+    declared comment channel bound to its exact identity."""
+    CHANNEL = {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+
+    def setUp(self):
+        holder = {"node": "codex", "state": "UNQUERIED", "channel": "communication/codex",
+                  "comment_channel": self.CHANNEL}
+        self.binding = {"id": "prov", "establishes": "needs_authenticated_provider_access",
+                        "operation": "read inventory", "holders": [holder]}
+        self.item = M.backlog.recovery_item(self.binding, holder)
+        self.args = self.item["runner_args"]
+
+    def reply(self, **over):
+        body = {"schema": M.backlog.REPLY_SCHEMA, "binding": "prov", "peer": "codex",
+                "query_sha256": self.args["query_sha256"], "holds": False, "can_execute_in_place": False,
+                "evidence": "SSO lives in the owner's original Firefox profile"}
+        body.update(over)
+        return "Antwort\n```json\n" + json.dumps(body) + "\n```\n"
+
+    def comment(self, body, user_id=371222110, app="chatgpt-codex-connector", n=1):
+        return {"id": n, "html_url": f"https://x/{n}", "body": body, "user": {"id": user_id},
+                "performed_via_github_app": {"slug": app} if app else None,
+                "created_at": "2026-12-26T14:00:00Z"}
+
+    def read(self, comments):
+        ctx = {"peer_refs": lambda ch: [], "peer_file": lambda c, p: None,
+               "peer_comments": lambda issue: comments}
+        return M.backlog.handle_peer_binding_readback(self.item, ctx)
+
+    def test_query_names_the_comment_channel_and_changes_its_digest(self):
+        plain = M.backlog.capability_query(self.binding, {"node": "codex", "channel": "communication/codex"})
+        self.assertNotEqual(plain["query_sha256"], self.args["query_sha256"])
+        self.assertEqual(self.args["comment_channel"], self.CHANNEL)
+
+    def test_f17_repeated_silence_never_claims_a_human(self):
+        for _ in range(10):
+            out = self.read([])
+            self.assertEqual(out["state"], "ATTEMPTED")
+            self.assertIs(out["findings"]["human_required"], False)
+
+    def test_f18_active_holder_without_answer_is_a_channel_finding(self):
+        out = self.read([self.comment("unrelated report")])
+        self.assertEqual(out["cause"], "HOLDER_ACTIVE_NO_BOUND_REPLY")
+        self.assertEqual(out["findings"]["comment_channel"]["holder_comments"], 1)
+
+    def test_f20_a_late_bound_answer_is_taken_automatically(self):
+        out = self.read([self.comment("first"), self.comment(self.reply(), n=2)])
+        self.assertEqual((out["state"], out["cause"], out["findings"]["comment_id"]),
+                         ("DONE", "PEER_DOES_NOT_HOLD_BINDING", 2))
+
+    def test_f22_no_one_else_can_answer_for_the_holder(self):
+        forged = [self.comment(self.reply(), user_id=1),                      # the Authority's own session
+                  self.comment(self.reply(), app=None),                       # the right user, without the app
+                  self.comment(self.reply(), app="other-app"),
+                  self.comment(self.reply(query_sha256="0" * 64)),             # a stale question
+                  self.comment(self.reply(peer="gemini"))]
+        out = self.read(forged)
+        self.assertEqual(out["state"], "ATTEMPTED")
+        self.assertIs(out["findings"]["human_required"], False)
+
+    def test_an_unreadable_comment_channel_is_not_an_absent_answer(self):
+        def broken(issue):
+            raise RuntimeError("HTTP 403 rate limit")
+        with self.assertRaises(RuntimeError):
+            M.backlog.handle_peer_binding_readback(self.item, {"peer_refs": lambda ch: [],
+                                                               "peer_comments": broken})
+
+    def test_registry_declares_the_channel_for_every_codex_holder(self):
+        registry = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
+        holders = [h for b in registry["bindings"] for h in b["holders"] if h["node"] == "codex"]
+        self.assertTrue(holders)
+        self.assertTrue(all(h.get("comment_channel") == self.CHANNEL for h in holders))
+        self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
+
+
 class SiteRouteBranch(unittest.TestCase):
     """Owner 26.12.2026 01:27: the site route extends the recovery graph; it does not
     replace re-attaching the original VPS, and DNS mutation stays gated."""
@@ -710,10 +1033,399 @@ class SiteRouteBranch(unittest.TestCase):
             r["id"] for r in M.ready_items([i for i in items if i["id"] == "S2"], {}, self.NOW)])
         idle = M.classify_idle(items, done, self.NOW)
         rows = {o["id"]: o for o in idle["obligations"]}
-        self.assertEqual(rows["S1"]["carrier_class"], "INTRINSIC_RECOVERABLE")
+        self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
+        self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1,V1")       # a report alone proves no connection
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
-        self.assertIn("Q:openai-site-project:codex", [p["id"] for p in idle["proposed_recovery"]])
+        self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
+
+
+
+
+class ExternalChangeWake(unittest.TestCase):
+    """26.12.2026: REL1 was read 07:41:29, the Owner published the release 07:45:50, and the
+    back-off of the second attempt held the readback until 09:41:29 although nothing was missing."""
+
+    NOW = dt.datetime(2026, 12, 26, 8, 50, tzinfo=dt.timezone.utc)
+    TAG = "v2026.12.26-repository-source-1.0.0"
+
+    def rel1(self):
+        items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
+        return next(i for i in items if i["id"] == "REL1")
+
+    def receipt(self, it, **findings):
+        return {"REL1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "REL1", "state": "ATTEMPTED",
+                         "cause": "RELEASE_NOT_PUBLISHED", "item_digest": M.backlog.item_digest(it),
+                         "attempts": 8, "observed_at": "2026-12-26T07:41:29Z",
+                         "findings": {"tag": self.TAG, "published": False, **findings}}}
+
+    class Api:
+        def __init__(self, release=None, fail=None):
+            self.release, self.fail, self.paths = release, fail, []
+
+        def call(self, method, path, body=None):
+            self.paths.append((method, path))
+            if self.fail:
+                raise self.fail
+            if self.release is None:
+                raise RuntimeError(f"REST GET {path}: HTTP 404; no automatic retry")
+            return self.release
+
+    def test_a_published_release_ends_the_backoff(self):
+        it = self.rel1()
+        receipts = self.receipt(it)
+        self.assertNotIn("REL1", [r["id"] for r in M.ready_items([it], receipts, self.NOW)])   # back-off alone
+        api = self.Api({"id": 498167766, "draft": False})
+        wake = M.woken(api, [it], receipts, self.NOW)
+        self.assertEqual(wake, {"REL1"})
+        self.assertEqual(api.paths, [("GET", f"releases/tags/{self.TAG}")])                 # one read, no write
+        self.assertIn("REL1", [r["id"] for r in M.ready_items([it], receipts, self.NOW, woken=wake)])
+
+    def test_no_change_keeps_the_backoff(self):
+        it = self.rel1()
+        receipts = self.receipt(it)
+        for api in (self.Api(None), self.Api({"id": 1, "draft": True}),
+                    self.Api(fail=RuntimeError("REST GET x: HTTP 403; quota")), self.Api(fail=M.Hold("GITHUB_UNAVAILABLE"))):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
+
+    def test_no_probe_for_done_changed_or_already_due_items(self):
+        it = self.rel1()
+        api = self.Api({"id": 1, "draft": False})
+        done = self.receipt(it); done["REL1"]["state"] = "DONE"
+        stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
+        seen_published = self.receipt(it, published=True)
+        blind = self.receipt(it); blind["REL1"]["observed"] = False                          # due anyway
+        for receipts in (done, stale, seen_published, blind):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
+        self.assertEqual(api.paths, [])
+        other = item("E1")
+        self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
+                                                            item_digest=M.backlog.item_digest(other))}, self.NOW), set())
+
+    def test_a_corrected_description_ends_the_backoff(self):
+        items = M.backlog.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))
+        it = next(i for i in items if i["id"] == "REL3")
+        receipt = dict(self.receipt(it, published=True)["REL1"], item_id="REL3", cause="RELEASE_DESCRIPTION_MISMATCH")
+        for body, wake in (("see " + it["runner_args"]["description_names"], {"REL3"}), ("chat", set()), (None, set())):
+            self.assertEqual(M.woken(self.Api({"draft": False, "body": body}), [it], {"REL3": receipt}, self.NOW), wake)
+
+    def test_the_wake_never_bypasses_done(self):
+        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", woken=True, mechanism="another"))
+
+    def test_the_release_event_wakes_the_executor(self):
+        wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        self.assertIn("  release:\n    types: [published, edited]\n", wf)
+
+
+class PeerAnswerWake(unittest.TestCase):
+    """27.12.2026: five bound replies arrived at 01:36:25Z; the back-off held their readback until 07:56:45Z."""
+
+    NOW = dt.datetime(2026, 12, 27, 2, 0, tzinfo=dt.timezone.utc)
+
+    def question(self, **more):
+        args = {"binding": "b", "peer": "codex", "channel": "communication/codex", "query_sha256": "q1",
+                "comment_channel": {"issue": 765, "user_id": 7, "app": "peer-app"}, **more}
+        return item("Q:b:codex", runner_handler="peer_binding_readback", runner_args=args)
+
+    def receipts(self, it):
+        return {it["id"]: {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED",
+                           "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "item_digest": M.backlog.item_digest(it),
+                           "attempts": 10, "observed_at": "2026-12-26T23:24:45Z", "findings": {}}}
+
+    def comment(self, user=7, app="peer-app", **reply):
+        body = {"schema": M.backlog.REPLY_SCHEMA, "binding": "b", "peer": "codex", "query_sha256": "q1",
+                "holds": False, "can_execute_in_place": False, **reply}
+        return {"id": 1, "user": {"id": user}, "performed_via_github_app": {"slug": app},
+                "updated_at": "2026-12-27T01:36:25Z", "body": "```json\n" + json.dumps(body) + "\n```"}
+
+    class Api:
+        def __init__(self, comments=(), commit="2026-11-01T00:00:00Z", fail=False):
+            self.comments, self.commit, self.fail, self.paths = list(comments), commit, fail, []
+
+        def call(self, method, path, body=None):
+            self.paths.append(path)
+            if self.fail:
+                raise RuntimeError(f"REST {method} {path}: 403; no automatic retry")
+            if path.startswith("issues/"):
+                return self.comments
+            if path.startswith("git/matching-refs/"):
+                return [{"ref": "refs/heads/communication/codex/x", "object": {"sha": "c"}},
+                        {"ref": "refs/heads/communication/codex-other", "object": {"sha": "foreign"}}]
+            assert path == "git/commits/c", path
+            return {"committer": {"date": self.commit}}
+
+    def test_a_bound_reply_ends_the_backoff(self):
+        it = self.question(); receipts = self.receipts(it)
+        self.assertEqual(M.ready_items([it], receipts, self.NOW), [])
+        api = self.Api([self.comment()])
+        wake = M.woken(api, [it], receipts, self.NOW)
+        self.assertEqual(wake, {it["id"]})
+        self.assertEqual(api.paths, ["issues/765/comments?since=2026-12-26T23:09:45Z&per_page=100"])
+        self.assertEqual([r["id"] for r in M.ready_items([it], receipts, self.NOW, woken=wake)], [it["id"]])
+
+    def test_a_foreign_or_unbound_reply_keeps_it(self):
+        it = self.question()
+        for wrong in ({"user": 8}, {"app": "other"}, {"query_sha256": "q2"}, {"binding": "c"}, {"holds": "no"}):
+            self.assertEqual(M.woken(self.Api([self.comment(**wrong)]), [it], self.receipts(it), self.NOW), set(), wrong)
+
+    def test_a_new_commit_on_the_peers_branch_channel_ends_it(self):
+        it = self.question()
+        self.assertEqual(M.woken(self.Api(commit="2026-12-27T01:00:00Z"), [it], self.receipts(it), self.NOW), {it["id"]})
+        self.assertEqual(M.woken(self.Api(commit="2099-01-01T00:00:00Z"), [it], self.receipts(it), self.NOW), set())
+
+    def test_many_questions_share_their_reads_and_a_refusal_is_not_repeated(self):
+        items = [self.question(binding=name) for name in "abcde"]
+        for n, it in enumerate(items):
+            it["id"] = f"Q:{n}"
+        receipts = {k: v for it in items for k, v in self.receipts(it).items()}
+        for api, reads in ((self.Api(), 3), (self.Api(fail=True), 1)):
+            self.assertEqual(M.woken(api, items, receipts, self.NOW), set())
+            self.assertEqual(len(api.paths), reads)
+
+    def test_the_reply_event_wakes_only_for_the_declared_channel(self):
+        wf = (M.ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
+                    json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
+                    for h in b["holders"] if h.get("comment_channel")}
+        self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
+        channel = json.loads(channels.pop())
+        condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
+                     f"{channel['user_id']})")
+        self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
+        self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
+
+
+class PeerOperation(unittest.TestCase):
+    """27.12.2026: codex holds the site binding, but nothing asked it to run S1."""
+
+    def setUp(self):
+        self.items = M.backlog.selector.load(str(M.ROOT / "docs/QIKVRT_BACKLOG.json"))
+        self.s1 = next(i for i in self.items if i["id"] == "S1")
+        self.args = self.s1["runner_args"]
+
+    def read(self, **change):
+        reply = {"schema": M.backlog.REPLY_SCHEMA, "binding": self.args["binding"], "peer": "codex",
+                 "query_sha256": self.args["query_sha256"], "holds": True, "can_execute_in_place": True,
+                 "evidence": "e", "result": {f: [] for f in self.args["fields"]}, **change}
+        channel = self.args["comment_channel"]
+        comment = {"id": 5, "user": {"id": channel["user_id"]}, "performed_via_github_app": {"slug": channel["app"]},
+                   "body": "```json\n" + json.dumps(reply) + "\n```"}
+        return M.backlog.handle_peer_binding_readback(self.s1, {
+            "repository": "o/r", "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+
+    def test_the_published_request_and_the_awaited_digest_are_the_same(self):
+        requests = M.backlog.operation_requests(self.items)
+        self.assertEqual([r["id"] for r in requests], ["R3.C", "S1", "S3.1"])
+        for request in requests:
+            item = next(i for i in self.items if i["id"] == request["id"])
+            self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
+        self.assertEqual(json.loads(M.QUERIES_PATH.read_text())["operations"], requests)
+        self.assertEqual(M.QUERIES_PATH.read_text(), M.queries_document())
+
+    def test_only_a_complete_result_of_the_holder_counts(self):
+        out = self.read()
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "PEER_REPORTED_RESULT"))
+        self.assertEqual(set(out["findings"]["result"]), set(self.args["fields"]))
+        short = {f: [] for f in self.args["fields"][1:]}
+        for wrong in ({"result": None}, {"result": short}, {"holds": False}, {"can_execute_in_place": False},
+                      {"query_sha256": "0" * 64}, {"result": {f: "x" * 4000 for f in self.args["fields"]}}):
+            self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
+
+    def test_exact_checkpoint_reply_requires_values_not_just_fields(self):
+        item = next(i for i in self.items if i["id"] == "R3.C")
+        a = item["runner_args"]
+        good = {"schema": B.REPLY_SCHEMA, "binding": a["binding"], "peer": a["peer"],
+                "query_sha256": a["query_sha256"], "holds": True, "can_execute_in_place": True,
+                "result": dict(a["expected_result"])}
+        def read(reply, *, peer=371222110, tested=item):
+            comment = {"id": 5, "user": {"id": peer}, "performed_via_github_app": {"slug": "chatgpt-codex-connector"},
+                       "body": "```json\n" + json.dumps(reply) + "\n```"}
+            return B.handle_peer_binding_readback(tested, {"repository": "o/r",
+                "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+        self.assertEqual(read(good)["state"], "DONE")
+        for field in a["fields"]:
+            with self.subTest(field=field):
+                missing = dict(good["result"])
+                del missing[field]
+                self.assertEqual(read(dict(good, result=missing))["state"], "ATTEMPTED")
+                self.assertEqual(read(dict(good, result=dict(good["result"], **{field: "wrong"})))["state"], "ATTEMPTED")
+        for invalid in (dict(good, result=dict(good["result"], checkpoint_readback_verified=False)),
+                        dict(good, result=dict(good["result"], checkpoint_readback_verified=1)),
+                        dict(good, result=dict(good["result"], mismatches=False)),
+                        dict(good, holds=False), dict(good, can_execute_in_place=False),
+                        dict(good, query_sha256="0" * 64)):
+            self.assertEqual(read(invalid)["state"], "ATTEMPTED")
+        self.assertEqual(read(good, peer=123)["state"], "ATTEMPTED")
+        # A delivery marker or malformed pin contract cannot replace the readback.
+        for invalid in ({}, None, {"not_a_field": True}):
+            modified = dict(item, runner_args=dict(a, expected_result=invalid, delivery={"workflow": "x"}))
+            self.assertEqual(read(good, tested=modified)["state"], "ATTEMPTED")
+            with self.assertRaises(ValueError):
+                B.operation_requests([modified])
+        # Changed expected evidence invalidates the question AND prior receipt.
+        changed = dict(item, runner_args=dict(a, expected_result=dict(a["expected_result"], files_verified=254)))
+        self.assertNotEqual(B.operation_requests([changed])[0]["query_sha256"], a["query_sha256"])
+        self.assertNotEqual(B.item_digest(changed), B.item_digest(item))
+        self.assertTrue(B.runner_executable(item))
+        self.assertTrue(B.selector.is_actionable(item, B.selector._by_id(self.items)))
+
+    def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
+        # Owner 27.12.2026: codex answering no leaves the original Linux session as a holder.
+        # Since that carrier now has its own channel (communication/original-linux-session),
+        # the binding is RECOVERY_EXECUTABLE -- the obligation is delivered to it -- not an
+        # UNKNOWN_SYSTEM_WIDE wait on an unaskable holder.
+        nodes = M.load_nodes()
+        for name in ("linux-host-mtls", "ionos-dns-api-key"):
+            binding = next(b for b in M.load_bindings() if b["id"] == name)
+            no = {f"Q:{name}:codex": {"state": "DONE", "item_digest": M.backlog.item_digest(
+                M.backlog.recovery_item(binding, binding["holders"][1])), "findings": {"holds": False, "can_execute_in_place": False}}}
+            state = M.binding_state(binding, nodes, no)
+            self.assertEqual((state["system_wide"], state["unaskable"]), ("RECOVERY_EXECUTABLE", []))
+            self.assertIn(f"Q:{name}:original-linux-user-session", state["queries"])
+
+
+
+class ProgressInvariant(unittest.TestCase):
+    """Owner 27.12.2026: a blocked obligation never holds the Mega ST -- through claim() itself."""
+
+    def setUp(self):
+        self.control = Memory()
+
+    def state(self, receipts):
+        self.control.ref = self.control.store({"schema": M.SCHEMA, "epoch": 70, "phase": "OPEN", "failures": 0,
+                                               "receipts": receipts}, None)
+
+    @staticmethod
+    def attempted(it, at, attempts=1):
+        return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}, "mechanism": M.MECHANISM}
+
+    def claim(self, items, now, changed=()):
+        with patch.object(M, "woken", return_value=set(changed)):
+            return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
+
+    def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        fresh = item("Z", priority=999)
+        self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        self.state({it["id"]: dict(self.attempted(it, T0), mechanism="another") for it in blocked})
+        plan = self.claim(blocked + [fresh], T0)
+        self.assertTrue(plan["work"])
+        self.assertIn("Z", plan["items"])
+        self.assertEqual(len(plan["items"]), B.MAX_ITEMS_PER_RUN)
+
+    def test_retries_take_turns_across_windows(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
+        old = T0 - dt.timedelta(days=30)
+        receipts = {it["id"]: self.attempted(it, old + dt.timedelta(minutes=i)) for i, it in enumerate(blocked)}
+        # the low-priority ones waited longest: they come first now
+        receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
+        self.state(receipts)
+        plan = M.ready_items(blocked, receipts, T0, mechanism="another")
+        plan = {"items": [it["id"] for it in plan]}
+        self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
+        self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
+
+    def test_an_unchanged_premise_holds_its_obligation_and_never_counts_as_done(self):
+        held = item("H")
+        self.state({"H": self.attempted(held, T0)})
+        plan = self.claim([held, item("W", priority=5)], T0)
+        self.assertEqual(list(plan["items"]), ["W"])
+        self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_the_executor_loads_by_path_without_being_registered(self):
+        # The selector's tests load this file by path, outside sys.modules. A @dataclass under
+        # postponed annotations cannot be built there: 11 routing tests failed (#1015 review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("megast_by_path", M.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        adapter = module.EFFECT_ADAPTERS["release_description"]
+        self.assertEqual(adapter.readback_cause, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE")
+        with self.assertRaises(AttributeError):
+            adapter.apply = None    # an admitted adapter stays immutable
+
+    def test_fresh_independent_work_does_not_wait_for_optional_external_wake_probe(self):
+        blocked = item("A")
+        self.state({"A": self.attempted(blocked, T0)})
+        with patch.object(M, "woken", side_effect=AssertionError("independent work waited on external probe")):
+            plan = M.claim(self.control, [blocked, item("B")], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertEqual(list(plan["items"]), ["B"])
+        self.assertTrue(self.control.load(self.control.ref)["probes_owed"])     # but the event is not lost
+
+    def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
+        blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
+        late = item("W", priority=999)
+        old = T0 - dt.timedelta(days=30)
+        self.state({it["id"]: self.attempted(it, old) for it in blocked + [late]})
+        with patch.object(M, "woken", return_value={"W"}):
+            plan = M.claim(self.control, blocked + [late], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertIn("W", plan["items"])
+
+    def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
+        a, c = item("A"), item("C", priority=0, blocked_by=["A"])
+        self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
+        plan = self.claim([a, c], T0, {"A"})
+        self.assertEqual(list(plan["items"]), ["A"])
+
+    def test_the_lease_still_admits_one_owner(self):
+        self.state({})
+        self.claim([item("A")], T0)
+        self.assertEqual(self.claim([item("B")], T0)["reason"], "ACTIVE_LEASE")
+
+
+class PublishedProjection(unittest.TestCase):
+    """Audit 27.12.2026: the pages showed 33 obligations, the executor answered for 41."""
+
+    NOW = dt.datetime(2026, 12, 27, 20, 0, tzinfo=dt.timezone.utc)
+
+    def seen(self, receipts=None, now=None):
+        state = {"epoch": 71, "phase": "OPEN", "receipts": receipts or {}}
+        return M.projection(M.all_items(), state, "c" * 40, "m" * 40, now or self.NOW)
+
+    def test_the_inventory_counts_the_derived_questions(self):
+        items = M.all_items()
+        question = next(i for i in items if i["id"].startswith("Q:"))
+        receipt = {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": question["id"], "state": "ATTEMPTED", "cause": "C", "attempts": 1,
+                   "item_digest": M.backlog.item_digest(question), "observed_at": M.iso(self.NOW), "findings": {}, "run_id": 1}
+        count = self.seen({question["id"]: receipt})["inventory"]
+        self.assertEqual((count["total"], count["attempted"]), (len(items), 1))
+        self.assertEqual(count["derived"], sum(i["id"].startswith("Q:") for i in items))
+        self.assertGreater(count["derived"], 0)
+        self.assertEqual(count["done"] + count["open"], count["total"])
+        self.assertEqual(self.seen({question["id"]: dict(receipt, item_digest="old")})["inventory"]["attempted"], 0)
+
+    def test_readings_and_commits_never_count_as_effects(self):
+        items = M.all_items()
+        question = next(i for i in items if i["id"].startswith("Q:"))
+        reading = next(i for i in items if i.get("runner_handler") and i["status"] != "done" and not i["id"].startswith("Q:"))
+        receipts = {i["id"]: {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": i["id"], "state": "DONE", "attempts": 1,
+                              "item_digest": M.backlog.item_digest(i), "observed_at": "2026-12-28T00:00:00Z"}
+                    for i in (question, reading)}
+        seen = self.seen(receipts)
+        self.assertEqual({k: seen["fulfilled"][k] for k in ("executor_effects", "executor_questions", "executor_readings")},
+                         {"executor_effects": 0, "executor_questions": 1, "executor_readings": 1})
+        self.assertEqual(sum(seen["fulfilled"].values()), seen["inventory"]["done"])
+        self.assertLessEqual(M.EFFECT_HANDLERS, set(M.backlog.HANDLERS))
+
+    def test_it_is_written_once_per_change_and_only_to_its_own_ref(self):
+        out = Memory()
+        wait = {"work": False, "reason": "NOTHING_EXECUTABLE", "run_id": 1}
+        first = M.publish(out, self.seen(), wait)
+        self.assertEqual(first["result"], "PUBLISHED")
+        self.assertEqual(out.load(out.ref)["decision"], wait)
+        later = M.publish(out, self.seen(now=self.NOW + dt.timedelta(minutes=5)), {**wait, "run_id": 2})
+        self.assertEqual(later, {"result": "UNCHANGED", "commit": first["commit"]})
+        self.assertEqual(M.publish(out, self.seen(), {"work": True, "reason": "SELECTED", "run_id": 3})["result"], "PUBLISHED")
+        self.assertEqual((M.ProjectionRef.ref, M.Control.ref), (M.PROJECTION_REF, M.CONTROL_REF))
+        self.assertNotEqual(M.PROJECTION_REF, M.CONTROL_REF)
+
+    def test_a_lost_race_is_no_failure_and_overwrites_nothing(self):
+        out = Memory()
+        out.race = "newer"
+        self.assertEqual(M.publish(out, self.seen(), {"work": False, "reason": "R", "run_id": 1})["result"], "SUPERSEDED")
+        self.assertEqual(out.ref, "newer")
 
 
 if __name__ == "__main__":

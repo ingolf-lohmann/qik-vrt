@@ -21,13 +21,13 @@ permissions:
 
 # A displaced or skipped run did nothing (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
 concurrency:
-  group: issue-agent-autofinish-${{ github.repository }}${{ (github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && format('-noop-{0}', github.run_id) || '' }}
+  group: issue-agent-autofinish-${{ github.repository }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   quota:
     if: >-
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     uses: ./.github/workflows/qikvrt_quota_governor.yml
     with:
       reserve_percent: 50
@@ -38,7 +38,7 @@ jobs:
     # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
     if: >-
       needs.quota.outputs.admit == 'true' &&
-      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion))
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -86,15 +86,21 @@ jobs:
               branch = (pr.get('head') or {}).get('ref', '')
               if not branch.startswith('issue-agent/') or (requested and branch != 'issue-agent/' + requested):
                   continue
+              base_sha = (pr.get('base') or {}).get('sha')
+              if base_sha != current_main_sha:
+                  # Decided already: neither reviews nor comments can change it, so they are not read
+                  # (27.12.2026: 26 of 30 requests of every run, for thirteen pull requests).
+                  candidates.append({'pr_number': pr['number'], 'head_sha': pr['head']['sha'],
+                                     'base_sha': base_sha, 'current_main_sha': current_main_sha,
+                                     'promotion_marker_present': None, 'native_review_gate': None,
+                                     'promotion_execution': 'BLOCKED_BASE_DRIFT'})
+                  continue
               reviews = api.pages(f"pulls/{pr['number']}/reviews?per_page=100")
               gate = evaluate_required_review(pr, rules, reviews, required_code_owner=owner)
               comments = api.pages(f"issues/{pr['number']}/comments?per_page=100")
               marker_present = promotion_marker in (pr.get('body') or '') or any(
                   promotion_marker in (comment.get('body') or '') for comment in comments)
-              base_sha = (pr.get('base') or {}).get('sha')
-              if base_sha != current_main_sha:
-                  promotion_execution = 'BLOCKED_BASE_DRIFT'
-              elif not marker_present:
+              if not marker_present:
                   promotion_execution = 'BLOCKED_PROMOTION_MARKER_MISSING'
               elif gate.get('gate_state') != 'success':
                   promotion_execution = 'BLOCKED_REVIEW_GATE'

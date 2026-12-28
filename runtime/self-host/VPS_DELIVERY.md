@@ -13,6 +13,8 @@
 
 **Geprüft am 25.12.2026** in einem Claude-Sitzungscontainer mit echtem Docker 29 und selbst ausgestelltem Zertifikat: Erstinstallation, Wiederholung bei gleichem Journal, Neustart, Portkonflikt, Entfernen, Seitenaufbau, Ablehnung von POST. **Nicht geprüft:** der VPS selbst, das öffentliche Zertifikat und DNS. `public_production_verified=false`, bis die Domain von außen zurückgelesen ist.
 
+**Erneut geprüft am 28.12.2026** in derselben Weise mit der heutigen Fassung: 51 Sekunden, 199 Dateien gleich, Terminal bereit, `POST`, `PUT` und `DELETE` mit 405 abgelehnt, Neustart des Terminals. Danach braucht es keine Meldung: Verpflichtung `V1` liest beide Namen öffentlich zurück.
+
 **Adresse:** `217.160.163.62` ist eine Angabe des Owners vom 26.10.2026 (`evidence/native-runtime-acceptance/raumzeitterminal-dns-20261026.json`), nicht unabhängig bestätigt. Maßgeblich ist, was das Skript auf dem Server ausgibt.
 
 **Neustart des Servers:** Das native Journal lässt seinen Schreiber nur für einen Systemstart zu. Dieser Schutz bleibt. Nach einem Neustart wird das bisherige Journal unverändert unter `archive/` im Datenvolumen aufbewahrt und ein neues begonnen; die Seite kommt von selbst wieder. Gefunden wurde das am 25.12.2026, als die Testumgebung selbst neu startete.
