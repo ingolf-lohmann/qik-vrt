@@ -96,3 +96,34 @@ class SkipIsNotPass(unittest.TestCase):
         finally:
             V._toolchain_present = orig
         self.assertEqual(code, 2)                    # INCOMPLETE, non-zero -- never a false PASS
+
+
+class Installer(unittest.TestCase):
+    def test_detect_platform_reports_core_fields(self):
+        from tools.qikvrt_verify import detect_platform
+        p = detect_platform()
+        self.assertIn("system", p); self.assertIn("machine", p); self.assertIn("pkg_manager", p)
+
+    def test_plan_on_apt_proposes_sudo_apt_for_missing(self):
+        from tools.qikvrt_verify import provision_plan, COMPONENTS
+        import tools.qikvrt_verify as V, shutil
+        orig = shutil.which
+        V.shutil.which = lambda b: None            # pretend nothing is installed
+        try:
+            plan = provision_plan("megast-full", {"system": "Linux", "pkg_manager": "apt-get"})
+        finally:
+            V.shutil.which = orig
+        self.assertEqual(plan[0]["component"], "hatari")
+        self.assertFalse(plan[0]["present"])
+        self.assertTrue(plan[0]["install"].startswith("sudo apt-get install -y hatari"))
+
+    def test_plan_without_pkg_manager_falls_back_to_manual(self):
+        from tools.qikvrt_verify import provision_plan
+        import tools.qikvrt_verify as V, shutil
+        orig = shutil.which
+        V.shutil.which = lambda b: None
+        try:
+            plan = provision_plan("native", {"system": "SunOS", "pkg_manager": None})
+        finally:
+            V.shutil.which = orig
+        self.assertTrue(any(r["install"].startswith("manual:") for r in plan))

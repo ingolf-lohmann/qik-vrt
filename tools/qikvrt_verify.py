@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
@@ -238,6 +239,78 @@ def native_verify(build_run: Callable[[Mapping[str, Any], pathlib.Path], tuple[b
     return results
 
 
+# ---- installer: make the verifier available across target platforms ---------
+# The verifier is also an installer: on each target platform it detects the
+# package manager and provisions exactly what a verification tier needs, so the
+# native and full-system proofs can run there. It plans by default and only
+# changes the system with explicit --apply (the user runs it on their own host).
+_PKG_MANAGERS = ["apt-get", "brew", "dnf", "pacman", "pkg", "winget", "choco"]
+COMPONENTS: dict[str, dict[str, Any]] = {
+    "qemu-user":      {"bins": ["qemu-m68k"], "pkgs": {"apt-get": "qemu-user", "brew": "qemu", "dnf": "qemu-user", "pacman": "qemu-user-static", "pkg": "qemu"}},
+    "cross-m68k":     {"bins": ["m68k-linux-gnu-gcc"], "pkgs": {"apt-get": "gcc-m68k-linux-gnu"}},
+    "cross-powerpc":  {"bins": ["powerpc-linux-gnu-gcc"], "pkgs": {"apt-get": "gcc-powerpc-linux-gnu"}},
+    "cross-sparc64":  {"bins": ["sparc64-linux-gnu-gcc"], "pkgs": {"apt-get": "gcc-sparc64-linux-gnu"}},
+    "hatari":         {"bins": ["hatari"], "pkgs": {"apt-get": "hatari", "brew": "hatari", "dnf": "hatari", "pacman": "hatari"}},
+}
+TIERS: dict[str, list[str]] = {
+    "self": [],                                                     # only Python; always available
+    "native": ["qemu-user", "cross-m68k", "cross-powerpc", "cross-sparc64"],
+    "megast-full": ["hatari"],                                      # + EmuTOS, fetched separately (not a package)
+}
+
+
+def detect_platform() -> dict[str, Any]:
+    pm = next((m for m in _PKG_MANAGERS if shutil.which(m)), None)
+    return {"system": platform.system(), "machine": platform.machine(),
+            "python": platform.python_version(), "pkg_manager": pm}
+
+
+def provision_plan(tier: str, plat: Mapping[str, Any]) -> list[dict[str, Any]]:
+    pm = plat.get("pkg_manager")
+    plan: list[dict[str, Any]] = []
+    for comp in TIERS.get(tier, []):
+        spec = COMPONENTS[comp]
+        present = all(shutil.which(b) for b in spec["bins"])
+        pkg = spec["pkgs"].get(pm) if pm else None
+        if present:
+            cmd = None
+        elif pkg and pm == "apt-get":
+            cmd = f"sudo apt-get install -y {pkg}"
+        elif pkg:
+            cmd = f"{pm} install {pkg}"
+        else:
+            cmd = f"manual: no packaged install known for {comp} on {plat.get('system')}/{pm or 'no-pkg-manager'}"
+        plan.append({"component": comp, "present": present, "install": cmd})
+    return plan
+
+
+def install(tier: str = "native", apply: bool = False, plat: Mapping[str, Any] | None = None) -> int:
+    plat = plat or detect_platform()
+    col = C(_supports_colour())
+    print(f"{col.b}QIK-VRT verifier/installer{col.x}  host={plat['system']}/{plat['machine']} "
+          f"python={plat['python']} pkg={plat['pkg_manager'] or 'none'}")
+    tiers = ["native", "megast-full"] if tier == "all" else [tier]
+    missing_applied_ok = True
+    for tr in tiers:
+        print(f"\n{col.b}tier {tr}{col.x}")
+        for row in provision_plan(tr, plat):
+            if row["present"]:
+                print(f"  [{col.g}have{col.x}] {row['component']}")
+                continue
+            print(f"  [{col.y}need{col.x}] {row['component']:<14} -> {row['install']}")
+            if apply and isinstance(row["install"], str) and row["install"].startswith("sudo apt-get"):
+                r = subprocess.run(row["install"].split(), capture_output=True, text=True)
+                ok = r.returncode == 0 and all(shutil.which(b) for b in COMPONENTS[row["component"]]["bins"])
+                print(f"        {'applied: ' + _mark(ok, col)}")
+                missing_applied_ok = missing_applied_ok and ok
+            elif apply:
+                print(f"        {col.y}not auto-applied here{col.x} (run the command yourself on {plat['system']})")
+    if "megast-full" in tiers:
+        print(f"\n  note: EmuTOS (free TOS) for the full Mega ST system proof is not a package; "
+              f"obtain it from its repository (git) and build/extract the ROM.")
+    return 0 if (not apply or missing_applied_ok) else 1
+
+
 # ---- suggestions: only demonstrably workable follow-ups ----------------------
 def suggest(self_r: Sequence[Mapping[str, Any]], online_r: Sequence[Mapping[str, Any]]) -> list[str]:
     out: list[str] = []
@@ -312,9 +385,15 @@ def _run(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="QIK-VRT self-verifying prover")
-    ap.add_argument("mode", nargs="?", default="all", choices=["self", "online", "megast", "native", "all"])
+    ap.add_argument("mode", nargs="?", default="all", choices=["self", "online", "megast", "native", "all", "install"])
     ap.add_argument("--no-color", action="store_true")
-    return _run(ap.parse_args(argv))
+    ap.add_argument("--tier", default="native", choices=["self", "native", "megast-full", "all"],
+                    help="install mode: which dependency tier to provision")
+    ap.add_argument("--apply", action="store_true", help="install mode: actually run the provisioning (else plan only)")
+    args = ap.parse_args(argv)
+    if args.mode == "install":
+        return install(tier=args.tier, apply=args.apply)
+    return _run(args)
 
 
 if __name__ == "__main__":
