@@ -4,6 +4,7 @@
 """Progress (Owner, 28.12.2026, 11:50): an obligation runs again because its premise changed, never because
 time passed. No event may be lost for that, and an attempt that observed nothing is not "unchanged"."""
 import datetime as dt
+import re
 import unittest
 from unittest.mock import patch
 
@@ -130,6 +131,9 @@ class NoClock(unittest.TestCase):
         self.assertEqual(sorted(starts), ["qikvrt_auto_merge.yml", "qikvrt_backlog_executor.yml"])
         merge = (WORKFLOWS / "qikvrt_auto_merge.yml").read_text()
         self.assertRegex(merge, r"(?s)if: [^\n]*merged[^\n]*\n(?:(?!- name).)*qikvrt_backlog_executor.yml/dispatches")
+        # No tool starts it past this reading: the merge executor's tool sends one kind of request only, to its gate.
+        tool = (WORKFLOWS.parents[1] / "tools/qikvrt_auto_merge.py").read_text()
+        self.assertEqual((tool.count("/dispatches"), tool.count("qikvrt_required_review_gate.yml/dispatches")), (1, 1))
 
 
 if __name__ == "__main__":
