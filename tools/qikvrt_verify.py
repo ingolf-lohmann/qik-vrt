@@ -19,6 +19,7 @@ Usage:
   python3 tools/qikvrt_verify.py self       # offline self-verification
   python3 tools/qikvrt_verify.py online     # live cross-check (needs internet)
   python3 tools/qikvrt_verify.py all        # both, then suggestions
+  python3 tools/qikvrt_verify.py megast-full --tos etos192de.img --outdir ../st-run
 """
 from __future__ import annotations
 
@@ -251,11 +252,12 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "cross-powerpc":  {"bins": ["powerpc-linux-gnu-gcc"], "pkgs": {"apt-get": "gcc-powerpc-linux-gnu"}},
     "cross-sparc64":  {"bins": ["sparc64-linux-gnu-gcc"], "pkgs": {"apt-get": "gcc-sparc64-linux-gnu"}},
     "hatari":         {"bins": ["hatari"], "pkgs": {"apt-get": "hatari", "brew": "hatari", "dnf": "hatari", "pacman": "hatari"}},
+    "mtools":         {"bins": ["mformat", "mmd", "mcopy", "mtype"], "pkgs": {"apt-get": "mtools", "brew": "mtools", "dnf": "mtools", "pacman": "mtools"}},
 }
 TIERS: dict[str, list[str]] = {
     "self": [],                                                     # only Python; always available
     "native": ["qemu-user", "cross-m68k", "cross-powerpc", "cross-sparc64"],
-    "megast-full": ["hatari"],                                      # + EmuTOS, fetched separately (not a package)
+    "megast-full": ["hatari", "cross-m68k", "mtools"],  # + etos192de.img
 }
 
 
@@ -306,8 +308,8 @@ def install(tier: str = "native", apply: bool = False, plat: Mapping[str, Any] |
             elif apply:
                 print(f"        {col.y}not auto-applied here{col.x} (run the command yourself on {plat['system']})")
     if "megast-full" in tiers:
-        print(f"\n  note: EmuTOS (free TOS) for the full Mega ST system proof is not a package; "
-              f"obtain it from its repository (git) and build/extract the ROM.")
+        from tools.qikvrt_megast import ROM_SHA256, ROM_URL
+        print(f"\n  EmuTOS 1.4: extract etos192de.img from {ROM_URL}\n  SHA-256 {ROM_SHA256}")
     return 0 if (not apply or missing_applied_ok) else 1
 
 
@@ -460,19 +462,35 @@ def _run(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="QIK-VRT self-verifying prover")
     ap.add_argument("mode", nargs="?", default="all",
-                    choices=["self", "online", "megast", "native", "all", "install", "provide"])
+                    choices=["self", "online", "megast", "megast-full", "native", "all", "install", "provide"])
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--tier", default="native", choices=["self", "native", "megast-full", "all"],
                     help="install mode: which dependency tier to provision")
     ap.add_argument("--apply", action="store_true", help="install/provide mode: run provisioning (else plan only)")
     ap.add_argument("--target", action="append", default=[],
                     help="provide mode: target name, 'list', or 'all' (repeatable)")
-    ap.add_argument("--outdir", default="dist/native", help="provide mode: output directory for built artifacts")
+    ap.add_argument("--outdir", help="Output directory (megast-full requires a new path)")
+    ap.add_argument("--tos", type=pathlib.Path, help="megast-full: German EmuTOS 1.4 192 KiB image")
+    ap.add_argument("--control", action="store_true", help="megast-full: test a one-byte change in an isolated copy")
     args = ap.parse_args(argv)
+    if args.mode == "megast-full":
+        from tools.qikvrt_megast import boot
+        if args.tos is None or not args.outdir:
+            ap.error("megast-full requires --tos and --outdir")
+        try:
+            result = boot(args.tos, pathlib.Path(args.outdir), control=args.control)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as err:
+            print(f"megast-full INCOMPLETE: {err}", file=sys.stderr)
+            return 1
+        print(json.dumps({key: result[key] for key in
+                         ("case", "guest_seed", "python_seed", "binary", "matches_reference")}))
+        return 0
+    if args.control or args.tos is not None:
+        ap.error("--control and --tos require megast-full")
     if args.mode == "install":
         return install(tier=args.tier, apply=args.apply)
     if args.mode == "provide":
-        return provide_main(args.target or ["list"], pathlib.Path(args.outdir), args.apply)
+        return provide_main(args.target or ["list"], pathlib.Path(args.outdir or "dist/native"), args.apply)
     return _run(args)
 
 
