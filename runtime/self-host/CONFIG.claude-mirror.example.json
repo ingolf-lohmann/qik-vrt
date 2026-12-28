@@ -1,0 +1,24 @@
+{
+  "_comment": "Example self-host config declaring the claude:mirror node service grant (path B). The token is NOT a value here: it is read at runtime from an owner-only 0600 file (token_file) that the host operator issues and places. No SSO, no session replay, no personal credential. An empty or absent token_file makes the config load fail closed, so the mesh never runs without the owner-placed node token.",
+  "adapter": "none",
+  "host": "127.0.0.1",
+  "node_id": "own-node:CHANGE_ME",
+  "owner_rest_grants": [
+    {
+      "principal": "claude:mirror",
+      "token_file": "/etc/qikvrt/claude-mirror.token",
+      "permissions": ["prepare", "commit", "readback"]
+    }
+  ],
+  "port": 8080,
+  "schema": "qikvrt-self-host-config/v1",
+  "source_head": "EXACT_HEAD",
+  "source_repository": "ingolf-lohmann/qik-vrt",
+  "source_tree": "EXACT_TREE",
+  "state_dir": "/var/lib/qikvrt/node",
+  "subject_pr": 457,
+  "terminal_port": 8771,
+  "terminal_profile": "temdd",
+  "terminal_token_file": "/etc/qikvrt/terminal.token",
+  "unix_ingress": true
+}
