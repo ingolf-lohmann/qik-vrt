@@ -215,6 +215,29 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.api.state["lease"]["pr"], 2)
 
 
+class PlanTests(unittest.TestCase):
+    def test_looking_costs_four_requests_when_the_holder_is_on_main(self):
+        lease = {"pr": 5, "granted_at": "g", "expires_at": "2099-01-01T00:00:00Z"}
+        answers = {"git/ref/" + queue.REF: {"object": {"sha": "9" * 40}},
+                   "git/commits/" + "9" * 40: {"message": __import__("json").dumps({"schema": queue.SCHEMA, "epoch": 3, "queue": [], "lease": lease})},
+                   "pulls/5": {"state": "open", "merged": False, "draft": False, "base": {"ref": "main"},
+                               "head": {"ref": "five", "sha": "a" * 40, "repo": {"full_name": "o/r"}}},
+                   "compare/main..." + "a" * 40: {"behind_by": 0}}
+        asked = []
+
+        class Reads:
+            repository = "o/r"
+
+            def call(self, method, path, body=None):
+                asked.append((method, path))
+                return answers[path]
+        self.assertEqual(R.plan(Reads()), {"action": "NOTHING", "reason": "ON_MAIN_AND_ITS_TURN #5", "passed": {}})
+        self.assertEqual(asked, [("GET", p) for p in answers])
+        answers["compare/main..." + "a" * 40] = {}                    # not measured is not "on main"
+        with self.assertRaisesRegex(R.Stop, "NOT_MEASURED how far #5 is behind main"):
+            R.plan(Reads())
+
+
 class BoundaryTests(unittest.TestCase):
     def test_it_never_merges_into_main_and_grants_nothing(self):
         source = inspect.getsource(R)

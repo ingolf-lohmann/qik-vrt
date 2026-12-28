@@ -1,13 +1,17 @@
 name: QIKVRT requalification of the queued pull request
 
 # Every merge regenerates the integrity files, so every waiting pull request then conflicts with main in
-# exactly those files and waited for a session to bring it back (28.12.2026, #1032). After each run of the
-# automatic merge this brings the one whose turn it is onto main: tools/qikvrt_requalify.py, described in
-# docs/QIKVRT_INTEGRATION_QUEUE.md. It never merges into main and grants no approval.
+# exactly those files and waited for a session to bring it back (28.12.2026, #1032). This brings the one
+# whose turn it is onto main: tools/qikvrt_requalify.py, described in docs/QIKVRT_INTEGRATION_QUEUE.md.
+# It never merges into main and grants no approval.
+#
+# It looks when a test run has ended (main has its test after every merge; a head has become green or red)
+# and at the repository's clock ticks, so a queue in which everybody is stale still moves. Nothing consumes
+# this workflow, and looking costs four requests when nobody is stale.
 
 on:
   workflow_run:
-    workflows: ["QIKVRT automatic merge"]
+    workflows: ["QIKVRT CI", "QIKVRT watchdog periodic wakeup"]
     types: [completed]
   workflow_dispatch:
 
@@ -19,7 +23,11 @@ concurrency:
 
 jobs:
   requalify:
-    if: github.ref == 'refs/heads/main' && github.repository == 'ingolf-lohmann/qik-vrt'
+    # The repository's guard for every consumer of completions: idle ones (cancelled, skipped) start no work,
+    # and no chain of completions is followed (the storms of 23./24.12.2026).
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'ingolf-lohmann/qik-vrt' &&
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -31,8 +39,6 @@ jobs:
         timeout-minutes: 10
         with:
           ref: main
-          fetch-depth: 0 # the merge needs the common history
-          filter: blob:none
           persist-credentials: false # the build step below runs without any credential
       - name: Whose turn it is
         id: plan
@@ -47,6 +53,8 @@ jobs:
         if: steps.plan.outputs.action == 'REQUALIFY'
         timeout-minutes: 20
         run: |
+          # The merge needs the common history; it is fetched only now, when there is somebody to requalify.
+          git fetch -q --filter=blob:none --unshallow origin main
           python3 -B tools/qikvrt_requalify.py build --file "$RUNNER_TEMP/requalify.json" --work "$RUNNER_TEMP/requalify-work"
           echo "action=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("action"))' "$RUNNER_TEMP/requalify.json")" >> "$GITHUB_OUTPUT"
       - name: Take the turn, publish through the writer fence, ask for the test

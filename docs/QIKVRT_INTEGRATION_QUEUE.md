@@ -63,8 +63,9 @@ setzen darf; aus Sitzungen ist das gesperrt, dort gibt `gate` die Entscheidung n
 
 Der Ablauf oben verlangt eine Sitzung, die den PR auf die Lease-Basis bringt. Ein PR ohne aktive Sitzung
 blieb deshalb für immer veraltet: Das automatische Mergen ließ ihn vorbei, niemand zog ihn nach
-(#1032 am 28.12.2026). `tools/qikvrt_requalify.py` übernimmt genau diesen Schritt, ausgelöst nach jedem
-Lauf des automatischen Mergens (`.github/workflows/qikvrt_requalify.yml`):
+(#1032 am 28.12.2026). `tools/qikvrt_requalify.py` übernimmt genau diesen Schritt
+(`.github/workflows/qikvrt_requalify.yml`). Es sieht nach, wenn ein Testlauf geendet hat, und bei jedem
+Takt der Repository-Uhr; steht niemand veraltet an, kostet das vier Anfragen.
 
 - **Wer:** Hält ein offener PR die Lease, nur dieser. Sonst die Reihenfolge der Warteschlange: Der erste
   offene Eintrag, der schon auf `main` steht, ist dran, und es geschieht nichts. Veraltete Einträge davor

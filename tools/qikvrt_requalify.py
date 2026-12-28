@@ -82,8 +82,9 @@ def select(state: Mapping[str, Any], live: bool, facts: Callable[[int], Mapping[
 
 
 def plan(api: Any, now: Any = None) -> dict[str, Any]:
+    """Read-only and cheap when there is nothing to do: the repository's hourly allowance is small."""
     state = queue.read(api)[1]
-    main = queue._main(api)
+
     def rounds(pr: int) -> int:        # the prefix also matches longer numbers: count this one's only
         found = api.call("GET", f"git/matching-refs/{REQUESTS}/{pr}") or []
         return sum(1 for r in found if str(r.get("ref", "")).startswith(f"refs/{REQUESTS}/{pr}/"))
@@ -92,12 +93,15 @@ def plan(api: Any, now: Any = None) -> dict[str, Any]:
         data = api.call("GET", f"pulls/{pr}")
         head = data["head"]
         is_open = data.get("state") == "open" and not data.get("merged")
+        behind = api.call("GET", f"compare/main...{head['sha']}").get("behind_by") if is_open else None
+        if is_open and (isinstance(behind, bool) or not isinstance(behind, int)):
+            raise Stop(f"NOT_MEASURED how far #{pr} is behind main")
         return {"open": is_open, "draft": bool(data.get("draft")), "base": data["base"]["ref"],
                 "same_repository": (head.get("repo") or {}).get("full_name") == api.repository,
-                "branch": head["ref"], "head": head["sha"],
-                "behind": api.call("GET", f"compare/{main}...{head['sha']}").get("behind_by") if is_open else None,
-                "rounds": rounds(pr) if is_open else 0}
-    return {**select(state, queue._live(state.get("lease"), now or queue._now()), facts), "main": main}
+                "branch": head["ref"], "head": head["sha"], "behind": behind,
+                "rounds": rounds(pr) if is_open and behind else 0}
+    chosen = select(state, queue._live(state.get("lease"), now or queue._now()), facts)
+    return {**chosen, "main": queue._main(api)} if chosen["action"] == "REQUALIFY" else chosen
 
 
 def _git(repo: Path, *args: str, check: bool = True, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -156,7 +160,7 @@ def build_first(repo: Path, work: Path, chosen: Mapping[str, Any], make: Callabl
             passed[str(entry["pr"])] = str(exc)[:200]
             continue
         return {"action": "REQUALIFY", **entry, "candidate": candidate, "main": chosen["main"], "passed": passed}
-    return {"action": "NOTHING", "reason": "NO_CANDIDATE_COULD_BE_BUILT", "passed": passed, "main": chosen["main"]}
+    return {"action": "NOTHING", "reason": "NO_CANDIDATE_COULD_BE_BUILT", "passed": passed}
 
 
 def give_back(state: dict[str, Any], pr: int, enqueued_at: str | None) -> dict[str, Any]:
