@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright 2026 Ingolf Lohmann.
-// Loads the freestanding WASM witness and verifies the 6-bit provenance seed
-// in-browser. Same source of truth as the native binaries (qikvrt_witness.c).
-const EXPECTED_SEED = 18; // reproducible from the lineage root; the WASM re-derives it, never trusts this.
+// Compare the locally computed value with the public v1 convention.
+const EXPECTED_SEED = 18;
+const seedLine = document.getElementById("seed");
+const verdict = document.getElementById("verdict");
+const details = document.getElementById("eap");
+
 async function run() {
-  const url = (typeof chrome !== "undefined" && chrome.runtime) ? chrome.runtime.getURL("qikvrt_witness.wasm") : "qikvrt_witness.wasm";
-  const { instance } = await WebAssembly.instantiateStreaming
-    ? await WebAssembly.instantiateStreaming(fetch(url), {})
-    : await WebAssembly.instantiate(await (await fetch(url)).arrayBuffer(), {});
+  const response = await fetch("qikvrt_witness.wasm");
+  if (!response.ok) throw new Error("Cannot load the packaged WASM module");
+  const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {});
   const seed = instance.exports.qikvrt_seed();
   const bits = instance.exports.qikvrt_seed_bits();
-  document.getElementById("seed").innerHTML =
-    `WASM-derived seed: <code>s=${seed}</code> (${bits}-bit, independent SHA-256)`;
-  const ok = seed === EXPECTED_SEED;
-  const v = document.getElementById("verdict");
-  v.textContent = ok ? "PASS — provenance seed verified in-browser" : "FAIL — seed mismatch";
-  v.className = ok ? "ok b" : "no b";
-  // EAP/EMP: speak an Effect-Acknowledgement carrying the provenance stamp, then understand it back.
-  const msg = EAPEMP.speakEAP({ effect_ack: EAPEMP.EFFECT_ACK.CONTINUE, d0: EAPEMP.D0.NOOP, seed });
-  const parsed = EAPEMP.understand(msg);
-  document.getElementById("eap").innerHTML =
-    `spoke+understood: <code>${parsed.kind}</code> ack=<code>${parsed.effect_ack_name}</code> stamp s=<code>${parsed.seed}</code> valid=<code>${parsed.valid}</code>`;
+  seedLine.textContent = "s=" + seed + "  /  " + seed.toString(2).padStart(6, "0") + "  /  " + bits + " bits";
+  if (seed !== EXPECTED_SEED || bits !== 6) throw new Error("Unexpected seed or bit width");
+
+  const effect_ack = EAPEMP.EFFECT_ACK.CONTINUE;
+  const eap = EAPEMP.speakEAP({ effect_ack, d0: EAPEMP.D0.NOOP, seed });
+  const emp = EAPEMP.speakEMP({ effect_ack, obligation: "local-seed-check", seed });
+  const valid = [eap, emp].every(message => {
+    const decoded = EAPEMP.understand(JSON.parse(JSON.stringify(message)));
+    return decoded.valid && decoded.kind === message.kind &&
+      decoded.effect_ack === effect_ack && decoded.seed === seed;
+  });
+  if (!valid) throw new Error("EAP/EMP validation failed");
+  details.textContent = "Both messages validated · CONTINUE";
+  verdict.className = "ok";
+  verdict.textContent = "PASS — 6-bit reference value matches";
 }
-run().catch(e => { document.getElementById("verdict").textContent = "error: " + e; });
+run().catch(error => {
+  if (!seedLine.textContent.startsWith("s=")) seedLine.textContent = "WASM unavailable";
+  details.textContent = "No acknowledgement issued";
+  verdict.className = "no";
+  verdict.textContent = "FAIL — " + error.message;
+});
