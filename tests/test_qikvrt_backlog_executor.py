@@ -421,7 +421,9 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         self.assertEqual(len(steps), 1)
         # Besides its own merge, only a merge of the repository whose wake an ended run took along (28.12.2026):
         # read from the repository by the merge step, once per main (tests.test_qikvrt_auto_merge.Debt).
-        self.assertIn("if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true') }}", steps[0])
+        # Third: the test of main is owed and the merge step ended badly, so main may be a new one whose wake nobody gave.
+        self.assertIn("if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' "
+                      "|| (steps.merge.outputs.owed_ci == 'true' && steps.merge.outcome != 'success')) }}", steps[0])
         tool = (ROOT / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
         self.assertEqual((tool.count("/dispatches"), tool.count('"POST"')), (1, 1))   # the tool sends one request, to its gate
         self.assertIn('call("POST", "actions/workflows/qikvrt_required_review_gate.yml/dispatches"', tool)

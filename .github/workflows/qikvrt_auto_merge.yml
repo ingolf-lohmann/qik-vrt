@@ -57,8 +57,10 @@ jobs:
         # claim admits one owner and selects; this only wakes it (Owner 26.12.2026 06:48).
         # owed_executor: a merge made with the repository's token whose wake did not happen (its run ended
         # before), read from the repository by the merge step, at most once per main. A premise has
-        # changed; no clock decides.
-        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true') }}
+        # changed; no clock decides. The last case: the test is owed and the merge step did not end well, so
+        # main may have moved without this run saying so; the test below would then count for a main
+        # that never got its wake. One wake too many costs one claim.
+        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' || (steps.merge.outputs.owed_ci == 'true' && steps.merge.outcome != 'success')) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"

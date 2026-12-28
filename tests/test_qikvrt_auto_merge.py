@@ -181,9 +181,42 @@ class OneSlot(unittest.TestCase):
         self.assertIsNone(self.condition(merge))                 # without the checkout there is nothing to run
         self.assertEqual(self.condition(develop), "${{ !cancelled() && steps.merge.outputs.merged == 'true' }}")
         self.assertEqual(self.condition(wake), "${{ !cancelled() && (steps.merge.outputs.merged == 'true' "
-                                               "|| steps.merge.outputs.owed_executor == 'true') }}")
+                                               "|| steps.merge.outputs.owed_executor == 'true' "
+                                               "|| (steps.merge.outputs.owed_ci == 'true' && steps.merge.outcome != 'success')) }}")
         self.assertEqual(self.condition(test), "${{ !cancelled() && steps.wake.outcome != 'failure' && "
                                                "(steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_ci == 'true') }}")
+
+    def decided(self, step, outputs, merge="success", wake=None):
+        """The step's condition as this repository reads it: unset outputs are empty, no run is cancelled."""
+        text = self.condition(step)[4:-3].replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
+        text = re.sub(r"steps\.merge\.outputs\.(\w+)", lambda m: repr(outputs.get(m.group(1), "")), text)
+        return eval(text.replace("steps.merge.outcome", repr(merge)).replace("steps.wake.outcome", repr(wake)), {})
+
+    def follow_ups(self, outputs, merge="success", wake_fails=False):
+        _, _, develop, wake, test = self.steps()
+        started = ["develop"] if self.decided(develop, outputs, merge) else []
+        woken = self.decided(wake, outputs, merge)
+        started += ["wake"] if woken and not wake_fails else []
+        outcome = ("failure" if wake_fails else "success") if woken else "skipped"
+        return started + (["test"] if self.decided(test, outputs, merge, outcome) else [])
+
+    def test_what_starts_after_the_merge_step_in_every_case_it_can_end_in(self):
+        yes, no = "true", "false"
+        nothing = {"owed_executor": no, "owed_ci": no, "merged": no}
+        self.assertEqual(self.follow_ups(nothing), [])
+        self.assertEqual(self.follow_ups({**nothing, "merged": yes}), ["develop", "wake", "test"])
+        self.assertEqual(self.follow_ups({**nothing, "merged": yes}, merge="failure"), ["develop", "wake", "test"])   # merged, then a hold
+        self.assertEqual(self.follow_ups({**nothing, "merged": yes}, wake_fails=True), ["develop"])       # no evidence without the wake
+        self.assertEqual(self.follow_ups({"owed_executor": yes, "owed_ci": yes, "merged": no}), ["wake", "test"])
+        self.assertEqual(self.follow_ups({"owed_executor": yes, "owed_ci": yes, "merged": no}, wake_fails=True), [])
+        self.assertEqual(self.follow_ups({"owed_executor": no, "owed_ci": yes, "merged": no}), ["test"])     # woken before; main is the same
+        self.assertEqual(self.follow_ups({"owed_executor": yes, "owed_ci": yes, "merged": yes}), ["develop", "wake", "test"])   # once each
+        # The run read the debt and ended badly before it could say whether it merged: main may be a new one.
+        # Its test must not be started without its wake, or that main would count as paid (third review, N3-1).
+        self.assertEqual(self.follow_ups({"owed_executor": no, "owed_ci": yes}, merge="failure"), ["wake", "test"])
+        self.assertEqual(self.follow_ups({"owed_executor": no, "owed_ci": yes}, merge="failure", wake_fails=True), [])
+        self.assertEqual(self.follow_ups({}, merge="failure"), [])            # nothing read, nothing started
+        self.assertEqual(self.follow_ups({}, merge="skipped"), [])            # the checkout failed
 
     def test_the_test_of_main_is_the_evidence_and_is_started_last_and_not_after_a_failed_wake(self):
         """owed() reads the test run as the sign that the wake was given. That holds only in this order."""
@@ -290,6 +323,9 @@ class Debt(unittest.TestCase):
         self.assertEqual(self.outputs(self.idle(tests_of_main=0, wakes=1)), ["owed_executor=false", "owed_ci=true", "merged=false"])
         self.assertEqual(self.outputs(self.idle()), ["owed_executor=false", "owed_ci=false", "merged=false"])
         self.assertEqual(self.outputs(Fake(gate="success")), ["owed_executor=false", "owed_ci=false", "merged=true"])
+        # main owes and the same run merges: each key once; the workflow starts everything once, for the new main
+        self.assertEqual(self.outputs(Fake(tests_of_main=0, wakes=0, gate="success")), ["owed_executor=true", "owed_ci=true", "merged=true"])
+        self.assertEqual(self.outputs(Fake(tests_of_main=0, wakes=1, gate="success")), ["owed_executor=false", "owed_ci=true", "merged=true"])
 
     def test_the_debt_is_handed_over_before_anything_else_can_end_the_run(self):
         """A run that reads the debt and then fails on something unrelated still says what main is owed."""
