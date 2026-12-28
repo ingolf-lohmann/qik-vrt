@@ -1,3 +1,10 @@
+<!--
+Copyright 2026 Ingolf Lohmann.
+Non-source content in this file is licensed under Creative Commons
+Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0).
+See LICENSES/CC-BY-NC-ND-4.0.txt.
+-->
+
 # EU AI Act — Continuous Conformance Dossier (QIK-VRT · EAP · EMP)
 
 > Self-assessment and evidence framework. **Not** a conformance determination; the conformance judgement is an independent qualified legal assessment (CC-8).

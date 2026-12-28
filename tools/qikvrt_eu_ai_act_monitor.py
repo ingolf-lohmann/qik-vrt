@@ -97,6 +97,15 @@ def render_dossier(framework: Mapping[str, Any], pinned: Mapping[str, str]) -> s
     app = framework["provisional_applicability"]
     lines: list[str] = []
     w = lines.append
+    # The rendered document carries its license manifestation (CC BY-NC-ND 4.0),
+    # so every regenerated copy stays licensed and traceable.
+    w("<!--")
+    w("Copyright 2026 Ingolf Lohmann.")
+    w("Non-source content in this file is licensed under Creative Commons")
+    w("Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0).")
+    w("See LICENSES/CC-BY-NC-ND-4.0.txt.")
+    w("-->")
+    w("")
     w("# EU AI Act — Continuous Conformance Dossier (QIK-VRT · EAP · EMP)")
     w("")
     w("> Self-assessment and evidence framework. **Not** a conformance determination; "
