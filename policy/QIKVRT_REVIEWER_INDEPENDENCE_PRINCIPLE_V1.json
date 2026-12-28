@@ -1,0 +1,33 @@
+{
+  "schema": "qikvrt_reviewer_independence_principle_v1",
+  "status": "NORMATIVE_KERNEL_INVARIANT",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026), decided once and for all",
+  "decision_verbatim_de": "Also Prüferunabhängigkeit muss natürlich gegeben sein. Genau darum geht es ja bei wissenschaftlicher Arbeit. Damit ist diese Entscheidung getroffen. Und zwar ein für alle Mal.",
+  "decision_sha256": "caa72bbb811a15c08f3cae6eb13ef8e00117064781bad10d2b57ad39ceff1a04",
+  "principle_de": "Prüferunabhängigkeit ist obligatorisch. Keine erzeugende Instanz genehmigt ihre eigene Integration unter der Identität des Owners. Evidenz liefern und integrieren sind getrennte Rollen; der Prüfer ist eine vom Autor verschiedene Kognition.",
+  "principle_en": "Reviewer independence is mandatory. No generating instance approves its own integration under the Owner's identity. Supplying evidence and integrating are separate roles; the reviewer is a cognition distinct from the author.",
+  "rationale": "Scientific work requires an independent reviewer (Owner, 28.12.2026). A substantive technical review and the act of integration are distinct roles and must not collapse into one identity.",
+  "formalization": {
+    "roles": "author(w) = the cognition that produced change w; reviewer(w) = the cognition that approves it; owner = the bound human principal.",
+    "independence_invariant": "for every change w admitted to main: reviewer(w) != author(w) AND reviewer(w) is a distinct non-bot identity. In particular author(w) must never satisfy the code-owner review, and the generating instance must never submit or substitute the code-owner approval under the owner identity.",
+    "relation_to_connectability": "This is the integration-time companion of QIKVRT_SURVIVABILITY_CONNECTABILITY_PRINCIPLE_V1: an eligible obligation is integrated only through an independent review, so Integrated(w) in the liveness invariant presupposes reviewer(w) != author(w)."
+  },
+  "mandated_configuration": {
+    "policy": "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json#/mesh_authority",
+    "independent_native_code_owner_review_required": true,
+    "principal_review": "REMOVED_AS_REVIEW_SUBSTITUTE — a COMMENTED principal review no longer counts as the code-owner approval; an independent native APPROVED from a distinct non-bot code owner is required.",
+    "executor.may_submit_native_approve": false,
+    "self_approval_allowed": false,
+    "note": "Realization is a coupled, repository-wide change (policy + the tests reading mesh_authority.principal_review in tests/test_api_client.py and tests/test_qikvrt_required_review_gate.py + executor assumptions). It must itself pass independent review before taking effect; it halts autonomous self-merge until an independent reviewer acts. This record is the binding mandate; the config flip follows under independent review."
+  },
+  "enforced_by": "tools/qikvrt_required_review_gate.py (resolve_required_code_owner: self_approval_allowed False, distinct non-bot delegate; validate_review_acceptance_policy: independent mode requires no principal_review substitute)",
+  "forbidden": [
+    "the generating instance submitting or substituting the code-owner review under the owner identity",
+    "a COMMENTED principal review standing in for an independent native approval",
+    "a bot identity or the executor supplying native human approval",
+    "mutation of this kernel invariant (its immutable digest fixes it)"
+  ],
+  "known_follow_up": "The configured delegate 'Goldkelch' is a locked account (backlog O7); for owner-authored PRs a reachable distinct non-bot reviewer must be named. For Mirror-authored PRs the Owner (human, distinct from the Mirror) is an independent reviewer.",
+  "claim_boundary": "This fixes the independence rule; it does not itself perform any review or merge."
+}
