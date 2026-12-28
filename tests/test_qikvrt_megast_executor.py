@@ -407,6 +407,14 @@ class DecisionAndVerification(unittest.TestCase):
         self.assertEqual(result["state"] == "DONE", result["effect_ack"]["state"] == "EFFECT_ACK_DONE")
         return result["state"]
 
+    def test_foreign_or_duplicate_execution_receipts_stop_the_verification(self):
+        control, plan, execution = self.executed()
+        own = execution["receipts"][0]
+        for receipts in ([own, own], [own, dict(own, item_id="NOT_IN_THIS_UNIT")]):
+            with self.assertRaisesRegex(M.Hold, "EXECUTION_RECEIPT_IDENTITY_MISMATCH"):
+                M.verify(control, plan, dict(execution, receipts=receipts), M.ROOT, digest_of=lambda _: DIGEST)
+        self.assertEqual(self.verdict(control, plan, execution), "DONE")    # the unit's own receipt still counts
+
     def test_a_reobserved_effect_is_done_and_a_general_done_is_never_claimed(self):
         control, plan, execution = self.executed()
         self.assertEqual(self.verdict(control, plan, execution), "DONE")
@@ -1291,6 +1299,18 @@ class ProgressInvariant(unittest.TestCase):
         plan = self.claim([held, item("W", priority=5)], T0)
         self.assertEqual(list(plan["items"]), ["W"])
         self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_the_executor_loads_by_path_without_being_registered(self):
+        # The selector's tests load this file by path, outside sys.modules. A @dataclass under
+        # postponed annotations cannot be built there: 11 routing tests failed (#1015 review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("megast_by_path", M.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        adapter = module.EFFECT_ADAPTERS["release_description"]
+        self.assertEqual(adapter.readback_cause, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE")
+        with self.assertRaises(AttributeError):
+            adapter.apply = None    # an admitted adapter stays immutable
 
     def test_fresh_independent_work_does_not_wait_for_optional_external_wake_probe(self):
         blocked = item("A")

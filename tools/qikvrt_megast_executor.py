@@ -46,9 +46,8 @@ import tempfile
 import threading
 import time
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, NamedTuple, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -1184,8 +1183,7 @@ def release_description_attributed(receipt: Mapping[str, Any]) -> bool:
             and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
 
 
-@dataclass(frozen=True)
-class EffectAdapter:
+class EffectAdapter(NamedTuple):
     """An explicitly admitted implementation, including its effect attribution.
 
     Each new operation must add reviewed code, an exact authorization and an
