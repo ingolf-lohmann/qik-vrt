@@ -127,3 +127,24 @@ class Installer(unittest.TestCase):
         finally:
             V.shutil.which = orig
         self.assertTrue(any(r["install"].startswith("manual:") for r in plan))
+
+
+class UniversalProvide(unittest.TestCase):
+    def test_unknown_target_is_reported(self):
+        from tools.qikvrt_verify import provide
+        import pathlib, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            r = provide("no-such-target", pathlib.Path(d))
+        self.assertFalse(r["ok"]); self.assertIn("unknown", r["detail"])
+
+    def test_macos_target_is_honest_sdk_gap(self):
+        from tools.qikvrt_verify import provide
+        import pathlib, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            r = provide("macos-x86_64", pathlib.Path(d))
+        self.assertIsNone(r["ok"]); self.assertIn("SDK", r["detail"])
+
+    def test_registry_covers_linux_and_megast_bases(self):
+        from tools.qikvrt_verify import BUILD_TARGETS
+        for t in ("linux-x86_64", "megast-m68k", "windows-x86_64", "sparc64"):
+            self.assertIn(t, BUILD_TARGETS)

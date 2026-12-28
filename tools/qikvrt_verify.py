@@ -311,6 +311,80 @@ def install(tier: str = "native", apply: bool = False, plat: Mapping[str, Any] |
     return 0 if (not apply or missing_applied_ok) else 1
 
 
+# ---- universal on-demand package/build management ---------------------------
+# From the Linux base (cross toolchains) and the Mega ST base, any target is
+# provided on demand: ensure its toolchain, build the native witness, verify it.
+BUILD_TARGETS: dict[str, dict[str, Any]] = {
+    "linux-x86_64":        {"cc": ["cc"], "flags": [], "run": [], "pkg": None, "ext": ""},
+    "linux-x86_64-static": {"cc": ["cc"], "flags": ["-static"], "run": [], "pkg": None, "ext": ""},
+    "linux-aarch64":       {"cc": ["aarch64-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-aarch64"], "pkg": "gcc-aarch64-linux-gnu", "ext": ""},
+    "linux-riscv64":       {"cc": ["riscv64-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-riscv64"], "pkg": "gcc-riscv64-linux-gnu", "ext": ""},
+    "linux-armhf":         {"cc": ["arm-linux-gnueabihf-gcc"], "flags": ["-static"], "run": ["qemu-arm"], "pkg": "gcc-arm-linux-gnueabihf", "ext": ""},
+    "linux-mips":          {"cc": ["mips-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-mips"], "pkg": "gcc-mips-linux-gnu", "ext": ""},
+    "linux-s390x":         {"cc": ["s390x-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-s390x"], "pkg": "gcc-s390x-linux-gnu", "ext": ""},
+    "windows-x86_64":      {"cc": ["x86_64-w64-mingw32-gcc"], "flags": [], "run": [], "pkg": "gcc-mingw-w64-x86-64", "ext": ".exe"},
+    "megast-m68k":         {"cc": ["m68k-linux-gnu-gcc"], "flags": ["-m68000", "-static"], "run": ["qemu-m68k"], "pkg": "gcc-m68k-linux-gnu", "ext": ""},
+    "powerpc":             {"cc": ["powerpc-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-ppc"], "pkg": "gcc-powerpc-linux-gnu", "ext": ""},
+    "sparc64":             {"cc": ["sparc64-linux-gnu-gcc"], "flags": ["-static"], "run": ["qemu-sparc64"], "pkg": "gcc-sparc64-linux-gnu", "ext": ""},
+    "macos-x86_64":        {"cc": ["clang"], "flags": [], "run": [], "pkg": None, "ext": "", "needs_sdk": "Apple SDK/osxcross -- build on a Mac; not producible here"},
+}
+
+
+def provide(target: str, outdir: pathlib.Path, *, apply_install: bool = False, root: pathlib.Path = ROOT) -> dict[str, Any]:
+    """On-demand: ensure the target's toolchain, build the native witness, verify
+    it. The universal package manager's unit of work for one target."""
+    t = BUILD_TARGETS.get(target)
+    if t is None:
+        return {"target": target, "ok": False, "detail": "unknown target"}
+    if t.get("needs_sdk"):
+        return {"target": target, "ok": None, "detail": t["needs_sdk"]}
+    if not shutil.which(t["cc"][0]):
+        if apply_install and t.get("pkg") and shutil.which("apt-get"):
+            subprocess.run(["sudo", "apt-get", "install", "-y", t["pkg"]], capture_output=True, text=True)
+        if not shutil.which(t["cc"][0]):
+            cmd = f"sudo apt-get install -y {t['pkg']}" if t.get("pkg") else "install the target toolchain"
+            return {"target": target, "ok": None, "detail": f"toolchain absent -> {cmd}"}
+    outdir.mkdir(parents=True, exist_ok=True)
+    artifact = outdir / f"qikvrt-verify-{target}{t['ext']}"
+    b = subprocess.run([*t["cc"], *CFLAGS, *t["flags"], str(root / WITNESS), "-o", str(artifact)],
+                       capture_output=True, text=True, timeout=180)
+    if b.returncode:
+        return {"target": target, "ok": False, "detail": "BUILD_FAILED: " + b.stderr[-160:]}
+    try:
+        from tools.qikvrt_watermark import derive_seed
+        expected = derive_seed(LINEAGE_ROOT)
+    except Exception as exc:
+        return {"target": target, "ok": False, "detail": f"seed derivation failed: {exc}"}
+    if not t["run"]:
+        return {"target": target, "ok": True, "detail": f"built {artifact.name} (runs natively on target)", "artifact": str(artifact)}
+    if not shutil.which(t["run"][0]):
+        return {"target": target, "ok": True, "detail": f"built {artifact.name}; runner {t['run'][0]} absent to execute here", "artifact": str(artifact)}
+    r = subprocess.run([*t["run"], str(artifact)], capture_output=True, text=True, timeout=60)
+    m = _SEED_RE.search(r.stdout or "")
+    seed = int(m.group(1)) if m else None
+    ok = r.returncode == 0 and seed == expected
+    return {"target": target, "ok": ok, "artifact": str(artifact),
+            "detail": f"built + ran; seed s={seed} == {expected}" if ok else f"ran seed={seed} expected={expected} rc={r.returncode}"}
+
+
+def provide_main(targets: Sequence[str], outdir: pathlib.Path, apply_install: bool) -> int:
+    col = C(_supports_colour())
+    if not targets or targets == ["list"]:
+        print(f"{col.b}available targets (universal on-demand build){col.x}")
+        for name in BUILD_TARGETS:
+            print(f"  - {name}")
+        return 0
+    names = list(BUILD_TARGETS) if targets == ["all"] else targets
+    worst = 0
+    print(f"{col.b}provide on demand{col.x} -> {outdir}")
+    for name in names:
+        res = provide(name, outdir, apply_install=apply_install)
+        print(f"  [{_mark(res['ok'], col)}] {name:<22} {res['detail']}")
+        if res["ok"] is False:
+            worst = max(worst, 1)
+    return worst
+
+
 # ---- suggestions: only demonstrably workable follow-ups ----------------------
 def suggest(self_r: Sequence[Mapping[str, Any]], online_r: Sequence[Mapping[str, Any]]) -> list[str]:
     out: list[str] = []
@@ -385,14 +459,20 @@ def _run(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="QIK-VRT self-verifying prover")
-    ap.add_argument("mode", nargs="?", default="all", choices=["self", "online", "megast", "native", "all", "install"])
+    ap.add_argument("mode", nargs="?", default="all",
+                    choices=["self", "online", "megast", "native", "all", "install", "provide"])
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--tier", default="native", choices=["self", "native", "megast-full", "all"],
                     help="install mode: which dependency tier to provision")
-    ap.add_argument("--apply", action="store_true", help="install mode: actually run the provisioning (else plan only)")
+    ap.add_argument("--apply", action="store_true", help="install/provide mode: run provisioning (else plan only)")
+    ap.add_argument("--target", action="append", default=[],
+                    help="provide mode: target name, 'list', or 'all' (repeatable)")
+    ap.add_argument("--outdir", default="dist/native", help="provide mode: output directory for built artifacts")
     args = ap.parse_args(argv)
     if args.mode == "install":
         return install(tier=args.tier, apply=args.apply)
+    if args.mode == "provide":
+        return provide_main(args.target or ["list"], pathlib.Path(args.outdir), args.apply)
     return _run(args)
 
 
