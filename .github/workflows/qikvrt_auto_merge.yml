@@ -57,13 +57,23 @@ jobs:
         # claim admits one owner and selects; this only wakes it (Owner 26.12.2026 06:48).
         # owed_executor: a merge made with the repository's token whose wake did not happen (its run ended
         # before), read from the repository by the merge step, at most once per main. A premise has
-        # changed; no clock decides. The last case: the test is owed and the merge step did not end well, so
-        # main may have moved without this run saying so; the test below would then count for a main
-        # that never got its wake. One wake too many costs one claim.
-        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' || (steps.merge.outputs.owed_ci == 'true' && steps.merge.outcome != 'success')) }}
+        # changed; no clock decides. When only the test is owed, the wake was given before, to the main
+        # the merge step read (owed_main). The step then wakes only if main is no longer that commit: it
+        # moved while this run worked, and the test below would otherwise count for a main nobody woke.
+        # The same main is never woken again, however often its test request fails.
+        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' || steps.merge.outputs.owed_ci == 'true') }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
+          MERGED: ${{ steps.merge.outputs.merged }}
+          OWED_EXECUTOR: ${{ steps.merge.outputs.owed_executor }}
+          OWED_MAIN: ${{ steps.merge.outputs.owed_main }}
+        run: |
+          if [ "$MERGED" != true ] && [ "$OWED_EXECUTOR" != true ]; then
+            now=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [ "$now" = "$OWED_MAIN" ]; then echo "main is still $now: it was woken before, only its test is owed"; exit 0; fi
+            echo "main moved from $OWED_MAIN to $now while this run worked"
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
       - name: Test the new main itself
         timeout-minutes: 5
         # The same missing push: heads merged here had no run of their own (27.12.2026: 92451e73, 0b8988d1,

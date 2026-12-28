@@ -7,6 +7,7 @@ name: QIK-VRT backlog executor
 # An event only opens the question whether a premise has changed; claim answers it by reading.
 # Added with pull request 1020, for the Owner's approval: a merge made with the repository's token whose
 # dispatch did not happen (its run ended before) gets it from the merge executor's next run, once per main.
+# So does a main that replaced the one that run had read while it worked. The same main is not woken twice.
 # Handlers run read-only inside the published OCI image; only claim and release
 # may write, and only the fenced ref refs/qikvrt/megast-executor/control and beside it
 # the copy for reading surfaces, refs/qikvrt/megast-executor/projection. One exception, decided by the

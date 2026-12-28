@@ -159,7 +159,7 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
         debt = owed(call, main)
     except (queue.QueueHold, queue.ApiError, KeyError, TypeError, AttributeError, ValueError) as exc:
         debt = {**NOTHING_OWED, "because": f"NOT_MEASURED {type(exc).__name__} {str(exc)[:120]}"}   # it stops no merge
-    hand_over(debt)     # at once: whatever ends this run afterwards, what main is owed is already said
+    hand_over({**debt, "main": main})   # at once: whatever ends this run afterwards, what which main is owed is already said
     # base.sha follows main only when the head is synchronised, so this keeps the many old ones out without a request.
     ready = [p["number"] for p in sorted(_pages(call, "pulls?state=open&base=main"), key=lambda p: p["number"])
              if not p["draft"] and p["base"]["sha"] == main and (p["head"].get("repo") or {}).get("full_name") == repository]
@@ -230,11 +230,13 @@ def main(argv: list[str] | None = None) -> int:
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as stream:
                 for name, value in values.items():
-                    print(f"{name}={'true' if value is True else 'false'}", file=stream)
+                    said = value if isinstance(value, str) and queue.SHA.match(value) else "true" if value is True else "false"
+                    print(f"{name}={said}", file=stream)
     try:
         result = (decide(api.call, args.repository, args.pr) if args.command == "decide" else
                   execute(api, args.repository,
-                          hand_over=lambda debt: hand_over({"owed_executor": debt.get("executor"), "owed_ci": debt.get("ci")})))
+                          hand_over=lambda debt: hand_over({"owed_executor": debt.get("executor"), "owed_ci": debt.get("ci"),
+                                                            "owed_main": debt.get("main")})))
     except (queue.QueueHold, queue.ApiError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
         print(f"HOLD AUTO_MERGE {args.command}: {type(exc).__name__} {exc}", file=sys.stderr)
         return 2
