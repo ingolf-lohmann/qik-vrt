@@ -129,21 +129,27 @@
       "id": "sso-06",
       "title": "Authorized node token acquisition and renewal",
       "status": "open",
-      "evidence": "NodeFederation reworked per review: grant type vs client-auth separated (private_key_jwt is client-auth, not a NODE_GRANT); refresh-token rotation adopted; trust binding issuer<->token_endpoint<->client<->purpose enforced; mesh terminal HMAC refused as OAuth credential. Integrated into the existing executor as HANDLER 'node_federation'; intrinsic resumption proven across run_loop passes (ATTEMPTED->DONE). LIVE still blocked_by sso-05.",
+      "evidence": "All four+one findings closed (see tests/test_qikvrt_node_federation.py, 13 tests). Token acquisition is a NARROW substep, not effect.",
       "level": "qualified_production_runtime",
       "review_findings_closed": [
         "grant_vs_client_auth",
-        "refresh_rotation",
-        "provider_trust_binding",
-        "executor_integration_and_intrinsic_resumption"
+        "private_key_jwt_client_assertion",
+        "refresh_rotation_persistent_over_0600_store",
+        "client_secret_basic_authorization_header",
+        "random_jti",
+        "authoritative_discovery_binding",
+        "credential_origin_verifiable",
+        "mesh_hmac_separation",
+        "executor_handler_integration"
       ]
     },
     {
       "id": "sso-07",
       "title": "Authenticated roundtrip with EAP/EMP using the node token",
       "status": "open",
-      "evidence": "Target: authenticated EAP/EMP roundtrip against a local 127.0.0.1 self-host terminal using the node token. IONOS HTTP 404 is local-only and does not block this local roundtrip. Not executed this turn; open.",
-      "level": "qualified_production_runtime"
+      "evidence": "Effect-gated handler + tests in place; the live authority effect (EAP/EMP readback) remains open.",
+      "level": "qualified_production_runtime",
+      "effect_discipline": "DONE only on independently verified authority effect (EFFECT_ACK_DONE && public_readback_verified && authority_effect). A local authenticated roundtrip is EFFECT_ACK_CONTINUE -> ATTEMPTED, never DONE. Enforced by handle_federated_effect + effect_is_done(); the self-host terminal itself returns EFFECT_ACK_CONTINUE / EFFECT_ACK_DONE=False for a local durable readback."
     },
     {
       "id": "sso-08",
@@ -208,5 +214,14 @@
     "registered_in": "HANDLERS['node_federation']",
     "intrinsic_resumption": "run_loop retries an ATTEMPTED federation work-unit on a later pass; proven by tests/test_qikvrt_node_federation.Finding4_IntrinsicResumptionByExecutor",
     "distinction": "selection-capability (obligation_runner) != execution-capability (executor handler) != productive effect (live provider+EAP roundtrip, still open)"
-  }
+  },
+  "acceptance_cycle": [
+    "authorized provider+credential binding",
+    "token acquisition or reuse",
+    "authenticated work-unit execution",
+    "independent EAP/EMP readback",
+    "durably verified completion",
+    "intrinsic selection of the causal successor"
+  ],
+  "effect_discipline": "DONE != token acquisition and != local EFFECT_ACK_CONTINUE; DONE requires a verified authority effect."
 }

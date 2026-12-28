@@ -1096,12 +1096,10 @@ def handle_source_candidate_readback(item: Mapping[str, Any], ctx: Mapping[str, 
 
 
 def handle_node_federation(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
-    """Acquire/renew the node's own federation token through the existing loop.
-
-    A token that is not yet obtainable (endpoint transiently down, not yet renewed) is
-    ATTEMPTED, so run_loop retries it on a later pass and an interrupted work-unit resumes
-    intrinsically -- driven by the executor, not by a human and not by a replayed session.
-    Only a SHA-256 of the token is recorded, never the token itself.
+    """NARROW token-acquisition work-unit only. Its DONE means "the node's own token was
+    acquired", which merely UNBLOCKS the federated-effect work-unit; it is NOT the
+    completion of the federation, resumption or effect obligation. Only a SHA-256 of the
+    token is recorded, never the token itself; no human and no replayed session.
     """
     federation = ctx.get("federation")
     if federation is None:
@@ -1111,13 +1109,38 @@ def handle_node_federation(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> d
     except Exception as exc:
         return {"state": "ATTEMPTED", "cause": "FEDERATION_TOKEN_UNAVAILABLE",
                 "findings": {"error": f"{type(exc).__name__}: {exc}"[:200]}}
-    return {"state": "DONE", "cause": "NODE_TOKEN_ACQUIRED",
+    return {"state": "DONE", "cause": "NODE_TOKEN_ACQUIRED_SUBSTEP_ONLY",
             "findings": {"token_sha256": hashlib.sha256(token.encode()).hexdigest(),
-                         "acquisitions": getattr(federation, "acquisitions", None)}}
+                         "acquisitions": getattr(federation, "acquisitions", None),
+                         "not_effect": "token acquisition is not the federation effect"}}
+
+
+def handle_federated_effect(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """DONE ONLY on an independently verified authority effect (EFFECT_ACK_DONE). A local
+    authenticated roundtrip returns EFFECT_ACK_CONTINUE and stays ATTEMPTED, so the loop
+    keeps carrying it until real effect is readback-verified -- never DONE from a token or a
+    local continue."""
+    from tools.qikvrt_node_federation import effect_is_done
+    roundtrip = ctx.get("roundtrip")
+    if roundtrip is None:
+        return {"state": "ATTEMPTED", "cause": "FEDERATED_EFFECT_NOT_PROVISIONED", "findings": {}}
+    try:
+        receipt = roundtrip()
+    except Exception as exc:
+        return {"state": "ATTEMPTED", "cause": "ROUNDTRIP_FAILED",
+                "findings": {"error": f"{type(exc).__name__}: {exc}"[:200]}}
+    if effect_is_done(receipt):
+        return {"state": "DONE", "cause": "EFFECT_ACK_DONE_VERIFIED",
+                "findings": {"state": receipt.get("state"), "authority_effect": True}}
+    return {"state": "ATTEMPTED", "cause": "EFFECT_ACK_CONTINUE",
+            "findings": {"state": receipt.get("state"),
+                         "authority_effect": bool(receipt.get("authority_effect")),
+                         "public_readback_verified": bool(receipt.get("public_readback_verified"))}}
 
 
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
     "node_federation": handle_node_federation,
+    "federated_effect": handle_federated_effect,
     "source_candidate": handle_source_candidate,
     "source_candidate_readback": handle_source_candidate_readback,
     "release_description": handle_release_description,
