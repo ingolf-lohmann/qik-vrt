@@ -1,0 +1,73 @@
+{
+  "_license": {
+    "license": "CC-BY-NC-ND-4.0",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "rights_holder": "Ingolf Lohmann",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "classification": "machine_readable_repository_governance"
+  },
+  "schema": "qikvrt_release_obligation_graph_v1",
+  "status": "NORMATIVE_OBLIGATION_GRAPH",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026): order (a)->(b)->(c), independent branches may proceed in parallel; the order must be effective in the existing QIK-VRT execution kernel as a persisted obligation graph, each verified completion selecting its causally-connectable successors without renewed principal prompt.",
+  "bound_head": "3b5952e6de69206eb240d3ca68f2289cf4704867",
+  "invariants": [
+    "REUSE_BEFORE_CREATE",
+    "SINGLE_WRITER",
+    "LEASE",
+    "FENCING",
+    "EXACT_HEAD_TREE_CAS",
+    "INDEPENDENT_REVIEW",
+    "EAP_EMP"
+  ],
+  "successor_selection": "On each verified completion the kernel discovers and selects the causally-connectable successors (whose blocked_by is satisfied) and continues without a renewed principal prompt. Reuses the backlog next_item/blocked_by mechanism; this record defines the edges, not a new controller.",
+  "nodes": [
+    {
+      "id": "a",
+      "title": "Integrate the verified Mega ST state: persist the full-system proof in the Authority, formal INDEPENDENT review of #1035, exact-HEAD/TREE binding to 3b5952e6, rule-conforming integration, then effect verification",
+      "status": "open",
+      "blocked_by": [],
+      "gate": "independent_review",
+      "capability": "needs_independent_reviewer",
+      "note": "Content complete and Owner-qualified; the merge needs an independent code-owner review. NOT self-approvable by the generating instance. Owner-authored PR currently routes the required reviewer to the suspended delegate (Goldkelch, O7); resolution: reachable code-owner identity, or re-authoring under a non-owner identity, or Owner merge."
+    },
+    {
+      "id": "b",
+      "title": "Consolidate the cross-platform release: artifact manifest, SHA-256, per-platform PASS/FAIL/INCOMPLETE",
+      "status": "done",
+      "blocked_by": [],
+      "evidence": "RELEASE.json at head 3b5952e6: 21 artifacts, PASS=14 (11 native incl. Owner-verified full-system Mega ST, Firefox, Chromium), INCOMPLETE=3, FAIL=0; SHA256SUMS + watermark stamps.",
+      "note": "Independent branch; completed as artifact. Durable binding into the Authority follows node a's integration."
+    },
+    {
+      "id": "b2",
+      "title": "macOS native build via osxcross (parallel preparation)",
+      "status": "open",
+      "blocked_by": [],
+      "gate": "none",
+      "capability": "needs_apple_sdk",
+      "note": "Independent branch; Mach-O not producible without the Apple SDK here; BUILD.md gives the clang line for a Mac/osxcross host."
+    },
+    {
+      "id": "c",
+      "title": "Productive Trusted-Mesh participation: clear HTTP 525 via the sealed secret / mTLS host binding",
+      "status": "open",
+      "blocked_by": [],
+      "gate": "human_production",
+      "capability": "needs_authenticated_provider_access",
+      "note": "Locally bounded blockade; must NOT hold up b/b2 or further platforms. Origin-TLS fix at the VPS via the IONOS key delivered as the sealed secret ionos-production (the one key step is the Owner's); executed by the admitted executor, no credential replay, no login as the Owner."
+    }
+  ],
+  "edges": [
+    [
+      "a",
+      "b"
+    ],
+    [
+      "b",
+      "c"
+    ]
+  ],
+  "parallelism": "b, b2 and c are independent branches and may advance in parallel; the a->b->c order is the priority, not a hard serialization, except that durable binding of b and productive effect of c presuppose a.",
+  "claim_boundary": "Persists the plan as an obligation graph with successor-selection semantics; it performs no review, no merge, no production mutation, and holds no credentials."
+}
