@@ -1,0 +1,116 @@
+{
+  "schema": "qikvrt_integration_invalidation_evidence_v1",
+  "subject": "Wiederholte Invalidierung der Pull Requests #1023 und #1024 (Leitsatz der überprüfbaren Anschlussfähigkeit)",
+  "observer": {
+    "who": "Claude-Sitzung (Cloud-Container, kein eigener Schreiber von main)",
+    "how": "git fetch und GitHub REST über den Sitzungs-Proxy, nur lesend",
+    "when": "2026-12-28, 13:50 bis 14:30 MEZ"
+  },
+  "timeline_utc": [
+    {
+      "at": "2026-12-28T11:40:55Z",
+      "event": "#1023 geöffnet",
+      "head": "0dc2d06d6a5476df3b771db2f4c677ed9ec44876",
+      "base": "e4198092ce598f9846825a05ef57002dbf2bacc2"
+    },
+    {
+      "at": "2026-12-28T11:41:37Z",
+      "event": "Owner-Review von einer Sitzung eingetragen, gebunden an diesen Head und diese Basis"
+    },
+    {
+      "at": "2026-12-28T11:52:35Z",
+      "event": "main bewegt sich: #1018 gemergt vom Merge-Ausführer",
+      "main": "a6b4cc38d852d4306c93af76e89e3972efa2cf15"
+    },
+    {
+      "at": "2026-12-28T11:54:02Z",
+      "event": "technische Prüfung: Blocker, Basis ungleich main"
+    },
+    {
+      "at": "2026-12-28T11:55:59Z",
+      "event": "#1023 geschlossen, ungemergt"
+    },
+    {
+      "at": "2026-12-28T11:56:00Z",
+      "event": "#1024 geöffnet",
+      "head": "6ce35f93c532faad42ec272213644c14e6df4cd7",
+      "base": "a6b4cc38d852d4306c93af76e89e3972efa2cf15"
+    },
+    {
+      "at": "2026-12-28T11:56:52Z",
+      "event": "Owner-Review von einer Sitzung eingetragen, gebunden an diesen Head und diese Basis"
+    },
+    {
+      "at": "2026-12-28T12:08:56Z",
+      "event": "main bewegt sich: #1021 gemergt von einer Sitzung, ohne Eintrag in der Integrationsschlange",
+      "main": "9e2552075d194ae635c88ead3f93ff29083b6e6b"
+    },
+    {
+      "at": "2026-12-28T12:10:20Z",
+      "event": "technische Prüfung: Blocker, Basis ungleich main"
+    },
+    {
+      "at": "2026-12-28T12:19:23Z",
+      "event": "Sitzung zieht main nach",
+      "head": "080ad8732dd0f7551849ea23e667e9188b4d3407",
+      "consequence": "Owner-Review veraltet (OWNER_PRINCIPAL_REVIEW_STALE)"
+    },
+    {
+      "at": "2026-12-28T12:35:13Z",
+      "event": "main bewegt sich: #1025 gemergt vom Merge-Ausführer",
+      "main": "1d69ebd6c4de0c2ff4d680df983c54664340d4e4"
+    },
+    {
+      "at": "2026-12-28T12:35:19Z",
+      "event": "technische Prüfung: Blocker, Basis ungleich main; Konflikt in REPOSITORY_FILE_MANIFEST.json und REPOSITORY_FILE_MANIFEST.json.sha256"
+    }
+  ],
+  "measured": {
+    "invalidations": 3,
+    "within_minutes": 55,
+    "main_moved_after_minutes": [
+      12,
+      13,
+      16
+    ],
+    "ci_minutes_per_head": "15 bis 19 (30 erfolgreiche Läufe von qikvrt_ci.yml)",
+    "integration_queue": "unverändert leer seit 2026-12-28T10:33:58Z (Zustand 1125): Für #1023 und #1024 hat niemand einen Platz genommen."
+  },
+  "mechanism": [
+    {
+      "cause": "Jeder Merge erzeugt die drei Integritätsdateien neu. Jeder andere offene Pull Request steht danach im Konflikt.",
+      "where": "tools/qikvrt_integrity.py; tools/qikvrt_pr_sync.py (GENERATED)"
+    },
+    {
+      "cause": "Die technische Prüfung meldet einen Blocker, sobald die Basis nicht mehr der Stand von main ist.",
+      "where": "Status 'QIKVRT requested review disposition'"
+    },
+    {
+      "cause": "Der Abgleich lässt Pull Requests mit genehmigungspflichtigen Pfaden liegen, solange sie nicht in der Integrationsschlange stehen.",
+      "where": "tools/qikvrt_pr_sync.py, rests(): NEEDS_EXPLICIT_APPROVAL"
+    },
+    {
+      "cause": "Die Genehmigung des Owners gilt für genau einen Head und eine Basis. Jedes Nachziehen von main macht sie ungültig, obwohl der genehmigte Inhalt gleich bleibt.",
+      "where": "tools/qikvrt_required_review_gate.py, _evaluate_principal_review(): head_sha, base_sha"
+    },
+    {
+      "cause": "Der Merge-Ausführer mergt genehmigungspflichtige Pfade nie, auch nicht mit gültiger Genehmigung. Das muss eine Sitzung tun.",
+      "where": "tools/qikvrt_auto_merge.py, decide(): EXPLICIT_APPROVAL_FOR"
+    },
+    {
+      "cause": "Die Integrationsschlange hält main für einen Pull Request an, aber nur wenn jemand den Platz nimmt. Sitzungen, die von Hand mergen, sind nicht an sie gebunden.",
+      "where": "tools/qikvrt_integration_queue.py; Merge von #1021"
+    }
+  ],
+  "consequence": "Ein Pull Request mit einer Datei unter policy/ kommt nur auf main, wenn eine Sitzung ihn nachzieht, der Owner genau diesen Head genehmigt und eine Sitzung ihn mergt, alles bevor sich main wieder bewegt. Die Tests allein dauern länger als der Abstand zwischen zwei Merges. Ohne Sitzung kommt er nie auf main.",
+  "repair_proposal": {
+    "status": "OWNER_DECISION_REQUIRED",
+    "why": "Die Reparatur ändert, woran die Genehmigung des Owners gebunden ist, und die Werkzeuge der Tore. Beides entscheidet nur der Owner. Jede solche Änderung ist selbst genehmigungspflichtig und kann nicht von selbst auf main kommen.",
+    "steps": [
+      "Die Genehmigung des Owners an den Inhalt binden: an die geänderten Pfade mit ihren Blobs, ohne die drei erzeugten Integritätsdateien. Ein bloßes Nachziehen von main lässt sie dann gültig; jede inhaltliche Änderung macht sie ungültig.",
+      "Den Abgleich und den Merge-Ausführer genehmigungspflichtige Pull Requests nur dann bearbeiten lassen, wenn eine solche gültige Genehmigung vorliegt: Platz in der Integrationsschlange nehmen, nachziehen, Tests am exakten Head abwarten, mergen.",
+      "Unverändert bleiben: Tests am exakten Head, ein Schreiber von main zur selben Zeit, keine Genehmigung durch eine Sitzung oder einen Automaten."
+    ]
+  },
+  "claim_boundary": "Beschrieben ist der gelesene Ablauf und der gelesene Quelltext am Stand 1d69ebd6. Ob der Owner den Sitzungen, die die Review-Einträge schrieben, zugestimmt hat, ist aus dem Repository nicht lesbar."
+}

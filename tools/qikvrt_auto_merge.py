@@ -121,10 +121,45 @@ def _status(call: Callable[..., Any], head: str) -> str | None:
     return next((s["state"] for s in call("GET", f"commits/{head}/statuses?per_page=100") if s["context"] == STATUS), None)
 
 
-def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+# What a merge by this repository owes the new main. A merge with GITHUB_TOKEN raises no push event, so the run
+# that merged starts the executor and the test of the commit itself (the workflow's steps), and a run that ended
+# after its merge and before them left them undone: a step over its limit, a lost runner, a merge whose answer
+# never arrived. The debt is therefore read from the repository and not from a run's memory. This reads only;
+# the workflow's own steps start what is owed, in the same order as after a merge: the executor, then the test.
+# The test is the evidence and comes last, so a main that has it was given the other one too.
+BOT = "github-actions[bot]"
+EXECUTOR, TEST_OF_MAIN = "qikvrt_backlog_executor.yml", "qikvrt_ci.yml"
+NOTHING_OWED = {"executor": False, "ci": False}
+
+
+def owed(call: Callable[..., Any], main: str) -> dict[str, Any]:
+    """Which follow-ups of a merge the current main still lacks. One read when nothing is owed.
+
+    Only a merge commit made with the repository's own token can owe anything, whichever of its workflows
+    merged: what a person pushes raises its own events. The executor is owed at most once per main: a run it
+    already got at this commit counts, whoever started it. A premise that has changed is the cause, never the
+    time that has passed. What cannot be counted starts nothing."""
+    if call("GET", f"actions/workflows/{TEST_OF_MAIN}/runs?branch=main&head_sha={main}&per_page=1").get("total_count") != 0:
+        return {**NOTHING_OWED, "because": "MAIN_HAS_ITS_TEST_RUN"}
+    commit = call("GET", f"commits/{main}")
+    if (commit.get("author") or {}).get("login") != BOT or len(commit.get("parents") or []) != 2:
+        return {**NOTHING_OWED, "because": "NOT_A_MERGE_BY_THE_REPOSITORY"}
+    woken = call("GET", f"actions/workflows/{EXECUTOR}/runs?head_sha={main}&event=workflow_dispatch&per_page=1").get("total_count")
+    if isinstance(woken, bool) or not isinstance(woken, int):
+        return {**NOTHING_OWED, "because": "NOT_MEASURED the executor's runs were not counted"}   # the test is the evidence of the wake
+    return {"executor": woken == 0, "ci": True, "because": "MERGE_WITHOUT_ITS_TEST_RUN"}
+
+
+def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[float], None] = time.sleep,
+            hand_over: Callable[[Mapping[str, Any]], None] = lambda debt: None) -> dict[str, Any]:
     """At most one merge per run: afterwards main has moved and every other subject must be observed anew."""
     call, seen = api.call, {}
     main = call("GET", "git/ref/heads/main")["object"]["sha"]
+    try:
+        debt = owed(call, main)
+    except (queue.QueueHold, queue.ApiError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        debt = {**NOTHING_OWED, "because": f"NOT_MEASURED {type(exc).__name__} {str(exc)[:120]}"}   # it stops no merge
+    hand_over({**debt, "main": main})   # at once: whatever ends this run afterwards, what which main is owed is already said
     # base.sha follows main only when the head is synchronised, so this keeps the many old ones out without a request.
     ready = [p["number"] for p in sorted(_pages(call, "pulls?state=open&base=main"), key=lambda p: p["number"])
              if not p["draft"] and p["base"]["sha"] == main and (p["head"].get("repo") or {}).get("full_name") == repository]
@@ -156,17 +191,30 @@ def execute(api: Any, repository: str, *, root: Path = ROOT, wait: Callable[[flo
             contains = queue._contains(api, current, head)
             queue.transact(api, lambda s, now: queue.bind(s, now, number, head, current, contains))
             merged = queue.promote(api, number, head)
+        except queue.PromotedHold as exc:
+            # The merge is a fact; only its read-back is not. Main has moved: the follow-ups run, the run says so.
+            return {"state": "MERGED", "pull_request": number, "head": head, "seen": seen, "decision_id": RULE_ID,
+                    "merge_commit": exc.merge_commit, "tree": None, "hold": str(exc)[:300], "owed": debt}
         except (queue.QueueHold, queue.ApiError) as exc:
             # A refusal by the ruleset is an answer, not an obstacle to go around; the place is given back.
-            seen[str(number)] = f"MERGE_REFUSED {str(exc)[:300]}"
+            # A merge without an answer that the pull request does not show is not sent again in this run. The
+            # next one is judged on a freshly read main, and GitHub refuses whatever is not up to date with it.
+            unconfirmed = queue.UNOBSERVED in str(exc)
+            seen[str(number)] = f"{'MERGE_UNCONFIRMED' if unconfirmed else 'MERGE_REFUSED'} {str(exc)[:300]}"
             try:
                 queue.transact(api, lambda s, now: queue.release(s, now, number))
             except (queue.QueueHold, queue.ApiError):
                 pass
             continue
         return {"state": "MERGED", "pull_request": number, "head": head, "seen": seen, "decision_id": RULE_ID,
-                **{k: merged[k] for k in ("merge_commit", "tree")}}
-    return {"state": "NOTHING_READY", "seen": seen}
+                "owed": debt, **{k: merged[k] for k in ("merge_commit", "tree")}}
+    return {"state": "NOTHING_READY", "seen": seen, "owed": debt}
+
+
+def unsettled(result: Mapping[str, Any]) -> str | None:
+    """What a run must not report as a success: a merge it could not confirm or could not read back."""
+    return result.get("hold") or next((f"#{n} {v}" for n, v in sorted((result.get("seen") or {}).items())
+                                       if str(v).startswith("MERGE_UNCONFIRMED")), None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -178,15 +226,26 @@ def main(argv: list[str] | None = None) -> int:
     api = queue.GhApi(args.repository, str(ROOT))
     once = api.call
     api.call = lambda *request: queue.patient(lambda: once(*request))   # type: ignore[method-assign]
+    def hand_over(values: Mapping[str, Any]) -> None:
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a", encoding="utf-8") as stream:
+                for name, value in values.items():
+                    said = value if isinstance(value, str) and queue.SHA.fullmatch(value) else "true" if value is True else "false"
+                    print(f"{name}={said}", file=stream)
     try:
-        result = decide(api.call, args.repository, args.pr) if args.command == "decide" else execute(api, args.repository)
+        result = (decide(api.call, args.repository, args.pr) if args.command == "decide" else
+                  execute(api, args.repository,
+                          hand_over=lambda debt: hand_over({"owed_executor": debt.get("executor"), "owed_ci": debt.get("ci"),
+                                                            "owed_main": debt.get("main")})))
     except (queue.QueueHold, queue.ApiError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
         print(f"HOLD AUTO_MERGE {args.command}: {type(exc).__name__} {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-    if output := os.environ.get("GITHUB_OUTPUT"):
-        with open(output, "a", encoding="utf-8") as stream:
-            print(f"merged={'true' if result.get('state') == 'MERGED' else 'false'}", file=stream)
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True), flush=True)
+    hand_over({"merged": result.get("state") == "MERGED"})
+    if args.command == "execute" and (hold := unsettled(result)):
+        # Said after the outputs: what follows a merge still runs. A failed run is read and named, a green one is not.
+        print(f"HOLD AUTO_MERGE execute: {hold}", file=sys.stderr, flush=True)
+        return 2
     return 0
 
 
