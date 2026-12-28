@@ -1797,6 +1797,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       deployed: ${{ steps.host.outputs.deployed }}
+      hold: ${{ steps.host.outputs.hold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1835,6 +1836,12 @@ jobs:
               'bindings':present,'state':'PROTECTED_INPUTS_PRESENT' if all(present.values()) else 'HOLD_PROTECTED_INPUT_DELIVERY',
               'job_credential_delivery_verified':False,'host_identity_verified':False,'effect_ack_done':False}
           (Path(os.environ['RUNNER_TEMP'])/'host-material-delivery.json').write_text(json.dumps(delivery,sort_keys=True)+'\n')
+          # Nothing delivered at all: the original host is not provisioned yet (named HOLD, tracked by the
+          # executor's recovery obligation). The job stays green, contacts no host and deploys nothing.
+          # A partial delivery is a broken delivery and stays a failure (Owner 28.12.2026: no red CI).
+          if not any(present.values()):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out: out.write('hold=HOLD_PROTECTED_INPUT_DELIVERY\n')
+              raise SystemExit(0)
           assert all(present.values()), 'protected host binding/credential unavailable'
           for name,key in fields.items():
               value=os.environ[key]
@@ -1845,6 +1852,10 @@ jobs:
           assert b['manifest_sha256']==os.environ['EXPECTED_MANIFEST']
           assert b['image_digest']==os.environ['EXPECTED_IMAGE'].split('@')[1]
           PY
+          if grep -qx 'hold=HOLD_PROTECTED_INPUT_DELIVERY' "$GITHUB_OUTPUT" 2>/dev/null; then
+            printf '### HOLD_PROTECTED_INPUT_DELIVERY\nNo protected host input is delivered to qikvrt-production: the original host is not provisioned. No host was contacted, nothing was deployed.\n' >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
           export IDENTITY_NOT_BEFORE="$(python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).isoformat())')"
           python3 -B tools/qikvrt_self_host.py container-host-identity \
             --production-binding "$private/binding.json" --binding-sha256 "$QIKVRT_HOST_BINDING_SHA256" \
