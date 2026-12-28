@@ -1,0 +1,14 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/d1_block_reason_in_log.py"
+ ],
+ "faulty": {
+  "tools/qikvrt_autonomous_self_heal.py": "1e7b06011c46a6a4612619ce5b56441d5cdfb6ca"
+ },
+ "id": "D1",
+ "patch_sha256": "60b11e30069ad53ddcb41a252e5e98227bf8894535b3456ff6697ccd3a385b81",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51773968967",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "a BLOCK of the self-heal tool names its reason in the log"
+}

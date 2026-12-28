@@ -1,0 +1,65 @@
+{
+ "schema": "qikvrt_qkc_target_machine_code_v1",
+ "date": "2026-12-25",
+ "source": "src/qkc.c",
+ "check": "tests/test_qikvrt_codec_targets.py (qemu-user), x86-64 natively",
+ "note": "machine code of the core per CPU; hashes depend on the compiler version and are a record of this build, not a pin",
+ "targets": [
+  {
+   "target": "x86_64-linux-gnu",
+   "compiler": "gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 5124,
+   "text_sha256": "0880607c2c0b50b0276b9e91d787b3d57294a01123404c91ec6ded84c324f153",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "aarch64-linux-gnu",
+   "compiler": "aarch64-linux-gnu-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 4852,
+   "text_sha256": "0d0cf206b5060723b8633b4282c871cabc7f6049903797657fbbfa8ed7cc7362",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "arm-linux-gnueabihf",
+   "compiler": "arm-linux-gnueabihf-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 3208,
+   "text_sha256": "c798523beb33138987bcc3a4334d59c00e5e8ce83ef337f1e6757bec95ecd2bc",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "riscv64-linux-gnu",
+   "compiler": "riscv64-linux-gnu-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 4168,
+   "text_sha256": "2826c2528ecc3fe190f59d37f7dfae6bbb2dcb89690fee4719ea4ed3f715b58e",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "powerpc-linux-gnu",
+   "compiler": "powerpc-linux-gnu-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 6044,
+   "text_sha256": "bf25133a3b446fd02f05a5d325f1856d8bcb30c793b027403ba9973965090a6e",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "s390x-linux-gnu",
+   "compiler": "s390x-linux-gnu-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 ",
+   "text_bytes": 5456,
+   "text_sha256": "85167548449902e2969f00cbac848467c7dcfb0b3e196f0fbb62b2402ea3efdb",
+   "bit_identical_to_specification": true
+  },
+  {
+   "target": "m68k-linux-gnu",
+   "compiler": "m68k-linux-gnu-gcc 13.3.0",
+   "flags": "-std=c90 -pedantic-errors -Wall -Wextra -Werror -O2 -m68000",
+   "text_bytes": 4106,
+   "text_sha256": "74addbd0b9b33bac40520f4fdd4db65094e9f7086dcd0260a309eddd45db28d5",
+   "bit_identical_to_specification": true
+  }
+ ]
+}

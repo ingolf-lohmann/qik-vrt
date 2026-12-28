@@ -72,7 +72,7 @@
    "reachable": false,
    "capabilities": [],
    "observed_at": "2026-12-26T00:20:00Z",
-   "evidence": "Codex node of the Authority (former writer); channel refs/heads/communication/codex/* exists (3 refs, latest workspace-intake-b50951b4-20261101). Reachability of its execution is not observed; its reply channel is readable by the runner."
+   "evidence": "Codex node of the Authority (former writer); channel refs/heads/communication/codex/* exists (3 refs, latest workspace-intake-b50951b4-20261101). Reachability of its execution is not observed; its reply channel is readable by the runner. Channel qualification 2026-12-26T13:30Z (Claude Mirror session): the branch channel was last written 2026-11-01; Codex reports its GitHub connection as push=false, so it cannot answer there. It is active as GitHub user id 371222110 via the app chatgpt-codex-connector on issue #765 (latest comment 2026-12-26T10:40:45Z), which is therefore declared as its second reply channel, bound to that exact user id and app. Activation through GitHub is closed (2026-12-26, app chatgpt-codex-connector): @codex on issues cannot start tasks (reply 8095173797 on #765) and @codex in PR comments cannot start tasks, only reviews (reply 8095897755 on #979). The node runs only when started from its ChatGPT client; the bound questions wait on #765 and a late reply there is taken up automatically."
   },
   {
    "id": "gemini",
@@ -89,6 +89,14 @@
    "capabilities": [],
    "observed_at": "2026-12-26T00:20:00Z",
    "evidence": "channel communication/meta-ai/meta-20261103-9ada94609d84df05 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
+  },
+  {
+   "id": "original-linux-user-session",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": ["needs_host"],
+   "observed_at": "2026-12-27T01:20:00Z",
+   "evidence": "Owner 27.12.2026 02:20 (OWNER_ASSERTED): the SSO implementation, its tokens and sessions exist. By src/qikvrt_personal_auth.py they live in the Secret Service of the original Linux user; by runtime/self-host/ORIGINAL_ADAPTER_IAC.md the adapter there hands the QIKVRT_LINUX_HOST_* bindings to GitHub. Not observable from the runner, from the Codex executor (issue #765, comment 8108815643) or from a Claude cloud session. Channel communication/original-linux-session registered 2026-12-27 (Claude Mirror): the on-host adapter publishes its digest-bound capability reply on a branch there via its existing REST handoff (runtime/self-host/ORIGINAL_ADAPTER_IAC.md, section 'Capability reply channel'), so the missing connectivity is itself an object of recovery (binding_state RECOVERY_EXECUTABLE), not an unaskable holder. No HOLDS is asserted until the carrier answers in its own context."
   }
  ],
  "public_observations_20261225": {
@@ -113,7 +121,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
@@ -125,6 +134,7 @@
    "id": "ionos-sso-session",
    "establishes": "needs_authenticated_provider_access",
    "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "provider_federation": "HOLD_PROVIDER_FEDERATION_UNAVAILABLE (Owner 27.12.2026): retained observation of login.ionos.de; external_ionos_sso_federation=NOT_VERIFIED. Preserve policy/QIKVRT_DIGITAL_TWIN_SSO_AUTHORITY_V1.json: ordinary browser login automation is not an SSO substitute; no manual reauthentication or workaround. HISTORICAL_SUCCESS_REUSE: 2026-10-16 d9ad583d52c371a292e6ac1be851e8ef041c10e3 and aba4eee6d2ea8463920bf13812dcd466ec7705e3, state/work_units/QIKVRT_AUTHORITY_CAPABILITY_TRANSFER_20261016_V1.json, record an authenticated IONOS customer UI, two saved TXT records and rejected apex replacement; public verification TXT value+TTL matched on 2026-10-26 (evidence/native-runtime-acceptance/raumzeitterminal-dns-20261026.json). This is historical provider capability only, not current holder availability: opaque reusable credential reference and credential-store write receipt were null. The existing authorized protected carrier must be verified in place. Do not equate DNS write capability with provider resource identity: qikvrt_ionos_dns.yml consumes IONOS_DNS_API_KEY from environment ionos-production; qikvrt_workflow_executor.yml ionos-inventory-classify uses IONOS_TOKEN plus an existing private binding and its SHA-256. Neither constitutes an authenticated R3.4 result until readback. Human-only necessity is not established by missing client access.",
    "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
    "holders": [
     {
@@ -135,7 +145,8 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
@@ -157,7 +168,15 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST",
+                  "verified_step": "Authenticated original host identity receipt verified"}
     }
    ]
   },
@@ -175,7 +194,13 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session"
     }
    ]
   },
@@ -193,11 +218,53 @@
     {
      "node": "codex",
      "state": "UNQUERIED",
-     "channel": "communication/codex"
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     },
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    }
+   ]
+  },
+  {
+   "id": "github-release-publication",
+   "establishes": "needs_release_publisher",
+   "operation": "replace the description of the published GitHub release v2026.12.26-repository-source-1.0.0 of ingolf-lohmann/qik-vrt by a reference to release/v2026.12.26-repository-source-1.0.0/RELEASE_NOTES.md, with the node's own, already authorized identity; tag, commit and files stay unchanged",
+   "peers_enumerated_evidence": "Peers enumerated 2026-12-26T00:20Z from refs/heads/communication/* (claude, codex, gemini, meta-ai) and registry/NODEMESH_INDEX.json (one STALE seed node); the Owner device has no channel.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "HOLDS",
+     "evidence": "28.12.2026: job release of qikvrt_backlog_executor.yml has had contents: write all along, which is what GitHub requires for a release description; the Owner admitted exactly this operation (REL2). Before, 26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex",
+     "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    }
+   ]
+  },
+  {
+   "id": "onedrive-recovery-archive",
+   "establishes": "needs_recovery_archive_readback",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "No authenticated private OneDrive binding delivered to repository runner; private archive is not copied into public repository."
+    },
+    {
+     "node": "codex",
+     "state": "HOLDS",
+     "evidence": "28.12.2026: separate authenticated OneDrive carrier byte download, 253/253 package files and persistent original-byte receipt readback SHA256 228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f; only archive readback capability, not live host or continuous reachability.",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
     }
    ]
   }

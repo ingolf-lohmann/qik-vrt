@@ -1,0 +1,14 @@
+{
+ "acceptance": [
+  "-B",
+  "self_development/acceptance/d2_queue_counts_open_only.py"
+ ],
+ "faulty": {
+  "tools/qikvrt_integration_queue.py": "70de677b0094dd742397ed089d6dfc6350cad4ff"
+ },
+ "id": "D2",
+ "patch_sha256": "0059b7f943b9ea2ff71a4c31368daa959bc1c8f79a2dd05ad832a2d5eb2928bd",
+ "run": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/51702962541",
+ "schema": "qikvrt_retained_acceptance_v1",
+ "title": "joining the integration queue drops closed pull requests"
+}
