@@ -346,7 +346,8 @@ def _candidates_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[
     now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
         "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix))}), PROBE_LIMIT)
     before = receipt.get("findings") or {}
-    return (now["cause"], now["findings"]["candidates"]) != (receipt["cause"], before.get("candidates"))
+    return (now["cause"], now["findings"]["candidates"], now["findings"].get("retention")) != (
+        receipt["cause"], before.get("candidates"), before.get("retention"))
 
 
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
