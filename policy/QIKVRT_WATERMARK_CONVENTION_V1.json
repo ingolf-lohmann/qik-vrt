@@ -1,0 +1,45 @@
+{
+  "_license": {
+    "classification": "machine_readable_repository_governance",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "_watermark": {
+    "schema": "qikvrt_watermark_v1",
+    "seed": 18,
+    "seed_bits": 6,
+    "seed_basis": "forward half of the causal light cone; reproducible 6-bit projection of the permanent lineage root",
+    "lineage_root": "Goldkelch/qik-vrt",
+    "stamp_format": "QIKVRT-WM:v1:s=<seed>:d=<sha256(content)>:sys=qik-vrt",
+    "owner_overridable": true,
+    "historical_owner_seed": "OPEN_UNBOUND (AI_CONTEXT.json); this is a reproducible construction, not a recovery"
+  },
+  "schema": "qikvrt_watermark_convention_v1",
+  "status": "NORMATIVE_PROVENANCE_CONVENTION",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026): a watermark traceable to the 6-bit IaC seed is integrated in every ephemeral document, ephemeral information in general, and non-ephemeral hardware based on this system; it is the origin signature. Seed derivation: reproducible from an authoritative repository invariant (Owner choice, 28.12.2026).",
+  "seed_origin_rationale": "The 6-bit seed goes back to quantum-causality considerations and their manifestation in informatics as Infrastructure-as-Code, as one side (the forward/effect half) of the causal light cone.",
+  "seed": {
+    "value": 18,
+    "bits": 6,
+    "lineage_root": "Goldkelch/qik-vrt",
+    "derivation": "low 6 bits of sha256('QIK-VRT|causal-light-cone|forward-half|quantum-causality-as-IaC|root=Goldkelch/qik-vrt|seedbits=6|v1')",
+    "reproducible": true,
+    "owner_overridable": true,
+    "historical_owner_seed": "OPEN_UNBOUND (AI_CONTEXT.json) — this is a reproducible construction, not a recovery"
+  },
+  "stamp_format": "QIKVRT-WM:v1:s=<seed>:d=<sha256(content)>:sys=qik-vrt",
+  "scope": {
+    "ephemeral_document": "embed the stamp as a comment/field (license-adjacent header)",
+    "ephemeral_information": "carry the stamp in the information's own envelope/record",
+    "non_ephemeral_hardware": "encode the same stamp physically (etched/marked) as the origin signature"
+  },
+  "verification": "deterministic and offline: recompute watermark(content, seed) and compare; a match proves both the origin (seed) and the unchanged bytes (content digest). tools/qikvrt_watermark.py + tests/test_qikvrt_watermark.py.",
+  "tooling": {
+    "module": "tools/qikvrt_watermark.py",
+    "tests": "tests/test_qikvrt_watermark.py"
+  },
+  "claim_boundary": "Establishes the reproducible watermark convention and seed derivation; it does not retroactively re-sign every historical artifact, and it does not claim recovery of the historical OPEN_UNBOUND owner seed."
+}
