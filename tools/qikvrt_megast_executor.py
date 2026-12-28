@@ -684,6 +684,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
             "inventory": inventory(items, receipts),
+            "fulfilled": fulfilled(items, receipts),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -708,6 +709,22 @@ def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -
     tried = [it for it in still if (receipts.get(it["id"]) or {}).get("item_digest") == backlog.item_digest(it)]
     return {"total": len(view), "done": len(view) - len(still), "open": len(still), "attempted": len(tried),
             "derived": sum(it["id"].startswith("Q:") for it in view)}
+
+
+# Handlers that change something outside this repository's control ref. All present ones only read.
+EFFECT_HANDLERS: frozenset[str] = frozenset()
+
+
+def fulfilled(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
+    """Who fulfilled what (Owner, 28.12.2026: the measure is what gets done without him). A reading or an
+    answered question is no productive effect, and `by_commit` was set by an author, not by the executor."""
+    own = backlog.valid_done(items, list(receipts.values()))
+    done = [it for it in items if it["id"] in own]
+    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS for it in done)
+    questions = sum(it["id"].startswith("Q:") for it in done)
+    return {"executor_effects": effects, "executor_questions": questions,
+            "executor_readings": len(done) - effects - questions,
+            "by_commit": sum(it.get("status") == "done" and it["id"] not in own for it in items)}
 
 
 def publish(out: Any, seen: Mapping[str, Any], decision: Mapping[str, Any]) -> dict[str, Any]:
