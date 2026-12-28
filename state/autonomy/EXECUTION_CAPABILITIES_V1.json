@@ -245,6 +245,28 @@
      "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
     }
    ]
+  },
+  {
+   "id": "onedrive-recovery-archive",
+   "establishes": "needs_recovery_archive_readback",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "No authenticated private OneDrive binding delivered to repository runner; private archive is not copied into public repository."
+    },
+    {
+     "node": "codex",
+     "state": "HOLDS",
+     "evidence": "28.12.2026: separate authenticated OneDrive carrier byte download, 253/253 package files and persistent original-byte receipt readback SHA256 228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f; only archive readback capability, not live host or continuous reachability.",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
+    }
+   ]
   }
  ]
 }
