@@ -29,6 +29,11 @@ Liveness (Owner, 28.12.2026): Blocked(A), B independent of A and Ready(B) => B i
 a dying machine or an oversized result costs only its own obligation; finished results go on to verification;
 a unit that ends without results parts, and a suspect runs alone after everything else that is ready. Shared
 prerequisites (lease, fence, qualified image, catalogue) still stop all. Proof: tests/test_causal_blocker_isolation.py.
+
+Progress (Owner, 28.12.2026, 11:50; replaces the widening retries of 26.12.): time is no reason to repeat an
+obligation. An unfulfilled one runs again only if its premise has demonstrably changed: it was edited, the executing
+mechanism is another one, or a read-only probe finds another outcome. Events start a claim (a merge, a push, a
+release, a message of the peer, the direct successor); no schedule does. Proof: tests/test_event_driven_continuation.py.
 """
 from __future__ import annotations
 
@@ -64,17 +69,15 @@ KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
 LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
-RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
-RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
 # 51537329911: the lease was not returned). Waits widen; together they fit a job timeout.
 PATIENCE = (5, 30, 60, 120, 240)
-# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim started
-# by the rare clock tick outwait it (24.12., 17:39 UTC: the tick meant for R2 gave up after 455 s).
+# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim outwait it:
+# an event is not repeated, so it must not be lost to a refusal (24.12.: a claim gave up after 455 s).
 OUTWAIT = (5, 30, 60, 120, 240, 480, 900, 900, 900)
 TRANSIENT = re.compile(r": (403|429|5[0-9][0-9]|AMBIGUOUS_TRANSPORT);")
-MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
+MAX_DIRECT_SUCCESSORS = 3                 # afterwards the next event continues, never abandoned
 ZERO = "0" * 40
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -246,19 +249,26 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
     return found
 
 
-def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, woken: bool = False) -> bool:
+# These causes mean that nothing was observed. No unchanged premise can hold such an obligation back.
+UNOBSERVED = frozenset({"HANDLER_FAULT", "HANDLER_TIMEOUT", "EXECUTION_INTERRUPTED", "EFFECT_PREPARED"})
+# What executes and judges. Another mechanism is another premise for every unfulfilled obligation.
+MECHANISM = sha256(b"\0".join(Path(f).read_bytes() for f in (__file__, backlog.__file__)))
+
+
+def due(receipt: Mapping[str, Any] | None, digest: str, *, woken: bool = False, mechanism: str | None = None) -> bool:
+    """Has the premise of this obligation changed since its receipt? The time that has passed is none."""
     if receipt is None or receipt["item_digest"] != digest:
         return True
     if receipt["state"] == "DONE":
         return False
     if receipt.get("cause") == EFFECT_APPLIED:      # its readback is the direct successor, once
         return True
-    return woken or now >= next_attempt(receipt)
+    return woken or receipt.get("observed") is False or (mechanism is not None and receipt.get("mechanism") != mechanism)
 
 
 def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
     """The receipt saw no published release; is one published now? (Observed 26.12.2026:
-    REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    REL1 read 07:41:29, Owner published 07:45:50, the retry interval of that time held the readback for 2 h.)"""
     args = item.get("runner_args") or {}
     tag, named = args.get("tag"), args.get("description_names")
     if receipt.get("cause") == "RELEASE_DESCRIPTION_MISMATCH" and tag and named:    # REL3: corrected since?
@@ -316,15 +326,23 @@ class _Once:
         return self.seen[path]
 
 
-# Read-only probes: did the outside condition an unfulfilled receipt
-# observed change since? Then the item is due at once instead of after its back-off.
-# The handler still decides; a probe only ends the waiting.
+def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """The read-only handler itself as the probe: would it end differently now?"""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT,
+        "public_json": lambda url: backlog._public_json(url, 5.0)}), PROBE_LIMIT)
+    if len(json.dumps(now["findings"], sort_keys=True).encode()) > FINDINGS_LIMIT:     # judged as `inside` judges it
+        now = {"state": "ATTEMPTED", "cause": "FINDINGS_TOO_LARGE"}
+    return now["state"] == "DONE" or now["cause"] != receipt["cause"]
+
+
+# Read-only: has the premise of an unfulfilled receipt changed since? The handler still decides in the
+# machine and the verification after it; a probe admits a new attempt, never a result.
+PROBE_LIMIT = 45
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
     "peer_binding_readback": _peer_answered,
-    # the domain has been moved to its server: seen at the next claim, not after the back-off
-    "public_service_readback": lambda control, it, receipt: backlog.handle_public_service_readback(
-        it, {"public_json": lambda url: backlog._public_json(url, 5.0)})["state"] == "DONE",
 }
 
 
@@ -332,22 +350,16 @@ def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[st
           now: dt.datetime) -> set[str]:
     out, once = set(), _Once(control)
     for it in items:
-        receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
-        if (probe is None or not receipt or receipt.get("state") == "DONE"
-                or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
+        receipt = receipts.get(it.get("id"))
+        if (not receipt or it.get("runner_handler") not in backlog.HANDLERS
+                or due(receipt, backlog.item_digest(it)) or receipt["state"] == "DONE"):
             continue
         try:
-            if probe(once, it, receipt):
+            if WAKE_PROBES.get(it["runner_handler"], _another_outcome)(once, it, receipt):
                 out.add(it["id"])
-        except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
+        except Exception:   # quota, transport, 404: no evidence of a change
             continue
     return out
-
-
-def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
-    """When an unfulfilled receipt may be tried again at the earliest."""
-    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
-    return parse_time(receipt["observed_at"]) + wait
 
 
 NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
@@ -499,14 +511,14 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                 *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
                 limit: int | None = backlog.MAX_ITEMS_PER_RUN,
-                woken: Iterable[str] = ()) -> list[dict[str, Any]]:
-    """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
+                woken: Iterable[str] = (), mechanism: str | None = None) -> list[dict[str, Any]]:
+    """Executable items whose premise is new. `now` dates nothing here any more; R2 (activation "clock") is history."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
     wake = set(woken)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), woken=it["id"] in wake, mechanism=mechanism) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
 
 
@@ -540,44 +552,30 @@ def with_strikes(state: Mapping[str, Any], unit: Mapping[str, str], answered: It
 def isolate(ready: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """The next unit. Items that never took a unit down with them go together and first; a suspect goes
     alone, the least suspected first, so that a single one can neither hold nor drag along the others."""
-    count = {it["id"]: strikes(state, it["id"], backlog.item_digest(it)) for it in ready}
+    def suspicion(it: Mapping[str, Any]) -> int:
+        digest, receipt = backlog.item_digest(it), state["receipts"].get(it["id"]) or {}
+        blind = receipt.get("observed") is False and receipt["item_digest"] == digest   # a fault, a hang, a dead machine
+        return strikes(state, it["id"], digest) + (receipt["attempts"] if blind else 0)
+    count = {it["id"]: suspicion(it) for it in ready}
     clean = [it for it in ready if not count[it["id"]]]
     return clean[:backlog.MAX_ITEMS_PER_RUN] or sorted(ready, key=lambda it: count[it["id"]])[:1]
 
 
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                   nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    """Executable items whose last attempt met an unchanged premise. They wait for an event, not for a date
+    (`not_before` stays in the published shape and is always empty)."""
     chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
-    # ready_items at the end of time and on a clock tick: everything else that may run at all
-    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
-              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
-              else iso(next_attempt(receipts[it["id"]]))}
-             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
-                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
-    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+    return sorted(({"id": it["id"], "clock_only": it.get("activation") == "clock", "not_before": None,
+                    "waits_for": "CHANGED_PREMISE"}
+                   for it in ready_items(items, receipts, now, clock=True, nodes=nodes, limit=None, woken=receipts)
+                   if it["id"] not in chosen), key=lambda w: w["id"])
 
 
 def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
     """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
     view = backlog.overlay(items, list(receipts.values()))
     return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
-
-
-def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
-    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
-
-    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
-    _, state = read(control)
-    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
-        return None
-    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
-        return None
-    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        return None
-    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
-    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
 
 
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
@@ -599,7 +597,7 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
 
     NO_OPEN_OBLIGATIONS            nothing is open
-    OPEN_WAITING                   executable obligations exist; their retry time has not come
+    OPEN_WAITING                   executable obligations exist; the premise of their last attempt is unchanged
     OPEN_PREREQUISITE_RECOVERABLE  a missing prerequisite is established by another open
                                    obligation (followed transitively) or by a proposed,
                                    causally bound recovery
@@ -694,7 +692,7 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     for it in sorted(open_items, key=backlog.selector._rank):
         missing = missing_of(it)
         if missing is None:
-            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
+            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it))
             continue
         ids, carrier, holder, cycle = chain(it)
         klass = "CYCLE" if cycle else carrier_class(carrier, holder)
@@ -850,6 +848,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
         if "discovery_catalog" in state:
             following["discovery_catalog"] = state["discovery_catalog"]
+        following["probes_owed"] = bool(waiting_items(items, state["receipts"], now))   # the event may have been about them
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
@@ -860,11 +859,14 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     if interrupted:
         following["unresolved"] = with_strikes(state, interrupted["items"], ())
-    ready = ready_items(items, state["receipts"], now, clock=clock, limit=None)
-    # New work and the readback of an effect do not wait for probes of the outside world.
-    if not any((state["receipts"].get(it["id"]) or {}).get("item_digest") != backlog.item_digest(it)
-               or state["receipts"][it["id"]].get("cause") == EFFECT_APPLIED for it in ready):
-        ready = ready_items(items, state["receipts"], now, clock=clock, limit=None,
+    ready = ready_items(items, state["receipts"], now, clock=clock, limit=None, mechanism=MECHANISM)
+    # New work and the readback of an effect do not wait for probes of the outside world. The event that
+    # started this claim may have been about something else, though: then the successor owes the probes.
+    if any((state["receipts"].get(it["id"]) or {}).get("item_digest") != backlog.item_digest(it)
+           or state["receipts"][it["id"]].get("cause") == EFFECT_APPLIED for it in ready):
+        following["probes_owed"] = bool(waiting_items(items, state["receipts"], now))
+    else:
+        ready = ready_items(items, state["receipts"], now, clock=clock, limit=None, mechanism=MECHANISM,
                             woken=woken(control, items, state["receipts"], now))
     ready = isolate(ready, following)
     if not ready and not recovered:
@@ -1356,7 +1358,11 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],
                               "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
-                              "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
+                              "evidence": result["evidence"], "effect_ack": result["effect_ack"],
+                              "mechanism": MECHANISM,
+                              # an outcome that the independent look did not confirm is no observation either
+                              "observed": result["receipt"]["cause"] not in UNOBSERVED
+                              and (result["receipt"]["state"] != "DONE" or result["state"] == "DONE")}
             # who made the effect stays bound to the obligation until its readback fulfils it
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
@@ -1384,14 +1390,16 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         following_ids = set(scan["frontier"]["ready"])
     else:
         following_ids = {it["id"] for it in ready_items(items, receipts, now, limit=None)}
-    # A suspect that failed alone too often waits for the clock; ready work without that history does not.
-    more = any(strikes(following, k, current[k]) < MAX_DIRECT_SUCCESSORS for k in following_ids)
+    # What failed alone or observed nothing too often waits for the next event; ready work without that history does not.
+    more = any(strikes(following, k, current[k]) < MAX_DIRECT_SUCCESSORS
+               and not ((receipts.get(k) or {}).get("observed") is False and receipts[k]["item_digest"] == current[k]
+                        and receipts[k]["attempts"] >= MAX_DIRECT_SUCCESSORS) for k in following_ids)
     if not verify_discovery(following, head, state["unit"]["main_head"]):
         raise Hold("DISCOVERY_INCOMPLETE")
     commit = write(control, head, following)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
-            "successor": more and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
+            "successor": (more or state.get("probes_owed") is True) and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
 
 
 # ------------------------------------------------------------ command line
@@ -1468,22 +1476,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))
                 return 0
             if args.step == "claim":
-                clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
-                if clock:
-                    control.patience = OUTWAIT
+                control.patience = OUTWAIT
                 control.head()  # waits here, before the lease is dated
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
                                attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc(),
-                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
-                               clock=clock)
+                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None)
                 result["repository"] = repository
-                guard = None if result["work"] else unguarded(control, items, now_utc())
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),
-                          main_head=result.get("main_head") or head,
-                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
+                          main_head=result.get("main_head") or head)
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", fitting(result))
