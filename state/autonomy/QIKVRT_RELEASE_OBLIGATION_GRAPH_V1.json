@@ -10,7 +10,10 @@
   "status": "NORMATIVE_OBLIGATION_GRAPH",
   "owner_attribution": "Ingolf Lohmann",
   "owner_assertion": "OWNER_ASSERTED (28.12.2026): order (a)->(b)->(c), independent branches may proceed in parallel; the order must be effective in the existing QIK-VRT execution kernel as a persisted obligation graph, each verified completion selecting its causally-connectable successors without renewed principal prompt.",
-  "bound_head": "pending_commit",
+  "bound_head": {
+    "relative_to_parent": "54d52a9a0291f5d7be0e41ecc256e8491e6840a6",
+    "self_reference_resolution": "the digest-bound receipt for the finished commit is emitted externally in the following commit under state/autonomy/receipts/, since a file cannot contain the SHA of the commit that introduces it"
+  },
   "invariants": [
     "REUSE_BEFORE_CREATE",
     "SINGLE_WRITER",
@@ -113,5 +116,11 @@
       "status": "open",
       "note": "Independent of a1/a/b/c; pursued in parallel per owner direction."
     }
-  ]
+  ],
+  "execution": {
+    "runner": "tools/qikvrt_obligation_runner.py",
+    "selector": "tools/qikvrt_next_backlog_item.py:is_actionable (same as backlog executor)",
+    "proof": "tests/test_qikvrt_megast.py::ObligationGraphExecution evaluates the a1->a edge",
+    "note": "successor selection is executed by the production selector, not declared"
+  }
 }

@@ -41,7 +41,7 @@ SHOTS = {360: "boot", 1020: "seed", 2100: "desktop"}
 # Enforced toolchain pin. A documented pin is not a pin: the build verifies the
 # actual compiler version and refuses reproducible qualification on any deviation.
 PINNED_CC = PREFIX + "gcc-14"
-PINNED_CC_MAJOR = 14
+PINNED_CC_VERSION = "14.2.0"  # exact -dumpfullversion that produces REFERENCE_PRG_SHA256
 REFERENCE_PRG_SHA256 = "bf48a520697545d0b4483bea7daf536c5a943481f1e5d04f9466a13aaef1b195"
 
 
@@ -53,39 +53,43 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _gcc_major(name: str) -> str | None:
+def _gcc_version(name: str) -> str | None:
+    """The full version (-dumpfullversion), not just the major: byte identity depends on the
+    exact release, so a major-only match (14.x) is not sufficient to identify the toolchain."""
     try:
-        result = subprocess.run([name, "-dumpversion"], capture_output=True,
+        result = subprocess.run([name, "-dumpfullversion"], capture_output=True,
                                 text=True, timeout=20)
     except OSError:
         return None
-    return result.stdout.strip().split(".")[0] if result.returncode == 0 else None
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def select_compiler() -> str:
-    """Return the pinned m68k gcc 14 only. The actual -dumpversion is checked; any other
-    version (e.g. a host default gcc 13) raises QualificationIncomplete so qualification
-    cannot proceed on a non-reference compiler."""
+    """Return the pinned m68k gcc only when its exact -dumpfullversion equals
+    PINNED_CC_VERSION. Any other version (a host default gcc 13, or a different 14.x)
+    raises QualificationIncomplete, so qualification cannot proceed on a non-reference
+    compiler. select_compiler is the single selection path; callers cannot inject a cc."""
     for name in (PINNED_CC, PREFIX + "gcc"):
-        if shutil.which(name) and _gcc_major(name) == str(PINNED_CC_MAJOR):
+        if shutil.which(name) and _gcc_version(name) == PINNED_CC_VERSION:
             return name
     raise QualificationIncomplete(
-        f"PINNED_COMPILER_UNAVAILABLE: {PINNED_CC} (gcc {PINNED_CC_MAJOR}) required; "
+        f"PINNED_COMPILER_UNAVAILABLE: {PINNED_CC} {PINNED_CC_VERSION} required; "
         "reproducible qualification refused on a non-reference compiler")
 
 
 def _require_resources() -> None:
-    missing = [t for t in (HATARI[0], "mformat", "mmd", "mcopy", "mtype")
-               if not shutil.which(t)]
+    needed = [HATARI[0], "mformat", "mmd", "mcopy", "mtype",
+              PREFIX + "as", PREFIX + "ld", PREFIX + "objdump", PREFIX + "objcopy"]
+    missing = [t for t in needed if not shutil.which(t)]
     if missing:
         raise QualificationIncomplete("MISSING_RESOURCE: " + ", ".join(missing))
 
 
-def build_reference_prg(root: Path = ROOT, *, control: bool = False,
-                        cc: str | None = None) -> bytes:
+def build_reference_prg(root: Path = ROOT, *, control: bool = False) -> bytes:
     """Build QIKVRT.PRG from repository source with the pinned compiler, without a ROM or
-    emulator. The reference build must equal REFERENCE_PRG_SHA256 (checked by the caller)."""
-    cc = cc or select_compiler()
+    emulator. The compiler is fixed by select_compiler() and cannot be injected. The
+    reference build must equal REFERENCE_PRG_SHA256 (checked by the caller)."""
+    cc = select_compiler()
     inputs = {path: (root / path).read_bytes() for path in (C_SOURCE, START, SCRIPT)}
     if control:
         if inputs[C_SOURCE].count(ROOT_NAME.encode()) != 1:

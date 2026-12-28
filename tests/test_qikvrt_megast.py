@@ -74,11 +74,12 @@ import tempfile as _tempfile
 from unittest import mock
 
 from tools import qikvrt_megast as M
+from tools import qikvrt_verify as V
 from tools.qikvrt_megast import (
-    PINNED_CC, PINNED_CC_MAJOR, PREFIX, REFERENCE_PRG_SHA256, QualificationIncomplete,
+    PINNED_CC, PINNED_CC_VERSION, PREFIX, REFERENCE_PRG_SHA256, QualificationIncomplete,
     build_reference_prg, select_compiler, sha)
 
-_HAVE_PINNED = bool(shutil.which(PINNED_CC)) and M._gcc_major(PINNED_CC) == str(PINNED_CC_MAJOR)
+_HAVE_PINNED = bool(shutil.which(PINNED_CC)) and M._gcc_version(PINNED_CC) == PINNED_CC_VERSION
 _BINUTILS = all(shutil.which(PREFIX + b) for b in ("as", "ld", "objdump", "objcopy"))
 _TOS = os.environ.get("QIKVRT_TOS")
 _HAVE_BOOT = (_HAVE_PINNED and _BINUTILS and bool(_TOS)
@@ -86,19 +87,47 @@ _HAVE_BOOT = (_HAVE_PINNED and _BINUTILS and bool(_TOS)
 
 
 class EnforcedToolchainPin(unittest.TestCase):
-    """Binding re-qualification of the enforced (not merely documented) compiler pin."""
+    """Binding re-qualification of the enforced (not merely documented) compiler pin.
+    Treated as one coherent correction set, not six detached repairs."""
 
-    @unittest.skipUnless(_HAVE_PINNED, "pinned m68k gcc 14 absent")
-    def test_row1_gcc13_and_gcc14_present_selects_gcc14(self):
-        self.assertEqual(select_compiler(), PINNED_CC)
+    def test_row1_both_compilers_present_selects_gcc14(self):
+        # Explicitly simulate gcc 13 AND gcc 14 both available, host-independent.
+        def which_both(name):
+            return "/usr/bin/" + name if name in (PINNED_CC, PREFIX + "gcc") else None
+        def version(name):
+            return PINNED_CC_VERSION if name == PINNED_CC else "13.3.0"
+        with mock.patch.object(M.shutil, "which", side_effect=which_both), \
+             mock.patch.object(M, "_gcc_version", side_effect=version):
+            self.assertEqual(select_compiler(), PINNED_CC)
 
-    def test_row2_only_gcc13_is_incomplete_exit2(self):
+    def test_row2_only_gcc13_is_incomplete(self):
         def only_gcc13(name):
             return "/usr/bin/" + name if name == PREFIX + "gcc" else None
         with mock.patch.object(M.shutil, "which", side_effect=only_gcc13), \
-             mock.patch.object(M, "_gcc_major", lambda name: "13"):
+             mock.patch.object(M, "_gcc_version", lambda name: "13.3.0"):
             with self.assertRaises(QualificationIncomplete):
                 select_compiler()
+
+    def test_row2_wrong_gcc14_minor_is_incomplete(self):
+        # A different 14.x is not the pinned toolchain: major-only matching is insufficient.
+        def present(name):
+            return "/usr/bin/" + name if name in (PINNED_CC, PREFIX + "gcc") else None
+        with mock.patch.object(M.shutil, "which", side_effect=present), \
+             mock.patch.object(M, "_gcc_version", lambda name: "14.1.0"):
+            with self.assertRaises(QualificationIncomplete):
+                select_compiler()
+
+    def test_verifier_incomplete_maps_to_process_exit_2(self):
+        with mock.patch.object(M, "boot", side_effect=QualificationIncomplete("pinned absent")):
+            rc = V.main(["megast-full", "--tos", "/nonexistent.img",
+                         "--outdir", f"/tmp/exit2_{os.getpid()}"])
+        self.assertEqual(rc, 2)
+
+    def test_verifier_failure_maps_to_process_exit_1(self):
+        with mock.patch.object(M, "boot", side_effect=ValueError("seed mismatch")):
+            rc = V.main(["megast-full", "--tos", "/nonexistent.img",
+                         "--outdir", f"/tmp/exit1_{os.getpid()}"])
+        self.assertEqual(rc, 1)
 
     @unittest.skipUnless(_HAVE_PINNED and _BINUTILS, "pinned toolchain absent")
     def test_row3_pinned_compiler_confirms_reference_hash(self):
@@ -121,6 +150,21 @@ class EnforcedToolchainPin(unittest.TestCase):
             info = M.boot(pathlib.Path(_TOS), pathlib.Path(d) / "run", control=True)
             self.assertEqual(info["guest_seed"], 22)
             self.assertFalse(info["matches_reference"])
+
+
+class ObligationGraphExecution(unittest.TestCase):
+    """#6: the persisted graph must be processed by the production selector, not declared."""
+
+    def test_successor_selection_evaluates_a1_to_a_edge(self):
+        from tools import qikvrt_obligation_runner as R
+        # Nothing done: a1 is a ready successor; a is withheld because a1 blocks it.
+        ready0 = R.ready_successors(set())
+        self.assertIn("a1", ready0)
+        self.assertNotIn("a", ready0)
+        # After a1 is qualified, the same selector releases a -- the edge is executed.
+        ready1 = R.ready_successors({"a1"})
+        self.assertIn("a", ready1)
+        self.assertEqual(R.next_successor(set()), "a1")
 
 
 if __name__ == "__main__":
