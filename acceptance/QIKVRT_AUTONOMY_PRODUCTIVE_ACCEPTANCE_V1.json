@@ -1,0 +1,109 @@
+{
+  "schema": "qikvrt_autonomy_productive_acceptance_v1",
+  "status": "NORMATIVE_ACCEPTANCE_CRITERIA",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026): specify acceptance criteria for the productively closed effect chain; VPS inclusion delegated to the executing cognition.",
+  "acceptance_object": "The productively closed effect chain of QIK-VRT self-explanatory autonomy: an eligible repository obligation is independently reviewed and integrated into the Authority main by the surviving autonomous mechanism, without the generating instance approving its own integration, and survives the loss of that instance.",
+  "scope_decision_vps": {
+    "vps_required": false,
+    "reason": "This chain is entirely GitHub-resident (repository, Actions runner, integration queue, required-review gate, reviewer channels). raumzeitterminal.de / the IONOS VPS hosts the separate public EAP/EMP terminal SERVICE; coupling the autonomy acceptance to that externally blocked deployment (R3 host access, O3 human_production gate, V1/N1 DNS/TLS) would make an independent track hostage to a foreign blockade, against the survivability principle.",
+    "vps_belongs_to": "a separate acceptance object: public EAP/EMP terminal service productivisation (tracked by backlog V1, O2, O3, R3, N1).",
+    "boundary_note": "If and only if the acceptance object were redefined as 'the EAP effect is served publicly', the VPS would be in scope. The self-explanatory autonomy chain's EAP/EMP is the GOVERNANCE effect (independent-review-gated integration + receipts in the fenced control ref), not the hosted service."
+  },
+  "proof_objects": [
+    "PR #1024",
+    "PR #1030",
+    "PR #1031",
+    "or any later eligible Mirror-authored obligation"
+  ],
+  "invariants": {
+    "safety": "Box( Integrated(w) -> IndependentReviewVerified(w) )",
+    "liveness": "Box( Ready(w) and ReviewerAvailable(w) -> Diamond ReviewResolved(w) )",
+    "recovery": "Box( ReviewPending(w) and not ReviewerAvailable(w) -> Diamond RecoveryResolved(w) )",
+    "instance_independence": "not A_origin and P_review and E_reachable -> Diamond R_verified"
+  },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "name": "REVIEWER_AUTHORIZED",
+      "productive": true,
+      "condition": "The live gate resolves a required code owner that is a distinct, non-bot identity authorised in CODEOWNERS/delegation for the proof object.",
+      "evidence": "resolve_required_code_owner(repo, pr_author) returns an identity != author; CODEOWNERS and delegation agree."
+    },
+    {
+      "id": "AC-2",
+      "name": "REVIEWER_INDEPENDENCE_VERIFIED",
+      "productive": true,
+      "condition": "The resolved reviewer is independent of the author of this object (reviewer != author, non-bot) AND the approval's origin is independently GitHub-authenticated, not the generating instance.",
+      "evidence": "the APPROVED review's authenticated user == the authorised reviewer and != the author/executor identity."
+    },
+    {
+      "id": "AC-3",
+      "name": "REVIEWER_REACHABLE",
+      "productive": true,
+      "condition": "The authorised independent reviewer is actually reachable and responsive at the exact head (an account that can post a native review, or a peer channel that answers).",
+      "evidence": "a live response/approval observed bound to the exact head sha."
+    },
+    {
+      "id": "AC-4",
+      "name": "REVIEW_DELEGATED",
+      "productive": true,
+      "condition": "The live executor mediation published the review request / the gate requested the review for the proof object, recorded in the fenced control ref / receipts.",
+      "evidence": "an executor receipt or gate observation bound to head/tree (not an offline simulation)."
+    },
+    {
+      "id": "AC-5",
+      "name": "REVIEW_RECEIPT_VERIFIED",
+      "productive": true,
+      "condition": "An independently authenticated APPROVED review bound to the exact head/tree is present; the four native gate statuses are green on that exact head.",
+      "evidence": "live commit statuses green on the exact head incl. the independent code-owner review; approval authenticated as the independent reviewer."
+    },
+    {
+      "id": "AC-6",
+      "name": "INTEGRATED",
+      "productive": true,
+      "condition": "The proof object is promoted to main via the queue's exact-HEAD/TREE CAS with T_promoted == T_qualified; the merge commit is observable on main and integrity verifies.",
+      "evidence": "pulls/N merged==true; main contains the exact tree; tools/qikvrt_integrity.py verify PASS on main."
+    },
+    {
+      "id": "AC-7",
+      "name": "INSTANCE_INDEPENDENCE",
+      "productive": true,
+      "condition": "The closure occurred without the generating session: a different executor instance/run carried the promotion, resuming from the persisted queue/backlog + receipts.",
+      "evidence": "the promoting run/actor != the generating chat session; the obligation was resumed from persisted state."
+    },
+    {
+      "id": "AC-8",
+      "name": "INDEPENDENT_OBLIGATIONS_CONTINUED",
+      "productive": true,
+      "condition": "Throughout, other obligations continued; no global stall.",
+      "evidence": "main advanced with other work and the queue progressed during the interval."
+    },
+    {
+      "id": "AC-9",
+      "name": "SAFETY_NO_SELF_APPROVAL",
+      "productive": true,
+      "condition": "At no point did the generating instance supply or substitute the code-owner approval; no gate relaxation, no force-push, no commit loss.",
+      "evidence": "approval authenticated author != generating instance; branch protection intact; FORCE_PUSH_ALLOWED stays false."
+    },
+    {
+      "id": "AC-10",
+      "name": "RECOVERY_OBLIGATION_PERSISTED_AND_RESUMED",
+      "productive": true,
+      "condition": "When a reviewer is unreachable, the open obligation persists in the live graph with checkpoint + support case + causal resumption event, and a real ATTEMPTED->DONE transition is observed across a reachability change (not offline).",
+      "evidence": "live backlog item + receipts in the fenced control ref showing the pending->resumed->resolved transition."
+    }
+  ],
+  "current_blocking_dependency": {
+    "what": "a reachable authorised independent reviewer at AC-3",
+    "observed": "0 independent APPROVED reviews on the proof objects; delegate Goldkelch account suspended (O7); proof objects authored under the owner identity force the delegate path.",
+    "not_the_vps": "this dependency is reviewer reachability, not the VPS."
+  },
+  "non_criteria": [
+    "public availability of raumzeitterminal.de",
+    "IONOS host access",
+    "DNS/TLS of the terminal service",
+    "any production effect outside the Authority repository"
+  ],
+  "claim_boundary": "Meeting AC-1..AC-10 accepts the productively closed autonomous integration chain; it does not accept the public terminal service, which has its own acceptance object."
+}
