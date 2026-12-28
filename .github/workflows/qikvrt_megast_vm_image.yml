@@ -1,0 +1,61 @@
+name: QIKVRT virtual Mega ST machine image
+
+# Builds the virtual Mega ST image from the exact commit (deploy/vm/build-megast-image.sh), imports the
+# OVA into Oracle VirtualBox and boots it twice headless; both boots must print QIKVRT_READINESS=PASS
+# on the serial port (Issue #765, Owner 27.12.2026: the image is tested in VirtualBox, not only QEMU).
+
+on:
+  pull_request:
+    paths: ["deploy/vm/**", ".github/workflows/qikvrt_megast_vm_image.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qikvrt-megast-vm-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    if: github.repository == 'ingolf-lohmann/qik-vrt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mmdebstrap qemu-utils extlinux syslinux-common e2fsprogs fdisk gcc make perl linux-headers-$(uname -r)
+          # Ubuntu's virtualbox-dkms 7.0 does not build for the runner kernel (run 52144476058); Oracle's own
+          # packages follow new kernels.
+          curl -fsSL https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian noble contrib" | sudo tee /etc/apt/sources.list.d/virtualbox.list
+          sudo apt-get update -qq
+          pkg=$(apt-cache search --names-only '^virtualbox-[0-9.]+$' | sort -V | tail -1 | cut -d' ' -f1)
+          echo "VirtualBox package: $pkg"
+          sudo apt-get install -y -qq "$pkg"
+          sudo /sbin/vboxconfig
+      - name: Build the image from this exact commit
+        run: sudo sh deploy/vm/build-megast-image.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/image"
+      - name: VirtualBox kernel driver (KVM released first)
+        run: |
+          sudo modprobe -r kvm_intel kvm_amd kvm 2>/dev/null || true
+          sudo modprobe vboxdrv || sudo /sbin/vboxconfig
+          sudo modprobe vboxnetflt || true
+          lsmod | grep -E '^vbox'
+      - name: Import into VirtualBox and boot twice
+        run: sudo sh deploy/vm/virtualbox-boot-test.sh "$RUNNER_TEMP"/image/*.ova "$RUNNER_TEMP/evidence"
+      - name: Evidence
+        if: always()
+        run: |
+          sudo chmod -R a+r "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/image" 2>/dev/null || true
+          cp "$RUNNER_TEMP"/image/*.sha256 "$RUNNER_TEMP"/image/*.mf "$RUNNER_TEMP"/image/*.sbom.tsv "$RUNNER_TEMP/evidence/" 2>/dev/null || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: megast-vm-virtualbox-evidence
+          path: ${{ runner.temp }}/evidence

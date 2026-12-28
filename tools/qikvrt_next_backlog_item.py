@@ -105,6 +105,35 @@ def surface_reason(item):
     return "ready"
 
 
+def unresolved_predecessors(items):
+    """Open items that can never become actionable as the backlog stands: each names its cause."""
+    index = _by_id(items)
+    out = []
+    for it in items:
+        if it.get("status") != "open":
+            continue
+        causes = []
+        for dep in it.get("blocked_by", []):
+            d = index.get(dep)
+            if d is None:
+                causes.append(f"missing:{dep}")
+            elif d.get("status") not in ("open", "done"):
+                causes.append(f"non_terminal:{dep}={d.get('status')}")
+        seen, stack = set(), list(it.get("blocked_by", []))
+        while stack:
+            dep = stack.pop()
+            if dep == it["id"]:
+                causes.append("cycle")
+                break
+            if dep in seen or dep not in index:
+                continue
+            seen.add(dep)
+            stack.extend(index[dep].get("blocked_by", []))
+        if causes:
+            out.append({"id": it["id"], "causes": causes})
+    return out
+
+
 def _rank(item):
     return (item.get("priority", 1_000_000), str(item.get("id")))
 
@@ -125,6 +154,10 @@ def select(items):
         dispatch = "megast_executor"
     elif next_surfaced:
         dispatch = surface_reason(next_surfaced)
+    elif any(it.get("status") == "open" for it in items):
+        # Open obligations without an actionable one are a named hold, never completion: a missing
+        # or non-terminal predecessor, or a dependency cycle (Owner 27.12.2026, progress invariant).
+        dispatch = "blocked_unresolved_predecessors"
     else:
         dispatch = "backlog_complete"
     return {
@@ -135,6 +168,7 @@ def select(items):
         "routed": [{"id": it["id"], "title": it.get("title"), "reason": surface_reason(it)} for it in routed],
         "next_surfaced_item": next_surfaced,
         "next_surfaced_reason": surface_reason(next_surfaced) if next_surfaced else None,
+        "unresolved": unresolved_predecessors(items) if dispatch == "blocked_unresolved_predecessors" else [],
         "surfaced": [{"id": it["id"], "title": it.get("title"), "reason": surface_reason(it)} for it in surfaced],
         "counts": {
             "open": sum(1 for it in items if it.get("status") == "open"),
