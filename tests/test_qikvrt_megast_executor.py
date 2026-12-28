@@ -1216,7 +1216,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
@@ -1231,6 +1231,44 @@ class PeerOperation(unittest.TestCase):
         for wrong in ({"result": None}, {"result": short}, {"holds": False}, {"can_execute_in_place": False},
                       {"query_sha256": "0" * 64}, {"result": {f: "x" * 4000 for f in self.args["fields"]}}):
             self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
+
+    def test_exact_checkpoint_reply_requires_values_not_just_fields(self):
+        item = next(i for i in self.items if i["id"] == "R3.C")
+        a = item["runner_args"]
+        good = {"schema": B.REPLY_SCHEMA, "binding": a["binding"], "peer": a["peer"],
+                "query_sha256": a["query_sha256"], "holds": True, "can_execute_in_place": True,
+                "result": dict(a["expected_result"])}
+        def read(reply, *, peer=371222110, tested=item):
+            comment = {"id": 5, "user": {"id": peer}, "performed_via_github_app": {"slug": "chatgpt-codex-connector"},
+                       "body": "```json\n" + json.dumps(reply) + "\n```"}
+            return B.handle_peer_binding_readback(tested, {"repository": "o/r",
+                "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+        self.assertEqual(read(good)["state"], "DONE")
+        for field in a["fields"]:
+            with self.subTest(field=field):
+                missing = dict(good["result"])
+                del missing[field]
+                self.assertEqual(read(dict(good, result=missing))["state"], "ATTEMPTED")
+                self.assertEqual(read(dict(good, result=dict(good["result"], **{field: "wrong"})))["state"], "ATTEMPTED")
+        for invalid in (dict(good, result=dict(good["result"], checkpoint_readback_verified=False)),
+                        dict(good, result=dict(good["result"], checkpoint_readback_verified=1)),
+                        dict(good, result=dict(good["result"], mismatches=False)),
+                        dict(good, holds=False), dict(good, can_execute_in_place=False),
+                        dict(good, query_sha256="0" * 64)):
+            self.assertEqual(read(invalid)["state"], "ATTEMPTED")
+        self.assertEqual(read(good, peer=123)["state"], "ATTEMPTED")
+        # A delivery marker or malformed pin contract cannot replace the readback.
+        for invalid in ({}, None, {"not_a_field": True}):
+            modified = dict(item, runner_args=dict(a, expected_result=invalid, delivery={"workflow": "x"}))
+            self.assertEqual(read(good, tested=modified)["state"], "ATTEMPTED")
+            with self.assertRaises(ValueError):
+                B.operation_requests([modified])
+        # Changed expected evidence invalidates the question AND prior receipt.
+        changed = dict(item, runner_args=dict(a, expected_result=dict(a["expected_result"], files_verified=254)))
+        self.assertNotEqual(B.operation_requests([changed])[0]["query_sha256"], a["query_sha256"])
+        self.assertNotEqual(B.item_digest(changed), B.item_digest(item))
+        self.assertTrue(B.runner_executable(item))
+        self.assertTrue(B.selector.is_actionable(item, B.selector._by_id(self.items)))
 
     def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
         # Owner 27.12.2026: codex answering no leaves the original Linux session as a holder.
