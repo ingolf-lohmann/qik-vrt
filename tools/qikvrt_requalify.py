@@ -105,7 +105,9 @@ def plan(api: Any, now: Any = None) -> dict[str, Any]:
 
 
 def _git(repo: Path, *args: str, check: bool = True, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=600,
+    # A runner has no git identity, and a merge asks for one even when it commits nothing.
+    done = subprocess.run(["git", "-C", str(repo), "-c", f"user.name={IDENTITY[0]}", "-c", f"user.email={IDENTITY[1]}", *args],
+                          capture_output=True, text=True, timeout=600,
                           env=None if env is None else dict(env))
     if check and done.returncode:
         raise Stop(f"GIT_FAILED {args[0]}: {done.stderr.strip()[-200:]}")

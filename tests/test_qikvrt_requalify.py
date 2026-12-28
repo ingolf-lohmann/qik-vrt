@@ -107,6 +107,17 @@ class BuildTests(Repository):
         self.addCleanup(os.environ.pop, "GH_TOKEN", None)
         R.build(self.repo, self.work, head, main, probe)        # raises if the token is visible
 
+    def test_it_builds_on_a_runner_without_a_git_identity(self):
+        """The first run of the pull request's own test failed exactly here (28.12.2026, run 52345243022)."""
+        import os
+        head, main = self.branch("pr", "b.txt", "b\n"), self.advance_main("c.txt", "c\n")
+        bare = {"HOME": self.dir.name, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        with unittest.mock.patch.dict(os.environ, bare):
+            for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+                os.environ.pop(name, None)
+            candidate = R.build(self.repo, self.work, head, main, RUN)
+        self.assertEqual(self.git("log", "-1", "--format=%an <%ae>", candidate), "%s <%s>" % R.IDENTITY)
+
     def test_the_first_candidate_that_can_be_built_gets_the_turn(self):
         def make(repo, work, head, main):
             if head == "bad":
