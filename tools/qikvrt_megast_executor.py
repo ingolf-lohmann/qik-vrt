@@ -24,6 +24,11 @@ selected; the MC68000 decision refuses them a second time.
 Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py. One of them prepares
 an effect; `release` makes it under the same lease (apply_effect), and only a later epoch that reads
 it back publicly fulfils the obligation.
+
+Liveness (Owner, 28.12.2026): Blocked(A), B independent of A and Ready(B) => B is executed. A fault, a hang,
+a dying machine or an oversized result costs only its own obligation; finished results go on to verification;
+a unit that ends without results parts, and a suspect runs alone after everything else that is ready. Shared
+prerequisites (lease, fence, qualified image, catalogue) still stop all. Proof: tests/test_causal_blocker_isolation.py.
 """
 from __future__ import annotations
 
@@ -34,9 +39,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -81,6 +88,13 @@ EFFECT_APPLIED = "EFFECT_APPLIED_AWAITING_READBACK"
 EFFECT_MARGIN = dt.timedelta(minutes=10)  # an effect starts only while the lease outlives its job
 
 
+# Causal blocker isolation (Owner, 28.12.2026): Blocked(A), B independent of A and ready => B is executed.
+ITEM_LIMIT = 120        # seconds for one handler; a hanging one costs its own result only
+UNIT_BUDGET = 420       # seconds after which `inside` starts no further item; the rest stays ready
+CONTAINER_LIMIT = 600   # below the 15 minutes of the job, so that finished items are still handed over
+FINDINGS_LIMIT = 20_000  # bytes of one receipt; more of it must not block the hand-over of the others
+
+
 class Hold(RuntimeError):
     """Typed, non-terminal stop: nothing was executed or persisted beyond it."""
 
@@ -103,6 +117,28 @@ def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.s
 
 def sha256(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+class Overtime(BaseException):
+    """Not an Exception, so that no handler swallows its own time limit."""
+
+
+def limited(action: Callable[[], Any], seconds: float) -> Any:
+    """Run one item's work for at most `seconds`; the signal repeats in case something ignores it."""
+    if threading.current_thread() is not threading.main_thread():
+        return action()
+
+    def ring(*_: Any) -> None:
+        raise Overtime(f"longer than {seconds} s")
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 5)
+    try:
+        return action()
+    except Overtime as exc:
+        raise TimeoutError(str(exc)) from None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 def now_utc() -> dt.datetime:
@@ -487,6 +523,29 @@ def fairness(item: Mapping[str, Any], receipts: Mapping[str, Any], wake: set[str
     return (retry, receipt["observed_at"] if retry else "", backlog.selector._rank(item))
 
 
+def strikes(state: Mapping[str, Any], item_id: str, digest: str) -> int:
+    """How often in a row a unit with exactly this obligation ended without any result for it."""
+    entry = (state.get("unresolved") or {}).get(item_id) or {}
+    return entry.get("count", 0) if entry.get("item_digest") == digest else 0
+
+
+def with_strikes(state: Mapping[str, Any], unit: Mapping[str, str], answered: Iterable[str]) -> dict[str, Any]:
+    """The unit's items without a result get one more strike; a result clears them."""
+    out = {k: v for k, v in (state.get("unresolved") or {}).items() if k not in set(answered)}
+    for name, digest in unit.items():
+        if name not in set(answered):
+            out[name] = {"item_digest": digest, "count": strikes(state, name, digest) + 1}
+    return out
+
+
+def isolate(ready: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The next unit. Items that never took a unit down with them go together and first; a suspect goes
+    alone, the least suspected first, so that a single one can neither hold nor drag along the others."""
+    count = {it["id"]: strikes(state, it["id"], backlog.item_digest(it)) for it in ready}
+    clean = [it for it in ready if not count[it["id"]]]
+    return clean[:backlog.MAX_ITEMS_PER_RUN] or sorted(ready, key=lambda it: count[it["id"]])[:1]
+
+
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                   nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
@@ -782,9 +841,10 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
     failures = state["failures"] + (1 if recovered else 0)
     following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures,
-                 "receipts": state["receipts"], "discovery_required": True}
+                 "receipts": state["receipts"], "unresolved": dict(state.get("unresolved") or {}), "discovery_required": True}
     interrupted = state.get("unit") if recovered else None
-    if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
+    # A unit of several items is resumed whole once; if it dies again, one of them may be the cause: they part.
+    if interrupted and failures <= (MAX_DIRECT_SUCCESSORS if len(interrupted["items"]) == 1 else 1):
         # Continuation, not replacement: the successor takes over the interrupted
         # work unit itself -- the same items with their digests, the same anchor
         # head and the same qualified images -- so obligation identity and state
@@ -800,11 +860,16 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now, clock=clock,
-                        woken=woken(control, items, state["receipts"], now))
+    if interrupted:
+        following["unresolved"] = with_strikes(state, interrupted["items"], ())
+    ready = isolate(ready_items(items, state["receipts"], now, clock=clock, limit=None,
+                                woken=woken(control, items, state["receipts"], now)), following)
     if not ready and not recovered:
-        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
-                "idle": classify_idle(items, state["receipts"], now)}
+        idle = classify_idle(items, state["receipts"], now)
+        # work that an authorized peer could do, but that nothing here hands to it, is not "nothing"
+        peers = any(p["id"].startswith("DELEGATE:") for p in idle["proposed_recovery"])
+        return {"work": False, "reason": "PEER_OPERATION_WITHOUT_CARRIER" if peers else "NOTHING_EXECUTABLE",
+                "epoch": state["epoch"], "idle": idle}  # no write
     images = qualified_images(control, main_head) if ready else []
     if ready:
         if not images:
@@ -871,7 +936,10 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
         result["admission_program_sha256"] = sha256(program.read_bytes())
+        until = time.monotonic() + UNIT_BUDGET
         for name, digest in plan["items"].items():
+            if time.monotonic() >= until:
+                break       # not a failure of the unit: what is finished is handed over, the rest stays ready
             item = items.get(name, {})
             inputs = admission_inputs(item, identity=identity["ok"] and bool(item) and backlog.item_digest(item) == digest,
                                       lease=now_utc() < parse_time(plan["lease_expires_at"]),
@@ -881,17 +949,29 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
             if {k: decision[k] for k in ADMITTED} != ADMITTED:
                 receipt.update(state="REFUSED", cause="ADMISSION_REFUSED", findings={})
             else:
+                # Written before the handler starts: if it takes the machine down, exactly this obligation
+                # carries the interruption and its back-off, and the finished ones before it survive.
+                receipt.update(state="ATTEMPTED", cause="EXECUTION_INTERRUPTED", findings={}, observed_at=iso(now_utc()))
+                checkpoint(output, {**result, "receipts": [*result["receipts"], receipt]})
                 try:
-                    outcome = backlog.HANDLERS[item["runner_handler"]](item, context)
+                    outcome = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, context), ITEM_LIMIT)
+                    size = len(canonical(outcome.get("findings", {})))
+                    if size > FINDINGS_LIMIT:
+                        outcome = {"state": "ATTEMPTED", "cause": "FINDINGS_TOO_LARGE", "findings": {"bytes": size}}
                 except Exception as exc:  # a handler fault is an attempt, never a result
-                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
+                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_TIMEOUT" if isinstance(exc, TimeoutError) else "HANDLER_FAULT",
+                               "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
                 receipt.update(state=outcome["state"], cause=outcome["cause"], findings=outcome.get("findings", {}))
             receipt["observed_at"] = iso(now_utc())
             result["receipts"].append(receipt)
-            partial = output.with_suffix(".tmp")
-            partial.write_bytes(canonical(result) + b"\n")
-            partial.replace(output)
+            checkpoint(output, result)
     return result
+
+
+def checkpoint(output: Path, result: Mapping[str, Any]) -> None:
+    partial = output.with_suffix(".tmp")
+    partial.write_bytes(canonical(result) + b"\n")
+    partial.replace(output)
 
 
 def public_api(path: str) -> Any:
@@ -912,8 +992,11 @@ def docker(*arguments: str, timeout: int = 900) -> str:
     return done.stdout
 
 
+CONTAINER = "qikvrt-megast-unit"
+
+
 def container_command(reference: str, root: Path, exchange: Path) -> list[str]:
-    return ["run", "--rm", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+    return ["run", "--rm", f"--name={CONTAINER}-{reference[-12:]}", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--pids-limit=256", "--memory=2g", "--tmpfs=/tmp:size=256m,mode=1777",
             f"--user={os.getuid()}:{os.getgid()}", "--env=GH_TOKEN", "--env=PYTHONDONTWRITEBYTECODE=1", "--env=HOME=/tmp",
             f"--volume={root}:/work:ro", f"--volume={exchange}:/exchange", "--workdir=/work", "--entrypoint=python3",
@@ -926,17 +1009,31 @@ def execute(plan: Mapping[str, Any], root: Path, exchange: Path, run: Callable[.
     output, rejected = exchange / "execution.json", []
     for commit in plan["images"]:
         output.unlink(missing_ok=True)
+        digests: list[str] = []
         try:
             run("pull", "--quiet", f"{IMAGE}:{commit}")
             digests = [d.partition("@")[2] for d in json.loads(run("image", "inspect", "--format={{json .RepoDigests}}", f"{IMAGE}:{commit}"))
                        if d.startswith(IMAGE + "@")]
             if len(digests) != 1 or not DIGEST.fullmatch(digests[0]):
                 raise Hold("IMAGE_DIGEST_AMBIGUOUS")
-            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange))
+            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange), timeout=CONTAINER_LIMIT)
             result = json.loads(output.read_bytes())
         except (Hold, OSError, ValueError, subprocess.TimeoutExpired) as exc:
-            rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
-            continue
+            if isinstance(exc, subprocess.TimeoutExpired):  # ends the client only; the machine would go on writing
+                try:
+                    run("kill", f"{CONTAINER}-{digests[0][-12:]}")
+                except (Hold, OSError, subprocess.TimeoutExpired):
+                    pass
+            try:
+                result = json.loads(output.read_bytes())
+            except (OSError, ValueError):
+                result = {}
+            if not result.get("receipts"):      # this machine never worked: the next qualified one takes the unit
+                rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
+                continue
+            # It worked and then died. Its finished receipts go to the independent verification like any
+            # others; nothing is counted here, and no other machine repeats them.
+            result["interrupted"] = f"{type(exc).__name__}: {exc}"[:600]
         result["image"] = {"commit": commit, "digest": digests[0], "rejected_predecessors": rejected}
         output.write_bytes(canonical(result) + b"\n")
         return result
@@ -989,10 +1086,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
     results = {}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["gcc"])
-        for name, digest in state["unit"]["items"].items():
-            receipt = executed.get(name)
-            if receipt is None:
-                continue
+        def judge(name: str, digest: str) -> dict[str, Any]:
+            receipt = executed[name]
             item = items.get(name, {})
             bound = bool(item) and backlog.item_digest(item) == digest == receipt["item_digest"]
             inputs = admission_inputs(item, identity=bound, lease=True, presented=plan["epoch"], current=state["epoch"])
@@ -1013,8 +1108,16 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
                     evidence["prepared"] = False
             protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
             done = evidence["verified"] and protocol["ordinary_release"]
-            results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
-                             "state": "DONE" if done else "ATTEMPTED"}
+            return {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
+                    "state": "DONE" if done else "ATTEMPTED"}
+
+        for name, digest in state["unit"]["items"].items():
+            if name not in executed:
+                continue
+            try:
+                results[name] = limited(lambda: judge(name, digest), ITEM_LIMIT)
+            except Exception as exc:    # no judgement on this one: it stays unresolved, the others keep theirs
+                print(json.dumps({"item": name, "unresolved": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
     return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
             "results": results, "general_effect_ack_done": False}
 
@@ -1158,11 +1261,11 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         raise Hold("STALE_FENCING_EPOCH")
     receipts = dict(state["receipts"])
     current = {it["id"]: backlog.item_digest(it) for it in items}
-    complete = False
+    answered: list[str] = []
     if verification is not None:
         if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
             raise Hold("VERIFICATION_NOT_OF_THIS_EPOCH")
-        complete = set(verification["results"]) == set(state["unit"]["items"])
+        answered = list(verification["results"])
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
             if result["state"] == "DONE":
@@ -1181,9 +1284,11 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
                 receipts[name]["applied"] = applied
-    failures = 0 if complete else state["failures"] + 1
+    # `failures` counts units in a row without a single result; who caused it is told by the strikes.
+    failures = 0 if answered else state["failures"] + 1
+    unresolved = with_strikes(state, state["unit"]["items"], answered)
     following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
-                 "failures": failures, "receipts": receipts, "discovery_required": True}
+                 "failures": failures, "receipts": receipts, "unresolved": unresolved, "discovery_required": True}
     if any(r["state"] == "DONE" and r.get("epoch") == state["epoch"] for r in receipts.values()):
         nodes, bindings = load_nodes(), load_bindings()
         scan = discover_after_release(items, state["receipts"], receipts, now, head,
@@ -1193,15 +1298,17 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
         # Retain exactly the public inputs for independent replay even after main moves.
         following.update(discovery=scan, discovery_digest=sha256(canonical(scan)),
                          discovery_inputs=[items, nodes, bindings])
-        more = bool(scan["frontier"]["ready"])
+        following_ids = set(scan["frontier"]["ready"])
     else:
-        more = bool(ready_items(items, receipts, now))
+        following_ids = {it["id"] for it in ready_items(items, receipts, now, limit=None)}
+    # A suspect that failed alone too often waits for the clock; ready work without that history does not.
+    more = any(strikes(following, k, current[k]) < MAX_DIRECT_SUCCESSORS for k in following_ids)
     if not verify_discovery(following, head, state["unit"]["main_head"]):
         raise Hold("DISCOVERY_INCOMPLETE")
     commit = write(control, head, following)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
-            "successor": more and failures < MAX_DIRECT_SUCCESSORS}
+            "successor": more and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
 
 
 # ------------------------------------------------------------ command line
@@ -1216,6 +1323,17 @@ def receive(folder: Path, name: str) -> Any:
     value = json.loads(base64.b64decode(raw, validate=True))
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    return value
+
+
+def fitting(value: Any) -> Any:
+    """Several results that are too large together: the largest ones wait for the next unit, alone if need be."""
+    results = value.get("results") or {}
+    while len(results) > 1 and len(canonical(value)) * 4 / 3 + 4 > MAX_HANDOFF:
+        results.pop(max(results, key=lambda k: len(canonical(results[k]))))
+    receipts = value.get("receipts") or []
+    while isinstance(receipts, list) and len(receipts) > 1 and len(canonical(value)) * 4 / 3 + 4 > MAX_HANDOFF:
+        receipts.remove(max(receipts, key=lambda r: len(canonical(r))))
     return value
 
 
@@ -1246,7 +1364,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result: dict[str, Any] = inside(plan, ROOT, folder / "execution.json")
         elif args.step == "execute":
             result = execute(receive(folder, "plan"), ROOT, folder)
-            hand_over(folder, "execution", result)
+            hand_over(folder, "execution", fitting(result))
         else:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
@@ -1285,7 +1403,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                           guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
-                hand_over(folder, "verification", result)
+                hand_over(folder, "verification", fitting(result))
             else:
                 plan, verification = receive(folder, "plan"), receive(folder, "verification")
                 if verification is not None:
