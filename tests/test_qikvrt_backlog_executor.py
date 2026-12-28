@@ -419,7 +419,18 @@ class ExecutorAfterBotMerge(unittest.TestCase):
         text = (ROOT / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
         steps = [s for s in text.split("      - name: ") if "qikvrt_backlog_executor.yml/dispatches" in s]
         self.assertEqual(len(steps), 1)
-        self.assertIn("if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}", steps[0])
+        # Besides its own merge, only a merge of the repository whose wake an ended run took along (28.12.2026):
+        # read from the repository by the merge step, once per main (tests.test_qikvrt_auto_merge.Debt).
+        # Third: only the test of main is owed. The step then reads main again and wakes only a main that replaced
+        # the one the merge step had read; the same main is never woken twice.
+        self.assertIn("if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' "
+                      "|| steps.merge.outputs.owed_ci == 'true') }}", steps[0])
+        self.assertIn('if [ "$now" = "$OWED_MAIN" ]; then echo "main is still $now: it was woken before, only its test is owed"; exit 0; fi',
+                      steps[0])
+        self.assertEqual(steps[0].count("/dispatches"), 1)
+        tool = (ROOT / "tools/qikvrt_auto_merge.py").read_text(encoding="utf-8")
+        self.assertEqual((tool.count("/dispatches"), tool.count('"POST"')), (1, 1))   # the tool sends one request, to its gate
+        self.assertIn('call("POST", "actions/workflows/qikvrt_required_review_gate.yml/dispatches"', tool)
         self.assertIn("-f ref=main", steps[0])
         self.assertEqual(re.findall(r"inputs\[(\w+)\]", steps[0]), ["origin"])
         self.assertGreater(text.index("qikvrt_backlog_executor.yml/dispatches"), text.index("qikvrt_auto_merge.py execute"))
