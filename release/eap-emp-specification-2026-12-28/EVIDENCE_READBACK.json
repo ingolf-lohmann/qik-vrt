@@ -1,0 +1,125 @@
+{
+  "schema": "qikvrt_eap_emp_evidence_readback_v1",
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "observed_on": "2026-12-28",
+  "observed_by": "Claude session (Anthropic), on the author's instruction; one observer, no independent repetition",
+  "software_state": {
+    "id": "EV-software-state",
+    "repository": "ingolf-lohmann/qik-vrt",
+    "commit": "1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+    "tree": "4f8dc070befa1d2005f3539ecde3bffe5e9bdfc3"
+  },
+  "tests": {
+    "id": "EV-tests",
+    "at_commit": "1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+    "environment": {
+      "where": "Claude session container, Linux",
+      "python": "3.13.18"
+    },
+    "runs": [
+      {
+        "command": "make conformance",
+        "modules": [
+          "tests.test_effect_ack_conformance",
+          "tests.test_effect_ack_wire",
+          "tests.test_effect_ack_http_service",
+          "tests.test_eap_mirror_client"
+        ],
+        "tests": 73,
+        "result": "OK"
+      },
+      {
+        "command": "python3 -B -m unittest <modules>",
+        "modules": [
+          "tests.test_qikvrt_megast_executor",
+          "tests.test_qikvrt_megast_rehearsal",
+          "tests.test_causal_blocker_isolation",
+          "tests.test_event_driven_continuation",
+          "tests.test_qikvrt_release_description_effect",
+          "tests.test_source_candidate"
+        ],
+        "tests": 185,
+        "result": "OK"
+      }
+    ],
+    "limit": "Run once in one environment. The repository's own continuous integration runs the same modules; its result for this commit is not part of this evidence."
+  },
+  "effect_cycle": {
+    "id": "EV-effect-cycle-REL2",
+    "obligation": "REL2",
+    "obligation_digest": "d8e3e9db0900e9437a472991e4c9490211e87dfae665a95fbeefbd07c4eeae21",
+    "subject": "https://github.com/ingolf-lohmann/qik-vrt/releases/tag/v2026.12.26-repository-source-1.0.0",
+    "epoch_85": {
+      "claimed": "154305ef9da31f771149320304fa16ce054713c0",
+      "released": "bda2326b3b0dcb29162fc8e5be45ec8fc4516a5b",
+      "run_id": 52211280528,
+      "operation": "PATCH releases/498167766 body",
+      "applied_at": "2026-12-28T02:43:13Z",
+      "before_sha256": "sha256:416e6ecb8d8921e05555e4c304e8e85c8d8c7c3fefa4954989cda5036d9c98c7",
+      "after_sha256": "sha256:bc84050e4aa188092920f72867d877f83e9ad16affecc2886ef8801367701b9d",
+      "confirmed": true
+    },
+    "epoch_86": {
+      "claimed": "3a0731ad5a80caeaaa7368d994f05c76f4453cbf",
+      "released": "3530774daeec0c340018e09a0cd4ca7ebea3a244",
+      "run_id": 52211548331,
+      "receipt_state": "DONE",
+      "cause": "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE",
+      "eap_state": "EFFECT_ACK_DONE",
+      "eap_input_id": "megast:ingolf-lohmann/qik-vrt:86:REL2",
+      "eap_protocol_hash": "sha256:9285327677dce534450e4326d63d6936e09484157f8663a7bd991384592cf67e"
+    },
+    "read_from": "control ref refs/qikvrt/megast-executor/control, head 7b238247bc4c41e7f736aedd10d4479c81145a4c, and its predecessors"
+  },
+  "ledger": {
+    "id": "EV-ledger",
+    "ref": "refs/qikvrt/megast-effect-management/ledger",
+    "commit": "c678200f985069581bcc84524b0514c846569bae",
+    "through_epoch": 105,
+    "through_control": "7b238247bc4c41e7f736aedd10d4479c81145a4c",
+    "obligation_identities": 39,
+    "fulfilled": 23,
+    "violations": [],
+    "withdrawn_violations": 5,
+    "rel2_fulfilled_epoch": 86
+  },
+  "ietf": {
+    "id": "EV-ietf-readback",
+    "read_at": "2026-12-28",
+    "datatracker": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/",
+    "latest_revision": "03",
+    "state": "Active individual Internet-Draft, intended status Experimental",
+    "dated": "2026-08-02",
+    "expires": "2027-02-03",
+    "archive_files": [
+      {
+        "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt",
+        "http_status": 200,
+        "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0"
+      },
+      {
+        "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml",
+        "http_status": 200,
+        "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b"
+      },
+      {
+        "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.html",
+        "http_status": 200,
+        "sha256": "120a3663205979e1fdd0f566e34c5476ba0f43ec5ed2977c11226d3ff3f1e5d1"
+      }
+    ],
+    "emp_in_archive": {
+      "url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-management-00.txt",
+      "http_status": 404
+    },
+    "earlier_record_of_the_text": "docs/publications/2026-07-31-survival-anschlussfaehigsten/maximality-2026-10-15/IETF_ALL_REVISIONS_READBACK.json names the same SHA-256 for the .txt, read on 2026-10-15"
+  },
+  "emp_render": {
+    "id": "EV-emp-render",
+    "tool": "xml2rfc 3.34.0, --text --html --no-network",
+    "source_sha256": "949d968e8bd2c3875fd1c09551b0ed382fc56d9d7b559ca2cbdd8fef21fb26b5",
+    "text_sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
+    "html_sha256": "defdb345f9782bcdf1428c1139da5b94135d78f7b8f51350195aec947c4fda85",
+    "warnings": 0
+  }
+}

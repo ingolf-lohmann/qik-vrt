@@ -1,0 +1,24 @@
+{
+  "schema": "qikvrt_eap_emp_specification_boundary_tests_v1",
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "negative_tests": {
+    "tests.test_source_candidate.Engine.test_no_tolerance_a_diff_with_another_context_does_not_apply": "PASS: a forged or shifted input is refused",
+    "tests.test_source_candidate.Writer.test_nothing_is_written_under_another_control_state_or_a_closing_lease": "PASS: a stale writer writes nothing",
+    "tests.test_source_candidate.Cycle.test_a_preparation_the_second_machine_does_not_find_again_writes_nothing": "PASS: an unconfirmed preparation causes no effect",
+    "tests.test_qikvrt_megast_rehearsal": "PASS: rehearsals of interruption and succession"
+  },
+  "byte_identity": {
+    "eap_txt_equals_ietf_archive": true,
+    "eap_xml_equals_ietf_archive": true,
+    "eap_html_equals_ietf_archive": true
+  },
+  "not_established": [
+    "IETF consensus or RFC status of either document",
+    "submission of the EMP draft to the IETF",
+    "interoperability with an independent implementation",
+    "conformance of the implementation to every requirement",
+    "operation on the author's production host",
+    "cryptographic authentication of the principal",
+    "peer review"
+  ]
+}
