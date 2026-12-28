@@ -518,6 +518,7 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
             "node_readback": ("identities",),
             "falsification_probe": ("probe_sha256",),
             "peer_binding_readback": ("holds", "can_execute_in_place"),
+            "release_description": ("commit", "tree", "release_id", "notes_blob", "body_sha256"),
             "release_readback": ("commit", "tree", "release_id")}.get(name, ())
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
@@ -674,6 +675,8 @@ def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
     authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
     out = []
     for b in registry.get("bindings", []):
+        if any(h.get("node") == "github-actions-runner" and h.get("state") == "HOLDS" for h in b.get("holders", [])):
+            continue    # the executor holds it itself: no peer has to be asked
         for h in b.get("holders", []):
             if h.get("state") == "UNQUERIED" and h.get("channel") and h.get("node") in authorized:
                 out.append(capability_query(b, h))
@@ -877,7 +880,63 @@ def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
     return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
 
 
+# The only release whose description may be prepared and corrected here (Owner, 28.12.2026 03:15 MEZ:
+# exactly this operation, no general right). Another tag needs another decision and another commit.
+CORRECTABLE_RELEASE = "v2026.12.26-repository-source-1.0.0"
+
+
+def release_description(a: Mapping[str, Any], repository: str) -> str:
+    """The reference that replaces the description: a pure function of the obligation."""
+    link = f"https://github.com/{repository}/blob/{a['commit']}/{a['notes']}"
+    return (f"Quellcode-Release des Repositorys. Maßgeblich sind die Release-Notizen im getaggten Stand: "
+            f"[{a['notes']}]({link})\n\nTag `{a['tag']}`, Commit `{a['commit']}`.\n")
+
+
+def _text_sha256(text: str | None) -> str:
+    return "sha256:" + hashlib.sha256((text or "").replace("\r\n", "\n").encode()).hexdigest()
+
+
+def _public_page(url: str) -> str:
+    """What anybody sees: no credential is sent."""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "qikvrt-public-readback"}), timeout=60) as reply:
+        return reply.read(8_000_000).decode("utf-8", "replace")
+
+
+def handle_release_description(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only preparation and readback of one description correction.
+
+    EFFECT_PREPARED: tag, commit and tree are the qualified ones, the notes are the declared blob of that
+    commit and the description is still exactly the one to be replaced. The change itself is made
+    only by tools/qikvrt_megast_executor.py `apply_effect` under the lease, after an independent job
+    confirmed this preparation. DONE: the reference is stored and publicly visible."""
+    a = item.get("runner_args") or {}
+    if a.get("tag") != CORRECTABLE_RELEASE:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_ADMITTED_FOR_CORRECTION", "findings": {}}
+    subject = handle_release_readback({"runner_args": {k: a[k] for k in ("tag", "commit", "tree")}}, ctx)
+    if subject["state"] != "DONE":
+        return subject
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+    raw = base64.b64decode(api(f"{base}/contents/{a['notes']}?ref={a['commit']}")["content"])
+    blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+    release = api(f"{base}/releases/tags/{a['tag']}")
+    target = release_description(a, ctx["repository"])
+    findings = {**subject["findings"], "notes_blob": blob, "body_sha256": _text_sha256(release.get("body")),
+                "target_sha256": _text_sha256(target)}
+    if blob != a["notes_blob"]:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOTES_MISMATCH", "findings": findings}
+    if findings["body_sha256"] == findings["target_sha256"]:
+        shown = f"/blob/{a['commit']}/{a['notes']}" in ctx.get("page", _public_page)(findings["release_url"])
+        return {"state": "DONE" if shown else "ATTEMPTED", "findings": findings,
+                "cause": "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE" if shown else "RELEASE_DESCRIPTION_NOT_YET_VISIBLE"}
+    if findings["body_sha256"] != a["replaces_sha256"]:
+        # somebody else has edited it since the authorization: never overwritten
+        return {"state": "ATTEMPTED", "cause": "RELEASE_DESCRIPTION_CHANGED_BY_OTHERS", "findings": findings}
+    return {"state": "ATTEMPTED", "cause": "EFFECT_PREPARED", "findings": findings}
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "release_description": handle_release_description,
     "peer_binding_readback": handle_peer_binding_readback,
     "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,

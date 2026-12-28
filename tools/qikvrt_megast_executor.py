@@ -21,7 +21,9 @@ release  PERSISTENCE of receipts and return of the lease, fenced by the epoch.
 No host is needed: neither the IONOS VPS nor any other machine of the Owner.
 Items needing a host, a production credential or a human gate are never
 selected; the MC68000 decision refuses them a second time.
-Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py.
+Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py. One of them prepares
+an effect; `release` makes it under the same lease (apply_effect), and only a later epoch that reads
+it back publicly fulfils the obligation.
 """
 from __future__ import annotations
 
@@ -71,6 +73,12 @@ SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
 ADMITTED = {"D0": 0, "D4": 1}
+
+
+# Handlers that prepare a change outside this repository's control ref. Everything else only reads.
+EFFECT_HANDLERS = frozenset({"release_description"})
+EFFECT_APPLIED = "EFFECT_APPLIED_AWAITING_READBACK"
+EFFECT_MARGIN = dt.timedelta(minutes=10)  # an effect starts only while the lease outlives its job
 
 
 class Hold(RuntimeError):
@@ -208,6 +216,8 @@ def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, wok
         return True
     if receipt["state"] == "DONE":
         return False
+    if receipt.get("cause") == EFFECT_APPLIED:      # its readback is the direct successor, once
+        return True
     return woken or now >= next_attempt(receipt)
 
 
@@ -712,16 +722,19 @@ def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -
             "derived": sum(it["id"].startswith("Q:") for it in view)}
 
 
-# Handlers that change something outside this repository's control ref. All present ones only read.
-EFFECT_HANDLERS: frozenset[str] = frozenset()
+def made_here(receipt: Mapping[str, Any]) -> bool:
+    applied = receipt.get("applied") or {}
+    return (applied.get("confirmed") is True
+            and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
 
 
 def fulfilled(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
     """Who fulfilled what (Owner, 28.12.2026: the measure is what gets done without him). A reading or an
-    answered question is no productive effect, and `by_commit` was set by an author, not by the executor."""
+    answered question is no productive effect, and `by_commit` was set by an author, not by the executor.
+    An effect counts only if the executor made it: the same state brought about by others is a reading."""
     own = backlog.valid_done(items, list(receipts.values()))
     done = [it for it in items if it["id"] in own]
-    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS for it in done)
+    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS and made_here(receipts[it["id"]]) for it in done)
     questions = sum(it["id"].startswith("Q:") for it in done)
     return {"executor_effects": effects, "executor_questions": questions,
             "executor_readings": len(done) - effects - questions,
@@ -951,7 +964,8 @@ def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], sub
         risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
         responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
         connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
-        reasons=("READ_ONLY_OBLIGATION_REOBSERVED",) if verified else ("REOBSERVATION_INCOMPLETE",),
+        reasons=(("EFFECT_REOBSERVED_ON_PUBLIC_SURFACE" if receipt["cause"] == "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE"
+                  else "READ_ONLY_OBLIGATION_REOBSERVED"),) if verified else ("REOBSERVATION_INCOMPLETE",),
         evidence_refs=(reference,), required_evidence_refs=(reference,)))
     eap.verify_protocol(result.protocol)
     return result.to_dict()
@@ -987,12 +1001,73 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
                 effect = backlog.reobserve(item, receipt, context)
             evidence = {"origin": origin, "context": bound, "decision": decision, "effect": effect,
                         "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
+            if (origin and bound and decision and item.get("runner_handler") in EFFECT_HANDLERS
+                    and receipt["cause"] == "EFFECT_PREPARED"):
+                try:    # a second machine has to find the same preparation before anything is changed
+                    again = backlog.HANDLERS[item["runner_handler"]](item, context)
+                    evidence["prepared"] = all(again[k] == receipt[k] for k in ("state", "cause", "findings"))
+                except Exception:
+                    evidence["prepared"] = False
             protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
             done = evidence["verified"] and protocol["ordinary_release"]
             results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
                              "state": "DONE" if done else "ATTEMPTED"}
     return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
             "results": results, "general_effect_ack_done": False}
+
+
+# ------------------------------------------------------------ the one admitted effect
+
+RELEASE_IDENTITY = ("id", "tag_name", "target_commitish", "name", "draft", "prerelease", "published_at")
+
+
+def apply_effect(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any],
+                 items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
+    """Make a prepared and independently confirmed change, as the owner of the lease and before returning it.
+
+    The job already holds the right to write contents for the control ref; nothing is added to it. The
+    change is one PATCH of the field `body` of one release. It is never repeated blindly: the readback
+    decides, and a successor finds either the prepared or the changed description. The result stays
+    ATTEMPTED; only the next epoch's public readback can make it DONE."""
+    out = json.loads(canonical(verification))
+    index = {it["id"]: it for it in items}
+    for name, result in out["results"].items():
+        item, receipt = index.get(name, {}), result["receipt"]
+        if (item.get("runner_handler") not in EFFECT_HANDLERS or receipt["cause"] != "EFFECT_PREPARED"
+                or result["evidence"].get("prepared") is not True):
+            continue
+        head, state = read(control)
+        if (head != plan["control"] or head != out["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]
+                or state["unit"]["items"].get(name) != backlog.item_digest(item) or item.get("status") != "open"
+                or not backlog.runner_executable(item) or now + EFFECT_MARGIN >= parse_time(state["lease_expires_at"])):
+            continue    # not (any longer) the admitted owner of exactly this obligation
+        prefix = f"repos/{plan['repository']}/"
+        get = lambda path: control.call("GET", path.removeprefix(prefix))
+        ready = backlog.HANDLERS[item["runner_handler"]](item, {"repository": plan["repository"], "api": get})
+        if (ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"]):
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            continue
+        path = f"releases/{int(ready['findings']['release_id'])}"
+        before, latest = get(path), get("releases/latest")["id"]
+        target = backlog.release_description(item["runner_args"], plan["repository"])
+        applied = {"operation": f"PATCH {path} body", "epoch": plan["epoch"], "run_id": state["holder"]["run_id"],
+                   "at": iso(now_utc()), "before_sha256": backlog._text_sha256(before["body"]), "before_body": before["body"]}
+        if applied["before_sha256"] != item["runner_args"]["replaces_sha256"] or control.head() != head:
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            continue
+        try:
+            control.api.call("PATCH", path, {"body": target})
+        except RuntimeError as exc:
+            applied["error"] = str(exc)[:200]
+        after = get(path)
+        applied.update(after_sha256=backlog._text_sha256(after["body"]),
+                       only_the_description_changed=all(after.get(k) == before.get(k) for k in RELEASE_IDENTITY)
+                       and [x["id"] for x in after["assets"]] == [x["id"] for x in before["assets"]]
+                       and get("releases/latest")["id"] == latest)
+        applied["confirmed"] = applied["after_sha256"] == backlog._text_sha256(target) and applied["only_the_description_changed"]
+        receipt["applied"] = applied
+        receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+    return out
 
 
 # ------------------------------------------------------------ release
@@ -1099,6 +1174,10 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
                               "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
+            # who made the effect stays bound to the obligation until its readback fulfils it
+            applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
+            if applied:
+                receipts[name]["applied"] = applied
     failures = 0 if complete else state["failures"] + 1
     following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
                  "failures": failures, "receipts": receipts, "discovery_required": True}
@@ -1205,7 +1284,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
                 hand_over(folder, "verification", result)
             else:
-                result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
+                plan, verification = receive(folder, "plan"), receive(folder, "verification")
+                if verification is not None:
+                    try:
+                        verification = apply_effect(control, plan, verification, items, now_utc())
+                    except Exception as exc:    # the lease returns in any case; the successor reads what is there
+                        print(json.dumps({"effect": "NOT_CONFIRMED", "reason": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
+                result = release(control, plan, verification, items, now_utc())
                 hand_over(folder, "released", result, successor=str(result["successor"]).lower())
     except Hold as exc:
         print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
