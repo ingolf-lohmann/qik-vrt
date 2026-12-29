@@ -343,6 +343,36 @@
      "evidence": "29.12.2026, Epoche 117 (Lauf 52442743314): Der Executor hat auf #765 78 Kommentare gezaehlt, die GitHub der App claude (ID 1236702) unter user.id 294949349 zuschreibt (Befund holder_comments von CL1)."
     }
    ]
+  },
+  {
+   "id": "zenodo-deposit-publication",
+   "establishes": "needs_zenodo_deposit_access",
+   "operation": "create, upload and publish one Zenodo record from an exact publish-request of this repository (first: release/eap-emp-specification-2026-12-28/publish-request.json, SHA-256 6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e) with the node's own, already authorized Zenodo access, and report record id, DOI and the SHA-256 of every published file",
+   "why": "Owner 29.12.2026 (OWNER_ASSERTED): the capability goes to whoever holds an accepted access; the secret goes to nobody (CD1). ZP1 names the publication.",
+   "peers_enumerated_evidence": "Holders taken from the nodes of this register on 2026-12-29; no node was added.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "29.12.2026: a secret is stored in the environment zenodo-production, and Zenodo answers the read of the Owner's own depositions with HTTP 403 (publication router run 52450807932, before any consumption). All eight earlier publications ran from Goldkelch/qik-vrt. A Claude session holds no Zenodo access either (no connector, no vault entry) and does not create, read or enter the credential."
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "29.12.2026: not asked about Zenodo before. src/qikvrt_delegated_grant.py (#1045) lets the Owner consent once at Zenodo on this host; the token then lies in the host's secret store. Not observed live."
+    }
+   ]
   }
  ]
 }
