@@ -676,6 +676,7 @@ ORDER_FIELDS = ("work_unit", "request_id", "nonce")
 EVIDENCE_HEAD_TREE = "head_tree"
 _NONCE = re.compile(r"[0-9a-f]{32,64}\Z")
 _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
+_INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")     # one form, so that text order is time order
 
 
 def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
@@ -737,6 +738,14 @@ def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
                     k not in a["fields"] or v is None for k, v in expected.items()):
                 raise ValueError(f"{it['id']}: invalid expected_result")
             body["expected_result"] = expected
+        # Optional time bounds, part of the digest as well: from when an answer counts, and which reported
+        # instants have to lie after a known one. Orders without them keep their digest.
+        if "not_before" in a or "later_than" in a:
+            later = a.get("later_than", {})
+            if not (_INSTANT.fullmatch(str(a.get("not_before"))) and isinstance(later, dict)
+                    and all(k in a["fields"] and _INSTANT.fullmatch(str(v)) for k, v in later.items())):
+                raise ValueError(f"{it['id']}: invalid time bounds")
+            body.update(not_before=a["not_before"], later_than=later)
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         out.append(dict(body, query_sha256=digest))
     return out
@@ -874,6 +883,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
                 if a.get("evidence") == EVIDENCE_HEAD_TREE and not _head_tree_on_main(reply, repository, api):
                     seen.append({"comment_id": c.get("id"), "invalid": "HEAD_TREE_NOT_ON_MAIN"})
                     continue
+                if early := _outside_time_bounds(reply, c, a):
+                    seen.append({"comment_id": c.get("id"), "invalid": early})
+                    continue
                 return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
                  "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
@@ -895,6 +907,20 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
             and (not a.get("fields") or _is_result(reply, a["fields"]))
             and ("expected_result" not in a or _matches_expected_result(reply, a))
             and ("order" not in a or all(reply.get(k) == a["order"][k] for k in ORDER_FIELDS)))
+
+
+def _outside_time_bounds(reply: Mapping[str, Any], comment: Mapping[str, Any], a: Mapping[str, Any]) -> str | None:
+    """GitHub's own creation time decides whether the answer came late enough; the reported instants
+    are the peer's statement and are only compared."""
+    if "not_before" not in a:
+        return None
+    if not str(comment.get("created_at") or "") >= a["not_before"]:
+        return "ANSWERED_BEFORE_NOT_BEFORE"
+    for field, bound in a.get("later_than", {}).items():
+        value = str(reply["result"].get(field))
+        if not (_INSTANT.fullmatch(value) and value > bound):
+            return f"NOT_LATER_THAN_BOUND:{field}"
+    return None
 
 
 def _order_refused(a: Mapping[str, Any], ctx: Mapping[str, Any]) -> str | None:
