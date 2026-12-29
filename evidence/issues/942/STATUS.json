@@ -6,7 +6,7 @@
   "deterministic_compilation_completed": true,
   "disposition_reason": "UNSUPPORTED_DETERMINISTIC_WORK_UNIT",
   "external_model_used": false,
-  "generated_at": "2026-12-29T04:59:02.343385+00:00",
+  "generated_at": "2026-12-29T13:03:35.913736+00:00",
   "issue_disposition": "BLOCKED_WITH_NEXT_ACTION",
   "issue_materialized": true,
   "mirror_sync_required": false,
@@ -15,13 +15,13 @@
   "no_false_pass": true,
   "processing_carrier": "repository-local-deterministic-compiler",
   "status": "BLOCK",
-  "validated_disposition_at": "2026-12-29T04:59:02.413883+00:00",
+  "validated_disposition_at": "2026-12-29T13:03:36.010735+00:00",
   "work_unit": {
     "answer_sha256": "8ce601aae505bd4d3ba45d84fda9994c714b23da72e5444a7f1b4a90791b85b4",
     "capability_gap": "NO_REVIEWED_EFFECTING_HANDLER_OR_AUTHORIZED_INFERENCE_CARRIER",
     "context_sha256": "a2361de98edea3aeb7bda5a542d3ad3290061bf84496b85fe447945a70e13ffb",
     "effecting_handler": null,
-    "request_sha256": "65727c70bcf4021b50610191b70249573be37614140da29378081bf8ce812deb",
+    "request_sha256": "ceee35b7e934f23044b059b6e4d01fdd11d82b83900ef1572df18ec9231035ec",
     "schema": "qikvrt_issue_deterministic_work_unit_v1"
   }
 }
