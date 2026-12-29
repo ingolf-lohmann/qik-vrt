@@ -1095,7 +1095,16 @@ def handle_source_candidate_readback(item: Mapping[str, Any], ctx: Mapping[str, 
     return {"state": "DONE", "cause": "CANDIDATE_INTEGRATED_ON_MAIN", "findings": findings}
 
 
+try:
+    from qikvrt_reviewer_mediation import handle_reviewer_mediation
+except Exception:  # pragma: no cover - minimal node layout
+    _here = str(pathlib.Path(__file__).resolve().parent)
+    if _here not in sys.path:
+        sys.path.insert(0, _here)
+    from qikvrt_reviewer_mediation import handle_reviewer_mediation
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "reviewer_mediation": handle_reviewer_mediation,
     "source_candidate": handle_source_candidate,
     "source_candidate_readback": handle_source_candidate_readback,
     "release_description": handle_release_description,
