@@ -312,7 +312,9 @@ class Wiring(unittest.TestCase):
         jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", wf.split("\njobs:\n", 1)[1]))
         self.assertEqual(list(jobs), ["claim", "execute", "verify", "release", "manage"])
         # The no-op group is exactly the complement of the job condition.
-        peer = "(github.event.issue.number == 765 && github.event.comment.user.id == 371222110)"
+        peer = ("(github.event.issue.number == 765 && (github.event.comment.user.id == 371222110 || "
+                "(github.event.comment.user.id == 294949349 && github.event.comment.performed_via_github_app.id == 1236702 "
+                "&& contains(github.event.comment.body, 'qikvrt_capability_reply_v1'))))")
         self.assertIn("${{ (github.event_name == 'issue_comment' && !" + peer + ") && format('-noop-{0}', github.run_id) || '' }}", wf)
         self.assertIn("      github.event_name != 'issue_comment'\n      || " + peer + "\n", jobs["claim"])
         successor = jobs["release"].split("- name: Start the successor", 1)[1]

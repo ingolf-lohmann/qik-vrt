@@ -178,6 +178,21 @@ def _main_governance(root, head):
     raise ValueError("EXACT_MAIN_MERGE_REVIEW_NOT_VERIFIED")
 
 
+def _zenodo_access(publication):
+    """Read the first page of the Owner's own depositions once; nothing is written.
+
+    Zenodo answers a credential it does not accept as an anonymous request. That has to end the run here:
+    the publisher consumes the Owner's single-use authorization before its first Zenodo call, and on
+    29 December 2026 an authorization was consumed by a run whose credential Zenodo then refused. The read
+    is the publisher's own client and its own secret validation, so nothing about the credential is new."""
+    secrets = publication._validated_network_secrets()
+    base = publication.zenodo.validate_base_url(
+        os.environ.get("ZENODO_API_BASE", publication.zenodo.DEFAULT_BASE_URL))
+    publication.zenodo.ZenodoClient(
+        secrets[publication.zenodo.TOKEN_ENVIRONMENT_VARIABLE], base).list_owned_depositions()
+    return "OWNER_INVENTORY_READ_ACCEPTED_BEFORE_ANY_EFFECT"
+
+
 def dispatch_editorial_queue(root: Path):
     """A reviewed Main push supplies exact inputs to the existing manual-effect lane."""
     root = root.resolve(strict=True)
@@ -645,6 +660,7 @@ def requested_zenodo(root: Path, operation: str, manifest_relative: str,
     if execute:
         _main_governance(root, expected_head)
         result["native_governance_verification"] = "EXACT_MAIN_MERGE_AND_NATIVE_CODE_OWNER_RULE_VERIFIED"
+        result["zenodo_access"] = _zenodo_access(publication)
         effect = publication.publish if operation == "publish" else metadata_edit.edit_published_metadata
         evidence = effect(path, root)
         result["state"] = "PUBLISHER_RETURNED_REQUIRES_INDEPENDENT_READBACK_AND_PERSISTENCE"
