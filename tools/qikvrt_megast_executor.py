@@ -776,7 +776,7 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                             "expires_at": state["lease_expires_at"],
                             "unit": (state.get("unit") or {}).get("id") if isinstance(state.get("unit"), dict) else None}},
             "liveness": liveness(counts, ready, held, open_now, receipts),
-            "acceptance": acceptance(counts, view, receipts),
+            "acceptance": acceptance(counts, view, receipts, backlog.valid_done(items, list(receipts.values()))),
             "next_step": None if not ready else {
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
@@ -813,12 +813,18 @@ ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_S
 
 
 def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
-               receipts: Mapping[str, Any]) -> dict[str, Any]:
+               receipts: Mapping[str, Any], counted: set[str]) -> dict[str, Any]:
     """The closing predicate of the Owner (29 December 2026). A condition is VERIFIED only where this
     projection itself carries the evidence; what it does not carry is NOT_VERIFIED, never assumed. Three
-    conditions have no evidence source here at all, so `done` cannot become true from this view alone."""
+    conditions have no evidence source here at all, so `done` cannot become true from this view alone.
+
+    `counted` are the obligations with a receipt that counts by the executor's own rule (DONE for their
+    present wording, `backlog.valid_done`). An obligation an author entered as done, or one whose receipt
+    belongs to an earlier wording, is done in the backlog and proven nowhere: it verifies no condition."""
     finished = [it["id"] for it in view if it.get("status") == "done"]
-    bound = [i for i in finished if (receipts.get(i) or {}).get("effect_ack", {}).get("state") == "EFFECT_ACK_DONE"]
+    effect = lambda i: receipts[i].get("effect_ack") if isinstance(receipts[i].get("effect_ack"), dict) else {}
+    bound = [i for i in finished if i in counted and effect(i).get("state") == "EFFECT_ACK_DONE"]
+    entered = [i for i in finished if i not in counted]
     everything = counts["open"] == 0 and counts["total"] > 0
     verdict = lambda ok, basis: {"state": "VERIFIED" if ok else "NOT_VERIFIED", "basis": basis}
     none = verdict(False, "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION")
@@ -826,10 +832,12 @@ def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
         "ROOT_CAUSE_ELIMINATED": none, "INTRINSIC_CONTINUATION_VERIFIED": none,
         "ALL_SAFETY_INVARIANTS_VERIFIED": none,
         "EAP_VERIFIED": verdict(everything and len(bound) == len(finished),
-                                f"{len(bound)} of {len(finished)} done obligations carry EFFECT_ACK_DONE of the executor; "
-                                f"{counts['open']} open"),
+                                f"{len(bound)} of {len(finished)} done obligations carry EFFECT_ACK_DONE of the executor "
+                                f"in a receipt for their present wording; {counts['open']} open"),
         "EMP_VERIFIED": verdict(False, "EMP_LEDGER_NOT_PART_OF_THIS_PROJECTION"),
-        "ALL_OBLIGATIONS_FULFILLED": verdict(everything, f"{counts['done']} of {counts['total']} done")}
+        "ALL_OBLIGATIONS_FULFILLED": verdict(everything and not entered,
+                                             f"{counts['done']} of {counts['total']} done; {len(entered)} of them "
+                                             "entered as done without a receipt of the executor that counts")}
     return {"conditions": conditions, "done": all(conditions[name]["state"] == "VERIFIED" for name in ACCEPTANCE),
             "missing_or_stale_evidence_counts_as": "NOT_VERIFIED"}
 

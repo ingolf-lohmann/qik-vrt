@@ -821,7 +821,8 @@ class RecursiveBindingRecovery(unittest.TestCase):
         done = self.view_item("D", status="done")
         asked = self.view_item("Q:binding:silent-node")
         blocked = self.view_item("B", gate="human_production")
-        receipts = {"D": {"item_digest": M.backlog.item_digest(done), "state": "DONE", "attempts": 1, "epoch": 5,
+        receipts = {"D": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "D",
+                          "item_digest": M.backlog.item_digest(done), "state": "DONE", "attempts": 1, "epoch": 5,
                           "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1, "main_head": "m" * 40,
                           "mechanism": "sha256:" + "4" * 64, "effect_ack": ack("EFFECT_ACK_DONE")},
                     "Q:binding:silent-node": {"item_digest": M.backlog.item_digest(asked), "state": "ATTEMPTED", "attempts": 9,
@@ -857,6 +858,20 @@ class RecursiveBindingRecovery(unittest.TestCase):
         unbound = M.projection([done], {**state, "receipts": {"D": {**receipts["D"], "effect_ack": ack("EFFECT_ACK_CONTINUE")}}},
                                "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
         self.assertEqual(unbound["acceptance"]["conditions"]["EAP_VERIFIED"]["state"], "NOT_VERIFIED")
+        # Done in the backlog is not proven (independent review of pull request 1061, 29 December 2026): an entry
+        # by an author, a receipt for an earlier wording, and a receipt without an effect record verify nothing.
+        proven = lambda receipt: {name for name, c in M.projection(
+            [done], {**state, "receipts": {"D": receipt} if receipt else {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+            bindings=[])["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(proven(receipts["D"]), {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertEqual(proven(None), set(), "entered as done by an author, no receipt")
+        self.assertEqual(proven({**receipts["D"], "item_digest": "0" * 64}), set(), "the receipt is for an earlier wording")
+        self.assertEqual(proven({k: v for k, v in receipts["D"].items() if k != "schema"}), set(), "not a receipt of the executor")
+        self.assertEqual(proven({**receipts["D"], "effect_ack": None}), {"ALL_OBLIGATIONS_FULFILLED"}, "fulfilled, no effect record")
+        entered = M.projection([done], {**state, "receipts": {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(entered["fulfilled"]["by_commit"], 1)
+        self.assertIn("1 of 1 done; 1 of them entered as done without a receipt",
+                      entered["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["basis"])
         empty = M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])
         self.assertFalse(empty["acceptance"]["done"])
         self.assertEqual(empty["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["state"], "NOT_VERIFIED")
