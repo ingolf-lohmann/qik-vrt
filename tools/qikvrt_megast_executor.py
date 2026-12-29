@@ -805,9 +805,11 @@ def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
             "epoch": receipt.get("epoch") if isinstance(receipt.get("epoch"), int) else None,
             "eap_state": text(ack.get("state")), "eap_protocol_hash": text(protocol.get("protocol_hash")),
             "eap_input_hash": text(protocol.get("input_hash")),
-            "eap_evidence_refs": [ref for ref in protocol.get("evidence_refs") or [] if isinstance(ref, str)][:16]}
+            "eap_evidence_refs": (refs := [ref for ref in protocol.get("evidence_refs") or [] if isinstance(ref, str)])[:16],
+            "eap_evidence_refs_total": len(refs)}
 
 
+NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY")
 ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
               "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
 
@@ -852,9 +854,15 @@ def liveness(counts: Mapping[str, int], ready: Sequence[Any], held: bool, open_n
     classes: dict[str, int] = {}
     for entry in open_now.get("obligations") or []:
         classes[entry.get("carrier_class")] = classes.get(entry.get("carrier_class"), 0) + 1
+    # A node that has answered any question is not one "without any answer"; its open questions are
+    # counted with every other missing reply, by the cause the executor recorded.
+    answered = {key.rsplit(":", 1)[1] for key, receipt in receipts.items() if key.startswith("Q:") and receipt.get("state") == "DONE"}
     silent: dict[str, dict[str, int]] = {}
+    unanswered: dict[str, int] = {}
     for key, receipt in receipts.items():
-        if key.startswith("Q:") and receipt.get("cause") == "NO_BOUND_REPLY_ON_CHANNEL":
+        if receipt.get("state") != "DONE" and receipt.get("cause") in NO_REPLY_CAUSES:
+            unanswered[receipt["cause"]] = unanswered.get(receipt["cause"], 0) + 1
+        if key.startswith("Q:") and receipt.get("cause") == "NO_BOUND_REPLY_ON_CHANNEL" and key.rsplit(":", 1)[1] not in answered:
             entry = silent.setdefault(key.rsplit(":", 1)[1], {"questions": 0, "attempts": 0})
             entry["questions"] += 1
             entry["attempts"] += receipt.get("attempts") or 0
@@ -865,7 +873,8 @@ def liveness(counts: Mapping[str, int], ready: Sequence[Any], held: bool, open_n
                       else "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN"),
             "unresolved_liveness_case": stalled and not humans,
             "open_by_carrier_class": dict(sorted(classes.items(), key=lambda kv: str(kv[0]))),
-            "asked_nodes_without_any_answer": dict(sorted(silent.items()))}
+            "asked_nodes_without_any_answer": dict(sorted(silent.items())),
+            "requests_without_reply_by_cause": dict(sorted(unanswered.items()))}
 
 
 PROJECTION_REF = "refs/qikvrt/megast-executor/projection"

@@ -136,7 +136,7 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
     var e = r.evidence;
     if (!e) return;
     [["Stand von main", e.main_head], ["Digest der Aufgabe", e.item_digest], ["Epoche", e.epoch],
-     ["EAP", e.eap_state], ["EAP-Protokoll", e.eap_protocol_hash], ["Beleg", (e.eap_evidence_refs || []).join(", ")],
+     ["EAP", e.eap_state], ["EAP-Protokoll", e.eap_protocol_hash], ["Beleg", (e.eap_evidence_refs || []).join(", ") + (e.eap_evidence_refs_total > (e.eap_evidence_refs || []).length ? " (gezeigt " + e.eap_evidence_refs.length + " von " + e.eap_evidence_refs_total + ")" : "")],
      ["Mechanismus", e.mechanism]].forEach(function (pair) {
       if (pair[1] == null || pair[1] === "") return;
       var row = add(box, "div", pair[0] + ": ", "soft");
@@ -181,6 +181,10 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
     var silent = live.asked_nodes_without_any_answer || {};
     Object.keys(silent).forEach(function (node) {
       add(warn, "p", "Gefragt und nie geantwortet: " + node + " (" + silent[node].questions + " Fragen, " + silent[node].attempts + " Versuche).", "soft");
+    });
+    var unanswered = live.requests_without_reply_by_cause || {};
+    Object.keys(unanswered).forEach(function (cause) {
+      add(warn, "p", "Anfragen ohne Antwort: " + unanswered[cause] + " (" + cause + ").", "soft");
     });
   }
   var acc = seen.acceptance;

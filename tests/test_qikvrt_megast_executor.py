@@ -843,7 +843,24 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(seen["receipts"]["D"]["evidence"], {
             "item_digest": M.backlog.item_digest(done), "main_head": "m" * 40, "mechanism": "sha256:" + "4" * 64, "epoch": 5,
             "eap_state": "EFFECT_ACK_DONE", "eap_protocol_hash": "sha256:" + "1" * 64,
-            "eap_input_hash": "sha256:" + "2" * 64, "eap_evidence_refs": ["sha256:" + "3" * 64]})
+            "eap_input_hash": "sha256:" + "2" * 64, "eap_evidence_refs": ["sha256:" + "3" * 64], "eap_evidence_refs_total": 1})
+        many = {**receipts["D"], "effect_ack": {"state": "EFFECT_ACK_DONE", "responsibility_protocol": {
+            "evidence_refs": [f"sha256:{i:064x}" for i in range(20)]}}}
+        cut = M.projection([done], {**state, "receipts": {"D": many}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+                           bindings=[])["receipts"]["D"]["evidence"]
+        self.assertEqual((len(cut["eap_evidence_refs"]), cut["eap_evidence_refs_total"]), (16, 20), "a cut list says so")
+        self.assertEqual(live["requests_without_reply_by_cause"], {"NO_BOUND_REPLY_ON_CHANNEL": 1})
+        # A node that answered one question is not "without any answer"; its open question is still counted.
+        other, gate = self.view_item("Q:other:silent-node"), self.view_item("G")
+        mixed = {**receipts,
+                 "Q:other:silent-node": {"item_digest": M.backlog.item_digest(other), "state": "DONE", "attempts": 1,
+                                         "observed_at": M.iso(self.NOW), "cause": "PEER_HOLDS_BINDING", "run_id": 3},
+                 "G": {"item_digest": M.backlog.item_digest(gate), "state": "ATTEMPTED", "attempts": 2,
+                       "observed_at": M.iso(self.NOW), "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "run_id": 4}}
+        told = M.projection([done, asked, other, gate, blocked], {**state, "receipts": mixed}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])["liveness"]
+        self.assertEqual(told["asked_nodes_without_any_answer"], {})
+        self.assertEqual(told["requests_without_reply_by_cause"], {"HOLDER_ACTIVE_NO_BOUND_REPLY": 1, "NO_BOUND_REPLY_ON_CHANNEL": 1})
         self.assertIsNone(seen["receipts"]["Q:binding:silent-node"]["evidence"]["eap_state"])
         self.assertEqual((seen["control"]["admission"], seen["control"]["lease"]), ("COMPARE_AND_SWAP_ON_CONTROL_COMMIT", None))
 
