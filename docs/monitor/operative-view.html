@@ -78,9 +78,21 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
   };
   var STATE = {
     "NO_OPEN_OBLIGATIONS": "Es ist nichts mehr offen.",
-    "OPEN_WAITING": "Zurzeit ist nichts ausführbar. Die nächsten Versuche haben eine feste Wartezeit.",
+    "OPEN_WAITING": "Zurzeit ist nichts ausführbar. Ein neuer Versuch startet erst, wenn sich eine Voraussetzung ändert.",
     "OPEN_PREREQUISITE_RECOVERABLE": "Zurzeit ist nichts ausführbar. An fehlenden Voraussetzungen wird gearbeitet.",
     "OPEN_PREREQUISITE_MISSING": "Zurzeit ist nichts ausführbar. Es fehlt eine Voraussetzung, die niemand herstellt."
+  };
+  var ACCEPT = {
+    "ROOT_CAUSE_ELIMINATED": "Ursache beseitigt",
+    "INTRINSIC_CONTINUATION_VERIFIED": "Fortsetzung ohne Anstoß nachgewiesen",
+    "ALL_SAFETY_INVARIANTS_VERIFIED": "Alle Sicherheitsbedingungen nachgewiesen",
+    "EAP_VERIFIED": "Wirkungen bestätigt (EAP)",
+    "EMP_VERIFIED": "Verpflichtungen geführt und erfüllt (EMP)",
+    "ALL_OBLIGATIONS_FULFILLED": "Alle Verpflichtungen erfüllt"
+  };
+  var BASIS = {
+    "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION": "Diese Ansicht enthält dafür keine Belegquelle.",
+    "EMP_LEDGER_NOT_PART_OF_THIS_PROJECTION": "Das EMP-Ledger ist nicht Teil dieser Ansicht."
   };
   var root = document.getElementById("view");
   var seen = JSON.parse(document.getElementById("projection").textContent);
@@ -121,6 +133,15 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
     a.href = "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/" + encodeURIComponent(r.run_id);
     a.rel = "noopener noreferrer";
     add(box, "code", r.state + " " + r.cause);
+    var e = r.evidence;
+    if (!e) return;
+    [["Stand von main", e.main_head], ["Digest der Aufgabe", e.item_digest], ["Epoche", e.epoch],
+     ["EAP", e.eap_state], ["EAP-Protokoll", e.eap_protocol_hash], ["Beleg", (e.eap_evidence_refs || []).join(", ")],
+     ["Mechanismus", e.mechanism]].forEach(function (pair) {
+      if (pair[1] == null || pair[1] === "") return;
+      var row = add(box, "div", pair[0] + ": ", "soft");
+      add(row, "code", String(pair[1]));
+    });
   }
   function need(missing) {
     var cut = missing.indexOf(":"), kind = missing.slice(0, cut), value = missing.slice(cut + 1);
@@ -152,6 +173,30 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
   var all = Object.keys(seen.items), done = all.filter(function (id) { return seen.items[id].status === "done"; });
   add(box, "p", done.length + " von " + all.length + " Aufgaben sind erledigt.", "soft");
 
+  var live = seen.liveness;
+  if (live && live.unresolved_liveness_case) {
+    var warn = add(root, "section", null, "now");
+    add(warn, "strong", "Offen, aber nichts ist ausführbar, und kein nötiger Eingriff eines Menschen ist nachgewiesen.", "wait");
+    add(warn, "p", "Das System kommt in diesem Zustand von selbst nicht weiter. Die Ansicht zeigt das nur; sie löst es nicht.");
+    var silent = live.asked_nodes_without_any_answer || {};
+    Object.keys(silent).forEach(function (node) {
+      add(warn, "p", "Gefragt und nie geantwortet: " + node + " (" + silent[node].questions + " Fragen, " + silent[node].attempts + " Versuche).", "soft");
+    });
+  }
+  var acc = seen.acceptance;
+  if (acc) {
+    add(root, "h2", "Abnahme");
+    add(root, "p", acc.done ? "Alle Bedingungen sind in dieser Ansicht belegt." : "Nicht abgenommen. Was nicht belegt ist, gilt als nicht nachgewiesen.", acc.done ? "go" : "stop");
+    var checks = add(root, "ul");
+    Object.keys(ACCEPT).forEach(function (name) {
+      var c = acc.conditions[name] || {state: "NOT_VERIFIED", basis: "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION"}, li = add(checks, "li");
+      add(li, "div", name, "id");
+      add(li, "div", ACCEPT[name], "title");
+      add(li, "div", c.state === "VERIFIED" ? "Nachgewiesen" : "Nicht nachgewiesen", c.state === "VERIFIED" ? "go" : "stop");
+      add(li, "div", known(BASIS, c.basis), "soft");
+    });
+  }
+
   section("Jetzt ausführbar", "In dieser Reihenfolge, festgelegt vom System.", seen.ready, function (li, entry, id) {
     add(li, "div", "Alle Voraussetzungen sind erfüllt.", "go"); last(li, id);
   }, true);
@@ -169,6 +214,11 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
   add(root, "h2", "Woher das kommt");
   add(root, "p", "Die Seite zeigt nur, was der Executor über sich selbst ausgibt. Sie wählt nichts aus, startet nichts und erteilt keine Freigabe.");
   add(root, "code", "main " + seen.source_head + " · Steuer-Ref " + seen.control.commit + " · Epoche " + seen.control.epoch);
+  if (seen.control.admission) {
+    add(root, "p", "Ein Schreiber: Eine Ausführung beginnt nur, wenn der Steuer-Ref noch genau auf diesem Commit steht.", "soft");
+    var lease = seen.control.lease;
+    add(root, "p", lease ? "Sperre gehalten von Lauf " + lease.holder_run_id + " bis " + when(lease.expires_at) + "." : "Zum Lesezeitpunkt hielt niemand die Sperre.", "soft");
+  }
 }());
 </script>
 </body>

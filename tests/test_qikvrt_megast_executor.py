@@ -813,6 +813,63 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
         self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
 
+    def test_acceptance_is_never_met_by_missing_evidence_and_liveness_names_the_stall(self):
+        # Owner, 29 December 2026: open work, nothing executable and no proven need for a human is a case
+        # for the liveness of the system; the view shows it and decides nothing.
+        ack = lambda state: {"state": state, "responsibility_protocol": {
+            "protocol_hash": "sha256:" + "1" * 64, "input_hash": "sha256:" + "2" * 64, "evidence_refs": ["sha256:" + "3" * 64, 7]}}
+        done = self.view_item("D", status="done")
+        asked = self.view_item("Q:binding:silent-node")
+        blocked = self.view_item("B", gate="human_production")
+        receipts = {"D": {"item_digest": M.backlog.item_digest(done), "state": "DONE", "attempts": 1, "epoch": 5,
+                          "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1, "main_head": "m" * 40,
+                          "mechanism": "sha256:" + "4" * 64, "effect_ack": ack("EFFECT_ACK_DONE")},
+                    "Q:binding:silent-node": {"item_digest": M.backlog.item_digest(asked), "state": "ATTEMPTED", "attempts": 9,
+                                              "observed_at": M.iso(self.NOW), "cause": "NO_BOUND_REPLY_ON_CHANNEL", "run_id": 2}}
+        state = {"schema": M.SCHEMA, "epoch": 6, "phase": "IDLE", "failures": 0, "receipts": receipts}
+        before = json.dumps(state)
+        seen = M.projection([done, asked, blocked], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(json.dumps(state), before)
+        live = seen["liveness"]
+        self.assertEqual(live["state"], "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN")
+        self.assertTrue(live["unresolved_liveness_case"] and live["continuation_required"])
+        self.assertEqual((live["executable"], live["proven_human_interventions"]), (0, 0))
+        self.assertEqual(live["asked_nodes_without_any_answer"], {"silent-node": {"questions": 1, "attempts": 9}})
+        accepted = seen["acceptance"]
+        self.assertFalse(accepted["done"])
+        self.assertEqual(set(accepted["conditions"]), set(M.ACCEPTANCE))
+        self.assertTrue(all(c["state"] == "NOT_VERIFIED" for c in accepted["conditions"].values()))
+        self.assertEqual(seen["receipts"]["D"]["evidence"], {
+            "item_digest": M.backlog.item_digest(done), "main_head": "m" * 40, "mechanism": "sha256:" + "4" * 64, "epoch": 5,
+            "eap_state": "EFFECT_ACK_DONE", "eap_protocol_hash": "sha256:" + "1" * 64,
+            "eap_input_hash": "sha256:" + "2" * 64, "eap_evidence_refs": ["sha256:" + "3" * 64]})
+        self.assertIsNone(seen["receipts"]["Q:binding:silent-node"]["evidence"]["eap_state"])
+        self.assertEqual((seen["control"]["admission"], seen["control"]["lease"]), ("COMPARE_AND_SWAP_ON_CONTROL_COMMIT", None))
+
+        # Everything done and every effect bound: the two conditions this view can carry become VERIFIED,
+        # and the predicate as a whole still does not, because three have no evidence source here.
+        full = M.projection([done], {**state, "receipts": {"D": receipts["D"]}}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])
+        verified = {name for name, c in full["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(verified, {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertFalse(full["acceptance"]["done"])
+        self.assertEqual((full["liveness"]["state"], full["liveness"]["unresolved_liveness_case"]), ("NOTHING_OPEN", False))
+        unbound = M.projection([done], {**state, "receipts": {"D": {**receipts["D"], "effect_ack": ack("EFFECT_ACK_CONTINUE")}}},
+                               "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(unbound["acceptance"]["conditions"]["EAP_VERIFIED"]["state"], "NOT_VERIFIED")
+        empty = M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])
+        self.assertFalse(empty["acceptance"]["done"])
+        self.assertEqual(empty["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["state"], "NOT_VERIFIED")
+
+    def test_a_held_lease_is_shown_with_its_holder_and_end(self):
+        item = self.view_item("Z")
+        later = M.iso(self.NOW + dt.timedelta(minutes=5))
+        state = {"schema": M.SCHEMA, "epoch": 7, "phase": "CLAIMED", "failures": 0, "receipts": {},
+                 "lease_expires_at": later, "holder": {"run_id": 42, "run_attempt": 1}, "unit": {"id": "Z"}}
+        seen = M.projection([item], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(seen["control"]["lease"], {"holder_run_id": 42, "holder_run_attempt": 1, "expires_at": later, "unit": "Z"})
+        self.assertEqual((seen["liveness"]["state"], seen["liveness"]["unresolved_liveness_case"]), ("EXECUTING", False))
+
     def test_page_for_humans_only_shows_the_projection(self):
         hostile = self.view_item("X", title="</script><script>alert(1)</script>")
         seen = M.projection([hostile], None, None, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])

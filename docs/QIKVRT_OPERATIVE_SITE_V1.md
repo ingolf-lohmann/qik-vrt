@@ -52,10 +52,18 @@ Seit dem Audit vom 27.12.2026 legt der Executor die Ausgabe von `project` dort a
   `executor_questions` sind nur Rücklesungen und beantwortete Fragen; `by_commit` hat ein Autor als erledigt eingetragen.
 - `decision`: letzte geänderte Entscheidung der Zulassung (`work`, `reason`, `run_id`). `waiting[].waits_for`:
   `CHANGED_PREMISE`, wartet auf eine geänderte Voraussetzung; `not_before` ist seit 28.12.2026 immer leer. `open`: was fehlt, samt Schleifen und nötigen menschlichen Eingriffen.
+- `control.admission`, `control.lease`, `control.failures` (seit 29.12.2026): Ein Schreiber durch Compare-and-Swap auf `control.commit`; eine gehaltene Sperre mit Lauf, Ende und Arbeitseinheit.
+- `receipts[].evidence` (seit 29.12.2026): woran ein Receipt gebunden ist, kopiert und nicht bewertet: Digest der Aufgabe, Stand von `main`, Mechanismus, Epoche, EAP-Zustand, EAP-Protokoll-Hash und die genannten Belege.
+- `acceptance` (seit 29.12.2026): das Abschlussprädikat des Owners mit sechs Bedingungen. `VERIFIED` nur, wo diese Projektion den Beleg selbst trägt; alles andere `NOT_VERIFIED`. Für `ROOT_CAUSE_ELIMINATED`, `INTRINSIC_CONTINUATION_VERIFIED` und `ALL_SAFETY_INVARIANTS_VERIFIED` hat sie keine Belegquelle, das EMP-Ledger ist nicht Teil von ihr. `done` kann deshalb aus dieser Ansicht allein nicht wahr werden.
+- `liveness` (seit 29.12.2026): macht einen Zustand sichtbar und löst nichts: offen, nichts ausführbar, kein nötiger Eingriff eines Menschen nachgewiesen (`unresolved_liveness_case`). Dazu, worauf das Offene wartet (`open_by_carrier_class`) und welche gefragten Knoten nie geantwortet haben (`asked_nodes_without_any_answer`). Die Auswahl des Executors bleibt unberührt.
 - **Gültigkeit:** Die Angaben gelten für `control.commit` und `source_head`. Weicht der aktuelle Steuer-Ref ab, heißt der
   Zustand „unbekannt“ (Regel 5). `ready` heißt „ausführbar“, nicht „zugelassen“.
 - Unveränderter Inhalt wird nicht neu geschrieben; `observed_at` nennt dann den Beginn seiner Gültigkeit.
 - Die Kopie ist nur für Leser. Der Executor liest sie nie zurück; `authority`, `scheduler` und `grants_execution` sind `false`.
+
+## Noch nicht in der Projektion (Stand 29.12.2026)
+
+Vom Owner am 29.12.2026 verlangt und offen: die vier Freigabekategorien getrennt (Norm, technische Prüfung, unabhängige Freigabe, Selbstfreigabe); Pull Requests, CI und inhaltliche Diffs; Wiederverwendung von Checkpoints und Artefakten; Vergleich von Zeitfenstern; selbsttätige Aktualisierung der Leseseite; Belege für die drei Bedingungen ohne Quelle und das EMP-Ledger. Jede Ergänzung kommt aus vorhandenen Komponenten in die Projektion, nie als eigene Logik in die Seite.
 
 ## Seite für Menschen
 

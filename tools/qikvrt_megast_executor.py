@@ -764,24 +764,100 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
     ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
     view = backlog.overlay(items, list(receipts.values()))
     held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
+    counts, open_now = inventory(items, receipts), classify_idle(items, receipts, now, nodes=nodes, bindings=bindings)
     return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
             "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
-                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held,
+                        # One writer: the claim swaps the ref from exactly this commit, or it is refused.
+                        "admission": "COMPARE_AND_SWAP_ON_CONTROL_COMMIT", "failures": (state or {}).get("failures"),
+                        "lease": None if not held else {
+                            "holder_run_id": (state.get("holder") or {}).get("run_id"),
+                            "holder_run_attempt": (state.get("holder") or {}).get("run_attempt"),
+                            "expires_at": state["lease_expires_at"],
+                            "unit": (state.get("unit") or {}).get("id") if isinstance(state.get("unit"), dict) else None}},
+            "liveness": liveness(counts, ready, held, open_now, receipts),
+            "acceptance": acceptance(counts, view, receipts),
             "next_step": None if not ready else {
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
-            "inventory": inventory(items, receipts),
+            "inventory": counts,
             "fulfilled": fulfilled(items, receipts),
             "discovery": (state or {}).get("discovery"),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
                              "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
-            "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
-                         for k, r in sorted(receipts.items())},
-            "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
+            "receipts": {k: {**{f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")},
+                             "evidence": evidence_binding(r)} for k, r in sorted(receipts.items())},
+            "open": open_now,
             "authority": False, "scheduler": False, "grants_execution": False}
+
+
+def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
+    """What a receipt is bound to, copied and never judged: the item's digest, the commit of main it was
+    made at, the mechanism, the epoch, and the EAP record with its own hash and the evidence it names."""
+    ack = receipt.get("effect_ack") if isinstance(receipt.get("effect_ack"), dict) else {}
+    protocol = ack.get("responsibility_protocol") if isinstance(ack.get("responsibility_protocol"), dict) else {}
+    text = lambda value: value if isinstance(value, str) else None
+    return {"item_digest": text(receipt.get("item_digest")), "main_head": text(receipt.get("main_head")),
+            "mechanism": text(receipt.get("mechanism")),
+            "epoch": receipt.get("epoch") if isinstance(receipt.get("epoch"), int) else None,
+            "eap_state": text(ack.get("state")), "eap_protocol_hash": text(protocol.get("protocol_hash")),
+            "eap_input_hash": text(protocol.get("input_hash")),
+            "eap_evidence_refs": [ref for ref in protocol.get("evidence_refs") or [] if isinstance(ref, str)][:16]}
+
+
+ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
+              "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
+
+
+def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
+               receipts: Mapping[str, Any]) -> dict[str, Any]:
+    """The closing predicate of the Owner (29 December 2026). A condition is VERIFIED only where this
+    projection itself carries the evidence; what it does not carry is NOT_VERIFIED, never assumed. Three
+    conditions have no evidence source here at all, so `done` cannot become true from this view alone."""
+    finished = [it["id"] for it in view if it.get("status") == "done"]
+    bound = [i for i in finished if (receipts.get(i) or {}).get("effect_ack", {}).get("state") == "EFFECT_ACK_DONE"]
+    everything = counts["open"] == 0 and counts["total"] > 0
+    verdict = lambda ok, basis: {"state": "VERIFIED" if ok else "NOT_VERIFIED", "basis": basis}
+    none = verdict(False, "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION")
+    conditions = {
+        "ROOT_CAUSE_ELIMINATED": none, "INTRINSIC_CONTINUATION_VERIFIED": none,
+        "ALL_SAFETY_INVARIANTS_VERIFIED": none,
+        "EAP_VERIFIED": verdict(everything and len(bound) == len(finished),
+                                f"{len(bound)} of {len(finished)} done obligations carry EFFECT_ACK_DONE of the executor; "
+                                f"{counts['open']} open"),
+        "EMP_VERIFIED": verdict(False, "EMP_LEDGER_NOT_PART_OF_THIS_PROJECTION"),
+        "ALL_OBLIGATIONS_FULFILLED": verdict(everything, f"{counts['done']} of {counts['total']} done")}
+    return {"conditions": conditions, "done": all(conditions[name]["state"] == "VERIFIED" for name in ACCEPTANCE),
+            "missing_or_stale_evidence_counts_as": "NOT_VERIFIED"}
+
+
+def liveness(counts: Mapping[str, int], ready: Sequence[Any], held: bool, open_now: Mapping[str, Any],
+             receipts: Mapping[str, Any]) -> dict[str, Any]:
+    """Makes one state visible and resolves nothing: work is open, nothing is executable, and no need for
+    a human is proven (Owner, 29 December 2026: a case for the liveness of the whole system). It names
+    what the open work waits on and which asked nodes have never answered. The selection is not touched."""
+    stalled = counts["open"] > 0 and not ready and not held
+    humans = len(open_now.get("human_interventions") or [])
+    classes: dict[str, int] = {}
+    for entry in open_now.get("obligations") or []:
+        classes[entry.get("carrier_class")] = classes.get(entry.get("carrier_class"), 0) + 1
+    silent: dict[str, dict[str, int]] = {}
+    for key, receipt in receipts.items():
+        if key.startswith("Q:") and receipt.get("cause") == "NO_BOUND_REPLY_ON_CHANNEL":
+            entry = silent.setdefault(key.rsplit(":", 1)[1], {"questions": 0, "attempts": 0})
+            entry["questions"] += 1
+            entry["attempts"] += receipt.get("attempts") or 0
+    return {"continuation_required": counts["open"] > 0, "executable": len(ready), "writer_active": held,
+            "proven_human_interventions": humans,
+            "state": ("NOTHING_OPEN" if counts["open"] == 0 else "EXECUTING" if held else "EXECUTABLE" if ready
+                      else "OPEN_NOTHING_EXECUTABLE_HUMAN_NEED_PROVEN" if humans
+                      else "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN"),
+            "unresolved_liveness_case": stalled and not humans,
+            "open_by_carrier_class": dict(sorted(classes.items(), key=lambda kv: str(kv[0]))),
+            "asked_nodes_without_any_answer": dict(sorted(silent.items()))}
 
 
 PROJECTION_REF = "refs/qikvrt/megast-executor/projection"
