@@ -822,10 +822,11 @@ def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
 
     `counted` are the obligations with a receipt that counts by the executor's own rule (DONE for their
     present wording, `backlog.valid_done`). An obligation an author entered as done, or one whose receipt
-    belongs to an earlier wording, is done in the backlog and proven nowhere: it verifies no condition."""
+    belongs to an earlier wording, is done in the backlog and proven nowhere: it verifies no condition.
+    A receipt that only says EFFECT_ACK_DONE proves no effect either: its protocol has to verify and to
+    be bound to this obligation and to this evidence (`stored_completion`)."""
     finished = [it["id"] for it in view if it.get("status") == "done"]
-    effect = lambda i: receipts[i].get("effect_ack") if isinstance(receipts[i].get("effect_ack"), dict) else {}
-    bound = [i for i in finished if i in counted and effect(i).get("state") == "EFFECT_ACK_DONE"]
+    bound = [i for i in finished if i in counted and stored_completion(receipts[i])]
     entered = [i for i in finished if i not in counted]
     everything = counts["open"] == 0 and counts["total"] > 0
     verdict = lambda ok, basis: {"state": "VERIFIED" if ok else "NOT_VERIFIED", "basis": basis}
@@ -834,8 +835,9 @@ def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
         "ROOT_CAUSE_ELIMINATED": none, "INTRINSIC_CONTINUATION_VERIFIED": none,
         "ALL_SAFETY_INVARIANTS_VERIFIED": none,
         "EAP_VERIFIED": verdict(everything and len(bound) == len(finished),
-                                f"{len(bound)} of {len(finished)} done obligations carry EFFECT_ACK_DONE of the executor "
-                                f"in a receipt for their present wording; {counts['open']} open"),
+                                f"{len(bound)} of {len(finished)} done obligations carry an intact EAP protocol with "
+                                "EFFECT_ACK_DONE, bound to them and to their evidence, in a receipt for their present "
+                                f"wording; {counts['open']} open"),
         "EMP_VERIFIED": verdict(False, "EMP_LEDGER_NOT_PART_OF_THIS_PROJECTION"),
         "ALL_OBLIGATIONS_FULFILLED": verdict(everything and not entered,
                                              f"{counts['done']} of {counts['total']} done; {len(entered)} of them "
@@ -1549,6 +1551,26 @@ def check_completion(result, name, digest, subject):
             and p.state is eap.EffectState.EFFECT_ACK_DONE and p.input_id == subject + ":" + name
             and p.input_hash == sha256(canonical(r)) and p.evidence_refs == (sha256(canonical(evidence)),)):
         raise Hold("COMPLETION_SUBJECT_MISMATCH")
+
+
+def stored_completion(receipt: Mapping[str, Any]) -> bool:
+    """The bindings of check_completion, read again from a receipt as the control state keeps it: the
+    protocol verifies (`verify_protocol`), says EFFECT_ACK_DONE for this obligation in its epoch, and names
+    exactly the evidence stored beside it. The handoff receipt itself is not kept, so its input hash is
+    not compared again; that happened once, in check_completion, before the receipt was stored."""
+    from src import qikvrt_effect_ack as eap
+    try:
+        evidence, ack = receipt["evidence"], receipt["effect_ack"]
+        p = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(p)
+        return (receipt["state"] == "DONE" and ack.get("state") == "EFFECT_ACK_DONE" and ack.get("ordinary_release") is True
+                and all(evidence.get(k) is True for k in ("verified", "origin", "context", "decision"))
+                and evidence.get("effect", {}).get("same") is True
+                and p.state is eap.EffectState.EFFECT_ACK_DONE
+                and p.input_id.endswith(f":{receipt['epoch']}:{receipt['item_id']}")
+                and p.evidence_refs == (sha256(canonical(evidence)),))
+    except (KeyError, TypeError, ValueError, AttributeError, eap.ProtocolIntegrityError):
+        return False
 
 
 def discovery_frontier(items, receipts, now, nodes, bindings):

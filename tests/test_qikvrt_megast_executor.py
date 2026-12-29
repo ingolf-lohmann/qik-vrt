@@ -866,25 +866,47 @@ class RecursiveBindingRecovery(unittest.TestCase):
 
         # Everything done and every effect bound: the two conditions this view can carry become VERIFIED,
         # and the predicate as a whole still does not, because three have no evidence source here.
-        full = M.projection([done], {**state, "receipts": {"D": receipts["D"]}}, "c" * 40, "a" * 40, self.NOW,
+        # The receipt is one as `manage` stores it: the engine's own protocol for this obligation and evidence.
+        proof = {"verified": True, "origin": True, "context": True, "decision": True, "effect": {"same": True}}
+        handoff = {"item_id": "D", "item_digest": M.backlog.item_digest(done), "state": "DONE", "cause": "X", "decision": {}, "findings": {}}
+        real = {**receipts["D"], "evidence": proof, "effect_ack": M.effect_protocol(handoff, proof, "megast:owner/repository:5")}
+        self.assertTrue(M.stored_completion(real))
+        full = M.projection([done], {**state, "receipts": {"D": real}}, "c" * 40, "a" * 40, self.NOW,
                             nodes=self.nodes(), bindings=[])
         verified = {name for name, c in full["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
         self.assertEqual(verified, {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
         self.assertFalse(full["acceptance"]["done"])
         self.assertEqual((full["liveness"]["state"], full["liveness"]["unresolved_liveness_case"]), ("NOTHING_OPEN", False))
-        unbound = M.projection([done], {**state, "receipts": {"D": {**receipts["D"], "effect_ack": ack("EFFECT_ACK_CONTINUE")}}},
-                               "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
-        self.assertEqual(unbound["acceptance"]["conditions"]["EAP_VERIFIED"]["state"], "NOT_VERIFIED")
-        # Done in the backlog is not proven (independent review of pull request 1061, 29 December 2026): an entry
-        # by an author, a receipt for an earlier wording, and a receipt without an effect record verify nothing.
+        # Done in the backlog is not proven (two independent reviews of pull request 1061, 29 December 2026). No
+        # condition is verified by an entry of an author, by a receipt for an earlier wording, or by one that is
+        # no receipt of the executor; and none by a receipt that only says EFFECT_ACK_DONE.
         proven = lambda receipt: {name for name, c in M.projection(
             [done], {**state, "receipts": {"D": receipt} if receipt else {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
             bindings=[])["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
-        self.assertEqual(proven(receipts["D"]), {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertEqual(proven(real), {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
         self.assertEqual(proven(None), set(), "entered as done by an author, no receipt")
-        self.assertEqual(proven({**receipts["D"], "item_digest": "0" * 64}), set(), "the receipt is for an earlier wording")
-        self.assertEqual(proven({k: v for k, v in receipts["D"].items() if k != "schema"}), set(), "not a receipt of the executor")
-        self.assertEqual(proven({**receipts["D"], "effect_ack": None}), {"ALL_OBLIGATIONS_FULFILLED"}, "fulfilled, no effect record")
+        self.assertEqual(proven({**real, "item_digest": "0" * 64}), set(), "the receipt is for an earlier wording")
+        self.assertEqual(proven({k: v for k, v in real.items() if k != "schema"}), set(), "not a receipt of the executor")
+        fulfilled_only = {"ALL_OBLIGATIONS_FULFILLED"}
+        protocol = real["effect_ack"]["responsibility_protocol"]
+        other = M.effect_protocol({**handoff, "item_id": "E"}, proof, "megast:owner/repository:5")
+        earlier = M.effect_protocol(handoff, proof, "megast:owner/repository:4")
+        unverified = M.effect_protocol(handoff, {**proof, "verified": False}, "megast:owner/repository:5")
+        for why, receipt in {
+                "the fitting digest and the word EFFECT_ACK_DONE, no protocol": {**real, "effect_ack": {"state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no effect record": {**real, "effect_ack": None},
+                "a protocol changed after it was sealed": {**real, "effect_ack": {**real["effect_ack"], "responsibility_protocol": {**protocol, "input_id": protocol["input_id"] + "x"}}},
+                "a protocol of another obligation": {**real, "effect_ack": other},
+                "a protocol of another epoch": {**real, "effect_ack": earlier},
+                "evidence changed after the protocol named it": {**real, "evidence": {**proof, "effect": {"same": True, "extra": 1}}},
+                "evidence that does not say verified": {**real, "evidence": {**proof, "verified": False}},
+                "a protocol that says CONTINUE under a receipt that says DONE": {**real, "effect_ack": {**unverified, "state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no ordinary release": {**real, "effect_ack": {**real["effect_ack"], "ordinary_release": False}},
+                "no evidence": {k: v for k, v in real.items() if k != "evidence"}}.items():
+            with self.subTest(why=why):
+                self.assertFalse(M.stored_completion(receipt))
+                self.assertEqual(proven(receipt), fulfilled_only)
+        self.assertFalse(M.stored_completion({**real, "state": "ATTEMPTED"}))
         entered = M.projection([done], {**state, "receipts": {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
         self.assertEqual(entered["fulfilled"]["by_commit"], 1)
         self.assertIn("1 of 1 done; 1 of them entered as done without a receipt",
