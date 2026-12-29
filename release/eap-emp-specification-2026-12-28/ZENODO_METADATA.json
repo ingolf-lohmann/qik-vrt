@@ -1,0 +1,49 @@
+{
+  "title": "QIK-VRT: Effect Acknowledgement Protocol (EAP) and Effect Management Protocol (EMP) — Specifications and the Round Trip to Working Software",
+  "upload_type": "publication",
+  "publication_type": "technicalnote",
+  "publication_date": "2026-12-28",
+  "version": "1.0.0",
+  "language": "eng",
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "prereserve_doi": true,
+  "creators": [
+    {
+      "name": "Lohmann, Ingolf"
+    }
+  ],
+  "description": "This record bundles the specifications of two protocols in the form of Internet-Drafts and shows how they work together. The Effect Acknowledgement Protocol (EAP), draft-lohmann-qikvrt-effect-ack-03, separates technical receipt from authorization for a downstream effect; the three files are byte-identical with the copies in the IETF archive. The Effect Management Protocol (EMP), draft-lohmann-qikvrt-effect-management-00, manages human-authorized obligations from admission through execution and independent observation to a completion that only a valid EFFECT_ACK_DONE record establishes; it has not been submitted to the IETF. A round-trip document maps every step to working software at a fixed commit of the public repository and shows one complete cycle of an effect from the public history. Every statement of the record is classified with its evidence and its limit. Not claimed: RFC or standard status, IETF consensus, an independent second implementation, interoperability, peer review, or operation on the author's production host. Deutsch: Der Datensatz bündelt die Spezifikationen von EAP und EMP als Internet-Drafts, ein Rundlauf-Dokument mit Verweisen auf laufende Software in einem festen Repository-Stand sowie die maschinenlesbare Einordnung jeder Aussage.",
+  "keywords": [
+    "QIK-VRT",
+    "Effect Acknowledgement Protocol",
+    "Effect Management Protocol",
+    "EAP",
+    "EMP",
+    "Internet-Draft",
+    "authorization",
+    "single writer",
+    "fencing",
+    "obligation ledger",
+    "fail closed",
+    "round trip"
+  ],
+  "notes": "Author and rights holder: Ingolf Lohmann. The text of the EMP draft and of the round-trip document was prepared with the AI assistant Claude (Anthropic) on the author's instruction; disclosed in the documents. draft-lohmann-qikvrt-effect-ack-03 is an individual Internet-Draft, not an RFC and not IETF consensus. draft-lohmann-qikvrt-effect-management-00 has not been submitted to the IETF. The linked software has its own licence; this record grants no rights to it. PEER_REVIEW=false; INDEPENDENT_IMPLEMENTATION=false; INTEROPERABILITY_DEMONSTRATED=false.",
+  "related_identifiers": [
+    {
+      "identifier": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/03/",
+      "relation": "isIdenticalTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/ingolf-lohmann/qik-vrt/tree/1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+      "relation": "documents",
+      "scheme": "url"
+    },
+    {
+      "identifier": "10.5281/zenodo.21711193",
+      "relation": "references",
+      "scheme": "doi"
+    }
+  ]
+}
