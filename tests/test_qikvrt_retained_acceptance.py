@@ -28,6 +28,45 @@ class RetainedObligation(unittest.TestCase):
         return dict(schema=inv.SNAPSHOT_SCHEMA, repository=self.repo, issues=[], pulls=[],
                     backlog=json.loads((ROOT / "docs/QIKVRT_BACKLOG.json").read_text())["items"])
 
+    def test_retained_identity_after_legacy_join_and_loss(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s.update(backlog=[], issues=[], pulls=[])
+        key, other = "obl:fc5261d6be10d599", "obl:63f931d09a922f9a"
+        # Pre-retention R2 joined both issues via the same closing reference.
+        previous = dict(schema=inv.SCHEMA, source=dict(repository=self.repo), obligations=[
+            dict(identity=other, anchor="issue:700", lifecycle="ACTIVE",
+                 carriers=["issue:700", "issue:765", "pr:800"])])
+        for issues in ([], [dict(number=700, title="other", state="open")]):
+            s["issues"] = issues
+            migrated = inv.derive(s, previous)
+            self.assertIn({"event": "SPLIT", "from": other, "new": key},
+                          migrated["identity_succession"])
+            for state in (migrated, inv.derive(s, migrated), inv.derive(s)):
+                rows = [o for o in state["obligations"] if "issue:765" in o["carriers"]]
+                self.assertEqual([o["identity"] for o in rows], [key])
+                self.assertEqual(rows[0]["retention"]["identity"], key)
+                if issues:
+                    self.assertIn(other, [o["identity"] for o in state["obligations"]])
+
+    def test_returning_anchor_does_not_duplicate_a_carried_identity(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s.update(backlog=[], pulls=[dict(number=800, state="open", title="fixes #700, fixes #777")])
+        def issue(n):
+            return dict(number=n, state="open", title="work")
+        s["issues"] = [issue(700)]
+        first = inv.derive(s)
+        s["issues"] = [issue(777)]
+        second = inv.derive(s, first)
+        s.update(issues=[issue(700), issue(777)], pulls=[])
+        third = inv.derive(s, second)
+        def ids(state):
+            return {o["anchor"]: o["identity"] for o in state["obligations"]}
+        self.assertEqual(ids(third)["issue:777"], ids(first)["issue:700"])
+        self.assertNotEqual(ids(third)["issue:700"], ids(third)["issue:777"])
+        self.assertEqual(ids(third), ids(inv.derive(s, third)))
+
     def test_closure_restart_duplicate_and_reopening(self):
         from tools import qikvrt_obligation_inventory as inv
         s = self.snapshot()
