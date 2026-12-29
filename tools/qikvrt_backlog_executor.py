@@ -1142,6 +1142,9 @@ def handle_source_candidate(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
     if prepared and prepared["kind"] == "integration" and flying:
         prepared = None     # one at a time: the next is judged against the main the first one leaves behind
     findings = {"main_head": head, "main_tree": root, "candidates": rows[-12:], "prepared": prepared}
+    if ctx["repository"] == "ingolf-lohmann/qik-vrt" and item.get("id") == "C1" and a["issue"] == 765:
+        from tools.qikvrt_obligation_inventory import retention_observation
+        findings["retention"] = retention_observation(comments)
     cause = "EFFECT_PREPARED" if prepared else "CANDIDATE_IN_FLIGHT" if flying else "NO_QUALIFIED_CANDIDATE"
     return {"state": "ATTEMPTED", "cause": cause, "findings": findings}
 
