@@ -88,3 +88,47 @@ Cross-Node-Empfang: Trägt ein Producer einen Remote-Stempel versiegelt im
 Event-Payload (`payload.hlc_inbound`), führt die Ableitung den Receive-Merge
 (`recv`) aus — der Remote-Stempel ist damit selbst durable und ableitbar, ohne
 zweiten Store. Die Host-Uhrendisziplin bleibt der `needs_host`-Punkt (O6).
+
+## Uhrensynchronität auf GPS-Niveau mit Eigenzeitmodell (Owner, 28.12.2026, 14:28 MEZ)
+
+**Anforderung (OWNER_ASSERTED):** Alle beteiligten Mesh-Knoten betreiben kontinuierlich Uhrensynchronität auf dem
+Niveau der GPS-Satelliten, sodass Eigenzeiteffekte je nach Standort und Bewegungsvektor berücksichtigt werden
+können. Ziel ist Messung, nach der These des Owners potenziell bis in die Kausalität hinter der Planck-Skala.
+Erfasst als Verpflichtung `T1`, aufbauend auf `O6`.
+
+**Stand: nicht erfüllt.** Kein Knoten misst heute seinen Uhrenversatz, und kein Ereignis trägt eine
+Unsicherheitsangabe. Vorhanden ist nur die kausale Ordnung durch die HLC (oben); sie braucht keine gleichen Uhren.
+
+**Größenordnungen (Lehrbuchwerte, hier nicht gemessen)**
+
+| Größe | Wert |
+| --- | --- |
+| GPS-Satellitenuhr gegen Bodenuhr | etwa +38 µs pro Tag (Gravitation +45, Geschwindigkeit −7), im Satelliten vorab korrigiert |
+| Zeitübertragung mit GNSS-geführtem Oszillator am Boden | einige zehn Nanosekunden |
+| Höhenunterschied zwischen zwei ruhenden Bodenknoten | etwa 1,1 × 10⁻¹⁶ je Meter, also rund 9 ns pro Tag je Kilometer |
+| Bewegung mit 100 km/h | etwa 4 × 10⁻¹⁵, also rund 0,4 ns pro Tag |
+| Systemuhr eines Cloud-Rechners über NTP | Millisekunden, je nach Netz |
+| Planck-Zeit | etwa 5,4 × 10⁻⁴⁴ s |
+| Kürzeste bisher gemessene Zeitspanne | Größenordnung 10⁻¹⁹ s |
+
+**Was daraus folgt**
+
+- Die heutigen Knoten sind Läufe auf GitHub-Rechnern, Cloud-Sitzungen von Claude und ChatGPT und die Geräte des
+  Owners. Bei den ersten drei ist der Standort nur als Region bekannt, die Uhr gehört dem Betreiber, und es gibt
+  keine Hardware-Zeitstempel. Ihre Unsicherheit liegt fünf bis sechs Größenordnungen über den Eigenzeiteffekten
+  zwischen Bodenknoten. Dort lassen sich die Effekte berechnen, aber nicht messen.
+- GPS-Niveau verlangt je Knoten eine Referenz (GNSS-geführter Oszillator oder PTP zu einem solchen), eine auf
+  Meter bekannte Position und eine fortlaufende Aufzeichnung von Versatz und Unsicherheit. Das geht nur auf
+  Hardware, die der Owner selbst betreibt.
+- Zwischen der besten Zeitmessung und der Planck-Zeit liegen mehr als zwanzig Größenordnungen. Keine
+  Uhrensynchronisation, hier oder in einem Labor, reicht dorthin. Aussagen über Kausalität hinter der
+  Planck-Skala bleiben These des Owners und sind mit diesen Mitteln nicht prüfbar.
+
+**Schritte, in dieser Reihenfolge**
+
+1. Jeder Knoten misst bei jedem Ereignis seinen Versatz gegen mindestens drei Referenzen und legt Versatz und
+   Unsicherheit als Intervall zum Ereignis. Ein Zeitstempel ohne Unsicherheit gilt nicht als Messwert.
+2. Die kausale Ordnung kommt weiter aus der HLC und den Ereignisketten, nie aus der Wanduhr allein.
+3. Für Knoten mit bekannter Position und Referenzuhr wird ein Eigenzeitmodell geführt (Potential, Geschwindigkeit,
+   Erdrotation). Es wird erst angewandt, wenn die gemessene Unsicherheit des Knotens kleiner ist als die Korrektur.
+4. Jede Aussage über Gleichzeitigkeit nennt Ort, Uhr, Unsicherheit und Prüfer.

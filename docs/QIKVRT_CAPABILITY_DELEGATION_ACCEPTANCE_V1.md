@@ -34,14 +34,14 @@ Belegt mit Codex: fünf beantwortete Fragen (Epoche 39) und drei selbst ausgefü
 | G3 Anmeldung über die vorgesehene Schnittstelle | ja | ja | nein |
 | G4 Operation selbst ausgeführt | ja | ja, nur lesend | nein |
 | G5 Erneuerung ohne Eingriff | nicht nachgewiesen | nicht nachgewiesen | nein |
-| G6 Wirkung unabhängig geprüft, EAP und EMP | ja, für den Merge von #1024 | nein: kein Handler liest ein Ergebnis einer Claude-Sitzung | nein |
-| G7 Fortsetzung ohne ChatGPT und ohne Anstoß | nur der Executor; Claude nicht | nein | nein |
+| G6 Wirkung unabhängig geprüft, EAP und EMP | ja: für den Merge von #1024 (`LS1`) und für die Meldung einer Claude-Sitzung auf `CL1` (`CL2`, Epoche 122) | nein: kein Handler liest ein Ergebnis einer Claude-Sitzung | nein |
+| G7 Fortsetzung ohne ChatGPT und ohne Anstoß | der Executor setzt nach einer Antwort selbst fort (Epochen 121 und 122); Claude antwortet nur, solange eine Sitzung läuft | nein | nein |
 
 Zu G5: Beobachtet ist nur, dass beide Zugänge ohne Eingriff ein gültiges Token hatten. Ein Erneuerungsvorgang selbst ist von der Sitzung aus nicht sichtbar.
 
 ## Lücken
 
-1. **Claude ist im Fähigkeitsregister kein Knoten.** Der Kern kann eine Claude-Sitzung nichts fragen und ihr nichts auftragen. Ein authentifizierter Kanal ist vorhanden: Kommentare auf #765 mit dem Konto des Owners (ID 294949349) und der App `claude`, geprüft nach demselben Muster wie bei Codex. Wer als Antwortender zählt, verschiebt eine Vertrauensgrenze; das entscheidet der Owner (`CD2`).
+1. **Geschlossen am 29.12.2026 durch `CD2`** (Claude ist als Kommunikations- und Evidenzkanal eingetragen; der Kern hat einer Sitzung einen Auftrag gestellt und die Antwort gelesen, siehe unten). Stand vom 28.12.: **Claude ist im Fähigkeitsregister kein Knoten.** Der Kern kann eine Claude-Sitzung nichts fragen und ihr nichts auftragen. Ein authentifizierter Kanal ist vorhanden: Kommentare auf #765 mit dem Konto des Owners (ID 294949349) und der App `claude`, geprüft nach demselben Muster wie bei Codex. Wer als Antwortender zählt, verschiebt eine Vertrauensgrenze; das entscheidet der Owner (`CD2`).
 2. **Claude läuft nur, wenn jemand schreibt.** Ohne den Claude-Knoten des Repositorys gibt es für Claude kein G7. Diesem Knoten fehlt der Modell-Zugang.
 3. **`R3.4` ist über diesen Weg nicht erfüllt.** Die Nachricht des Anbieters belegt Konto, Vertrag und Produkt. Welche Ressource die Adresse 217.160.163.62 trägt, sagt sie nicht.
 4. **Kein Knoten, den der Kern erreicht, hält einen IONOS-Zugang.** Die vorhandenen Sitzungen liegen nach Angabe des Owners beim ursprünglichen Linux-Nutzer; dieser Knoten hat bisher nicht geantwortet.
@@ -58,11 +58,27 @@ Umgesetzt im bestehenden Verfahren für Peers (`peer_binding_readback`), ohne zw
 | Auftrag | Work-Unit, Request-ID und Nonce stehen im veröffentlichten Auftrag und gehen in dessen Digest ein; die Antwort muss alle vier tragen | `test_order_…` |
 | Evidenz | Die Antwort nennt Head und Tree; der Executor liest nach, dass der Commit existiert, diesen Tree hat und auf `main` liegt. EAP und EMP erzeugt der Executor | `test_evidence_…` |
 | Replay | Eine Antwort gilt für genau eine Nonce und eine Work-Unit, nie für einen späteren Auftrag | `test_replay_…` |
-| Grenzen | Nur eine im Register als gehalten belegte Bindung wird beauftragt. Claude hält dort genau eine, keine zu IONOS | `test_limits_…`, `test_claude_is_a_channel_…` |
+| Grenzen | Nur eine im Register als gehalten belegte Bindung wird beauftragt. Claude hält dort zwei: den Kanal selbst und den Merge ausdrücklich freigegebener Pull Requests. Keine zu IONOS | `test_limits_…`, `test_claude_is_a_channel_…` |
 | Unabhängigkeit | Eine Antwort ist Meldung und Beleg. Die Wirkung liest eine eigene Verpflichtung mit einem anderen Handler zurück | `test_independence_…` |
 | Fortsetzung | Ein Kommentar über die App mit einer Antwort ist ein Ereignis; nach der gebundenen Antwort wird die Rücklesung von selbst ausführbar | `test_continuation_…`, `test_the_answer_event_…` |
 
-**Erster Zyklus:** `CL1` beauftragt eine Claude-Sitzung, den Pull Request #1037 über die Integrationsschlange zu mergen und den Merge zu melden. Das Workflow-Token darf Pull Requests mit Workflow-Änderungen nicht mergen (`docs/QIKVRT_AUTO_MERGE_V1.md`). `CL2` liest den Merge unabhängig zurück. `CD2` bleibt offen, bis beide erfüllt sind.
+**Erster Zyklus:** `CL1` beauftragt eine Claude-Sitzung, den Merge von #1037 zurückzulesen und mit Beleg zu melden: Merge-Commit, Head, Tree und wer gemergt hat. Ausgeführt wird dabei nichts. `CL2` liest den Merge unabhängig zurück. `CD2` blieb offen, bis beide erfüllt waren.
+
+**Berichtigung vom 29.12.2026:** Der erste Auftrag verlangte, dass eine Claude-Sitzung #1037 mergt, weil das Workflow-Token das nicht dürfe. Das Repository hat #1037 um 03:40:06Z selbst nachgezogen, geprüft und gemergt (`github-actions[bot]`, Lauf 52442593018). Die Begründung war falsch. Eine Meldung auf den alten Auftrag hätte eine Ausführung behauptet, die Claude nicht geleistet hat; er bleibt unbeantwortet. Die Bindung für den Kanal heißt jetzt `github-readback-report-on-765`. Einen Benutzer braucht ein Merge nur bei Pfaden mit ausdrücklicher Freigabe, wie bei #1024.
+
+**Ergebnis des ersten Zyklus (29.12.2026, Zeiten in UTC):**
+
+| Zeit | Ereignis | Beleg |
+| --- | --- | --- |
+| 07:16:52 | Das Repository mergt die Berichtigung #1047 selbst | Merge `8fded9d4`, `github-actions[bot]` |
+| 07:18:59 | Der Executor stellt den Auftrag und wartet | Epoche 118, Lauf 52471409594, `HOLDER_ACTIVE_NO_BOUND_REPLY` |
+| 07:29:31 | Eine Claude-Sitzung antwortet auf #765 | Kommentar 8178099400; GitHub vermerkt die App `claude` (ID 1236702) unter user.id 294949349 |
+| 07:29:33 | Der Kommentar startet den Executor; er schließt `CL1` | Lauf 52473208630 (Ereignis `issue_comment`), Epoche 121, `PEER_REPORTED_RESULT`, EFFECT_ACK_DONE |
+| 07:31:48 | Der Executor startet seinen Nachfolgelauf selbst; `CL2` liest den Merge von #1037 unabhängig zurück | Lauf 52473536573 (gestartet von `github-actions[bot]`), Epoche 122, `ALL_MERGES_INDEPENDENTLY_VERIFIED`, EFFECT_ACK_DONE |
+
+`CL2` hat mit dem Token des Repositorys dieselben Werte gelesen, die die Antwort nannte: Merge `4cda27f2`, Head `55ee81ab` als Elternteil, Tree `0f86cd02`. Das EMP-Ledger führt bis Epoche 122 keine Verletzung. Zwischen Auftrag und Abschluss kam keine Nachricht des Owners an die Sitzung.
+
+Nicht gezeigt: Die antwortende Sitzung lief, weil der Owner um 03:34 geschrieben hatte, und sie wartete bis 07:29 auf den Merge von #1047. Ohne laufende Sitzung wäre der Auftrag unbeantwortet geblieben.
 
 **Was damit nicht erreicht ist:** Eine Claude-Sitzung läuft nur, wenn jemand schreibt. Der Executor wartet auf die Antwort, er kann sie nicht hervorrufen. G7 für Claude, G5 und `R3.4` bleiben offen.
 
