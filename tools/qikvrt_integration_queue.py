@@ -260,7 +260,8 @@ def take_turn(api: Any, pr: int, main: str) -> str:
     """LEASE_HELD if this queued pull request has the lease or gets it now; otherwise whom it waits for.
 
     Never grants the lease to somebody else on the way. Without a live lease, one that conflicts with main
-    cannot use its turn (25 December 2026: #930 held up #920); it keeps its place."""
+    cannot use its turn (25 December 2026: #930 held up #920); it keeps its place. So does one that waits
+    for the Owner's explicit approval (29 December 2026: #1034)."""
     if other := foreign_lease(api, pr):
         return f"WAITS_FOR_LEASE_OF_PR_{other}"
     state = read(api)[1]
@@ -269,13 +270,37 @@ def take_turn(api: Any, pr: int, main: str) -> str:
         return "LEASE_HELD"
 
     def passes(number: int) -> bool:
-        return number != pr and _pr_conflicted(api, number)
+        return number != pr and (_pr_conflicted(api, number) or _awaits_owner(api, number))
     order = [e["pr"] for e in state["queue"]] + ([lease["pr"]] if lease else [])   # expired: to the back
     first = next((n for n in order if _pr_open(api, n) and not passes(n)), None)
     if first != pr:
         return f"WAITS_BEHIND_PR_{first}"
     granted = transact(api, lambda s, now: admit(s, now, main, lambda n: _pr_open(api, n), passes))
     return "LEASE_HELD" if (granted.get("lease") or {}).get("pr") == pr else "LEASE_REFUSED"
+
+
+def _awaits_owner(api: Any, pr: int) -> bool:
+    """True when only the Owner can let this one through and has not yet: it keeps its place and holds nobody.
+
+    28 to 29 December 2026: #1034 changes policy/, which the standing rule never merges, and stood first
+    without a conflict. For 8 hours 39 minutes nothing reached main, six pull requests with a green gate
+    included. Once its gate is success it is an ordinary entry again. What cannot be read is not passed."""
+    import pathlib
+    root = str(pathlib.Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from tools.qikvrt_auto_merge import STATUS, explicit_only   # late: that module imports this one
+    try:
+        files = api.call("GET", f"pulls/{pr}/files?per_page=100")
+        if not isinstance(files, list) or len(files) >= 100:
+            return False
+        if not any(explicit_only(p) for f in files for p in (f.get("filename"), f.get("previous_filename")) if p):
+            return False
+        head = api.call("GET", f"pulls/{pr}")["head"]["sha"]
+        statuses = api.call("GET", f"commits/{head}/statuses?per_page=100")
+        return next((s["state"] for s in statuses if s["context"] == STATUS), None) != "success"
+    except (ApiError, KeyError, TypeError, AttributeError):
+        return False
 
 
 def _pr_conflicted(api: Any, pr: int, wait: Callable[[float], None] = time.sleep) -> bool:
