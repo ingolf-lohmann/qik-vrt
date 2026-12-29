@@ -603,6 +603,8 @@ class AuthorityReadbackTests(unittest.TestCase):
         }
         self.policy = active_role_policy()
         self.governance = active_governance_policy()
+        self.owner_path = "state/authorization/delegations/OWNER_REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json"
+        self.owner_bytes = (ROOT / self.owner_path).read_bytes()
         self.codeowners = (ROOT / ".github/CODEOWNERS").read_bytes()
         self.environment = mock.patch.dict(MODULE.os.environ, {"GH_TOKEN": "test-job-token"})
         self.environment.start()
@@ -617,7 +619,7 @@ class AuthorityReadbackTests(unittest.TestCase):
             path = argv[-1].split("/contents/", 1)[1].split("?ref=", 1)[0]
             documents = {MODULE.ROLE_POLICY_PATH: json.dumps(self.policy).encode(),
                          MODULE.GOVERNANCE_POLICY_PATH: json.dumps(self.governance).encode(),
-                         ".github/CODEOWNERS": self.codeowners}
+                         self.owner_path: self.owner_bytes, ".github/CODEOWNERS": self.codeowners}
             raw = documents[path]
             blob = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
             value = {"path": path, "type": "file", "encoding": "base64", "size": len(raw),
@@ -638,14 +640,35 @@ class AuthorityReadbackTests(unittest.TestCase):
         self.assertEqual(value["main_tree"], self.tree)
         self.assertEqual(value["required_code_owner"], "ingolf-lohmann")
         self.assertEqual(value["state"], "AUTHORITY_MAIN_ROLE_POLICY_REOBSERVED")
-        self.assertEqual(len(self.calls), 6)
-        self.assertEqual(self.calls[0], self.calls[5])
+        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(self.calls[0], self.calls[-1])
         self.assertFalse(value["native_activation_verified"])
         self.assertFalse(any(value["completion_claims"].values()))
 
+    def test_main_owner_bytes_are_independent_of_pr_checkout(self):
+        self.owner_bytes += b"\n"
+        for key in ("principal_review", "code_owner_review_delegation"):
+            self.governance["mesh_authority"][key]["source_sha256"] = hashlib.sha256(self.owner_bytes).hexdigest()
+        with mock.patch.object(MODULE.subprocess, "run", side_effect=self.get):
+            value = MODULE.read_authority_main(ROOT)
+        blob = hashlib.sha1(f"blob {len(self.owner_bytes)}\0".encode() + self.owner_bytes).hexdigest()
+        self.assertEqual(value["owner_record_blob_sha"], blob)
+
+    def test_main_owner_digest_mismatch_cannot_fall_back_to_checkout(self):
+        self.owner_bytes += b"\n"
+        with mock.patch.object(MODULE.subprocess, "run", side_effect=self.get):
+            with self.assertRaisesRegex(MODULE.ExecutorBlock, "PROTECTION_BOUNDARY_INVALID"):
+                MODULE.read_authority_main(ROOT)
+
+    def test_main_delegate_digest_checked_separately(self):
+        self.governance["mesh_authority"]["code_owner_review_delegation"]["source_sha256"] = "0" * 64
+        with mock.patch.object(MODULE.subprocess, "run", side_effect=self.get):
+            with self.assertRaisesRegex(MODULE.ExecutorBlock, "CODE_OWNER_POLICY_MISMATCH"):
+                MODULE.read_authority_main(ROOT)
+
     def test_access_denials_have_no_mirror_or_anonymous_fallback(self) -> None:
         for status in (403, 404):
-            for denied_call in range(1, 7):
+            for denied_call in range(1, 8):
                 self.calls = []
                 def denied(argv, **kwargs):
                     if len(self.calls) + 1 == denied_call:
@@ -677,10 +700,10 @@ class AuthorityReadbackTests(unittest.TestCase):
             value = MODULE.read_authority_main(ROOT)
         self.assertEqual(value["main_head"], self.head)
         self.assertEqual(value["main_tree"], self.tree)
-        self.assertEqual(len(self.calls), 6)
+        self.assertEqual(len(self.calls), 7)
 
     def test_denial_diagnostic_distinguishes_resource_and_quota_without_secrets(self) -> None:
-        resources = ["MAIN_REF", "COMMIT", "ROLE_POLICY", "GOVERNANCE_POLICY", "CODEOWNERS", "MAIN_REF"]
+        resources = ["MAIN_REF", "COMMIT", "ROLE_POLICY", "GOVERNANCE_POLICY", "OWNER_RECORD", "CODEOWNERS", "MAIN_REF"]
         for denied_call, resource in enumerate(resources, 1):
             self.calls = []
             def denied(argv, **kwargs):
@@ -729,7 +752,7 @@ class AuthorityReadbackTests(unittest.TestCase):
         with mock.patch.object(MODULE.subprocess, "run", side_effect=self.get):
             value = MODULE.read_authority_main(ROOT, previous)
         self.assertEqual(value["main_head"], self.head)
-        self.assertEqual(len(self.calls), 6)
+        self.assertEqual(len(self.calls), 7)
 
     def test_http_200_without_main_role_activation_remains_hold(self) -> None:
         # A successful GET of the personal repository cannot activate its old Main policy.
@@ -776,7 +799,7 @@ class AuthorityReadbackTests(unittest.TestCase):
                 value = json.loads(response.stdout)
                 if fault == "blob" and "/contents/" in argv[-1]:
                     value["sha"] = "b" * 40
-                elif fault == "head" and len(self.calls) == 6:
+                elif fault == "head" and len(self.calls) == 7:
                     value["object"]["sha"] = "b" * 40
                     value["object"]["url"] = value["object"]["url"].replace(self.head, "b" * 40)
                 elif fault == "ref" and "/git/ref/" in argv[-1]:
