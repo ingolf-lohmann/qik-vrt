@@ -102,6 +102,9 @@ Vorhandene Bausteine, mit denen der Fall zu schließen ist:
 - `src/qikvrt_delegated_grant.py` (#1045): Der Owner stimmt einmal bei Zenodo zu, der Token geht vom Anbieter in den geschützten Speicher des Hosts, keine Kognition fasst ihn an. Gegen Attrappen getestet, nicht live belegt; Rückruf im Terminal und Publisher auf dem Host fehlen.
 
 Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Knoten, der den Zugang hält.
+## Die Eigenschaft als geprüfte Aussage (29.12.2026)
+
+`docs/proofs/capability-delegation-2026-12-29/` formuliert `CD1` in Lean 4.19.0 an einem Modell mit vier Schritten: Auftrag, Ausführung beim Träger, Meldung, unabhängige Rücklesung. Geprüft sind: Kein Lauf ändert, wer ein Geheimnis hält; mit Zulassung, Autorisierung, erreichbarem Träger und gebundenem Auftrag gibt es einen Lauf bis zur geprüften Wirkung; unter Fairness endet jeder Lauf dort; ohne erreichbaren Träger wird nie ausgeführt. Das ist eine Aussage über das Modell. Dass der Executor es verfeinert, ist beschrieben und nicht bewiesen; Fairness und Erreichbarkeit bleiben Gegenstand von G5 und G7.
 
 ## Grenze dieser Aufstellung
 
