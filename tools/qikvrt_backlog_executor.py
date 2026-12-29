@@ -564,6 +564,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
             "release_description": ("commit", "tree", "release_id", "notes_blob", "body_sha256"),
             "source_candidate_readback": ("comment", "patch_sha256", "files"),
             "release_readback": ("commit", "tree", "release_id")}.get(name, ())
+    if name == "source_candidate_readback" and "arrived" in (receipt.get("findings") or {}):
+        keys = (*keys, "arrived")       # the second observation must find the same pull request and the same commits
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -1150,15 +1152,46 @@ def handle_source_candidate(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
 
 
 def handle_source_candidate_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
-    """Read-only: does main hold exactly the blobs the integrated candidate produced?"""
+    """Read-only: did main receive exactly the blobs the integrated candidate produced?
+
+    Main holds them, or the candidate's own commit held them and lies on main through its merged pull request.
+    29 December 2026: #1043 was merged after #1037 had changed two of its four files. Main never held the
+    candidate's blobs of those two, and every later change of such a file ends the first proof as well, so the
+    obligation could not be fulfilled although the candidate had arrived. What follows does not undo an arrival."""
     a = item.get("runner_args") or {}
     api: Callable[[str], Any] = ctx.get("api", _gh_json)
-    _, _, tree = _main_tree({"repository": ctx["repository"]}, api)      # the current main, not an anchor
+    head, _, tree = _main_tree({"repository": ctx["repository"]}, api)      # the current main, not an anchor
     have = {path: (tree.get(path) or (None, None))[1] for path in a["files"]}
     findings = {"comment": a["comment"], "patch_sha256": a["patch_sha256"], "files": have}
-    if have != a["files"]:
-        return {"state": "ATTEMPTED", "cause": "CANDIDATE_NOT_ON_MAIN", "findings": findings}
-    return {"state": "DONE", "cause": "CANDIDATE_INTEGRATED_ON_MAIN", "findings": findings}
+    if have == a["files"]:
+        return {"state": "DONE", "cause": "CANDIDATE_INTEGRATED_ON_MAIN", "findings": findings}
+    if arrived := _candidate_arrived(a, ctx["repository"], api, head):
+        return {"state": "DONE", "cause": "CANDIDATE_MERGED_INTO_MAIN", "findings": {**findings, "arrived": arrived}}
+    return {"state": "ATTEMPTED", "cause": "CANDIDATE_NOT_ON_MAIN", "findings": findings}
+
+
+def _candidate_arrived(a: Mapping[str, Any], repository: str, api: Callable[[str], Any], main: str) -> dict[str, Any] | None:
+    """The merged pull request of the candidate's own branch: one of its commits holds exactly the candidate's
+    blobs, its head is a parent of the merge commit, and the merge commit lies on main. Read here, not believed;
+    a squash, a foreign branch or a commit that only resembles the candidate is no arrival."""
+    base = f"repos/{repository}"
+    branch = candidate.BRANCH_PREFIX + candidate.key(a["comment"], a["patch_sha256"])
+    for pr in api(f"{base}/pulls?head={repository.split('/')[0]}:{branch}&state=all&per_page=5"):
+        merge, tip = pr.get("merge_commit_sha"), pr.get("head") or {}
+        if not pr.get("merged_at") or not merge or tip.get("ref") != branch:
+            continue
+        if tip.get("sha") not in [p["sha"] for p in api(f"{base}/git/commits/{merge}").get("parents", [])]:
+            continue
+        if merge != main and api(f"{base}/compare/{merge}...{main}").get("status") not in ("ahead", "identical"):
+            continue
+        for commit in api(f"{base}/pulls/{pr['number']}/commits?per_page=100"):
+            listing = api(f"{base}/git/trees/{commit['commit']['tree']['sha']}?recursive=1")
+            if listing.get("truncated"):
+                raise RuntimeError("tree listing truncated")     # an incomplete tree is no evidence of absence
+            blobs = {e["path"]: e["sha"] for e in listing["tree"] if e["type"] == "blob"}
+            if {path: blobs.get(path) for path in a["files"]} == a["files"]:
+                return {"pull_request": pr["number"], "merge_commit": merge, "candidate_commit": commit["sha"]}
+    return None
 
 
 try:
