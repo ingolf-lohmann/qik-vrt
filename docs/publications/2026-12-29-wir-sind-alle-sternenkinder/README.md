@@ -13,6 +13,7 @@ Essay von Ingolf Lohmann, 29. Dezember 2026. Persistiert auf Anweisung des Owner
 | `hoerfassung.mp3` | Tonaufnahme, rund 34 Minuten, synthetische Stimme. |
 | `CLAIM_MATRIX.json`, `SOURCE_EVIDENCE_BINDINGS.json`, `EVIDENCE_READBACK.json`, `BOUNDARY_TESTS.json` | 15 Aussagen mit Einordnung, Quelle, Beleg und Grenze; was nicht belegt ist. |
 | `MACHINE_PROOF_BUNDLE.json`, `PREPUBLICATION_RETURN_RECEIPT.json` | Prüfbündel und Quittung über die Rückgabe des Kandidaten an den Autor. |
+| `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json`, `publish-request.json` | Wortlaut der Entscheidung des Owners, ihre Bindung an die Dateien und der Auftrag an den Publisher. Diese drei werden nicht hochgeladen. |
 | `ZENODO_METADATA.json` | Entwurf der Zenodo-Metadaten. |
 | `CC-BY-NC-ND-4.0.txt` | Lizenztext. |
 | `PACKAGE_MANIFEST.json`, `verify_package.py` | Größe und SHA-256 jeder Datei; `python3 verify_package.py` prüft sie. |
@@ -32,7 +33,7 @@ Essay von Ingolf Lohmann, 29. Dezember 2026. Persistiert auf Anweisung des Owner
 - Die Tonaufnahme wurde an drei Stellen durch Rückumwandlung in Text geprüft und nicht vollständig abgehört.
 - Die Skripte unter `build/` sind ein Werkstattstand. Sie laufen nicht unverändert aus diesem Ordner, und die Tonaufnahme ist nicht bitgenau reproduzierbar.
 
-## Zenodo: Kandidat zurückgegeben, nicht veröffentlicht
+## Zenodo: autorisiert, nicht veröffentlicht
 
 Es wurde nichts bei Zenodo angelegt, hochgeladen oder reserviert, und es gibt keinen DOI.
 
@@ -43,11 +44,12 @@ Erledigt nach dem Veröffentlichungsweg des Repositorys (`tools/qikvrt_zenodo_pu
 3. Kandidat dem Autor zurückgegeben: am 29.12.2026 um 15:59:55 UTC als Datei `Sternenkinder_Zenodo_Kandidat_20261229.zip` im Chat; Quittung in `PREPUBLICATION_RETURN_RECEIPT.json`.
 4. `MACHINE_PROOF_BUNDLE.json` vom vorhandenen Prüfer als `verified` angenommen (`tools/qikvrt_zenodo_machine_proof.py`).
 
+5. Autorisierung des Owners: Nach der Rückgabe wurde er gefragt, ob genau dieser zurückgegebene Kandidat unter seinem Namen auf Zenodo veröffentlicht werden soll. Er antwortete am 29.12.2026 um 21:39 MEZ im Chat mit „Ja“. Eingetragen in `OWNER_ZENODO_AUTHORIZATION.json` (einmalig, an Hashes und Main-Stand gebunden); Wortlaut und Einordnung in `OWNER_DECISION_PROVENANCE.json`. Seine frühere Erklärung von 16:56 MEZ ging der Rückgabe voraus und ist dort als Absicht festgehalten. Eingetragen hat das dieselbe Sitzung, die den Kandidaten vorbereitet hat; die Entscheidung selbst ist die des Owners.
+6. `publish-request.json` im Schema `qikvrt_zenodo_publication_manifest_v2`; `load_manifest` des vorhandenen Publishers nimmt es an.
+
 Offen:
 
-5. `OWNER_ZENODO_AUTHORIZATION`. Der Owner hat am 29.12.2026 um 16:56 MEZ im Chat erklärt: „Also die Autorisierung erteile ich hiermit jetzt nochmal mündlich.“ Diese Erklärung ging der Rückgabe des Kandidaten um drei Minuten voraus. Die Policy verlangt, dass die Autorisierung der Rückgabe folgt und sich auf genau diesen Kandidaten bezieht (`authorization_event_must_follow_candidate_return`, `general_owner_authorization_is_not_candidate_return`). Sie ist deshalb als Absicht festgehalten und nicht als Autorisierung eingetragen.
-6. `publish-request.json` im Schema `qikvrt_zenodo_publication_manifest_v2`.
-7. Ein Träger mit Zenodo-Zugang. Stand 29.12.2026 laut `state/autonomy/EXECUTION_CAPABILITIES_V1.json`: `NOT_HELD` (HTTP 403 beim Runner); eine Claude-Sitzung hält keinen Zugang und legt keinen an.
+7. Der Lauf des Publishers über den Router des Repositorys. Er braucht einen Träger mit Zenodo-Zugang; eine Claude-Sitzung hält keinen und legt keinen an. Erst `zenodo-publication.json` mit DOI und byte-genauem Rückabruf belegt die Veröffentlichung.
 
 Die Lizenz der Tonaufnahme hat der Owner am 29.12.2026 um 16:56 MEZ festgelegt: CC BY-NC-ND 4.0 wie alles andere, das kein Quellcode ist. Das Stimmmodell selbst ist ein Werk Dritter; siehe `LICENSE_NOTICE.md`.
 
