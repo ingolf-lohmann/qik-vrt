@@ -63,3 +63,19 @@ Der Executor hat den Kandidaten aus Kommentar 8161822530 am 28.12.2026 um 19:32Z
 Das Nachlesen kennt deshalb einen zweiten Nachweis: die Ankunft über den gemergten Pull Request des eigenen Zweigs (`CANDIDATE_MERGED_INTO_MAIN`). Ein Squash, ein fremder Zweig oder ein Commit ohne genau diese Blobs zählt nicht. Von einer Sitzung nur lesend am echten Stand geprüft: #1043, Merge `e8772d9d`, Kandidaten-Commit `4e3f0445`.
 
 `SOURCE_CANDIDATE_TAKEOVER_VERIFIED` bleibt `false`, bis der Executor selbst `CAND:8161822530` als erledigt quittiert.
+
+## Stand, 29.12.2026, 08:21Z
+
+`SOURCE_CANDIDATE_TAKEOVER_VERIFIED = true` für den Kandidaten aus Kommentar 8162648963 (Codex, 28.12.2026, 20:02:04Z). An keinem der drei Schritte war eine Sitzung beteiligt:
+
+| Schritt | Beleg |
+| --- | --- |
+| Übernahme | Executor, Epoche 119, Lauf 52471709193, Commit `1812df7a`; #1048 eröffnet von `github-actions[bot]` um 07:21:51Z |
+| Merge | `github-actions[bot]`, 07:41:27Z, Merge `0a4805a5` |
+| Nachlesen | `CAND:8162648963` erledigt, Epoche 123, Lauf 52474921708, `CANDIDATE_INTEGRATED_ON_MAIN` |
+
+Den Lauf 52471709193 hat der Merge von #1047 durch das Repository gestartet.
+
+Für den ersten Kandidaten (8161822530) gilt es mit einer Einschränkung. Übernahme (Epoche 111) und Merge (#1043) liefen ohne Sitzung. Das Nachlesen wurde erst erfüllbar, nachdem eine Sitzung den Nachweis berichtigt hatte (#1049, vom Repository gemergt). Danach hat der Executor selbst quittiert: Epoche 125, Lauf 52480373420, `CANDIDATE_MERGED_INTO_MAIN`, Kandidaten-Commit `4e3f0445`, Merge `e8772d9d`.
+
+Gelesen von einer Claude-Sitzung aus dem Kontrollstand `refs/qikvrt/megast-executor/control` und über die GitHub-REST-API. Das EMP-Ledger führte zu diesem Zeitpunkt keine Verletzung.
