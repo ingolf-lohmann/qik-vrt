@@ -1,0 +1,150 @@
+{
+  "schema": "qikvrt_zenodo_publication_manifest_v2",
+  "state": "publish",
+  "confirm": "PUBLISH_TO_PRODUCTION_ZENODO",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "e5f709e6e0dfc2183b5242d29495706183686be6",
+  "metadata": {
+    "title": "QIK-VRT: Effect Acknowledgement Protocol (EAP) and Effect Management Protocol (EMP) — Specifications and the Round Trip to Working Software",
+    "upload_type": "publication",
+    "publication_type": "technicalnote",
+    "publication_date": "2026-12-28",
+    "version": "1.0.0",
+    "language": "eng",
+    "access_right": "open",
+    "license": "cc-by-nc-nd-4.0",
+    "prereserve_doi": true,
+    "creators": [
+      {
+        "name": "Lohmann, Ingolf"
+      }
+    ],
+    "description": "This record bundles the specifications of two protocols in the form of Internet-Drafts and shows how they work together. The Effect Acknowledgement Protocol (EAP), draft-lohmann-qikvrt-effect-ack-03, separates technical receipt from authorization for a downstream effect; the three files are byte-identical with the copies in the IETF archive. The Effect Management Protocol (EMP), draft-lohmann-qikvrt-effect-management-00, manages human-authorized obligations from admission through execution and independent observation to a completion that only a valid EFFECT_ACK_DONE record establishes; it has not been submitted to the IETF. A round-trip document maps every step to working software at a fixed commit of the public repository and shows one complete cycle of an effect from the public history. Every statement of the record is classified with its evidence and its limit. Not claimed: RFC or standard status, IETF consensus, an independent second implementation, interoperability, peer review, or operation on the author's production host. Deutsch: Der Datensatz bündelt die Spezifikationen von EAP und EMP als Internet-Drafts, ein Rundlauf-Dokument mit Verweisen auf laufende Software in einem festen Repository-Stand sowie die maschinenlesbare Einordnung jeder Aussage.",
+    "keywords": [
+      "QIK-VRT",
+      "Effect Acknowledgement Protocol",
+      "Effect Management Protocol",
+      "EAP",
+      "EMP",
+      "Internet-Draft",
+      "authorization",
+      "single writer",
+      "fencing",
+      "obligation ledger",
+      "fail closed",
+      "round trip"
+    ],
+    "notes": "Author and rights holder: Ingolf Lohmann. The text of the EMP draft and of the round-trip document was prepared with the AI assistant Claude (Anthropic) on the author's instruction; disclosed in the documents. draft-lohmann-qikvrt-effect-ack-03 is an individual Internet-Draft, not an RFC and not IETF consensus. draft-lohmann-qikvrt-effect-management-00 has not been submitted to the IETF. The linked software has its own licence; this record grants no rights to it. PEER_REVIEW=false; INDEPENDENT_IMPLEMENTATION=false; INTEROPERABILITY_DEMONSTRATED=false.",
+    "related_identifiers": [
+      {
+        "identifier": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/03/",
+        "relation": "isIdenticalTo",
+        "scheme": "url"
+      },
+      {
+        "identifier": "https://github.com/ingolf-lohmann/qik-vrt/tree/1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+        "relation": "documents",
+        "scheme": "url"
+      },
+      {
+        "identifier": "10.5281/zenodo.21711193",
+        "relation": "references",
+        "scheme": "doi"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "name": "QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "git_blob_sha": "7053e89857a255b00d6a25dfe9a28748df900a7d"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "name": "draft-lohmann-qikvrt-effect-ack-03.txt",
+      "git_blob_sha": "031d5dbfc94037dffee8a1fae9a64a230e8589bc"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+      "name": "draft-lohmann-qikvrt-effect-ack-03.xml",
+      "git_blob_sha": "8ac8d45be9fab1367629698ef6b1319710c6d2a7"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+      "name": "draft-lohmann-qikvrt-effect-management-00.txt",
+      "git_blob_sha": "1c25b983bac2921407604a864eabc88eb6913f70"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+      "name": "draft-lohmann-qikvrt-effect-management-00.xml",
+      "git_blob_sha": "f50afb1975d420341c5d3d55fd2ce7cd7f337685"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "git_blob_sha": "cab5f0f287805691a414774184d01daa194d196a"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "git_blob_sha": "8e394edd26090eae0ed2f1fcebc1706cbfd74f5d"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "git_blob_sha": "29390f68afd6734329a41d5b7c7121780e644e23"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "git_blob_sha": "9f03f985e4b1a0b16daf2749eafbb59ec7170e9c"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "git_blob_sha": "fe620d12117b367b9f410aca077b038fc5bc7aab"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "git_blob_sha": "e545d4bf34b74dfabf08585b76031b4e6454213b"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SPECIFICATION_MANIFEST.json",
+      "name": "SPECIFICATION_MANIFEST.json",
+      "git_blob_sha": "b2a3fa0032a95dff3531d5d38ead2c9fb4b7fa5e"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "git_blob_sha": "be14a921b2365b0f65a5c0224bb248e92c16e3c8"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/verify_package.py",
+      "name": "verify_package.py",
+      "git_blob_sha": "e1160acb8c6068db4f8c4753eb8a28f24554d805"
+    },
+    {
+      "path": "LICENSES/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "git_blob_sha": "28f72c38bec41c4c0d398b1e066bc1e37ad661f1"
+    }
+  ],
+  "machine_proof": {
+    "path": "release/eap-emp-specification-2026-12-28/MACHINE_PROOF_BUNDLE.json",
+    "git_blob_sha": "28f72c38bec41c4c0d398b1e066bc1e37ad661f1",
+    "policy_id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "owner_authorization": {
+    "path": "release/eap-emp-specification-2026-12-28/OWNER_ZENODO_AUTHORIZATION.json",
+    "bytes": 7699,
+    "sha256": "e573e377e1906fe75c340b1db062ccd05fd95c1fdab36f6ac20cb1eee9bdf337",
+    "git_blob_sha": "db722e579864d436ddbf59d9585179f937341765"
+  },
+  "evidence_path": "release/eap-emp-specification-2026-12-28/zenodo-publication.json"
+}

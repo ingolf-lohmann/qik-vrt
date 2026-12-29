@@ -1,0 +1,120 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_matrix",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "claim_count": 9,
+  "claims": [
+    {
+      "claim_id": "EE-01",
+      "statement": "The files draft-lohmann-qikvrt-effect-ack-03.txt and .xml of this record are byte-identical with the copies in the IETF archive.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Identity of bytes on the day of reading; nothing about the content.",
+      "proof_refs": [],
+      "sources": [
+        "EV-ietf-readback",
+        "SRC-ietf-archive-eap-03"
+      ]
+    },
+    {
+      "claim_id": "EE-02",
+      "statement": "Revision -03 of the EAP draft is an active individual Internet-Draft with intended status Experimental. It is not an RFC and not IETF consensus.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "State of the IETF Datatracker on 2026-12-28.",
+      "proof_refs": [],
+      "sources": [
+        "EV-ietf-readback",
+        "SRC-ietf-datatracker-eap"
+      ]
+    },
+    {
+      "claim_id": "EE-03",
+      "statement": "The EMP draft specifies the obligation envelope, the lifecycle, the single-writer control record, receipts, effects on external state, the continuation rule, the ledger and the requirements EMP-1 to EMP-10.",
+      "classification": "NORMATIVE",
+      "status": "DECLARED",
+      "boundary": "A specification by its author. It states what a conforming system has to do, not that any system does it.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instruction-20261228"
+      ]
+    },
+    {
+      "claim_id": "EE-04",
+      "statement": "The requirements EMP-1 to EMP-10 and the lifecycle states of the EMP draft are taken from the author's candidate of 10 November 2026.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Origin of these parts of the text.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-emp-candidate-20261110"
+      ]
+    },
+    {
+      "claim_id": "EE-05",
+      "statement": "At the named software state the EAP conformance tests (73) and the named EMP tests (185) pass.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "boundary": "One run in one environment on 2026-12-28. The tests show the named behaviours only.",
+      "proof_refs": [],
+      "sources": [
+        "EV-tests",
+        "EV-software-state",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-06",
+      "statement": "The public history contains one complete cycle of an effect on external state: prepared, confirmed and applied in epoch 85, read back and acknowledged with EFFECT_ACK_DONE in epoch 86, and recorded as fulfilled in the ledger.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "boundary": "One obligation (REL2), one admitted kind of operation. Read from the public control record and ledger.",
+      "proof_refs": [],
+      "sources": [
+        "EV-effect-cycle-REL2",
+        "EV-ledger",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-07",
+      "statement": "On 2026-12-28 the ledger covers the history through epoch 105 with 39 obligation identities, 23 of them fulfilled, and no open violation; five earlier violations are kept as withdrawn.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "boundary": "State of one ledger on one day, written by the system it accounts for.",
+      "proof_refs": [],
+      "sources": [
+        "EV-ledger",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-08",
+      "statement": "The EMP draft has not been submitted to the IETF, and no independent second implementation of EAP or EMP is known.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Interoperability and community review are open.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-ietf-archive-eap-03"
+      ]
+    },
+    {
+      "claim_id": "EE-09",
+      "statement": "Whether the implementation meets every requirement of the two specifications, and whether it operates on the author's own production host, is not established.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Not shown by the named tests or readings.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-repository-state"
+      ]
+    }
+  ]
+}

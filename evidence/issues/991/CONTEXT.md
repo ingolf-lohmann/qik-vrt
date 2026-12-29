@@ -719,6 +719,8 @@ SHA-256 in the record, and not `VERBATIM_VERIFIED`.
 | **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
 | **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
 | **wirkt / VRT** | A phonetic double meaning in the Owner's spoken signature of 28 December 2026: the same sound is the verb "wirkt" (it takes effect) and the second half of the name QIK-VRT. Both hearings hold at once; a transcript MUST record the ambiguity instead of resolving it. The Owner named the ambiguity; this wording of it is the session's reading. |
+| **Hokuspokus / PO-Kuss** | A second phonetic double meaning in the same signature, stated by the Owner: "Hokuspokus" carries "der Kuss vom Product Owner". Spoken, "Pokus" is also "PO-Kuss"; the signature ends with "Product Owner". |
+| **Zweideutigkeit (ambiguity)** | The Owner: "Zweideutigkeiten gibt es ja theoretisch beliebig viele." The recorded ones are examples, not a closed list. A client MUST NOT treat an ambiguity as a transcription error to be removed, and MUST NOT present one it found itself as stated by the Owner. |
 
 Layers, following the interpretation rule above:
 
@@ -3188,169 +3190,216 @@ A cold cache and a warm cache MUST preserve the same correctness semantics. Miss
 `PASS` is scope-bound and requires referenced evidence. Terminal `PASS` is forbidden while any required gate remains pending, running, failed, blocked, or unverified. A concrete repairable failure remains an active persistence run; the client continues repair rather than returning explanatory prose as a substitute for execution.
 
 
-## `docs/ISSUE_AUTONOMOUS_PROCESSING.md`
+## `docs/OFFLINE_AUDIO_TRANSCRIPTION_DE.md`
 
-# Autonomous issue processing contract
+# Reproduzierbare Offline-Audiotranskription
 
-## Effect
+Die dauerhafte Implementierung liegt unter
+[`tools/offline-audio-transcription`](../tools/offline-audio-transcription/README.md).
 
-Every newly opened, reopened, or edited non-pull-request issue triggers the repository-native issue processor. Existing issues can be processed through `workflow_dispatch` with their issue number.
+Sie trennt vier Dinge, die nicht verwechselt werden dürfen:
 
-The processor:
+1. das unveränderte Originalaudio;
+2. den automatisch erkannten Wortlaut;
+3. eine menschlich geprüfte Transkriptfassung;
+4. die inhaltliche Interpretation oder ein daraus abgeleiteter Arbeitsauftrag.
 
-1. fetches the authoritative GitHub issue payload;
-2. materializes a canonical request and SHA-256 evidence;
-3. gathers deterministic, size-bounded repository context;
-4. compiles a repository-grounded disposition using reviewed local code;
-5. emits truthful status metadata;
-6. validates the evidence bundle and no-false-pass rules;
-7. creates or updates `issue-agent/<number>`;
-8. independently reads back the published branch, commit, root tree and evidence bytes;
-9. reuses an exact-head PR or attempts one draft-PR creation;
-10. reports a distinct review-handoff status on the issue, even when PR creation is refused;
-11. retains the bound handoff receipt as a run artifact and step summary.
+Die Transkription selbst ist netzwerkfrei. Für eine Neuinstallation werden nur
+die paketverwaltete Laufzeit und das öffentlich referenzierte Sprachmodell
+bezogen; Modellherkunft, Versionen und SHA-256-Werte sind maschinenlesbar
+festgeschrieben. Persönliche Audiodateien und Transkripte werden nicht
+automatisch veröffentlicht.
 
-## Non-negotiable gates
+## Authentifizierte GitHub-Aufträge
 
-- No automatic merge.
-- No automatic issue closure.
-- Compiler failure or an unsupported work-unit class produces `BLOCK`, not a fabricated answer.
-- Generated work remains `CONTINUE` until repository checks and human review establish a stronger state.
-- The issue payload and its digest remain part of the committed evidence.
-- Formal derivation, repository evidence, hypothesis, and empirical confirmation must remain distinguishable.
+Der Workflow `.github/workflows/qikvrt_audio_request.yml` schließt die Lücke
+zwischen einer lokalen Audiodatei und der repository-eigenen Offline-Engine.
+Ein berechtigter Aufrufer legt die Binärdaten über die Git-Data-API als
+**unreferenziertes Git-Blob** ab und übergibt ausschließlich ein kleines,
+validiertes Request-Manifest unter `requests/audio/`. Das Manifest bindet:
 
-## Authentication and compilation
+- Repository und Git-Blob-SHA;
+- Originaldateiname, Bytezahl und SHA-256;
+- Sprache und begrenzte Verarbeitungsparameter;
+- den anschließenden Repository-Arbeitsauftrag.
 
-The workflow uses GitHub's ephemeral `GITHUB_TOKEN` only for repository-local
-contents, issues, and pull requests. It grants no model permission and performs
-no external-model call. `scripts/issue_agent/compile.py` is fail-closed: only
-schema-validated handlers added through reviewed repository changes may become
-executable work units. The initial compiler deliberately classifies unsupported
-inputs as `BLOCKED_WITH_NEXT_ACTION`; this is not backlog completion.
+Der Workflow akzeptiert nur das gleiche Repository, exakt einen Request,
+sichere Dateinamen, zugelassene Medienendungen und höchstens 25 MiB. Er prüft
+Blobgröße und SHA-256, installiert das festgeschriebene Modell mit Hashprüfung,
+transkribiert in einem temporären Runner-Verzeichnis und veröffentlicht
+Transkript, Segmente, Provenienz und Antwortauftrag ausschließlich als
+kurzlebiges Workflow-Artefakt. Audio und Transkript werden weder als
+Repository-Dateien noch in den Job-Logs persistiert.
 
-The active carrier is `repository-local-deterministic-compiler`, reused from
-PR #379, source commit `695bb4202a883a70893a50dd101bdc588f696e68`.
-It has no effecting handler. Unsupported requests therefore remain
-`BLOCK / UNSUPPORTED_DETERMINISTIC_WORK_UNIT`. A compiler failure becomes
-`BLOCK / DETERMINISTIC_COMPILER_FAILED`. A legacy failed inference outcome
-remains `BLOCK / MODEL_INFERENCE_UNAVAILABLE`; a legacy success cannot authorize
-an answer or an effect. `STATUS.json.work_unit` binds the exact request,
-context and answer SHA-256 values and records the remaining capability gap.
+Ein unreferenziertes Git-Blob ist **nicht als kryptographisch vertraulich zu
+behandeln**: Wer seine Objekt-SHA kennt und Leserechte besitzt, kann es bis zur
+serverseitigen Bereinigung abrufen. Vertrauliche Aufnahmen gehören deshalb in
+ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
+öffentliche Transportzweig darf niemals gemergt werden und wird nach dem Lauf
+auf den Ausgangsstand zurückgesetzt.
 
-The native jobs 114319171479, 114319166207 and 114319159525 on 2026-10-10
-observed `JSONDecodeError` at `json.load(response)`. The response bytes and the
-provider-side cause were not established by those traces. The executable
-inference client and the `models: read` permission are removed.
-No current external inference carrier was found in the inspected Main or the
-relevant open issue-processor candidates. A future carrier requires a reviewed
-repository binding and authorized runtime credentials; a mentioned secret name
-or a user's separate ChatGPT session does not establish that capability.
 
-## Review handoff
+## `docs/PRIVACY_PRESERVING_INTERACTION_ARCHIVE.md`
 
-The processor is retained from the workflow's exact source checkout before an
-existing issue branch is fetched and merged. Request transport remains in
-`RUNNER_TEMP`. The evidence and the canonical integrity trio are committed
-together. An ordinary push preserves history and rejects a competing writer;
-neither a branch reset nor force-push is used.
+# Privacy-preserving interaction archive
 
-`scripts/issue_agent/handoff.py` uses GitHub REST POSTs for the existing PR
-and issue-comment operations. It verifies the remote branch with `ls-remote`
-and a fresh fetch, and checks all five evidence files and the attempt ledger against the published
-Git blobs. It validates a PR's repository, base, branch and exact head, and
-rechecks the branch after admission. It never approves, merges, closes,
-dispatches a completion workflow, synchronizes another repository or tags.
+QIK-VRT now defines a repository-native contract for preserving user inputs and
+machine outputs without placing plaintext conversations, audio transcripts,
+credentials, or decryption identities in the public source repository.
 
-| Processing status | Review status | Meaning |
-| --- | --- | --- |
-| `BLOCK` | `REVIEW_HANDOFF_READY` | A blocked proposal reached a matching review PR; the issue itself is unresolved. |
-| `BLOCK` or `CONTINUE` | `REVIEW_HANDOFF_BLOCKED` | The published subject or PR admission could not be verified; `failure_class` names the cause. |
+## Architectural boundary
 
-When GitHub refuses creation, the receipt records
-`PR_CREATION_NOT_PERMITTED`; the issue receives the bound branch, commit, tree,
-artifact sizes/digests, exact comparison URL and required carrier action.
-There is at most one create attempt per bound subject and retained receipt. After either success or a failed/ambiguous
-response, one read determines whether a matching PR actually exists. No blind
-retry or permission change occurs.
+The public `Goldkelch/qik-vrt` and `ingolf-lohmann/qik-vrt` repositories contain
+only the implementation, schemas, tests, documentation and integrity rules. An
+operational deployment writes interaction records into a **separately
+access-controlled archive repository or worktree** selected with
+`--archive-root`.
 
-The issue comment is separately read back byte-for-byte. A refused or ambiguous
-comment write is followed by a paginated independent read before deciding its
-result. A matching comment is reused; no duplicate is posted. A remaining
-refusal or ambiguity becomes `ISSUE_NOTIFICATION_BLOCKED` and is not retried.
-`HANDOFF.json`, `ISSUE_COMMENT.md` and, when needed, `PR_BODY.md` remain in the
-run artifact `issue-agent-handoff-<issue>-<run>-<attempt>` for 30 days, including
-when the handoff step exits nonzero. The run's step summary reports notification
-status. Artifact upload is a separate platform operation; its failure is not
-represented as durable artifact success.
+The archive operator commits and replicates that encrypted archive through the
+private repository's normal Git policy; the public source repositories never
+receive those operational records.
 
-Review admission is not issue completion. Both effect flags stay false for
-every disposition, including a closure recommendation. `DONE` proposal bundles
-are rejected; current governance and independent-review boundaries remain.
+Each persisted interaction consists of:
 
-## Regression checks
+- a minimized JSON event envelope under `events/`;
+- an `age`-encrypted payload under `blobs/`;
+- SHA-256 bindings for plaintext and ciphertext;
+- a previous-event hash and canonical event hash;
+- an opaque conversation identifier, role, purpose, consent identity and
+  retention boundary.
 
-`make issue-agent-test` runs the real materialize/compile/finalize/validate
-pipeline and the workflow's actual branch/push shell in temporary Git
-repositories. GitHub PR/comment responses are controlled fixtures, not live
-provider attestation. Coverage includes inference/compiler failure, denied and
-successful PR creation, ambiguous writes, existing-PR reuse, head/byte mismatch,
-notification denial/readback, branch history and concurrent-writer rejection.
-This target is included in `make test`.
+The archive contains no plaintext payload and no private decryption identity.
+A public repository must therefore never be used as the operational archive
+unless its ciphertext and metadata exposure has been separately approved.
 
-## Causal retry admission and preservation
+## Required properties
 
-The processor and the existing backlog-resume workflow both call the same
-read-only admission function in `compile.py` before processing or dispatch.
-Its fingerprint binds the issue number/repository/title/body, the bounded
-context bytes, the processor/workflow bytes and the relevant lifecycle policy.
-Run IDs, issue timestamps, age and unrelated Main HEAD changes are excluded.
+1. **Explicit authorization:** append, export and retention tombstone operations
+   require distinct exact confirmation strings.
+2. **Data minimization:** names, email addresses and free-form subject metadata
+   are not required by the format. Deployments should use opaque identifiers.
+3. **Confidentiality:** payload encryption is delegated to the reviewed `age`
+   executable. QIK-VRT does not invent a custom cipher.
+4. **Integrity:** every event and ciphertext blob is SHA-256-bound; events form
+   an append-only hash chain.
+5. **Availability and reachability:** the archive is a normal repository tree
+   whose JSON envelopes and encrypted blobs can be replicated, backed up and
+   addressed by path and digest.
+6. **Machine readability:** event and export documents use canonical JSON
+   contracts.
+7. **Exportability:** an authorized holder of the `age` identity can export a
+   complete conversation or the entire archive as deterministic JSON.
+8. **Retention boundary:** a tombstone records a retention or restriction
+   decision without falsifying prior history. Effective erasure from Git history
+   requires separately governed history rewriting or cryptographic key
+   destruction; a tombstone alone is not erasure.
 
-`ATTEMPT.json` binds each recorded attempt to these inputs and the exact five
-evidence artifacts. An unchanged fingerprint produces
-`NOOP_UNCHANGED_CAUSAL_INPUT`: no compilation, branch merge, commit, push, PR
-creation or issue notification. The backlog dispatcher also skips the POST.
-Corrupt or unavailable prior evidence fails closed and retains a diagnostic
-receipt. Old inference evidence without a ledger admits one migration because
-this reviewed processor replaces the failing carrier; its successor ledger
-then prevents repeated execution of that failure state.
+## Append one user input
 
-Before replacing current evidence, the processor retains the previous files
-under `history/<content-digest>/`, byte-for-byte and without following symlinks.
-It verifies the issue branch head again after admission. Generated integrity
-conflicts may be regenerated; any other merge conflict stops the transaction.
-An ordinary push rejects competing changes. Existing issue PRs remain separate
-unresolved work items; this repair does not implement their requested features.
-
-PR-creation recovery needs a newly verified capability or an independently
-created matching PR. Reusing a saved handoff receipt does not repeat a denied
-create. The scheduled processor cannot observe a private credential change
-merely from a timestamp; that change must be supplied through a verified
-authorized executor. Native Main adoption and a fresh native processing run
-remain separate acceptance requirements.
-
-## Processing an existing issue
-
-Run **Autonomous issue processing** manually and supply the issue number. This is required for issues that predate the workflow, including issue #76.
-
-## Evidence location
-
-Each processing run writes:
-
-```text
-evidence/issues/<number>/
-├── REQUEST.json
-├── REQUEST.sha256
-├── CONTEXT.md
-├── ANSWER.md
-└── STATUS.json
+```bash
+python3 -B tools/qikvrt_interaction_archive.py append \
+  --archive-root ../qik-vrt-private-interactions \
+  --content-file user-input.txt \
+  --recipient 'age1...' \
+  --conversation-id conversation-opaque-001 \
+  --role user \
+  --created-at '2026-07-25T08:00:00+02:00' \
+  --purpose scientific_interaction_continuity \
+  --consent-id consent-2026-07-25 \
+  --retention-until '2027-07-25T00:00:00Z' \
+  --confirm PERSIST_ENCRYPTED_INTERACTION
 ```
 
-The generated branch and PR are work products, not evidence of correctness by themselves.
+The same command with `--role assistant` persists the corresponding machine
+output. Tool and system events are also permitted when they are relevant to
+reconstructing the accountable interaction chain.
+
+## Verify
+
+```bash
+python3 -B tools/qikvrt_interaction_archive.py verify \
+  --archive-root ../qik-vrt-private-interactions
+```
+
+Any changed envelope, broken predecessor link, missing ciphertext or mismatched
+digest causes `BLOCK`.
+
+## Export on request
+
+```bash
+python3 -B tools/qikvrt_interaction_archive.py export \
+  --archive-root ../qik-vrt-private-interactions \
+  --identity-file ~/.config/age/keys.txt \
+  --conversation-id conversation-opaque-001 \
+  --request-id export-request-001 \
+  --output interaction-export.json \
+  --confirm EXPORT_AUTHORIZED_INTERACTIONS
+```
+
+The export includes the original envelopes and decrypted UTF-8 payloads. The
+export file is itself reported with SHA-256. It must be delivered only through
+an authorized channel and should not be committed to either public repository.
+
+## Retention tombstone
+
+```bash
+python3 -B tools/qikvrt_interaction_archive.py tombstone \
+  --archive-root ../qik-vrt-private-interactions \
+  --event-id event-user-0001 \
+  --authorization-id retention-request-001 \
+  --created-at '2026-07-25T09:00:00+02:00' \
+  --confirm RECORD_RETENTION_TOMBSTONE
+```
+
+## Non-claims
+
+This mechanism is not, by itself, legal compliance certification. Repository
+operators remain responsible for lawful basis, information duties, access
+control, retention schedules, key management, backup governance, data-subject
+requests and jurisdiction-specific obligations. The implementation establishes
+technical confidentiality, integrity, provenance and export primitives; it does
+not decide whether a particular processing purpose is lawful.
 
 
-## `formalization/QIKVRT_RealEnergy_v1/negative/negative_gap.lean`
+## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
 
-import RealErasureBudget
-example : (0 : ℝ) ≤ -1 := by norm_num
+﻿# QIK-VRT 4AU1 Productization Release
 
+# QIK-VRT 4AU1 Productization Release Freeze - seed
+
+```text
+repository: Goldkelch/qik-vrt
+branch: main
+release_tag: v2.13.4au1-seed-productization
+installer_run_id: 4AU2_20260708T172509Z_992956
+referenced_productization_run_id: 4AU_20260708T170628Z_362577
+status: PREPARED_FOR_GITHUB_RELEASE
+```
+
+This file freezes the public 4AU1 productization hardening result as a release-ready repository state.
+
+Boundaries:
+
+```text
+NO_EXISTING_TAG_MOVE      true
+NO_GLOBAL_SCANNING        true
+NO_SELF_PROPAGATION       true
+NO_EMBEDDED_TOKEN         true
+MASKED_TOKEN_INPUT        true
+FULL_BYTE_REHASH_HERE     not executed by installer
+```
+
+
+## `docs/QIKVRT_MESH_DASHBOARD.md`
+
+# QIK-VRT Mesh Dashboard
+
+generated_utc: 2026-07-20T14:06:59Z  
+run_id: 29749197908  
+seed_repository: Goldkelch/qik-vrt  
+node_count: 1  
+active_count: 1  
+stale_count: 0
+
+HTML dashboard: docs/qikvrt_mesh_dashboard.html
 
