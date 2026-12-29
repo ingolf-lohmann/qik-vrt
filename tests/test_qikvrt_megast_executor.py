@@ -570,8 +570,11 @@ class IdleClassification(unittest.TestCase):
                           "item_digest": M.backlog.item_digest(n1), "attempts": 3, "mechanism": "m",
                           "observed_at": M.iso(self.NOW - dt.timedelta(days=30))}}
         self.assertEqual(self.ids([n1], attempt), [])                           # thirty days are no reason
-        for reason in ({"woken": ["N1"]}, {"mechanism": "another"}):
-            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], **reason)], ["N1"])
+        self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], woken=["N1"])], ["N1"])
+        # an edited kernel is no changed outside; it counts only for what the claim cannot read itself
+        self.assertEqual(M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another"), [])
+        with patch.object(M, "MACHINE_BOUND", frozenset({self.H})):
+            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another")], ["N1"])
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
@@ -1188,11 +1191,14 @@ class PeerAnswerWake(unittest.TestCase):
         channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
                     json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
                     for h in b["holders"] if h.get("comment_channel")}
-        self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
-        channel = json.loads(channels.pop())
-        condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
-                     f"{channel['user_id']})")
-        self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
+        self.assertEqual(len(channels), 2)      # every channel needs its own condition in the workflow
+        for channel in map(json.loads, sorted(channels)):
+            self.assertEqual(channel["issue"], 765)
+            condition = f"github.event.comment.user.id == {channel['user_id']}"
+            if "app_id" in channel:     # a session of the Owner's account is told apart by the app GitHub records
+                condition += f" && github.event.comment.performed_via_github_app.id == {channel['app_id']}"
+            self.assertEqual(wf.count(condition), 2, channel)   # the job, and the queue that others must not occupy
+        self.assertEqual(wf.count("(github.event.issue.number == 765 && ("), 2)
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
 
@@ -1216,7 +1222,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["R3.C", "S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
