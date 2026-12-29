@@ -1,0 +1,37 @@
+{
+  "_license": {
+    "classification": "machine_readable_owner_decision_provenance",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_publication_owner_decision_normalization_v1",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "source_head": "e5f709e6e0dfc2183b5242d29495706183686be6",
+  "owner_messages": [
+    {
+      "verbatim": "Ich möchte, dass du die Spezifikation von EAP und EMP in der inhaltsgleichen Art und Weise, wie es auf IETF bereits begonnen wurde zu veröffentlichen, im Repository selber persistierst und als anschlussfähiges elektronisches Dokument auf Zenodo veröffentlichst, sodass alles, was notwendig ist, um den Roundtrip nachvollziehen zu können, auf Zenodo in Form von manifestierter Dokumentation und Links auf Working Software enthalten ist.",
+      "sent": "2026-12-28T13:37:00+01:00",
+      "scope": "The instruction. By the policy of the repository it is no release of a candidate."
+    },
+    {
+      "verbatim": "Ja, und alles weitere, was notwendig ist. Da ist noch viel in der Pipeline und es wird auch noch einiges kommen.",
+      "sent": "2026-12-28T15:09:00+01:00",
+      "scope": "Answer to the question whether exactly the returned candidate (the five files of QIKVRT_EAP_EMP_Kandidat_20261228.zip, with the evidence files) is to be published on Zenodo under his name. Other waiting documents are not covered by this grant."
+    }
+  ],
+  "grant_recorded_at": "2026-12-28T14:09:00+00:00",
+  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=eap-emp-specification-20261228-01 publication_id=qikvrt-eap-emp-specification-20261228-v1 return_sha256=ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991 metadata_sha256=6a93580e7c097f5e5a83ebd9a53d7bc7ed1c7e358b49c27e23f3edfd9591b2df machine_proof_sha256=f93dd33abde5fb4f0ee606eae2415c7d395d29bb42004ad269fc0c5835c39e11",
+  "normalized_decision_is_verbatim_owner_utterance": false,
+  "basis": "Explicit approval in the Claude app of the exact candidate returned in the same conversation. The canonical line serializes that grant for the existing v2 publisher; it is not a literal Owner message or an independent GitHub APPROVED review.",
+  "new_scientific_content_approval_inferred": false,
+  "new_publication_target_inferred": false,
+  "new_generic_permission_requested": false,
+  "biometric_or_cryptographic_owner_authentication_claimed": false,
+  "platform_write_is_independent_owner_review": false
+}
