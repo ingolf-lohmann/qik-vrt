@@ -359,7 +359,18 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
     for gi, keys in enumerate(sorted(groups.values(), key=lambda ks: min(map(rank, ks)))):
         prev_ids = sorted({prev_of[k] for k in keys if k in prev_of},
                           key=lambda i: min(rank(k) for k in keys if prev_of.get(k) == i))
+        # A legacy closing reference may have joined #765 to another
+        # identity. Detach it before electing the surviving holders, even
+        # if the former anchor has disappeared along with the PR.
+        if len(keys) == 1 and carriers[keys[0]].get("retention"):
+            reserved = RETENTION["identity"]
+            split = {"split_from": prev_ids[0]} if prev_ids and prev_ids[0] != reserved else {}
+            holders[reserved] = [(True, min(map(rank, keys)), gi)]
+            plan.append((keys, reserved, split))
+            continue
         for pid in prev_ids:
+            if snapshot.get("repository") == AUTHORITY and pid == RETENTION["identity"]:
+                continue  # only the retained group may keep this identity
             holders.setdefault(pid, []).append((prev_anchor.get(pid) in keys, min(map(rank, keys)), gi))
         plan.append((keys, prev_ids[0] if prev_ids else "", {"merged_from": prev_ids[1:]} if len(prev_ids) > 1 else {}))
     keeper = {pid: min(h, key=lambda x: (not x[0], x[1]))[2] for pid, h in holders.items()}
@@ -373,6 +384,9 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
             pid = ""
         fresh = "obl:" + hashlib.sha256(anchor.encode()).hexdigest()[:16]
         identity = pid or fresh
+        # A returning anchor can find its old identity still in use.
+        if not pid and fresh in keeper and keeper[fresh] != gi and "split_from" not in extra:
+            extra = dict(extra, split_from=fresh)
         if not pid and previous is not None and extra.get("split_from") and fresh in keeper:
             identity = "obl:" + hashlib.sha256(f"{anchor}|split|{extra['split_from']}".encode()).hexdigest()[:16]
         for merged in extra.get("merged_from", []):
