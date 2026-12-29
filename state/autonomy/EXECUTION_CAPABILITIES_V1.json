@@ -91,6 +91,31 @@
    "evidence": "channel communication/meta-ai/meta-20261103-9ada94609d84df05 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
   },
   {
+   "id": "claude",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [],
+   "role": "COMMUNICATION_AND_EVIDENCE_CHANNEL",
+   "not": "VERIFIED_EXECUTION_CARRIER",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 294949349,
+    "app": "claude",
+    "app_id": 1236702
+   },
+   "observed_at": "2026-12-28T16:45:00Z",
+   "evidence": "Owner 28.12.2026, 17:49 MEZ (OWNER_ASSERTED): Claude-Sitzungen sind als Kommunikations- und Evidenzkanal zugelassen, nicht pauschal als verifizierter Ausfuehrungstraeger. Identitaet: Kommentare auf #765 unter user.id 294949349 ueber die GitHub-App claude (App-ID 1236702); GitHub vermerkt die App selbst (performed_via_github_app), ein Name im Text zaehlt nicht. Die App-Kennung unterscheidet Claude-Sitzungen von Handeingaben des Owners, nicht eine Sitzung von einer anderen. Erreichbar nur, solange eine Sitzung laeuft; der Knoten des Repositorys (claude.yml) endete am 24.12.2026 mit HOLD_MODEL_CREDENTIAL_ABSENT.",
+   "conditions": [
+    "identity: the app GitHub records, never a declared sender name",
+    "order: work unit, request id, nonce and digest of the original order",
+    "evidence: exact head and tree, read back by the executor; EAP and EMP by the executor",
+    "replay: an answer is bound to one nonce and never counts for another request",
+    "limits: proven bindings only; no IONOS binding follows from this entry",
+    "independence: an answer on this channel is neither a review nor a release of work written through it",
+    "continuation: a qualified answer is an event; the executor starts the next admitted operation itself"
+   ]
+  },
+  {
    "id": "original-linux-user-session",
    "authorized": true,
    "reachable": false,
@@ -127,6 +152,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },
@@ -151,6 +182,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },
@@ -265,6 +302,25 @@
       "user_id": 371222110,
       "app": "chatgpt-codex-connector"
      }
+    }
+   ]
+  },
+  {
+   "id": "github-merge-via-integration-queue",
+   "establishes": "needs_user_token_merge",
+   "operation": "merge one named pull request at its exact head through tools/qikvrt_integration_queue.py (promote) and report the merge",
+   "why": "docs/QIKVRT_AUTO_MERGE_V1.md: das Workflow-Token darf keine Pull Requests mergen, die Workflow-Dateien aendern; sie brauchen einen Benutzer.",
+   "holders": [
+    {
+     "node": "claude",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 294949349,
+      "app": "claude",
+      "app_id": 1236702
+     },
+     "evidence": "28.12.2026: Eine Claude-Sitzung hat #1024 ueber die Integrationsschlange gemergt (19a5a2865b3a5b1005252dc8111c02643d2bbd0c); der Executor hat es selbst zurueckgelesen (LS1, Epoche 108, EFFECT_ACK_DONE)."
     }
    ]
   }

@@ -109,7 +109,7 @@ class FenceTEMDD(unittest.TestCase):
         c = self.claim()
         self.assertEqual(c["fencing_epoch"], 1)
         self.assertEqual(len(self.api.atomic_calls), 1)
-        self.assertEqual(len(self.api.atomic_calls[0][0]), 7)
+        self.assertEqual(len(self.api.atomic_calls[0][0]), 6)
         plan = dict(self.plan, **c)
         effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
         res = fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
@@ -117,7 +117,11 @@ class FenceTEMDD(unittest.TestCase):
         self.assertEqual(self.api.refs["refs/heads/repair"], CANDIDATE)
         self.assertEqual(self.api.refs[effect], CANDIDATE)
         self.assertFalse(res["effect_ack_done"])
-        self.assertEqual(len(self.api.atomic_calls[1][0]), 4)
+        self.assertEqual(len(self.api.atomic_calls[1][0]), 3)
+        # main is never part of an atomic write: the main ruleset refuses every update of main
+        # outside a pull request, also a no-op one (claims UNPROCESSABLE since 24.12.2026)
+        for changes, *_ in self.api.atomic_calls:
+            self.assertNotIn("refs/heads/main", [c["name"] for c in changes])
 
     def _admitted_record_ledger(self, participant="node-a", work_unit="WU"):
         """A durable participation ledger holding one genuine admitted traversal for
@@ -178,6 +182,19 @@ class FenceTEMDD(unittest.TestCase):
         with self.assertRaises(fence.FenceBlocked) as caught:
             fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
         self.assertIn("SHARED_REFERENCE_TRAVERSAL_REQUIRED", str(caught.exception))
+
+    def test_main_that_moves_while_publishing_is_named_and_not_reported_as_published(self):
+        """Without main in the atomic set its stability is read back after the write as well."""
+        plan = dict(self.plan, **self.claim())
+        effect = "refs/qikvrt/pr-continuation/effects/756/" + SOURCE + "-" + MAIN + "/successor"
+        publish_refs = self.api.atomic_refs
+
+        def moved_meanwhile(changes, **kwargs):
+            publish_refs(changes, **kwargs)
+            self.api.refs["refs/heads/main"] = CANDIDATE
+        self.api.atomic_refs = moved_meanwhile
+        with self.assertRaisesRegex(fence.FenceBlocked, "MAIN_DRIFT_DURING_PUBLICATION"):
+            fence.publish(self.api, plan, CANDIDATE, effect_ref=effect)
 
     def test_atomic_claim_failure_no_partial_ref(self):
         self.api.fail_atomic = True
