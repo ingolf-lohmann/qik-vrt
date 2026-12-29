@@ -82,6 +82,10 @@ Nicht gezeigt: Die antwortende Sitzung lief, weil der Owner um 03:34 geschrieben
 
 **Was damit nicht erreicht ist:** Eine Claude-Sitzung läuft nur, wenn jemand schreibt. Der Executor wartet auf die Antwort, er kann sie nicht hervorrufen. G7 für Claude, G5 und `R3.4` bleiben offen.
 
+## Die Eigenschaft als geprüfte Aussage (29.12.2026)
+
+`docs/proofs/capability-delegation-2026-12-29/` formuliert `CD1` in Lean 4.19.0 an einem Modell mit vier Schritten: Auftrag, Ausführung beim Träger, Meldung, unabhängige Rücklesung. Geprüft sind: Kein Lauf ändert, wer ein Geheimnis hält; mit Zulassung, Autorisierung, erreichbarem Träger und gebundenem Auftrag gibt es einen Lauf bis zur geprüften Wirkung; unter Fairness endet jeder Lauf dort; ohne erreichbaren Träger wird nie ausgeführt. Das ist eine Aussage über das Modell. Dass der Executor es verfeinert, ist beschrieben und nicht bewiesen; Fairness und Erreichbarkeit bleiben Gegenstand von G5 und G7.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten.
