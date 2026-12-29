@@ -1,0 +1,58 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2026 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_ietf_draft_candidate_v1",
+ "state": "CANDIDATE_NOT_SUBMITTED",
+ "created_utc": "2026-12-28T12:50:00Z",
+ "internet_draft": "draft-lohmann-qikvrt-effect-management-00",
+ "predecessor": null,
+ "title": "Effect Management Protocol (EMP) for Human-Authorized Effects",
+ "author": "I. Lohmann",
+ "author_email": "ingolf.lohmann@live.com",
+ "document_date": "2026-12-28",
+ "intended_status": "Experimental",
+ "submission": "Individual Submission",
+ "submission_type": "IETF",
+ "datatracker_submission_performed": false,
+ "submitted": false,
+ "published": false,
+ "consensus": false,
+ "source_basis": {
+  "candidate_of_the_author": "pull request 730, head 87d7420ef72ccccde5f2f8156723a540a111ce1a: docs/protocols/draft-lohmann-qikvrt-effect-management-00.xml and EMP_INTERNET_DRAFT_CANDIDATE.md, dated 2026-11-10",
+  "taken_from_it": "requirements EMP-1 to EMP-10, lifecycle states, objective envelope",
+  "added": "sections on the control record, receipts, effects, continuation, ledger, conformance and implementation status, describing tools/qikvrt_megast_executor.py and tools/qikvrt_megast_effect_management.py at commit 1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+  "prepared_by": "Claude (Anthropic) on the author's instruction of 2026-12-28"
+ },
+ "render": {
+  "tool": "xml2rfc 3.34.0",
+  "arguments": "--text --html --no-network",
+  "warnings": 0
+ },
+ "artifacts": {
+  "xml": {
+   "filename": "draft-lohmann-qikvrt-effect-management-00.xml",
+   "size_bytes": 32798,
+   "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e"
+  },
+  "txt": {
+   "filename": "draft-lohmann-qikvrt-effect-management-00.txt",
+   "size_bytes": 32863,
+   "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834"
+  },
+  "html": {
+   "filename": "draft-lohmann-qikvrt-effect-management-00.html",
+   "size_bytes": 93715,
+   "sha256": "defdb345f9782bcdf1428c1139da5b94135d78f7b8f51350195aec947c4fda85"
+  }
+ },
+ "not_done": [
+  "idnits check",
+  "submission to the IETF Datatracker",
+  "review by anybody but the preparer"
+ ]
+}
