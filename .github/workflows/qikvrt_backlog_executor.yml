@@ -5,6 +5,9 @@ name: QIK-VRT backlog executor
 # It needs no host of the Owner. Events start it, no clock (Owner, 28.12.2026): a push to main, a merge
 # by the merge executor (it dispatches), a release, a message of the peer on issue #765, its own successor.
 # An event only opens the question whether a premise has changed; claim answers it by reading.
+# Added with pull request 1020, for the Owner's approval: a merge made with the repository's token whose
+# dispatch did not happen (its run ended before) gets it from the merge executor's next run, once per main.
+# So does a main that replaced the one that run had read while it worked. The same main is not woken twice.
 # Handlers run read-only inside the published OCI image; only claim and release
 # may write, and only the fenced ref refs/qikvrt/megast-executor/control and beside it
 # the copy for reading surfaces, refs/qikvrt/megast-executor/projection. One exception, decided by the
@@ -23,7 +26,9 @@ on:
   release:
     types: [published, edited]
   # The peer reports on issue #765. Its message only wakes: whether it answers a question or an observed
-  # condition has changed is judged by the handlers and probes, never by the text.
+  # condition has changed is judged by the handlers and probes, never by the text. A Claude session is
+  # a channel for messages and evidence (Owner 28.12.2026, 17:49): it wakes with an answer written through
+  # the GitHub App `claude` (id 1236702) under the Owner's account, which GitHub itself records.
   issue_comment:
     types: [created, edited]
   push:
@@ -35,14 +40,14 @@ permissions:
 # One owner after the other: an event that comes while one works is judged after it. A comment that
 # wakes nobody must not displace a waiting run (observed 24.12.: run 51534075638 was cancelled).
 concurrency:
-  group: qikvrt-backlog-executor-${{ github.repository }}${{ (github.event_name == 'issue_comment' && !(github.event.issue.number == 765 && github.event.comment.user.id == 371222110)) && format('-noop-{0}', github.run_id) || '' }}
+  group: qikvrt-backlog-executor-${{ github.repository }}${{ (github.event_name == 'issue_comment' && !(github.event.issue.number == 765 && (github.event.comment.user.id == 371222110 || (github.event.comment.user.id == 294949349 && github.event.comment.performed_via_github_app.id == 1236702 && contains(github.event.comment.body, 'qikvrt_capability_reply_v1'))))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   claim:
     if: >-
       github.event_name != 'issue_comment'
-      || (github.event.issue.number == 765 && github.event.comment.user.id == 371222110)
+      || (github.event.issue.number == 765 && (github.event.comment.user.id == 371222110 || (github.event.comment.user.id == 294949349 && github.event.comment.performed_via_github_app.id == 1236702 && contains(github.event.comment.body, 'qikvrt_capability_reply_v1'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # an event outwaits an exhausted hourly quota
     permissions:

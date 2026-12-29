@@ -1,0 +1,34 @@
+{
+  "schema": "qikvrt_source_evidence_bindings_v1",
+  "sources": [
+    {
+      "id": "SRC-ietf-archive-eap-03",
+      "locator": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "access": "Fetched 2026-12-28 with .xml and .html; SHA-256 in EVIDENCE_READBACK.json"
+    },
+    {
+      "id": "SRC-ietf-datatracker-eap",
+      "locator": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/",
+      "access": "Read 2026-12-28: revision 03, active, Experimental, expires 2027-02-03"
+    },
+    {
+      "id": "SRC-emp-candidate-20261110",
+      "locator": "https://github.com/ingolf-lohmann/qik-vrt/pull/730",
+      "access": "Head 87d7420ef72ccccde5f2f8156723a540a111ce1a, files docs/protocols/draft-lohmann-qikvrt-effect-management-00.xml and EMP_INTERNET_DRAFT_CANDIDATE.md, read 2026-12-28"
+    },
+    {
+      "id": "SRC-repository-state",
+      "locator": "https://github.com/ingolf-lohmann/qik-vrt/tree/1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+      "access": "Checked out and run 2026-12-28"
+    },
+    {
+      "id": "SRC-owner-instruction-20261228",
+      "locator": "Instruction of Ingolf Lohmann in the Claude app, 2026-12-28 13:37 CET",
+      "access": "To persist the specification of EAP and EMP in the repository in the form begun at the IETF and to publish it on Zenodo with documentation and links to working software"
+    }
+  ],
+  "not_retrieved": [
+    "A second implementation: none is known",
+    "Review by the IETF community of the EMP text: none has taken place"
+  ]
+}

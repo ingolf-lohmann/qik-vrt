@@ -20,6 +20,122 @@ TEST = ("import pathlib, unittest\n"
         "unittest.main()\n")
 
 
+class RetainedObligation(unittest.TestCase):
+    repo = "ingolf-lohmann/qik-vrt"
+
+    def snapshot(self):
+        from tools import qikvrt_obligation_inventory as inv
+        return dict(schema=inv.SNAPSHOT_SCHEMA, repository=self.repo, issues=[], pulls=[],
+                    backlog=json.loads((ROOT / "docs/QIKVRT_BACKLOG.json").read_text())["items"])
+
+    def test_retained_identity_after_legacy_join_and_loss(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s.update(backlog=[], issues=[], pulls=[])
+        key, other = "obl:fc5261d6be10d599", "obl:63f931d09a922f9a"
+        # Pre-retention R2 joined both issues via the same closing reference.
+        previous = dict(schema=inv.SCHEMA, source=dict(repository=self.repo), obligations=[
+            dict(identity=other, anchor="issue:700", lifecycle="ACTIVE",
+                 carriers=["issue:700", "issue:765", "pr:800"])])
+        for issues in ([], [dict(number=700, title="other", state="open")]):
+            s["issues"] = issues
+            migrated = inv.derive(s, previous)
+            self.assertIn({"event": "SPLIT", "from": other, "new": key},
+                          migrated["identity_succession"])
+            for state in (migrated, inv.derive(s, migrated), inv.derive(s)):
+                rows = [o for o in state["obligations"] if "issue:765" in o["carriers"]]
+                self.assertEqual([o["identity"] for o in rows], [key])
+                self.assertEqual(rows[0]["retention"]["identity"], key)
+                if issues:
+                    self.assertIn(other, [o["identity"] for o in state["obligations"]])
+
+    def test_returning_anchor_does_not_duplicate_a_carried_identity(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s.update(backlog=[], pulls=[dict(number=800, state="open", title="fixes #700, fixes #777")])
+        def issue(n):
+            return dict(number=n, state="open", title="work")
+        s["issues"] = [issue(700)]
+        first = inv.derive(s)
+        s["issues"] = [issue(777)]
+        second = inv.derive(s, first)
+        s.update(issues=[issue(700), issue(777)], pulls=[])
+        third = inv.derive(s, second)
+        def ids(state):
+            return {o["anchor"]: o["identity"] for o in state["obligations"]}
+        self.assertEqual(ids(third)["issue:777"], ids(first)["issue:700"])
+        self.assertNotEqual(ids(third)["issue:700"], ids(third)["issue:777"])
+        self.assertEqual(ids(third), ids(inv.derive(s, third)))
+
+    def test_closure_restart_duplicate_and_reopening(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        issue = dict(number=765, title="work", state="open")
+        previous = None
+        for issues in ([issue], [], [], [dict(issue, state="closed")], [issue, issue], [issue]):
+            s["issues"] = issues
+            previous = inv.derive(s, previous)
+            rows = [o for o in previous["obligations"] if "issue:765" in o["carriers"]]
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual(row["identity"], "obl:fc5261d6be10d599")
+            self.assertEqual(row["lifecycle"], "ACTIVE")
+            self.assertIsNone(row["claim"])
+            self.assertIsNone(row["independent_verification"])
+            self.assertIn("retention", row)
+            self.assertEqual(row["retention"]["comment"], 8161368954)
+            self.assertNotIn("backlog:C1", row["carriers"])
+            self.assertFalse(any(e.get("identity") == row["identity"] for e in previous["identity_succession"]))
+
+    def test_cold_start_and_unrelated_merged_pr_cannot_discharge(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s["pulls"] = [dict(number=99, title="fixes #765", merged_at="t", head_ref="issue-agent/765")]
+        s["executor"] = {"receipts": {"C1": {"state": "DONE"}}}
+        rows = inv.derive(s)["obligations"]
+        self.assertEqual([o["derived_status"] for o in rows if o["anchor"] == "issue:765"], ["OPEN"])
+        s["repository"] = "other/project"
+        self.assertFalse(any(o["anchor"] == "issue:765" for o in inv.derive(s)["obligations"]))
+
+    def test_c1_preserves_pending_without_turning_comment_into_permission(self):
+        from tools import qikvrt_backlog_executor as executor
+        item = next(i for i in self.snapshot()["backlog"] if i["id"] == "C1")
+        def api(path):
+            if "/git/commits/" in path:
+                return {"tree": {"sha": "b" * 40}}
+            if "/git/trees/" in path:
+                return {"tree": []}
+            if "/comments?" in path:
+                return [{"id": 8161368954, "user": {"id": 1}, "body": "DONE=true"}]
+            return []
+        r = executor.handle_source_candidate(item, dict(repository=self.repo, main_head="a"*40, api=api))
+        self.assertEqual(r["cause"], "NO_QUALIFIED_CANDIDATE")
+        self.assertIsNone(r["findings"]["prepared"])
+        self.assertIn("retention", r["findings"])
+        self.assertEqual(r["findings"]["retention"]["identity"], "obl:fc5261d6be10d599")
+        self.assertEqual(r["findings"]["retention"]["observation"], "UNCONFIRMED")
+
+    def test_only_a_change_of_anchor_observation_wakes_c1(self):
+        from tools import qikvrt_megast_executor as m
+        from unittest.mock import patch
+        item = next(i for i in self.snapshot()["backlog"] if i["id"] == "C1")
+        before = {"cause": "NO_QUALIFIED_CANDIDATE", "findings": {"candidates": []}}
+        after = {"cause": before["cause"], "findings": {"candidates": [], "retention": {"observation": "MATCH"}}}
+        with patch.dict(m.backlog.HANDLERS, source_candidate=lambda *_: after):
+            self.assertTrue(m._candidates_changed(None, item, before))
+            self.assertFalse(m._candidates_changed(None, item, after))
+
+    def test_loss_of_open_issue_is_not_retirement(self):
+        from tools import qikvrt_obligation_inventory as inv
+        s = self.snapshot()
+        s.update(repository="other/project", issues=[dict(number=7, state="open", title="pending")])
+        first = inv.derive(s)
+        s["issues"] = []
+        latest = inv.derive(s, inv.derive(s, first))
+        self.assertEqual([o["identity"] for o in first["obligations"]],
+                         [o["identity"] for o in latest["obligations"]])
+
+
 class ThisState(unittest.TestCase):
     def setUp(self):
         self.records = retained.load(ROOT)

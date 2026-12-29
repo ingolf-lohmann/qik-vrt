@@ -4,6 +4,7 @@
 """Progress (Owner, 28.12.2026, 11:50): an obligation runs again because its premise changed, never because
 time passed. No event may be lost for that, and an attempt that observed nothing is not "unchanged"."""
 import datetime as dt
+import re
 import unittest
 from unittest.mock import patch
 
@@ -63,13 +64,16 @@ class EventDriven(unittest.TestCase):
         self.run_out()                                                              # and what depends on it follows by itself
         self.assertEqual(self.started[2:], [["A"], ["C"]])
 
-    def test_another_mechanism_or_another_item_is_another_premise(self):
+    def test_another_item_is_another_premise_and_an_edited_kernel_is_none_for_what_the_claim_can_read(self):
         self.outside()
         self.items = [item("A", "look")]
         self.run_out()
-        with patch.object(M, "MECHANISM", "f" * 64):
+        with patch.object(M, "MECHANISM", "f" * 64):                                # the kernel was edited, the outside not
             self.run_out()
-            self.run_out()                                                          # once, not at every event
+            self.assertEqual(len(self.started), 1)                                  # 28.12.2026: V1 ran once per merge
+            with patch.object(M, "MACHINE_BOUND", frozenset({"look"})):             # what only the machine can run
+                self.run_out()
+                self.run_out()                                                      # once, not at every event
         self.assertEqual(len(self.started), 2)
         self.items = [item("A", "look", title="other")]
         self.run_out()
@@ -130,6 +134,9 @@ class NoClock(unittest.TestCase):
         self.assertEqual(sorted(starts), ["qikvrt_auto_merge.yml", "qikvrt_backlog_executor.yml"])
         merge = (WORKFLOWS / "qikvrt_auto_merge.yml").read_text()
         self.assertRegex(merge, r"(?s)if: [^\n]*merged[^\n]*\n(?:(?!- name).)*qikvrt_backlog_executor.yml/dispatches")
+        # No tool starts it past this reading: the merge executor's tool sends one kind of request only, to its gate.
+        tool = (WORKFLOWS.parents[1] / "tools/qikvrt_auto_merge.py").read_text()
+        self.assertEqual((tool.count("/dispatches"), tool.count("qikvrt_required_review_gate.yml/dispatches")), (1, 1))
 
 
 if __name__ == "__main__":

@@ -183,7 +183,7 @@ class Api:
 
     def __init__(self, repo, comments=(), refs=None, pulls=None, main=None):
         self.repo, self.comments, self.refs, self.pulls = repo, list(comments), dict(refs or {}), list(pulls or [])
-        self.main, self.calls, self.fail = main, [], set()
+        self.main, self.calls, self.fail, self.pull_commits = main, [], set(), {}
 
     def __call__(self, path):       # the handlers' reader
         return self.call("GET", path.removeprefix(f"repos/{REPO}/"))
@@ -202,7 +202,15 @@ class Api:
                     raise RuntimeError("REST GET: 404")
                 return {"object": {"sha": self.refs[name]}}
             if path.startswith("git/commits/"):
-                return {"tree": {"sha": git(self.repo.root, "rev-parse", path.split("/")[-1] + "^{tree}").decode().strip()}}
+                return {"tree": {"sha": git(self.repo.root, "rev-parse", path.split("/")[-1] + "^{tree}").decode().strip()},
+                        "parents": [{"sha": p} for p in git(self.repo.root, "rev-list", "--parents", "-n", "1", path.split("/")[-1]).decode().split()[1:]]}
+            if path.startswith("compare/"):
+                old, new = path[len("compare/"):].split("...")
+                within = subprocess.run(["git", "-C", str(self.repo.root), "merge-base", "--is-ancestor", old, new]).returncode == 0
+                return {"status": "identical" if old == new else "ahead" if within else "diverged"}
+            if path.startswith("pulls/") and path.split("?")[0].endswith("/commits"):
+                return [{"sha": c, "commit": {"tree": {"sha": git(self.repo.root, "rev-parse", c + "^{tree}").decode().strip()}}}
+                        for c in self.pull_commits[int(path.split("/")[1])]]
             if path.startswith("git/trees/"):
                 return {"truncated": False, "tree": [{"path": p, "mode": m, "sha": s, "type": "blob"}
                                                       for p, (m, s) in self.repo.tree(path.split("/")[-1].split("?")[0]).items()]}
@@ -301,6 +309,92 @@ class Recognition(unittest.TestCase):
         self.assertEqual(with_entry.replace(b"    " + json.dumps(entry, ensure_ascii=False).encode() + b",\n", b""), BACKLOG)
         with self.assertRaises(C.Refused):
             C.with_readback(with_entry, entry)
+
+
+class Arrival(unittest.TestCase):
+    """29 December 2026, #1043: main had changed a file of the candidate before the candidate was merged. Main then
+    never holds the candidate's blob of that file, and the read-back by blobs alone can never be fulfilled."""
+
+    def setUp(self):
+        self.repo = repo = Repository(self)
+        long = b"".join(b"line %d\n" % i for i in range(30))
+        repo.write({"tools/long.py": long})
+        self.commit("a longer file")
+        self.trunk = git(repo.root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
+        self.branch = C.BRANCH_PREFIX + C.key(8, "p" * 64)
+        git(repo.root, "checkout", "-q", "-b", self.branch)
+        repo.write({"tools/long.py": long.replace(b"line 2\n", b"line two\n"), "tests/test_new.py": b"import unittest\n"})
+        self.candidate = self.commit("candidate")
+        files = {p: repo.tree()[p][1] for p in ("tools/long.py", "tests/test_new.py")}
+        self.entry = C.readback_item(8, "p" * 64, [{"path": p, "after": blob} for p, blob in files.items()])
+        git(repo.root, "checkout", "-q", self.trunk)
+        repo.write({"tools/long.py": long.replace(b"line 25\n", b"line twenty-five\n")})
+        self.before = self.commit("somebody else changes the same file")
+        git(repo.root, "checkout", "-q", self.branch)
+        git(repo.root, "merge", "-q", "--no-edit", self.trunk)        # brought back onto main, as the repository does
+        self.tip = repo.head()
+        git(repo.root, "checkout", "-q", self.trunk)
+        self.pull = {"number": 1100, "state": "open", "merged_at": None, "merge_commit_sha": None, "head": {"ref": self.branch, "sha": self.tip}}
+
+    def commit(self, message):
+        git(self.repo.root, "add", "-A")
+        git(self.repo.root, "commit", "-q", "-m", message)
+        return self.repo.head()
+
+    def merged(self):
+        git(self.repo.root, "merge", "-q", "--no-ff", "--no-edit", self.branch)
+        self.pull.update(state="closed", merged_at="2026-12-29T06:46:06Z", merge_commit_sha=self.repo.head())
+        return self.repo.head()
+
+    def read(self, **changes):
+        api = Api(self.repo, pulls=[{**self.pull, **changes}])
+        api.pull_commits[1100] = [self.candidate, self.tip]
+        return B.handle_source_candidate_readback(self.entry, {"repository": REPO, "api": api}), api
+
+    def test_before_its_merge_the_candidate_has_not_arrived(self):
+        result, _ = self.read()
+        self.assertEqual((result["state"], result["cause"]), ("ATTEMPTED", "CANDIDATE_NOT_ON_MAIN"))
+
+    def test_merged_after_somebody_else_changed_its_file_it_has_arrived(self):
+        merge = self.merged()
+        self.assertNotEqual(self.repo.tree()["tools/long.py"][1], self.entry["runner_args"]["files"]["tools/long.py"])
+        result, api = self.read()
+        self.assertEqual((result["state"], result["cause"]), ("DONE", "CANDIDATE_MERGED_INTO_MAIN"))
+        self.assertEqual(result["findings"]["arrived"], {"pull_request": 1100, "merge_commit": merge, "candidate_commit": self.candidate})
+        self.assertTrue(B.reobserve(self.entry, result, {"repository": REPO, "api": api})["same"])
+        self.assertFalse(B.reobserve(self.entry, {**result, "findings": {**result["findings"], "arrived": {"pull_request": 7}}},
+                                     {"repository": REPO, "api": api})["same"])
+        self.assertTrue(all(method == "GET" for method, _ in api.calls))
+
+    def test_what_follows_does_not_undo_the_arrival(self):
+        self.merged()
+        self.repo.write({"tests/test_new.py": b"import unittest\nimport json\n"})
+        self.commit("a later change of the other file")
+        result, _ = self.read()
+        self.assertEqual((result["state"], result["cause"]), ("DONE", "CANDIDATE_MERGED_INTO_MAIN"))
+
+    def test_main_still_holding_the_blobs_remains_the_first_proof(self):
+        git(self.repo.root, "reset", "-q", "--hard", self.candidate)
+        result, api = self.read()
+        self.assertEqual((result["state"], result["cause"]), ("DONE", "CANDIDATE_INTEGRATED_ON_MAIN"))
+        self.assertNotIn("arrived", result["findings"])
+        self.assertFalse([path for _, path in api.calls if path.startswith("pulls")])
+
+    def test_only_its_own_merged_pull_request_on_main_counts(self):
+        merge = self.merged()
+        for changes in ({"merged_at": None},                                       # closed without a merge
+                        {"head": {"ref": self.branch, "sha": self.candidate}},     # a head that is no parent of the merge: a squash
+                        {"head": {"ref": "somebody/else", "sha": self.tip}},       # not the candidate's own branch
+                        {"merge_commit_sha": None}):
+            result, _ = self.read(**changes)
+            self.assertEqual((result["state"], result["cause"]), ("ATTEMPTED", "CANDIDATE_NOT_ON_MAIN"), changes)
+        api = Api(self.repo, pulls=[self.pull], main=self.before)                  # a merge commit that main does not contain
+        api.pull_commits[1100] = [self.candidate, self.tip]
+        self.assertEqual(B.handle_source_candidate_readback(self.entry, {"repository": REPO, "api": api})["cause"], "CANDIDATE_NOT_ON_MAIN")
+        api = Api(self.repo, pulls=[self.pull])
+        api.pull_commits[1100] = [self.tip]                                         # no commit that holds exactly the candidate's blobs
+        self.assertEqual(B.handle_source_candidate_readback(self.entry, {"repository": REPO, "api": api})["cause"], "CANDIDATE_NOT_ON_MAIN")
+        self.assertEqual(merge, self.repo.head())
 
 
 class Control:
