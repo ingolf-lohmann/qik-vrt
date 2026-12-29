@@ -1000,7 +1000,8 @@ class HolderChannelRecovery(unittest.TestCase):
         registry = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
         holders = [h for b in registry["bindings"] for h in b["holders"] if h["node"] == "codex"]
         self.assertTrue(holders)
-        self.assertTrue(all(h.get("comment_channel") == self.CHANNEL for h in holders))
+        # questions keep the channel their digests were bound to; an order names the app's number as well
+        self.assertTrue(all(h.get("comment_channel") in (self.CHANNEL, {**self.CHANNEL, "app_id": 1144995}) for h in holders))
         self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
 
 
@@ -1191,13 +1192,17 @@ class PeerAnswerWake(unittest.TestCase):
         channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
                     json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
                     for h in b["holders"] if h.get("comment_channel")}
-        self.assertEqual(len(channels), 2)      # every channel needs its own condition in the workflow
+        accounts: dict[int, list[dict]] = {}
         for channel in map(json.loads, sorted(channels)):
             self.assertEqual(channel["issue"], 765)
-            condition = f"github.event.comment.user.id == {channel['user_id']}"
-            if "app_id" in channel:     # a session of the Owner's account is told apart by the app GitHub records
-                condition += f" && github.event.comment.performed_via_github_app.id == {channel['app_id']}"
-            self.assertEqual(wf.count(condition), 2, channel)   # the job, and the queue that others must not occupy
+            accounts.setdefault(channel["user_id"], []).append(channel)
+        self.assertEqual(len(accounts), 2)      # every account needs its own condition in the workflow
+        for user_id, declared in accounts.items():
+            condition = f"github.event.comment.user.id == {user_id}"
+            if all("app_id" in c for c in declared):   # a session of the Owner's account is told apart by the app GitHub records
+                self.assertEqual(len({c["app_id"] for c in declared}), 1)
+                condition += f" && github.event.comment.performed_via_github_app.id == {declared[0]['app_id']}"
+            self.assertEqual(wf.count(condition), 2, declared)   # the job, and the queue that others must not occupy
         self.assertEqual(wf.count("(github.event.issue.number == 765 && ("), 2)
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
@@ -1222,7 +1227,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["CL1", "R3.C", "S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
