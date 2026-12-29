@@ -82,6 +82,27 @@ Nicht gezeigt: Die antwortende Sitzung lief, weil der Owner um 03:34 geschrieben
 
 **Was damit nicht erreicht ist:** Eine Claude-Sitzung läuft nur, wenn jemand schreibt. Der Executor wartet auf die Antwort, er kann sie nicht hervorrufen. G7 für Claude, G5 und `R3.4` bleiben offen.
 
+## Weiterer Abnahmefall: Zenodo (Claude-Sitzung, 29.12.2026)
+
+**Einordnung (Ingolf Lohmann, 29.12.2026, OWNER_ASSERTED):** `CD1` ist eine verbindliche Infrastrukturverpflichtung höchsten Rangs und eine dauerhaft zu erhaltende Eigenschaft, keine einmalige Zugangsaufgabe. Übertragen wird die Fähigkeit, nie das Authentifizierungsgeheimnis. Abnahmefälle sind der Modellzugang des Claude-Knotens, der IONOS-Originalzugang und die GitHub-Autorisierung. Zenodo kommt hier als gemessener Fall dazu (Verpflichtung `ZP1`).
+
+| Gate | Zenodo |
+| --- | --- |
+| G1 Zugang gefunden | ein Secret liegt im Environment `zenodo-production` (vom Owner gezeigt); alle acht früheren Veröffentlichungen liefen aus `Goldkelch/qik-vrt` |
+| G2 nutzbar | nein: Zenodo antwortet auf das Lesen der eigenen Depositionen mit HTTP 403 (Lauf 52450807932) |
+| G3 Anmeldung über die vorgesehene Schnittstelle | nein |
+| G4 Operation selbst ausgeführt | nein: kein Record |
+| G5 Erneuerung ohne Eingriff | nein |
+| G6 Wirkung unabhängig geprüft | nein |
+| G7 Fortsetzung ohne Anstoß | nein |
+
+Vorhandene Bausteine, mit denen der Fall zu schließen ist:
+
+- Der Router liest den Zugang, bevor der Publisher eine Freigabe verbraucht (#1044). Anlass: Lauf 52433655059 verbrauchte eine Freigabe und scheiterte danach.
+- `src/qikvrt_delegated_grant.py` (#1045): Der Owner stimmt einmal bei Zenodo zu, der Token geht vom Anbieter in den geschützten Speicher des Hosts, keine Kognition fasst ihn an. Gegen Attrappen getestet, nicht live belegt; Rückruf im Terminal und Publisher auf dem Host fehlen.
+
+Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Knoten, der den Zugang hält.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten.
