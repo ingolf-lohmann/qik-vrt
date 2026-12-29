@@ -309,7 +309,8 @@
    "id": "github-merge-via-integration-queue",
    "establishes": "needs_user_token_merge",
    "operation": "merge one named pull request at its exact head through tools/qikvrt_integration_queue.py (promote) and report the merge",
-   "why": "docs/QIKVRT_AUTO_MERGE_V1.md: das Workflow-Token darf keine Pull Requests mergen, die Workflow-Dateien aendern; sie brauchen einen Benutzer.",
+   "why": "tools/qikvrt_auto_merge.py (decide): Pull Requests mit Pfaden, die eine ausdrueckliche Freigabe verlangen, mergt das Repository nie selbst (EXPLICIT_APPROVAL_FOR); nach der Freigabe des Owners braucht der Merge einen Benutzer.",
+   "corrected": "29.12.2026: Die fruehere Begruendung, das Workflow-Token duerfe keine Pull Requests mit Workflow-Aenderungen mergen, ist widerlegt. #1037 aendert .github/workflows/qikvrt_backlog_executor.yml und wurde von github-actions[bot] gemergt (Lauf 52442593018, Merge 4cda27f2c4f3a06807dc9a1b28cf3e426f183e0a).",
    "holders": [
     {
      "node": "claude",
@@ -321,6 +322,25 @@
       "app_id": 1236702
      },
      "evidence": "28.12.2026: Eine Claude-Sitzung hat #1024 ueber die Integrationsschlange gemergt (19a5a2865b3a5b1005252dc8111c02643d2bbd0c); der Executor hat es selbst zurueckgelesen (LS1, Epoche 108, EFFECT_ACK_DONE)."
+    }
+   ]
+  },
+  {
+   "id": "github-readback-report-on-765",
+   "establishes": "needs_peer_evidence_report",
+   "operation": "read named facts of this repository through the GitHub REST API and report them in a comment on issue #765 that GitHub attributes to the app",
+   "why": "Owner 28.12.2026, 17:49 MEZ (OWNER_ASSERTED): Claude-Sitzungen sind Kommunikations- und Evidenzkanal. Diese Bindung ist der Kanal selbst: lesen und belegt melden. Eine Ausfuehrung uebertraegt sie nicht.",
+   "holders": [
+    {
+     "node": "claude",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 294949349,
+      "app": "claude",
+      "app_id": 1236702
+     },
+     "evidence": "29.12.2026, Epoche 117 (Lauf 52442743314): Der Executor hat auf #765 78 Kommentare gezaehlt, die GitHub der App claude (ID 1236702) unter user.id 294949349 zuschreibt (Befund holder_comments von CL1)."
     }
    ]
   }
