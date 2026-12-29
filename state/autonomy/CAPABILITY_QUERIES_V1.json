@@ -574,6 +574,69 @@
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
+   "id": "G5.1",
+   "binding": "github-readback-report-on-765",
+   "peer": "claude",
+   "operation": "after not_before, in a session that was started without a message of the Principal, make one successful GET repos/ingolf-lohmann/qik-vrt with the access the session already has and report the value of the response header github-authentication-token-expiration as token_expires_at, in the form YYYY-MM-DDTHH:MM:SSZ; first read issue #765 and answer nothing if a bound answer to this request_id already exists; at most one comment, recognisable as written by Claude under delegated authorization and not by the Principal; the credential itself is neither read, printed nor passed on; nothing else is to be changed, approved, merged or started",
+   "result_fields": [
+    "observed_at",
+    "http_status",
+    "previous_expiry",
+    "token_expires_at",
+    "activation",
+    "principal_message",
+    "credential_value_read",
+    "performed_by"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "G5.1",
+    "request_id": "G5.1-20261229-01",
+    "nonce": "f3c4bd104a8aae287a90e537f1937076"
+   },
+   "expected_result": {
+    "http_status": 200,
+    "previous_expiry": "2026-12-29T16:52:26Z",
+    "activation": "scheduled_task",
+    "principal_message": false,
+    "credential_value_read": false,
+    "performed_by": "claude_under_delegated_authorization"
+   },
+   "not_before": "2026-12-29T16:52:26Z",
+   "later_than": {
+    "observed_at": "2026-12-29T16:52:26Z",
+    "token_expires_at": "2026-12-29T16:52:26Z"
+   },
+   "query_sha256": "c6796d0d9a1b2d343bb7d5d95d60d408695c9130382e2cd17f3d3ec064191430"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
    "id": "R3.C",
    "binding": "onedrive-recovery-archive",
    "peer": "codex",
