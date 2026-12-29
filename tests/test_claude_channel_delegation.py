@@ -173,12 +173,12 @@ class Repository(unittest.TestCase):
                          (True, "COMMUNICATION_AND_EVIDENCE_CHANNEL", "VERIFIED_EXECUTION_CARRIER", []))
         self.assertEqual(node["comment_channel"], {"issue": 765, "user_id": 294949349, "app": "claude", "app_id": 1236702})
         held = [b["id"] for b in self.registry["bindings"] for h in b["holders"] if h["node"] == "claude"]
-        self.assertEqual(held, ["github-merge-via-integration-queue", "github-readback-report-on-765"])
+        self.assertEqual(held, ["github-merge-via-integration-queue", "github-readback-report-on-765", "independent-review-report-on-765"])
         self.assertFalse([b for b in held if "ionos" in b or "linux" in b])
         self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
 
     def test_every_order_is_published_as_awaited_and_refused_by_nothing(self):
-        self.assertEqual([i["id"] for i in self.orders], ["CL1"])
+        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2"])
         published = {r["id"]: r for r in B.operation_requests(self.items)}
         for it in self.orders:
             a = it["runner_args"]
@@ -212,10 +212,30 @@ class Repository(unittest.TestCase):
         for it in self.orders:
             readers = [i for i in self.items if it["id"] in i.get("blocked_by", [])]
             self.assertTrue(readers, it["id"])
-            for reader in readers:
-                if reader.get("runner_handler"):
-                    self.assertNotEqual(reader["runner_handler"], "peer_binding_readback", reader["id"])
-            self.assertTrue(any(r.get("runner_handler") == "independent_github_readback" for r in readers))
+            for reader in readers:              # whoever reads an answer is never answered by the peer that gave it
+                if reader.get("runner_handler") == "peer_binding_readback":
+                    self.assertNotEqual(reader["runner_args"]["peer"], it["runner_args"]["peer"], reader["id"])
+            if it["runner_args"].get("evidence") == B.EVIDENCE_HEAD_TREE:   # an effect on main is read back by another handler
+                self.assertTrue(any(r.get("runner_handler") == "independent_github_readback" for r in readers), it["id"])
+
+    def test_the_gate_correction_keeps_authorship_review_and_approval_apart(self):
+        # Owner 29.12.2026: the exception of #1053 and #1030 must not become the regular procedure. Codex writes the
+        # correction, a Claude session reviews it, the Owner approves; no step is answered by the peer of the step before.
+        chain = [next(i for i in self.items if i["id"] == n) for n in ("GATE1", "GATE2", "GATE3")]
+        self.assertEqual([i.get("blocked_by") for i in chain], [[], ["GATE1"], ["GATE2"]])
+        self.assertEqual([(i.get("runner_args") or {}).get("peer") for i in chain], ["codex", "claude", None])
+        self.assertEqual(chain[2]["capability"], "in_session")              # the approval is the Owner's; a session records it
+        for order in chain[:2]:
+            self.assertIn("nothing is to be merged", order["runner_args"]["operation"])
+            self.assertIsNone(B._order_refused(order["runner_args"], {"registry": self.registry}))
+        self.assertIn("no approval under the Owner's identity", chain[1]["runner_args"]["operation"])
+        self.assertNotIn("claude", [h["node"] for b in self.registry["bindings"] if b["id"] == chain[0]["runner_args"]["binding"] for h in b["holders"]])
+        before = [i["id"] for i in M.ready_items(self.items, {}, NOW, limit=None)]
+        self.assertIn("GATE1", before)
+        self.assertNotIn("GATE2", before)
+        done = {"GATE1": {"schema": B.RECEIPT_SCHEMA, "item_id": "GATE1", "item_digest": B.item_digest(chain[0]), "state": "DONE",
+                          "cause": "PEER_REPORTED_RESULT", "attempts": 1, "observed_at": M.iso(NOW), "findings": {}}}
+        self.assertIn("GATE2", [i["id"] for i in M.ready_items(self.items, done, NOW, limit=None)])
 
     def test_continuation_the_bound_answer_alone_makes_the_readback_executable(self):
         cl1 = next(i for i in self.items if i["id"] == "CL1")

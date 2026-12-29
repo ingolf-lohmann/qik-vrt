@@ -373,6 +373,74 @@
      "evidence": "29.12.2026: not asked about Zenodo before. src/qikvrt_delegated_grant.py (#1045) lets the Owner consent once at Zenodo on this host; the token then lies in the host's secret store. Not observed live."
     }
    ]
+  },
+  {
+   "id": "github-pull-request-as-raumzeitterminal",
+   "establishes": "needs_peer_pull_request",
+   "operation": "write a change on a branch of this repository and open its pull request under the account RaumzeitTerminal; nothing is merged by the author",
+   "why": "Owner 29.12.2026 (OWNER_ASSERTED): Die Korrektur des Review-Tors schreibt Codex, damit die Pruefung bei einer anderen Kognition liegt und die Freigabe des Owners ohne Ausnahme eingetragen werden kann.",
+   "holders": [
+    {
+     "node": "codex",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector",
+      "app_id": 1144995
+     },
+     "evidence": "#1052: am 29.12.2026 um 11:11Z von RaumzeitTerminal (ID 371222110) aus dem Zweig codex/watchdog-owner-snapshot-1051 eroeffnet, von einer Claude-Sitzung geprueft, vom Owner freigegeben, gemergt als 289c683bb60a179a4cbb944e1dfd48636ad5b792. Schreibrecht des Kontos gemessen (GET collaborators/RaumzeitTerminal/permission: write)."
+    }
+   ]
+  },
+  {
+   "id": "independent-review-report-on-765",
+   "establishes": "needs_peer_independent_review",
+   "operation": "review a named pull request at an exact head independently and report findings and the technical decision in a comment on the pull request and on issue #765; no approval under the Owner's identity, no merge",
+   "why": "Owner 28.12.2026: Prueferunabhaengigkeit ist obligatorisch (policy/QIKVRT_REVIEWER_INDEPENDENCE_PRINCIPLE_V1.json). Eine Claude-Sitzung prueft, was eine andere Kognition geschrieben hat. Ihre Pruefung ist Meldung und Beleg, keine Freigabe.",
+   "holders": [
+    {
+     "node": "claude",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 294949349,
+      "app": "claude",
+      "app_id": 1236702
+     },
+     "evidence": "Auftrag REVIEW-1052-998c7c92 (Kommentar 8184080081 auf #765): Befund als Kommentar 8184634619 auf #1052, Antwort als Kommentar 8184642146 auf #765, beide am 29.12.2026 von GitHub der App claude (ID 1236702) unter user.id 294949349 zugeschrieben."
+    }
+   ]
+  },
+  {
+   "id": "claude-node-model-credential",
+   "establishes": "needs_model_credential",
+   "operation": "run the repository's Claude node (.github/workflows/claude.yml) with model access, so that it answers orders of the kernel without a session",
+   "why": "Owner 29.12.2026 (OWNER_ASSERTED): CN1 bleibt eine eigene Verpflichtung; der fehlende Claude-Knoten blockiert nur, was kausal von ihm abhaengt. Das Zugangsdatum gehoert zum Anthropic-Konto des Owners und geht an keine Kognition (CD1). Wiederverwendet werden die installierte Claude-GitHub-App (ID 1236702), der Workflow und der Name des Secrets; neu ist nur der Wert.",
+   "peers_enumerated_evidence": "Holders taken from the nodes of this register on 2026-12-29; no node was added.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "29.12.2026: In allen drei Laeufen von .github/workflows/claude.yml, die die Historie noch zeigt und die nicht uebersprungen wurden, waren anthropic_api_key und claude_code_oauth_token leer (52511660854 vom 29.12., 52381100475 vom 28.12., 51045579947 vom 22.12.); am 24.12. meldete obligation-think HOLD_MODEL_CREDENTIAL_ABSENT (Lauf 51642030280). Die Workflows lesen fuer den Modellzugang nur die Secrets ANTHROPIC_API_KEY und CLAUDE_CODE_OAUTH_TOKEN. Die Liste der Secrets ist aus einer Claude-Sitzung nicht lesbar (Proxy)."
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "29.12.2026: not asked about a model credential before. A Claude Code installation that is signed in on this host could issue the token there (claude setup-token) and store it as the repository's secret without the value passing through any cognition. Not observed."
+    }
+   ]
   }
  ]
 }
