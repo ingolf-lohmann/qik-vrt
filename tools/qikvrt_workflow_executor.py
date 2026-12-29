@@ -181,7 +181,7 @@ def validate_authority_policy(contract: Mapping[str, Any], policy: Mapping[str, 
     return repository
 
 
-def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str, Any], root: Path = ROOT) -> str:
+def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str, Any], root: Path = ROOT, *, owner_bytes: bytes | None = None) -> str:
     repository = authority_repository(contract, root)
     role = policy.get("mesh_authority")
     if (policy.get("schema") != "qikvrt_requested_review_and_issue_lifecycle_policy_v1"
@@ -206,7 +206,7 @@ def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str,
             from tools.qikvrt_required_review_gate import validate_review_acceptance_policy, ReviewGateInputError
         except ModuleNotFoundError:
             from qikvrt_required_review_gate import validate_review_acceptance_policy, ReviewGateInputError
-        validate_review_acceptance_policy(policy, root)
+        validate_review_acceptance_policy(policy, root, owner_bytes=owner_bytes)
     except ReviewGateInputError as exc:
         raise ExecutorBlock("AUTHORITY_ROLE_POLICY_PROTECTION_BOUNDARY_INVALID") from exc
     return repository
@@ -258,6 +258,7 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
                         "COMMIT" if "/git/commits/" in endpoint else
                         "ROLE_POLICY" if "/contents/" + ROLE_POLICY_PATH + "?" in endpoint else
                         "GOVERNANCE_POLICY" if "/contents/" + GOVERNANCE_POLICY_PATH + "?" in endpoint else
+                        "OWNER_RECORD" if "/contents/" + OWNER_RECORD + "?" in endpoint else
                         "CODEOWNERS")
             diagnostic: dict[str, Any] = {"resource": resource, "http_status": status_code,
                 "reason": "HTTP_DENIAL" if status_code else "CLI_FAILURE",
@@ -329,14 +330,17 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
     policy, blob_sha = document(ROLE_POLICY_PATH)
     validate_authority_policy(contract, policy, root)
     governance, governance_blob = document(GOVERNANCE_POLICY_PATH)
-    validate_governance_policy(contract, governance, root)
+    try:
+        from tools.qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
+    except ModuleNotFoundError:
+        from qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
+    # The checkout may be a PR changing delegation. Never mix it into Main.
+    owner_bytes, owner_blob = content(OWNER_RECORD)
+    validate_governance_policy(contract, governance, root, owner_bytes=owner_bytes)
     codeowners, codeowners_blob = content(".github/CODEOWNERS")
     try:
-        try:
-            from tools.qikvrt_required_review_gate import resolve_required_code_owner
-        except ModuleNotFoundError:
-            from qikvrt_required_review_gate import resolve_required_code_owner
-        owner = resolve_required_code_owner(repository, policy=governance, codeowners=codeowners.decode("utf-8"))
+        owner = resolve_required_code_owner(repository, policy=governance,
+                                            codeowners=codeowners.decode("utf-8"), owner_bytes=owner_bytes)
     except (ValueError, UnicodeError) as exc:
         raise ExecutorBlock("AUTHORITY_CODE_OWNER_POLICY_MISMATCH") from exc
     if head() != main_head:
@@ -346,7 +350,7 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
         "state": "AUTHORITY_MAIN_ROLE_POLICY_REOBSERVED",
         "repository": repository, "main_head": main_head, "main_tree": main_tree,
         "role_policy_path": ROLE_POLICY_PATH, "role_policy_blob_sha": blob_sha,
-        "governance_policy_blob_sha": governance_blob, "codeowners_blob_sha": codeowners_blob,
+        "owner_record_blob_sha": owner_blob, "governance_policy_blob_sha": governance_blob, "codeowners_blob_sha": codeowners_blob,
         "required_code_owner": owner, "native_activation_verified": False,
         "native_governance_verification": "SEPARATE_REQUIRED_GATE",
         "contract_sha256": _contract_sha256(root),
