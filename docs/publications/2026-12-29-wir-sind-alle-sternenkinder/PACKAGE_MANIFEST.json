@@ -1,0 +1,152 @@
+{
+  "_license": {
+    "classification": "machine_readable_package_manifest",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_package_manifest_v1",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "state": "CANDIDATE_PREPARED_NOT_PUBLISHED",
+  "zenodo": {
+    "published": false,
+    "doi": null,
+    "metadata_draft": "ZENODO_METADATA.json",
+    "open_steps": [
+      "MACHINE_PROOF_BUNDLE nach policy/zenodo-machine-proof-policy-v2.json",
+      "PREPUBLICATION_RETURN_RECEIPT",
+      "OWNER_ZENODO_AUTHORIZATION (einmalig, an Hashes und Main-Stand gebunden; erteilt nur der Owner)",
+      "publish-request.json (qikvrt_zenodo_publication_manifest_v2)",
+      "Zenodo-Zugang eines Trägers: am 29.12.2026 NOT_HELD laut state/autonomy/EXECUTION_CAPABILITIES_V1.json"
+    ]
+  },
+  "files": [
+    {
+      "name": "AUSSAGEN_EINORDNUNG.json",
+      "bytes": 5546,
+      "sha256": "6e73f4866675d851d49bce95ec5916a11d2d7895da882d95d49c6d335a19d806",
+      "role": "EINORDNUNG",
+      "zenodo_upload": true
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1549,
+      "sha256": "ed9b5d46a06a61c51fcb3b9da3f2c7ba6848ce1a3c62abdad8958cdddfc88b72",
+      "role": "RECHTE",
+      "zenodo_upload": true
+    },
+    {
+      "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "bytes": 2226758,
+      "sha256": "4bb3091a3762742cec8c1d82817dcd14f316f15828c753068b8921ca651a9141",
+      "role": "PRIMARY",
+      "zenodo_upload": true
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "bytes": 5410,
+      "sha256": "e1b475338a77c3e78cf782384b1ec532e42cbadd0f76c9b7335a6d1e8b7645f3",
+      "role": "METADATEN_ENTWURF",
+      "zenodo_upload": true
+    },
+    {
+      "name": "blue-marble.jpg",
+      "bytes": 236702,
+      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
+      "role": "FOTO",
+      "zenodo_upload": true
+    },
+    {
+      "name": "build/build_article.py",
+      "bytes": 60942,
+      "sha256": "7fd13f70f3d42c929069d9428a555e71f703b3cdf608d5e745a2537792283720",
+      "role": "WERKSTATT",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/build_hoerfassung.py",
+      "bytes": 14074,
+      "sha256": "9a9ac76c95883bac348e0f69fbe9f2cf200a8062a501339268f22caf5c9310d9",
+      "role": "WERKSTATT",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/package_selfcontained.py",
+      "bytes": 2888,
+      "sha256": "88645cbef5f416ff7dfe09434ce7a8dad1dc9c38f7a6d851012229a4b9b877fb",
+      "role": "WERKSTATT",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/sprechtext.txt",
+      "bytes": 33543,
+      "sha256": "0badbed57fad605194c2366c656e026c0cef57c28afec0d02146b4350180f43d",
+      "role": "WERKSTATT",
+      "zenodo_upload": false
+    },
+    {
+      "name": "crab.jpg",
+      "bytes": 396726,
+      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
+      "role": "FOTO",
+      "zenodo_upload": true
+    },
+    {
+      "name": "earthrise.jpg",
+      "bytes": 81253,
+      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
+      "role": "FOTO",
+      "zenodo_upload": true
+    },
+    {
+      "name": "hoerfassung.html",
+      "bytes": 489932,
+      "sha256": "9589a5cbc664133bc758c32001b13d33cfe2e4776a56be17d2e8a39ebeca0e8e",
+      "role": "HOERFASSUNG_HTML",
+      "zenodo_upload": true
+    },
+    {
+      "name": "hoerfassung.md",
+      "bytes": 33410,
+      "sha256": "55e8649cfbb7622172e3f92ddd60ad79622eb507117aaa0a379b9efdc59564ef",
+      "role": "HOERFASSUNG_TEXT",
+      "zenodo_upload": true
+    },
+    {
+      "name": "hoerfassung.mp3",
+      "bytes": 16169292,
+      "sha256": "32d6a98c165155569001945b53af17ddeda56870e401a8999f39c1265dcf375b",
+      "role": "HOERFASSUNG_TON",
+      "zenodo_upload": true
+    },
+    {
+      "name": "index.html",
+      "bytes": 714597,
+      "sha256": "8bfc4ca618f889b2412010200d42c9ccc41c9b87ab1d07411b9a0b3797b3ca80",
+      "role": "LESEFASSUNG_HTML",
+      "zenodo_upload": true
+    },
+    {
+      "name": "pale-blue-dot.jpg",
+      "bytes": 67974,
+      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
+      "role": "FOTO",
+      "zenodo_upload": true
+    },
+    {
+      "name": "pillars.jpg",
+      "bytes": 741552,
+      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
+      "role": "FOTO",
+      "zenodo_upload": true
+    },
+    {
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "role": "PRUEFSKRIPT",
+      "zenodo_upload": true
+    }
+  ]
+}

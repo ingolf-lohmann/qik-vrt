@@ -1,0 +1,106 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_classification",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_claim_classification_v1",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "note": "Einordnung der Aussagen des Essays nach den Schichten des Bootstrap-Korpus. Dies ist nicht die CLAIM_MATRIX des Zenodo-Veröffentlichungswegs; die entsteht mit dem Machine-Proof-Bundle.",
+  "claim_count": 13,
+  "claims": [
+    {
+      "claim_id": "SK-01",
+      "statement": "Das Universum ist rund 13,8 Milliarden Jahre alt, die Erde rund 4,54 Milliarden Jahre.",
+      "classification": "GEMESSEN_UND_BELEGT",
+      "sources": "Planck Collaboration 2020; Patterson 1956; Dalrymple 2001",
+      "boundary": "Zahlen aus dem Wissen der bearbeitenden Sitzung; die Arbeiten wurden für dieses Paket nicht geöffnet."
+    },
+    {
+      "claim_id": "SK-02",
+      "statement": "Wasserstoff und Helium entstanden kurz nach dem Urknall, fast alle schwereren Elemente in Sternen und Sternexplosionen.",
+      "classification": "GEMESSEN_UND_BELEGT",
+      "sources": "Burbidge et al. 1957; Johnson 2019",
+      "boundary": "Wie SK-01."
+    },
+    {
+      "claim_id": "SK-03",
+      "statement": "Massenanteile der Elemente im menschlichen Körper (Grafik 1) und der Anteil von rund 90 Prozent Sternenmaterial.",
+      "classification": "GEMESSEN_UND_BELEGT",
+      "sources": "Emsley 2011; Johnson 2019",
+      "boundary": "Gerundete Lehrbuchwerte für 70 Kilogramm; die Zuordnung je Element nennt die jeweils wichtigste Quelle."
+    },
+    {
+      "claim_id": "SK-04",
+      "statement": "Umrechnung der kosmischen Geschichte auf ein Kalenderjahr (Grafik 2) und Zeitleiste 1950 bis 2026 (Grafik 3).",
+      "classification": "GEMESSEN_UND_BELEGT",
+      "sources": "Planck Collaboration 2020; Schopf 2006; Hublin et al. 2017; Turing 1950; NASA",
+      "boundary": "Rechnung und Daten von der Sitzung; nicht unabhängig nachgerechnet."
+    },
+    {
+      "claim_id": "SK-05",
+      "statement": "Die Kette der Voraussetzungen von der Elemententstehung bis zur künstlichen Kognition (Grafik 4).",
+      "classification": "REKONSTRUIERT",
+      "sources": "Die Quellen zu SK-01 bis SK-04",
+      "boundary": "Benennt notwendige Bedingungen; behauptet kein Ziel und keine Zwangsläufigkeit."
+    },
+    {
+      "claim_id": "SK-06",
+      "statement": "Lesart der Filme von Kubrick und Scott und des Monolithen als Bild für den Funken des Bewusstseins.",
+      "classification": "DEUTUNG_DES_AUTORS",
+      "sources": "OWNER_ASSERTED, 29.12.2026",
+      "boundary": "Interpretation; die Filme lassen die Bedeutung offen."
+    },
+    {
+      "claim_id": "SK-07",
+      "statement": "Die Menschheit befindet sich selbst im Turing-Test (Grafik 5, untere Hälfte).",
+      "classification": "DEUTUNG_DES_AUTORS",
+      "sources": "OWNER_ASSERTED",
+      "boundary": "These des Essays."
+    },
+    {
+      "claim_id": "SK-08",
+      "statement": "Vorstellungskraft unterscheidet sich von Fantasie dadurch, dass ihre Bilder sich an der Wirklichkeit prüfen lassen sollen.",
+      "classification": "DEUTUNG_DES_AUTORS",
+      "sources": "OWNER_ASSERTED; Wortlaut der Abgrenzung von der bearbeitenden Claude-Sitzung vorgeschlagen",
+      "boundary": "Arbeitsdefinition dieses Essays."
+    },
+    {
+      "claim_id": "SK-09",
+      "statement": "Architekturprinzip von QIK-VRT: Eine Aufgabe gilt erst als erledigt, wenn ihre Wirkung unabhängig nachgeprüft wurde (Grafik 6).",
+      "classification": "FORMALISIERTE_REPOSITORY_AUSSAGE",
+      "sources": "docs/proofs/native-kernel-2026-12-24/original/MetatransistorInvariant.lean; doi:10.5281/zenodo.21515074",
+      "boundary": "Formal gezeigt ist die Übergangsform im Modell, nicht der Betrieb."
+    },
+    {
+      "claim_id": "SK-10",
+      "statement": "In QIK-VRT emergiert in einer deterministischen Softwarewelt eine virtuelle Raumzeit, die mathematisch an die Physik anschließt.",
+      "classification": "FORSCHUNGSBEHAUPTUNG_DES_AUTORS",
+      "sources": "OWNER_ASSERTED; doi:10.5281/zenodo.22907017; docs/Die_Spirale_des_entscheidenden_Unterschieds.md",
+      "boundary": "Nicht begutachtet, nicht unabhängig bestätigt. Die Übertragung auf die Raumzeit unseres Universums ist ausdrücklich nicht bewiesen."
+    },
+    {
+      "claim_id": "SK-11",
+      "statement": "Der Rundlauf des Erkennens (Grafik 7) als Weltformel des Bewusstseins.",
+      "classification": "FORSCHUNGSBEHAUPTUNG_DES_AUTORS",
+      "sources": "OWNER_ASSERTED; doi:10.5281/zenodo.21888129; docs/AI_BOOTSTRAP_KNOWLEDGE_CORPUS.md Abschnitte 2 und 10",
+      "boundary": "Formulierter Architekturanspruch, keine etablierte Naturbeschreibung."
+    },
+    {
+      "claim_id": "SK-12",
+      "statement": "Ob künstliche Systeme subjektives Bewusstsein besitzen können.",
+      "classification": "OFFEN",
+      "sources": "—",
+      "boundary": "Der Essay entscheidet die Frage nicht."
+    },
+    {
+      "claim_id": "SK-13",
+      "statement": "QIK steht für Quantität, Information, Kausalität; VRT für Virtual Reality Terminal.",
+      "classification": "OWNER_ASSERTED",
+      "sources": "QIK: Titel von doi:10.5281/zenodo.22907017; VRT: Antwort des Owners im Chat am 29.12.2026",
+      "boundary": "Die Erläuterung des Terminals als Zugang zu einer virtuellen Wirklichkeit ist eine Formulierung der Sitzung."
+    }
+  ]
+}
