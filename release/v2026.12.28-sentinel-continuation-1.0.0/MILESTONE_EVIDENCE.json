@@ -1,0 +1,108 @@
+{
+  "schema": "qikvrt_documentary_milestone_candidate_v1",
+  "id": "QIKVRT_SENTINEL_MILESTONE_20261228_V1",
+  "classification": "EMPIRICAL_OBSERVATION_AND_DOCUMENTARY_RELEASE_CANDIDATE_NOT_PRODUCTION_ACCEPTANCE",
+  "principal_authorization": "Owner instruction 2026-12-28: persist milestone, create release and public prose read-aloud article; technical admission under #758 remains mandatory",
+  "authority": "ingolf-lohmann/qik-vrt",
+  "observed_source": {
+    "head": "bc357dff56fb1bd49e32a44fa0e8a59cf604ee90",
+    "tree": "6adb7a5582266a66efa52cd49359f0f910a43a07",
+    "sentinel_blob": "5f05fce7e2f4007324dafcf4c242af85a3410e41",
+    "sentinel_run": 52239603210,
+    "sentinel_job": 161545834232,
+    "owner_run": 52239553108,
+    "owner_attempt": 1,
+    "owner_release_job": 161546355951
+  },
+  "chronology_utc": {
+    "owner_release": "2026-12-28T06:29:40.371Z",
+    "sentinel_lease_returned": "2026-12-28T06:32:10.870Z",
+    "v1_predecessor_observed_at": "2026-12-28T06:02:29Z",
+    "v1_predecessor_attempts": 8,
+    "retry_seconds": 7680,
+    "calculated_v1_due": "2026-12-28T08:10:29Z",
+    "successor_run_created": "2026-12-28T08:10:32Z",
+    "sentinel_due_work_started_log": "2026-12-28T08:10:33.011Z",
+    "successor_claimed_at": "2026-12-28T08:10:44Z",
+    "successor_release": "2026-12-28T08:12:24.009Z"
+  },
+  "control_chain": [
+    {
+      "commit": "136d2f777957c3253385a4d8618510530ec8046e",
+      "state_blob": "e2f6838aba232e892af994710cba7e58fd3a5ad8",
+      "epoch": 97,
+      "phase": "OPEN"
+    },
+    {
+      "commit": "560f6cfaf3abfb971dc00aad2fccea1bec7ef1ad",
+      "tree": "4b0a34cf0343049bb04cb7b59ff0489dee835da7",
+      "state_blob": "d07e18560bccce40722635ede5b8d1bce88ab97d",
+      "epoch": 98,
+      "phase": "CLAIMED",
+      "origin": 52239603210,
+      "run_id": 52254121989
+    },
+    {
+      "commit": "824bae9a7b9533df29740778cbc10b689e4d8e39",
+      "tree": "6f48d8ac21cbe44ebc795055cee0703cd377a2a6",
+      "state_blob": "fba4ded82500edf5f1066efd003eefccc98a9ab8",
+      "epoch": 98,
+      "phase": "OPEN"
+    }
+  ],
+  "successor": {
+    "run": 52254121989,
+    "attempt": 1,
+    "actor": "github-actions[bot]",
+    "trigger": "workflow_dispatch",
+    "claim_job": 161592064794,
+    "execute_job": 161592286633,
+    "verify_job": 161592667481,
+    "release_job": 161592845757,
+    "item": "V1",
+    "item_digest": "c051b3fbc024835761b6b0c4c781b727f660704d8ed2320c71e850853225b059",
+    "recovered_from_epoch": null,
+    "image_digest": "sha256:caaee9761db1083f884a8532b585f6fd9caa3826ccdcb42a0d727be34b62bdc4",
+    "receipt_state": "ATTEMPTED",
+    "attempts": 9,
+    "cause": "NO_VALID_HTTPS_ANSWER",
+    "eap": "EFFECT_ACK_CONTINUE",
+    "general_effect_ack_done": false,
+    "receipt_protocol_hash": "sha256:6e6be61aa618dbb58e31ef8e4e4aa58901aaa5379fd08ea5cf4e9afe54e13904"
+  },
+  "separate_prior_effect": {
+    "item": "REL2",
+    "applied_run": 52211280528,
+    "applied_epoch": 85,
+    "reobserved_run": 52211548331,
+    "reobserved_epoch": 86,
+    "release_id": 498167766,
+    "target_commit": "5dc085bf8459cc03bf2a3d70d7c2e320f5b72246",
+    "receipt_state": "DONE",
+    "eap": "EFFECT_ACK_DONE",
+    "body_sha256": "sha256:bc84050e4aa188092920f72867d877f83e9ad16affecc2886ef8801367701b9d",
+    "scope": "one existing release description only; public record independently reread"
+  },
+  "claim_boundary": {
+    "normal_intrinsic_sentinel_handoff_observed": true,
+    "work_unit_V1_same_digest_across_retry": true,
+    "complete_crash_recovery_proven_by_this_run": false,
+    "all_other_items_not_ready_entire_interval_proven": false,
+    "global_single_writer_proven": false,
+    "productive_https_verified": false,
+    "full_EMP_verified": false,
+    "completion_discovery_runtime_proven": false,
+    "global_done": false
+  },
+  "release_candidate": {
+    "tag": "v2026.12.28-sentinel-continuation-1.0.0",
+    "kind": "documentary milestone release / prerelease, distinct from production",
+    "base_head": "bc357dff56fb1bd49e32a44fa0e8a59cf604ee90",
+    "base_tree": "6adb7a5582266a66efa52cd49359f0f910a43a07",
+    "final_target": "qualified integrated documentation commit, not assumed equal to base",
+    "publication": "PENDING_ADMITTED_WRITER_REVIEW_CI_INTEGRITY_EXACT_TARGET_AND_RELEASE_READBACK",
+    "no_second_writer": true
+  },
+  "continuation_required": true,
+  "global_done": false
+}

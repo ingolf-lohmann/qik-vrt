@@ -76,9 +76,16 @@ class Lifecycle(unittest.TestCase):
                 "repository": "o/r"}
 
     def verification(self, plan, state="DONE"):
+        results = {}
+        for name, digest in plan["items"].items():
+            receipt = {"item_id": name, "item_digest": digest, "state": state,
+                       "cause": "C", "decision": {}, "findings": {}}
+            good = state == "DONE"
+            evidence = dict(origin=good, context=good, decision=good, effect={"same": good}, verified=good)
+            results[name] = {"receipt": receipt, "evidence": evidence, "state": state,
+                             "effect_ack": M.effect_protocol(receipt, evidence, f"megast:o/r:{plan['epoch']}")}
         return {"control": plan["control"], "epoch": plan["epoch"], "image": {"digest": DIGEST},
-                "results": {name: {"receipt": {"cause": "C", "decision": {}, "findings": {}}, "evidence": {},
-                                   "effect_ack": {}, "state": state} for name in plan["items"]}}
+                "results": results}
 
     def test_claim_execute_release_makes_the_receipt_durable_and_then_rests(self):
         plan = self.claim()
@@ -89,6 +96,87 @@ class Lifecycle(unittest.TestCase):
         idle = self.claim(run=2)
         self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
         self.assertEqual(self.control.ref, before)  # an idle tick writes nothing
+
+    def test_every_nonempty_completion_subset_has_exactly_its_own_causes(self):
+        # Exhaust the three-parent join, partial verification, withheld gates and clock-only work.
+        parents = ["A", "B", "C"]
+        for bits in itertools.product((False, True), repeat=3):
+            self.control = Memory()
+            items = [item(k) for k in parents] + [item("join", blocked_by=parents),
+                     item("manual", blocked_by=parents, gate="human_production"),
+                     item("clock", blocked_by=parents, activation="clock")]
+            plan = self.claim(items=items)
+            v = self.verification(plan)
+            completed = {k for k, done in zip(parents, bits) if done}
+            v["results"] = {k: v["results"][k] for k in completed}
+            released = M.release(self.control, plan, v, items, T0)
+            state = self.control.load(released["control"])
+            self.assertEqual(set(state.get("discovery", {}).get("causes", {})), completed)
+            if completed:
+                ready = state["discovery"]["frontier"]["ready"]
+                self.assertEqual(set(ready), {"join"} if all(bits) else set(parents) - completed)
+                self.assertTrue(released["successor"])
+
+    def test_joint_completion_reopens_only_admissible_work(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A", "B"]),
+                 item("P", blocked_by=["A"], gate="human_production"), item("D", blocked_by=["C"])]
+        plan = self.claim(items=items)
+        v = self.verification(plan)
+        released = M.release(self.control, plan, v, items, T0)
+        state = self.control.load(released["control"])
+        scan = state["discovery"]
+        self.assertTrue(released["successor"])
+        self.assertEqual(scan["frontier"]["ready"], ["C"])
+        self.assertEqual(scan["frontier"]["open"], ["C", "D", "P"])
+        self.assertEqual({k: x["enabled"] for k, x in scan["causes"].items()}, {"A": ["C"], "B": ["C"]})
+        self.assertEqual(scan, M.discover_after_release(items, {}, state["receipts"], T0, plan["control"], MAIN, 1))
+        with self.assertRaises(M.Hold):
+            M.release(self.control, plan, v, items, T0)
+        self.assertEqual(list(self.claim(run=2, items=items)["items"]), ["C"])
+
+    def test_empty_scan_is_durable_and_later_catalog_change_is_seen(self):
+        plan = self.claim()
+        released = M.release(self.control, plan, self.verification(plan), [item()], T0)
+        state = self.control.load(released["control"])
+        self.assertEqual(state["discovery"]["frontier"]["open"], [])
+        self.assertFalse(released["successor"])
+        self.assertFalse(self.claim(run=2)["work"])
+        self.assertEqual(self.control.ref, released["control"])
+        plan = self.claim(run=3, items=[item(), item("new", blocked_by=["E1"])])
+        self.assertEqual(list(plan["items"]), ["new"])
+
+    def test_discovery_fault_leaves_original_claim_recoverable(self):
+        plan = self.claim()
+        with patch.object(M, "discovery_frontier", side_effect=RuntimeError("crash")):
+            with self.assertRaises(RuntimeError):
+                M.release(self.control, plan, self.verification(plan), [item()], T0)
+        self.assertEqual(self.control.ref, plan["control"])
+        self.assertEqual(self.control.load(self.control.ref)["receipts"], {})
+        new = self.claim(run=2, now=T0 + M.LEASE)
+        self.assertEqual(new["reason"], "RESUMED")
+        released = M.release(self.control, new, self.verification(new), [item()], T0 + M.LEASE)
+        self.assertIn("E1", self.control.load(released["control"])["discovery"]["causes"])
+
+    def test_unverified_or_substituted_result_cannot_create_discovery(self):
+        plan = self.claim()
+        for field in ("receipt", "evidence", "effect_ack"):
+            v = self.verification(plan)
+            v["results"]["E1"][field] = {}
+            with self.assertRaises(M.Hold):
+                M.release(self.control, plan, v, [item()], T0)
+            self.assertEqual(self.control.ref, plan["control"])
+        with self.assertRaises(M.Hold):
+            M.release(self.control, plan, self.verification(plan), [item(title="changed")], T0)
+        released = M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        self.assertNotIn("discovery", self.control.load(released["control"]))
+
+    def test_discovery_and_done_lose_the_same_cas(self):
+        plan = self.claim()
+        self.control.race = "b" * 40
+        with self.assertRaisesRegex(M.Hold, "CONTROL_CAS_LOST"):
+            M.release(self.control, plan, self.verification(plan), [item()], T0)
+        self.assertEqual(self.control.ref, "b" * 40)
+        self.assertFalse(self.control.load(plan["control"])["receipts"])
 
     def test_only_one_owner_while_the_lease_is_active(self):
         self.claim(run=1)
@@ -149,19 +237,39 @@ class Lifecycle(unittest.TestCase):
             successors.append(M.release(self.control, plan, None, [item()], T0)["successor"])
         self.assertEqual(successors, [True, True, False, False, False])
 
-    def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
-        now, gaps = T0, []
-        for run in range(1, 18):
-            plan = self.claim(run=run, now=now)
-            self.assertTrue(plan["work"])
-            M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
-            receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(minutes=1)
-            while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(minutes=1)
-            gaps.append(gap / dt.timedelta(minutes=1))
-            now += gap
-        self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
+    def test_an_unverified_attempt_is_not_repeated_because_time_passed_and_never_abandoned(self):
+        plan = self.claim()
+        M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        for days in (0, 1, 8, 400):
+            idle = self.claim(run=2 + days, now=T0 + dt.timedelta(days=days))
+            self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
+        self.assertEqual(M.read(self.control)[1]["phase"], "OPEN")
+        with patch.object(M, "woken", return_value={"E1"}):             # its premise has changed
+            self.assertTrue(self.claim(run=9)["work"])
+
+    def test_partial_progress_cannot_spend_global_failure_budget(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A"]), item("D", blocked_by=["B"])]
+        # Shared carrier had already exhausted the no-progress budget.
+        initial = self.control.store({"schema": M.SCHEMA, "epoch": 5, "phase": "OPEN",
+                                      "failures": M.MAX_DIRECT_SUCCESSORS, "receipts": {}}, None)
+        self.control.ref = initial
+        plan = self.claim(items=items)
+        verification = self.verification(plan)
+        del verification["results"]["A"]  # container interrupted; B has an independently verified receipt
+        verification["interrupted"] = {"commit": IMAGES[0], "reason": "INTERRUPTED"}
+        released = M.release(self.control, plan, verification, items, T0)
+        self.assertEqual(released["failures"], 0)
+        self.assertTrue(released["successor"])
+        state = self.control.load(released["control"])
+        self.assertEqual(state["receipts"]["B"]["state"], "DONE")
+        self.assertNotIn("A", state["receipts"])
+        self.assertEqual(state["execution_interruption"]["missing_receipts"], ["A"])
+        self.assertEqual(state["execution_interruption"]["received"], ["B"])
+        self.assertEqual(state["discovery"]["causes"]["B"]["enabled"], ["D"])
+        plan = self.claim(run=2, items=items)
+        self.assertEqual(set(plan["items"]), {"D"})     # A left no result: it follows alone, after all others
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        self.assertEqual(set(self.claim(run=3, items=items)["items"]), {"A"})
 
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
@@ -295,10 +403,29 @@ class DecisionAndVerification(unittest.TestCase):
         self.assertEqual(result["state"] == "DONE", result["effect_ack"]["state"] == "EFFECT_ACK_DONE")
         return result["state"]
 
+    def test_foreign_or_duplicate_execution_receipts_stop_the_verification(self):
+        control, plan, execution = self.executed()
+        own = execution["receipts"][0]
+        for receipts in ([own, own], [own, dict(own, item_id="NOT_IN_THIS_UNIT")]):
+            with self.assertRaisesRegex(M.Hold, "EXECUTION_RECEIPT_IDENTITY_MISMATCH"):
+                M.verify(control, plan, dict(execution, receipts=receipts), M.ROOT, digest_of=lambda _: DIGEST)
+        self.assertEqual(self.verdict(control, plan, execution), "DONE")    # the unit's own receipt still counts
+
     def test_a_reobserved_effect_is_done_and_a_general_done_is_never_claimed(self):
         control, plan, execution = self.executed()
         self.assertEqual(self.verdict(control, plan, execution), "DONE")
         self.assertIs(M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)["general_effect_ack_done"], False)
+
+    def test_verified_job_handoff_releases_the_scan_in_the_same_commit(self):
+        control, plan, execution = self.executed()
+        result = M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
+        released = M.release(control, plan, json.loads(M.canonical(result)),
+                             [it for it in ITEMS if it["id"] == "E1"], T0)
+        state = json.loads(M.canonical(control.load(released["control"])))
+        self.assertTrue(M.verify_discovery(state, plan["control"], MAIN))
+        self.assertEqual(list(state["discovery"]["causes"]), ["E1"])
+        self.assertEqual(state["discovery"]["frontier"]["ready"], [])
+        self.assertFalse(released["successor"])
 
     def test_forged_or_foreign_results_are_not_done(self):
         good = self.executed()[2]["receipts"][0]
@@ -437,14 +564,17 @@ class IdleClassification(unittest.TestCase):
         self.assertEqual(self.ids([o2, n1], nodes=[node]), ["N1"])              # flag ignored: observe first
         self.assertEqual(self.ids([o2, n1], self.done(n1), nodes=[node]), ["O2"])  # observed reachable: continue
 
-    def test_an_unchanged_diagnosis_is_not_repeated_before_its_backoff(self):
+    def test_an_unchanged_diagnosis_is_not_repeated(self):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
-                          "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": M.iso(self.NOW - dt.timedelta(minutes=3))}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 min of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(minutes=1), nodes=[])
-        self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
+                          "item_digest": M.backlog.item_digest(n1), "attempts": 3, "mechanism": "m",
+                          "observed_at": M.iso(self.NOW - dt.timedelta(days=30))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # thirty days are no reason
+        self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], woken=["N1"])], ["N1"])
+        # an edited kernel is no changed outside; it counts only for what the claim cannot read itself
+        self.assertEqual(M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another"), [])
+        with patch.object(M, "MACHINE_BOUND", frozenset({self.H})):
+            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another")], ["N1"])
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
@@ -557,7 +687,11 @@ class RecursiveBindingRecovery(unittest.TestCase):
         it = next(i for i in M.all_items() if i["id"] == "Q:linux-host-mtls:original-linux-user-session")
         delivery = it["runner_args"]["delivery"]
         self.assertIn(f"name: {delivery['job']}\n", (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        self.assertIn(f"- name: {delivery['verified_step']}\n        if: success() && steps.host.outputs.hold == ''\n",
+                      (M.ROOT / ".github/workflows" / delivery["workflow"]).read_text())
+        # "hold": green without host contact, booked as delivered in epoch 78 on 28.12.2026
         for conclusions, state in ((["success"], "DONE"), (["failure", "success"], "ATTEMPTED"),
+                                   (["hold"], "ATTEMPTED"), (["hold", "success"], "ATTEMPTED"), (["no steps"], "ATTEMPTED"),
                                    (["skipped", "success"], "DONE"), (["skipped"], "ATTEMPTED"), ([], "ATTEMPTED")):
             def get(path):
                 path = path.removeprefix("repos/o/r/")
@@ -565,8 +699,11 @@ class RecursiveBindingRecovery(unittest.TestCase):
                     self.assertIn("branch=main&status=completed", path)
                     return {"workflow_runs": [{"id": n, "head_sha": "h"} for n in range(len(conclusions))]}
                 if path.startswith("actions/runs/"):
-                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"},
-                                     {"id": 1, "name": delivery["job"], "conclusion": conclusions[int(path.split("/")[2])]}]}
+                    c = conclusions[int(path.split("/")[2])]
+                    job = {"id": 1, "name": delivery["job"], "conclusion": "success" if c in ("hold", "no steps") else c}
+                    if c != "no steps":
+                        job["steps"] = [{"name": delivery["verified_step"], "conclusion": "skipped" if c == "hold" else c}]
+                    return {"jobs": [{"id": 9, "name": "test", "conclusion": "success"}, job]}
                 return []
             out = M.backlog.handle_peer_binding_readback(it, {"repository": "o/r", "api": get})
             self.assertEqual(out["state"], state, conclusions)
@@ -661,7 +798,7 @@ class RecursiveBindingRecovery(unittest.TestCase):
         return {"id": name, "title": name, "priority": 1, "status": "open", "authorization": "granted",
                 "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback", **more}
 
-    def test_projection_places_every_open_item_once_and_dates_the_next_attempt(self):
+    def test_projection_places_every_open_item_once_and_names_what_it_waits_for(self):
         items = [self.view_item(f"A{n:02}") for n in range(12)]                       # more than one run takes
         items += [self.view_item("W"), self.view_item("C", activation="clock"),
                   self.view_item("B", gate="human_production"), self.view_item("D", status="done")]
@@ -670,10 +807,8 @@ class RecursiveBindingRecovery(unittest.TestCase):
         state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {"W": receipt}}
         seen = M.projection(items, state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
         waiting = {w["id"]: w for w in seen["waiting"]}
-        self.assertEqual(waiting["W"]["not_before"], M.iso(self.NOW + 2 * M.RETRY))
+        self.assertEqual((waiting["W"]["not_before"], waiting["W"]["waits_for"]), (None, "CHANGED_PREMISE"))
         self.assertEqual((waiting["C"]["clock_only"], waiting["C"]["not_before"]), (True, None))
-        self.assertFalse(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt) - dt.timedelta(seconds=1)))
-        self.assertTrue(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt)))
         placed = seen["ready"] + list(waiting) + [o["id"] for o in seen["open"]["obligations"]]
         self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
         self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
@@ -903,7 +1038,7 @@ class SiteRouteBranch(unittest.TestCase):
         rows = {o["id"]: o for o in idle["obligations"]}
         self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
         self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
-        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1")          # a report alone proves no connection
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1,V1")       # a report alone proves no connection
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
         self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
@@ -963,9 +1098,9 @@ class ExternalChangeWake(unittest.TestCase):
         done = self.receipt(it); done["REL1"]["state"] = "DONE"
         stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
         seen_published = self.receipt(it, published=True)
-        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:49:29
-        for receipts, now in ((done, self.NOW), (stale, self.NOW), (seen_published, self.NOW), (self.receipt(it), late)):
-            self.assertEqual(M.woken(api, [it], receipts, now), set())
+        blind = self.receipt(it); blind["REL1"]["observed"] = False                          # due anyway
+        for receipts in (done, stale, seen_published, blind):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
         self.assertEqual(api.paths, [])
         other = item("E1")
         self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
@@ -979,7 +1114,7 @@ class ExternalChangeWake(unittest.TestCase):
             self.assertEqual(M.woken(self.Api({"draft": False, "body": body}), [it], {"REL3": receipt}, self.NOW), wake)
 
     def test_the_wake_never_bypasses_done(self):
-        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", self.NOW, woken=True))
+        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", woken=True, mechanism="another"))
 
     def test_the_release_event_wakes_the_executor(self):
         wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
@@ -1056,11 +1191,14 @@ class PeerAnswerWake(unittest.TestCase):
         channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
                     json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
                     for h in b["holders"] if h.get("comment_channel")}
-        self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
-        channel = json.loads(channels.pop())
-        condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
-                     f"{channel['user_id']} && contains(github.event.comment.body, '{M.backlog.REPLY_SCHEMA}')")
-        self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
+        self.assertEqual(len(channels), 2)      # every channel needs its own condition in the workflow
+        for channel in map(json.loads, sorted(channels)):
+            self.assertEqual(channel["issue"], 765)
+            condition = f"github.event.comment.user.id == {channel['user_id']}"
+            if "app_id" in channel:     # a session of the Owner's account is told apart by the app GitHub records
+                condition += f" && github.event.comment.performed_via_github_app.id == {channel['app_id']}"
+            self.assertEqual(wf.count(condition), 2, channel)   # the job, and the queue that others must not occupy
+        self.assertEqual(wf.count("(github.event.issue.number == 765 && ("), 2)
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
 
@@ -1084,7 +1222,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
@@ -1099,6 +1237,44 @@ class PeerOperation(unittest.TestCase):
         for wrong in ({"result": None}, {"result": short}, {"holds": False}, {"can_execute_in_place": False},
                       {"query_sha256": "0" * 64}, {"result": {f: "x" * 4000 for f in self.args["fields"]}}):
             self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
+
+    def test_exact_checkpoint_reply_requires_values_not_just_fields(self):
+        item = next(i for i in self.items if i["id"] == "R3.C")
+        a = item["runner_args"]
+        good = {"schema": B.REPLY_SCHEMA, "binding": a["binding"], "peer": a["peer"],
+                "query_sha256": a["query_sha256"], "holds": True, "can_execute_in_place": True,
+                "result": dict(a["expected_result"])}
+        def read(reply, *, peer=371222110, tested=item):
+            comment = {"id": 5, "user": {"id": peer}, "performed_via_github_app": {"slug": "chatgpt-codex-connector"},
+                       "body": "```json\n" + json.dumps(reply) + "\n```"}
+            return B.handle_peer_binding_readback(tested, {"repository": "o/r",
+                "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+        self.assertEqual(read(good)["state"], "DONE")
+        for field in a["fields"]:
+            with self.subTest(field=field):
+                missing = dict(good["result"])
+                del missing[field]
+                self.assertEqual(read(dict(good, result=missing))["state"], "ATTEMPTED")
+                self.assertEqual(read(dict(good, result=dict(good["result"], **{field: "wrong"})))["state"], "ATTEMPTED")
+        for invalid in (dict(good, result=dict(good["result"], checkpoint_readback_verified=False)),
+                        dict(good, result=dict(good["result"], checkpoint_readback_verified=1)),
+                        dict(good, result=dict(good["result"], mismatches=False)),
+                        dict(good, holds=False), dict(good, can_execute_in_place=False),
+                        dict(good, query_sha256="0" * 64)):
+            self.assertEqual(read(invalid)["state"], "ATTEMPTED")
+        self.assertEqual(read(good, peer=123)["state"], "ATTEMPTED")
+        # A delivery marker or malformed pin contract cannot replace the readback.
+        for invalid in ({}, None, {"not_a_field": True}):
+            modified = dict(item, runner_args=dict(a, expected_result=invalid, delivery={"workflow": "x"}))
+            self.assertEqual(read(good, tested=modified)["state"], "ATTEMPTED")
+            with self.assertRaises(ValueError):
+                B.operation_requests([modified])
+        # Changed expected evidence invalidates the question AND prior receipt.
+        changed = dict(item, runner_args=dict(a, expected_result=dict(a["expected_result"], files_verified=254)))
+        self.assertNotEqual(B.operation_requests([changed])[0]["query_sha256"], a["query_sha256"])
+        self.assertNotEqual(B.item_digest(changed), B.item_digest(item))
+        self.assertTrue(B.runner_executable(item))
+        self.assertTrue(B.selector.is_actionable(item, B.selector._by_id(self.items)))
 
     def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
         # Owner 27.12.2026: codex answering no leaves the original Linux session as a holder.
@@ -1129,16 +1305,17 @@ class ProgressInvariant(unittest.TestCase):
     @staticmethod
     def attempted(it, at, attempts=1):
         return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
-                "attempts": attempts, "observed_at": M.iso(at), "findings": {}}
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}, "mechanism": M.MECHANISM}
 
-    def claim(self, items, now):
-        with patch.object(M, "woken", return_value=set()):
+    def claim(self, items, now, changed=()):
+        with patch.object(M, "woken", return_value=set(changed)):
             return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
 
     def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
         fresh = item("Z", priority=999)
         self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        self.state({it["id"]: dict(self.attempted(it, T0), mechanism="another") for it in blocked})
         plan = self.claim(blocked + [fresh], T0)
         self.assertTrue(plan["work"])
         self.assertIn("Z", plan["items"])
@@ -1151,16 +1328,37 @@ class ProgressInvariant(unittest.TestCase):
         # the low-priority ones waited longest: they come first now
         receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
         self.state(receipts)
-        plan = self.claim(blocked, T0)
+        plan = M.ready_items(blocked, receipts, T0, mechanism="another")
+        plan = {"items": [it["id"] for it in plan]}
         self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
         self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
 
-    def test_a_retry_not_yet_due_stays_held_and_never_counts_as_done(self):
+    def test_an_unchanged_premise_holds_its_obligation_and_never_counts_as_done(self):
         held = item("H")
         self.state({"H": self.attempted(held, T0)})
         plan = self.claim([held, item("W", priority=5)], T0)
         self.assertEqual(list(plan["items"]), ["W"])
         self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_the_executor_loads_by_path_without_being_registered(self):
+        # The selector's tests load this file by path, outside sys.modules. A @dataclass under
+        # postponed annotations cannot be built there: 11 routing tests failed (#1015 review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("megast_by_path", M.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        adapter = module.EFFECT_ADAPTERS["release_description"]
+        self.assertEqual(adapter.readback_cause, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE")
+        with self.assertRaises(AttributeError):
+            adapter.apply = None    # an admitted adapter stays immutable
+
+    def test_fresh_independent_work_does_not_wait_for_optional_external_wake_probe(self):
+        blocked = item("A")
+        self.state({"A": self.attempted(blocked, T0)})
+        with patch.object(M, "woken", side_effect=AssertionError("independent work waited on external probe")):
+            plan = M.claim(self.control, [blocked, item("B")], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertEqual(list(plan["items"]), ["B"])
+        self.assertTrue(self.control.load(self.control.ref)["probes_owed"])     # but the event is not lost
 
     def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
@@ -1174,7 +1372,7 @@ class ProgressInvariant(unittest.TestCase):
     def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
         a, c = item("A"), item("C", priority=0, blocked_by=["A"])
         self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
-        plan = self.claim([a, c], T0)
+        plan = self.claim([a, c], T0, {"A"})
         self.assertEqual(list(plan["items"]), ["A"])
 
     def test_the_lease_still_admits_one_owner(self):
@@ -1203,6 +1401,19 @@ class PublishedProjection(unittest.TestCase):
         self.assertGreater(count["derived"], 0)
         self.assertEqual(count["done"] + count["open"], count["total"])
         self.assertEqual(self.seen({question["id"]: dict(receipt, item_digest="old")})["inventory"]["attempted"], 0)
+
+    def test_readings_and_commits_never_count_as_effects(self):
+        items = M.all_items()
+        question = next(i for i in items if i["id"].startswith("Q:"))
+        reading = next(i for i in items if i.get("runner_handler") and i["status"] != "done" and not i["id"].startswith("Q:"))
+        receipts = {i["id"]: {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": i["id"], "state": "DONE", "attempts": 1,
+                              "item_digest": M.backlog.item_digest(i), "observed_at": "2026-12-28T00:00:00Z"}
+                    for i in (question, reading)}
+        seen = self.seen(receipts)
+        self.assertEqual({k: seen["fulfilled"][k] for k in ("executor_effects", "executor_questions", "executor_readings")},
+                         {"executor_effects": 0, "executor_questions": 1, "executor_readings": 1})
+        self.assertEqual(sum(seen["fulfilled"].values()), seen["inventory"]["done"])
+        self.assertLessEqual(M.EFFECT_HANDLERS, set(M.backlog.HANDLERS))
 
     def test_it_is_written_once_per_change_and_only_to_its_own_ref(self):
         out = Memory()

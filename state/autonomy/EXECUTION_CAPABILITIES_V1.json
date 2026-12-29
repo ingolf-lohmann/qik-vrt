@@ -91,6 +91,31 @@
    "evidence": "channel communication/meta-ai/meta-20261103-9ada94609d84df05 exists; no admission of this node as an executor found in the repository, so its answers are not counted"
   },
   {
+   "id": "claude",
+   "authorized": true,
+   "reachable": false,
+   "capabilities": [],
+   "role": "COMMUNICATION_AND_EVIDENCE_CHANNEL",
+   "not": "VERIFIED_EXECUTION_CARRIER",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 294949349,
+    "app": "claude",
+    "app_id": 1236702
+   },
+   "observed_at": "2026-12-28T16:45:00Z",
+   "evidence": "Owner 28.12.2026, 17:49 MEZ (OWNER_ASSERTED): Claude-Sitzungen sind als Kommunikations- und Evidenzkanal zugelassen, nicht pauschal als verifizierter Ausfuehrungstraeger. Identitaet: Kommentare auf #765 unter user.id 294949349 ueber die GitHub-App claude (App-ID 1236702); GitHub vermerkt die App selbst (performed_via_github_app), ein Name im Text zaehlt nicht. Die App-Kennung unterscheidet Claude-Sitzungen von Handeingaben des Owners, nicht eine Sitzung von einer anderen. Erreichbar nur, solange eine Sitzung laeuft; der Knoten des Repositorys (claude.yml) endete am 24.12.2026 mit HOLD_MODEL_CREDENTIAL_ABSENT.",
+   "conditions": [
+    "identity: the app GitHub records, never a declared sender name",
+    "order: work unit, request id, nonce and digest of the original order",
+    "evidence: exact head and tree, read back by the executor; EAP and EMP by the executor",
+    "replay: an answer is bound to one nonce and never counts for another request",
+    "limits: proven bindings only; no IONOS binding follows from this entry",
+    "independence: an answer on this channel is neither a review nor a release of work written through it",
+    "continuation: a qualified answer is an event; the executor starts the next admitted operation itself"
+   ]
+  },
+  {
    "id": "original-linux-user-session",
    "authorized": true,
    "reachable": false,
@@ -127,6 +152,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },
@@ -151,6 +182,12 @@
     {
      "node": "owner-device-browser-profile",
      "state": "UNQUERIED"
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "28.12.2026: bisher nur zur Host-Bindung und zum DNS-Schluessel gefragt. Nach der Angabe des Owners vom 27.12.2026 (OWNER_ASSERTED, Knoteneintrag) liegen SSO-Sitzungen und Tokens im Secret Service dieses Nutzers. Ob er diese Operation ausfuehren kann, ist nicht beobachtet; deshalb wird gefragt, nicht angenommen."
     }
    ]
   },
@@ -175,7 +212,8 @@
      "node": "original-linux-user-session",
      "state": "UNQUERIED",
      "channel": "communication/original-linux-session",
-     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST"}
+     "delivery": {"workflow": "qikvrt_ci.yml", "job": "Original Linux host identity and admitted deployment via mutual TLS REST",
+                  "verified_step": "Authenticated original host identity receipt verified"}
     }
    ]
   },
@@ -234,14 +272,75 @@
    "holders": [
     {
      "node": "github-actions-runner",
-     "state": "NOT_HELD",
-     "evidence": "26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
+     "state": "HOLDS",
+     "evidence": "28.12.2026: job release of qikvrt_backlog_executor.yml has had contents: write all along, which is what GitHub requires for a release description; the Owner admitted exactly this operation (REL2). Before, 26.12.2026: no workflow is admitted for this tag; qikvrt_effect_ack_finalize, qikvrt_status_report_finalize and qikvrt_repository_mesh_sync_tag are bound to fixed tags of July 2026; tools/qikvrt_cicd_publish.py is called by no workflow"
     },
     {
      "node": "codex",
      "state": "UNQUERIED",
      "channel": "communication/codex",
      "comment_channel": {"issue": 765, "user_id": 371222110, "app": "chatgpt-codex-connector"}
+    }
+   ]
+  },
+  {
+   "id": "onedrive-recovery-archive",
+   "establishes": "needs_recovery_archive_readback",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "No authenticated private OneDrive binding delivered to repository runner; private archive is not copied into public repository."
+    },
+    {
+     "node": "codex",
+     "state": "HOLDS",
+     "evidence": "28.12.2026: separate authenticated OneDrive carrier byte download, 253/253 package files and persistent original-byte receipt readback SHA256 228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f; only archive readback capability, not live host or continuous reachability.",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
+    }
+   ]
+  },
+  {
+   "id": "github-merge-via-integration-queue",
+   "establishes": "needs_user_token_merge",
+   "operation": "merge one named pull request at its exact head through tools/qikvrt_integration_queue.py (promote) and report the merge",
+   "why": "tools/qikvrt_auto_merge.py (decide): Pull Requests mit Pfaden, die eine ausdrueckliche Freigabe verlangen, mergt das Repository nie selbst (EXPLICIT_APPROVAL_FOR); nach der Freigabe des Owners braucht der Merge einen Benutzer.",
+   "corrected": "29.12.2026: Die fruehere Begruendung, das Workflow-Token duerfe keine Pull Requests mit Workflow-Aenderungen mergen, ist widerlegt. #1037 aendert .github/workflows/qikvrt_backlog_executor.yml und wurde von github-actions[bot] gemergt (Lauf 52442593018, Merge 4cda27f2c4f3a06807dc9a1b28cf3e426f183e0a).",
+   "holders": [
+    {
+     "node": "claude",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 294949349,
+      "app": "claude",
+      "app_id": 1236702
+     },
+     "evidence": "28.12.2026: Eine Claude-Sitzung hat #1024 ueber die Integrationsschlange gemergt (19a5a2865b3a5b1005252dc8111c02643d2bbd0c); der Executor hat es selbst zurueckgelesen (LS1, Epoche 108, EFFECT_ACK_DONE)."
+    }
+   ]
+  },
+  {
+   "id": "github-readback-report-on-765",
+   "establishes": "needs_peer_evidence_report",
+   "operation": "read named facts of this repository through the GitHub REST API and report them in a comment on issue #765 that GitHub attributes to the app",
+   "why": "Owner 28.12.2026, 17:49 MEZ (OWNER_ASSERTED): Claude-Sitzungen sind Kommunikations- und Evidenzkanal. Diese Bindung ist der Kanal selbst: lesen und belegt melden. Eine Ausfuehrung uebertraegt sie nicht.",
+   "holders": [
+    {
+     "node": "claude",
+     "state": "HOLDS",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 294949349,
+      "app": "claude",
+      "app_id": 1236702
+     },
+     "evidence": "29.12.2026, Epoche 117 (Lauf 52442743314): Der Executor hat auf #765 78 Kommentare gezaehlt, die GitHub der App claude (ID 1236702) unter user.id 294949349 zuschreibt (Befund holder_comments von CL1)."
     }
    ]
   }

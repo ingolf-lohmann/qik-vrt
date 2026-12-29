@@ -74,6 +74,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("qikvrt_next_backlog_item", ROOT / "tools" / "qikvrt_next_backlog_item.py")
 selector = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(selector)
+_spec = importlib.util.spec_from_file_location(
+    "qikvrt_source_candidate", pathlib.Path(__file__).resolve().parent / "qikvrt_source_candidate.py")
+candidate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(candidate)
 
 RUNNER_CAPABILITIES = frozenset({"needs_unproxied_vantage", "needs_cross_client_tool", "needs_megast"})
 RECEIPT_SCHEMA = "qikvrt_backlog_receipt_v1"
@@ -250,6 +254,44 @@ def _origin_binding_confirms(binding: Any, origin_direct: Sequence[Mapping[str, 
     closed on issuer verification (kept for callers that have no attestation)."""
     return verify_origin_binding(binding, origin_direct, binding.get("host") if isinstance(binding, Mapping) else None,
                                  binding.get("obligation") if isinstance(binding, Mapping) else None, None)[0]
+
+
+def _public_json(url: str, timeout: float = 20.0) -> dict[str, Any]:
+    """One anonymous GET with certificate and host name verification; a redirect is not followed."""
+    request = urllib.request.Request(url, headers={"User-Agent": "qikvrt-public-readback", "Accept": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as reply:
+            return {"status": reply.status, "body": json.loads(reply.read(1_000_000))}
+    except urllib.error.HTTPError as exc:
+        return {"status": exc.code}
+    except ValueError:
+        return {"status": 200}
+    except (OSError, http.client.HTTPException) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def handle_public_service_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Does every declared name serve exactly the decided package to anybody, over valid HTTPS?
+
+    The terminal names its own package, so this proves which service answers under the name. It does not
+    prove on which machine it runs: `host_identity_proof` stays false (R3.4)."""
+    a = item.get("runner_args") or {}
+    read: Callable[[str], dict[str, Any]] = ctx.get("public_json", _public_json)
+    seen, causes = {}, set()
+    for host in a["hosts"]:
+        reply = read(f"https://{host}/api/terminal")
+        body = reply.get("body") if isinstance(reply.get("body"), Mapping) else {}
+        subject = body.get("subject") if isinstance(body.get("subject"), Mapping) else {}
+        seen[host] = {"status": reply.get("status"), "error": reply.get("error"), "state": body.get("state"),
+                      "manifest_sha256": body.get("manifest_sha256"), "source_head": subject.get("head")}
+        causes.add("NO_VALID_HTTPS_ANSWER" if "error" in reply else
+                   "ANOTHER_SERVICE_ANSWERS" if body.get("schema") != "qikvrt-self-host-terminal/v1" else
+                   "ANOTHER_PACKAGE_IS_SERVED" if (body.get("manifest_sha256"), subject.get("head")) != (a["manifest_sha256"], a["source_head"])
+                   else "TERMINAL_NOT_READY" if body.get("state") != "NATIVE_TEMDD_READY" else "PUBLIC_DOMAIN_SERVES_THE_DECIDED_PACKAGE")
+    good = causes == {"PUBLIC_DOMAIN_SERVES_THE_DECIDED_PACKAGE"}
+    return {"state": "DONE" if good else "ATTEMPTED",
+            "cause": causes.pop() if len(causes) == 1 else "NAMES_ANSWER_DIFFERENTLY",
+            "findings": {"hosts": seen, "host_identity_proof": False}}
 
 
 def _http_probe(host: str, timeout: float = 20.0) -> dict[str, Any]:
@@ -516,9 +558,14 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
+            "public_service_readback": ("hosts",),
             "falsification_probe": ("probe_sha256",),
             "peer_binding_readback": ("holds", "can_execute_in_place"),
+            "release_description": ("commit", "tree", "release_id", "notes_blob", "body_sha256"),
+            "source_candidate_readback": ("comment", "patch_sha256", "files"),
             "release_readback": ("commit", "tree", "release_id")}.get(name, ())
+    if name == "source_candidate_readback" and "arrived" in (receipt.get("findings") or {}):
+        keys = (*keys, "arrived")       # the second observation must find the same pull request and the same commits
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
@@ -625,6 +672,10 @@ REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
 QUERY_SCHEMA = "qikvrt_capability_query_v1"
 REPLY_SCHEMA = "qikvrt_capability_reply_v1"
 REPLY_DIR = "capability-replies"
+ORDER_FIELDS = ("work_unit", "request_id", "nonce")
+EVIDENCE_HEAD_TREE = "head_tree"
+_NONCE = re.compile(r"[0-9a-f]{32,64}\Z")
+_SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 
 
 def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
@@ -664,6 +715,28 @@ def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
                 "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
                           "fields": ["schema", "binding", "peer", "query_sha256", "holds", "can_execute_in_place", "evidence", "result"]},
                 "forbidden": ["credential values", "any mutation", "reporting a field that was not read"]}
+        # An order (Owner 28.12.2026, 17:49): one work unit, one request, one nonce. They are part of the
+        # digest, so an answer to another issue of the same work is an answer to another question.
+        if "order" in a:
+            order = a["order"]
+            if not (isinstance(order, dict) and set(order) == set(ORDER_FIELDS) and order["work_unit"] == it["id"]
+                    and all(isinstance(order[k], str) and order[k] for k in ORDER_FIELDS) and _NONCE.fullmatch(order["nonce"])):
+                raise ValueError(f"{it['id']}: invalid order")
+            body["order"] = dict(order)
+            body["reply"]["fields"] = [*body["reply"]["fields"], *ORDER_FIELDS]
+            body["reply"]["author"] = {k: a["comment_channel"][k] for k in ("user_id", "app", "app_id") if k in a["comment_channel"]}
+            body["forbidden"] = ["credential values", "reporting a field that was not read", "an operation other than the named one"]
+        if a.get("evidence") == EVIDENCE_HEAD_TREE:
+            body["evidence_binding"] = "head and tree: the commit of main at which the answer holds, and its tree"
+            body["reply"]["fields"] = [*body["reply"]["fields"], "head", "tree"]
+        # Optional exact result pins are part of the authenticated question, not
+        # merely documentation. Old operation digests remain unchanged.
+        if "expected_result" in a:
+            expected = a["expected_result"]
+            if not isinstance(expected, dict) or not expected or any(
+                    k not in a["fields"] or v is None for k, v in expected.items()):
+                raise ValueError(f"{it['id']}: invalid expected_result")
+            body["expected_result"] = expected
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         out.append(dict(body, query_sha256=digest))
     return out
@@ -674,6 +747,8 @@ def capability_queries(registry: Mapping[str, Any]) -> list[dict[str, Any]]:
     authorized = {n.get("id") for n in registry.get("nodes", []) if isinstance(n, dict) and n.get("authorized") is True}
     out = []
     for b in registry.get("bindings", []):
+        if any(h.get("node") == "github-actions-runner" and h.get("state") == "HOLDS" for h in b.get("holders", [])):
+            continue    # the executor holds it itself: no peer has to be asked
         for h in b.get("holders", []):
             if h.get("state") == "UNQUERIED" and h.get("channel") and h.get("node") in authorized:
                 out.append(capability_query(b, h))
@@ -729,13 +804,16 @@ def _peer_file(commit: str, path: str, repository: str, api: Callable[[str], Any
 
 def delivered(delivery: Mapping[str, Any], get: Callable[[str], Any]) -> str | None:
     """Some holders answer by effect: the original host may only hand its binding to the protected
-    environment, it may not write branches. The job on main that authenticates with exactly this
-    binding is green only then. Its last finished run decides; red or absent proves nothing."""
+    environment, it may not write branches. The job on main authenticates with exactly this binding,
+    but is also green on a named HOLD without host contact, so its verifying step has to have
+    succeeded itself. The last finished run decides; red, HOLD or absent proves nothing."""
     runs = get(f"actions/workflows/{delivery['workflow']}/runs?branch=main&status=completed&per_page=5")["workflow_runs"]
     for run in runs:
         for job in get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]:
             if job["name"] == delivery["job"] and job["conclusion"] in ("success", "failure"):
-                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if job["conclusion"] == "success" else None
+                proven = job["conclusion"] == "success" and any(
+                    s.get("name") == delivery["verified_step"] and s.get("conclusion") == "success" for s in job.get("steps") or [])
+                return f"run {run['id']} job {job['id']} at {run['head_sha']}" if proven else None
     return None
 
 
@@ -749,10 +827,14 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
     read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
     seen = []
-    if a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
+    # A generic delivery marker cannot fulfil an exact-value operation.
+    if "expected_result" not in a and a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
         return {"state": "DONE", "cause": "HOLDER_DELIVERED_BINDING",
                 "findings": {"holds": True, "can_execute_in_place": True, "evidence": done}}
-    for ref, commit in refs(a["channel"]):
+    if "order" in a and (refused := _order_refused(a, ctx)):
+        return {"state": "ATTEMPTED", "cause": refused, "findings": {"human_required": False}}
+    # An order is answered on the comment channel only: there GitHub itself names the app that wrote.
+    for ref, commit in ([] if "order" in a or not a.get("channel") else refs(a["channel"])):
         raw = read(commit, f"{REPLY_DIR}/{a['binding']}.json")
         if raw is None:
             continue
@@ -778,8 +860,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     for c in comments(int(channel["issue"])):
         user = c.get("user") or {}
         app = c.get("performed_via_github_app") or {}
-        if user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]:
-            continue    # anyone else, the Authority's own sessions included, cannot answer for the holder
+        if (user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]
+                or ("app_id" in channel and app.get("id") != channel["app_id"])):
+            continue    # anyone else cannot answer for the holder; a name typed into the text is no identity
         own += 1
         last = max(filter(None, (last, c.get("updated_at") or c.get("created_at"))), default=None)
         for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
@@ -788,6 +871,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
             except ValueError:
                 continue
             if _is_bound(reply, a):
+                if a.get("evidence") == EVIDENCE_HEAD_TREE and not _head_tree_on_main(reply, repository, api):
+                    seen.append({"comment_id": c.get("id"), "invalid": "HEAD_TREE_NOT_ON_MAIN"})
+                    continue
                 return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
                  "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
@@ -806,7 +892,56 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
             and reply.get("binding") == a["binding"] and reply.get("peer") == a["peer"]
             and reply.get("query_sha256") == a["query_sha256"]
             and isinstance(reply.get("holds"), bool) and isinstance(reply.get("can_execute_in_place"), bool)
-            and (not a.get("fields") or _is_result(reply, a["fields"])))
+            and (not a.get("fields") or _is_result(reply, a["fields"]))
+            and ("expected_result" not in a or _matches_expected_result(reply, a))
+            and ("order" not in a or all(reply.get(k) == a["order"][k] for k in ORDER_FIELDS)))
+
+
+def _order_refused(a: Mapping[str, Any], ctx: Mapping[str, Any]) -> str | None:
+    """Only a proven capability is ordered: the registry names the peer as an authorized node and as a holder
+    of exactly this binding on exactly this channel. Nothing follows from it for any other binding."""
+    registry = ctx.get("registry")
+    if registry is None:
+        try:
+            registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "ORDER_REGISTRY_UNREADABLE"
+    if not any(n.get("id") == a["peer"] and n.get("authorized") is True for n in registry.get("nodes", [])):
+        return "ORDER_PEER_NOT_AUTHORIZED"
+    channel = a.get("comment_channel") or {}
+    if "app_id" not in channel:
+        return "ORDER_CHANNEL_WITHOUT_APP_IDENTITY"
+    held = any(h.get("node") == a["peer"] and h.get("state") == "HOLDS" and h.get("comment_channel") == channel
+               for b in registry.get("bindings", []) if b.get("id") == a["binding"] for h in b.get("holders", []))
+    return None if held else "ORDER_BINDING_NOT_PROVEN_FOR_PEER"
+
+
+def _head_tree_on_main(reply: Mapping[str, Any], repository: str, api: Callable[[str], Any]) -> bool:
+    """The answer names the commit of main at which it holds. Read here, not believed: the commit exists,
+    has exactly this tree and lies on main. An unreadable repository is raised, it is not a wrong answer."""
+    head, tree = reply.get("head"), reply.get("tree")
+    if not (isinstance(head, str) and isinstance(tree, str) and _SHA40.fullmatch(head) and _SHA40.fullmatch(tree)):
+        return False
+    try:
+        if api(f"repos/{repository}/git/commits/{head}")["tree"]["sha"] != tree:
+            return False
+        main = api(f"repos/{repository}/git/ref/heads/main")["object"]["sha"]
+        return head == main or api(f"repos/{repository}/compare/{head}...{main}").get("status") in ("ahead", "identical")
+    except (RuntimeError, OSError) as exc:
+        if getattr(exc, "code", None) in (404, 422) or "HTTP 404" in str(exc) or "HTTP 422" in str(exc):
+            return False
+        raise
+
+
+def _matches_expected_result(reply: Mapping[str, Any], a: Mapping[str, Any]) -> bool:
+    """Fail closed for a checkpoint or other exact result: null, wrong type,
+    stale digest or a report without the observed values cannot fulfil it."""
+    expected, result, fields = a.get("expected_result"), reply.get("result"), a.get("fields")
+    return (isinstance(expected, dict) and bool(expected) and isinstance(fields, list)
+            and isinstance(result, dict) and reply["holds"] is True
+            and reply["can_execute_in_place"] is True
+            and all(k in fields and k in result and v is not None
+                    and type(result[k]) is type(v) and result[k] == v for k, v in expected.items()))
 
 
 RESULT_LIMIT = 4000     # it is kept in the receipt and handed from job to job
@@ -824,6 +959,7 @@ def _bound_reply(reply: Mapping[str, Any], raw: bytes, where: Mapping[str, Any])
             "findings": {"holds": reply["holds"], "can_execute_in_place": reply["can_execute_in_place"], **where,
                          "reply_sha256": hashlib.sha256(raw).hexdigest(),
                          **({"result": reply["result"]} if "result" in reply else {}),
+                         **{k: reply[k] for k in (*ORDER_FIELDS, "head", "tree") if k in reply},
                          "evidence": str(reply.get("evidence", ""))[:400]}}
 
 
@@ -874,8 +1010,205 @@ def handle_release_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> 
     return {"state": "DONE", "cause": "RELEASE_PUBLISHED_AT_QUALIFIED_COMMIT", "findings": findings}
 
 
+# The only release whose description may be prepared and corrected here (Owner, 28.12.2026 03:15 MEZ:
+# exactly this operation, no general right). Another tag needs another decision and another commit.
+CORRECTABLE_RELEASE = "v2026.12.26-repository-source-1.0.0"
+
+
+def release_description(a: Mapping[str, Any], repository: str) -> str:
+    """The reference that replaces the description: a pure function of the obligation."""
+    link = f"https://github.com/{repository}/blob/{a['commit']}/{a['notes']}"
+    return (f"Quellcode-Release des Repositorys. Maßgeblich sind die Release-Notizen im getaggten Stand: "
+            f"[{a['notes']}]({link})\n\nTag `{a['tag']}`, Commit `{a['commit']}`.\n")
+
+
+def _text_sha256(text: str | None) -> str:
+    return "sha256:" + hashlib.sha256((text or "").replace("\r\n", "\n").encode()).hexdigest()
+
+
+def _public_page(url: str) -> str:
+    """What anybody sees: no credential is sent."""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "qikvrt-public-readback"}), timeout=60) as reply:
+        return reply.read(8_000_000).decode("utf-8", "replace")
+
+
+def handle_release_description(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only preparation and readback of one description correction.
+
+    EFFECT_PREPARED: tag, commit and tree are the qualified ones, the notes are the declared blob of that
+    commit and the description is still exactly the one to be replaced. The change itself is made
+    only by tools/qikvrt_megast_executor.py `apply_effect` under the lease, after an independent job
+    confirmed this preparation. DONE: the reference is stored and publicly visible."""
+    a = item.get("runner_args") or {}
+    if a.get("tag") != CORRECTABLE_RELEASE:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOT_ADMITTED_FOR_CORRECTION", "findings": {}}
+    subject = handle_release_readback({"runner_args": {k: a[k] for k in ("tag", "commit", "tree")}}, ctx)
+    if subject["state"] != "DONE":
+        return subject
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+    raw = base64.b64decode(api(f"{base}/contents/{a['notes']}?ref={a['commit']}")["content"])
+    blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+    release = api(f"{base}/releases/tags/{a['tag']}")
+    target = release_description(a, ctx["repository"])
+    findings = {**subject["findings"], "notes_blob": blob, "body_sha256": _text_sha256(release.get("body")),
+                "target_sha256": _text_sha256(target)}
+    if blob != a["notes_blob"]:
+        return {"state": "ATTEMPTED", "cause": "RELEASE_NOTES_MISMATCH", "findings": findings}
+    if findings["body_sha256"] == findings["target_sha256"]:
+        shown = f"/blob/{a['commit']}/{a['notes']}" in ctx.get("page", _public_page)(findings["release_url"])
+        return {"state": "DONE" if shown else "ATTEMPTED", "findings": findings,
+                "cause": "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE" if shown else "RELEASE_DESCRIPTION_NOT_YET_VISIBLE"}
+    if findings["body_sha256"] != a["replaces_sha256"]:
+        # somebody else has edited it since the authorization: never overwritten
+        return {"state": "ATTEMPTED", "cause": "RELEASE_DESCRIPTION_CHANGED_BY_OTHERS", "findings": findings}
+    return {"state": "ATTEMPTED", "cause": "EFFECT_PREPARED", "findings": findings}
+
+
+# ------------------------------------------------------------ repair candidates of the peer
+
+def _main_tree(ctx: Mapping[str, Any], api: Callable[[str], Any]) -> tuple[str, str, dict[str, tuple[str, str]]]:
+    """Head, tree and every blob of main. Inside a unit the head is the unit's anchor."""
+    base = f"repos/{ctx['repository']}"
+    head = ctx.get("main_head") or api(f"{base}/git/ref/heads/main")["object"]["sha"]
+    root = api(f"{base}/git/commits/{head}")["tree"]["sha"]
+    listing = api(f"{base}/git/trees/{root}?recursive=1")
+    if listing.get("truncated"):
+        raise RuntimeError("tree listing truncated")     # an incomplete tree is no evidence of absence
+    return head, root, {e["path"]: (e["mode"], e["sha"]) for e in listing["tree"] if e["type"] == "blob"}
+
+
+def trusted_candidates(comments: Sequence[Mapping[str, Any]], a: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], bytes]]:
+    """Comments of exactly the admitted peer through exactly its app that carry one self-named diff."""
+    out = []
+    for c in comments:
+        if ((c.get("user") or {}).get("id") == a["user_id"]
+                and (c.get("performed_via_github_app") or {}).get("slug") == a["app"]
+                and (diff := candidate.extract(c.get("body") or "")) is not None):
+            out.append((c, diff))
+    return out
+
+
+def handle_source_candidate(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: recognise the peer's repair candidates on the work item and qualify them against the exact tree.
+
+    Every candidate gets its disposition from repository facts alone, so nothing has to be remembered:
+    its branch exists (taken over, with the state of its pull request), main already holds its result,
+    it is refused for a named reason, or it is QUALIFIED. For the oldest qualified one, and only while
+    no other is in flight, the result is EFFECT_PREPARED. The branch and the pull request are made by
+    tools/qikvrt_megast_executor.py `apply_source_candidate` under the lease, after an independent job
+    found the same preparation. This obligation is a standing duty and is never DONE; each integration
+    carries its own readback obligation (CAND:<comment>) into the backlog."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    base = f"repos/{ctx['repository']}"
+    head, root, tree = _main_tree(ctx, api)
+    comments: list[Mapping[str, Any]] = []
+    for page in range(1, 11):
+        batch = api(f"{base}/issues/{int(a['issue'])}/comments?since={a['since']}&per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise RuntimeError("issue comments: unexpected reply")
+        comments += batch
+        if len(batch) < 100:
+            break
+    taken = {r["ref"].removeprefix("refs/heads/")
+             for r in api(f"{base}/git/matching-refs/heads/{candidate.BRANCH_PREFIX.rstrip('/')}")}
+    read = lambda sha: base64.b64decode(api(f"{base}/git/blobs/{sha}")["content"])
+    owner = ctx["repository"].split("/")[0]
+    rows: list[dict[str, Any]] = []
+    prepared: dict[str, Any] | None = None
+    flying = False
+    for c, diff in trusted_candidates(comments, a):
+        patch = hashlib.sha256(diff).hexdigest()
+        branch = candidate.BRANCH_PREFIX + candidate.key(c["id"], patch)
+        row: dict[str, Any] = {"comment": c["id"], "patch_sha256": patch}
+        if branch in taken:
+            pulls = api(f"{base}/pulls?head={owner}:{branch}&state=all&per_page=5")
+            pr = pulls[0] if pulls else None
+            row.update(pull_request=pr["number"] if pr else None,
+                       state="BRANCH_WITHOUT_PULL_REQUEST" if not pr else "MERGED" if pr.get("merged_at")
+                       else "IN_FLIGHT" if pr["state"] == "open" else "CLOSED_UNMERGED")
+            flying = flying or row["state"] in ("IN_FLIGHT", "BRANCH_WITHOUT_PULL_REQUEST")
+            if row["state"] == "BRANCH_WITHOUT_PULL_REQUEST" and prepared is None:
+                prepared = {"kind": "pull_request", "comment": c["id"], "patch_sha256": patch, "branch": branch}
+        else:
+            judged = candidate.qualify(diff, tree, read, candidate.EFFECT_HANDLERS)
+            row["state"] = judged["state"]
+            if judged["state"] == "REFUSED":
+                row["reason"] = judged["reason"]
+            elif judged["state"] == "QUALIFIED" and prepared is None:
+                prepared = {"kind": "integration", "comment": c["id"], "patch_sha256": patch, "branch": branch,
+                            "body_sha256": candidate.text_sha256(c["body"]), "base": head, "base_tree": root,
+                            "files": judged["files"]}
+        rows.append(row)
+    if prepared and prepared["kind"] == "integration" and flying:
+        prepared = None     # one at a time: the next is judged against the main the first one leaves behind
+    findings = {"main_head": head, "main_tree": root, "candidates": rows[-12:], "prepared": prepared}
+    if ctx["repository"] == "ingolf-lohmann/qik-vrt" and item.get("id") == "C1" and a["issue"] == 765:
+        from tools.qikvrt_obligation_inventory import retention_observation
+        findings["retention"] = retention_observation(comments)
+    cause = "EFFECT_PREPARED" if prepared else "CANDIDATE_IN_FLIGHT" if flying else "NO_QUALIFIED_CANDIDATE"
+    return {"state": "ATTEMPTED", "cause": cause, "findings": findings}
+
+
+def handle_source_candidate_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only: did main receive exactly the blobs the integrated candidate produced?
+
+    Main holds them, or the candidate's own commit held them and lies on main through its merged pull request.
+    29 December 2026: #1043 was merged after #1037 had changed two of its four files. Main never held the
+    candidate's blobs of those two, and every later change of such a file ends the first proof as well, so the
+    obligation could not be fulfilled although the candidate had arrived. What follows does not undo an arrival."""
+    a = item.get("runner_args") or {}
+    api: Callable[[str], Any] = ctx.get("api", _gh_json)
+    head, _, tree = _main_tree({"repository": ctx["repository"]}, api)      # the current main, not an anchor
+    have = {path: (tree.get(path) or (None, None))[1] for path in a["files"]}
+    findings = {"comment": a["comment"], "patch_sha256": a["patch_sha256"], "files": have}
+    if have == a["files"]:
+        return {"state": "DONE", "cause": "CANDIDATE_INTEGRATED_ON_MAIN", "findings": findings}
+    if arrived := _candidate_arrived(a, ctx["repository"], api, head):
+        return {"state": "DONE", "cause": "CANDIDATE_MERGED_INTO_MAIN", "findings": {**findings, "arrived": arrived}}
+    return {"state": "ATTEMPTED", "cause": "CANDIDATE_NOT_ON_MAIN", "findings": findings}
+
+
+def _candidate_arrived(a: Mapping[str, Any], repository: str, api: Callable[[str], Any], main: str) -> dict[str, Any] | None:
+    """The merged pull request of the candidate's own branch: one of its commits holds exactly the candidate's
+    blobs, its head is a parent of the merge commit, and the merge commit lies on main. Read here, not believed;
+    a squash, a foreign branch or a commit that only resembles the candidate is no arrival."""
+    base = f"repos/{repository}"
+    branch = candidate.BRANCH_PREFIX + candidate.key(a["comment"], a["patch_sha256"])
+    for pr in api(f"{base}/pulls?head={repository.split('/')[0]}:{branch}&state=all&per_page=5"):
+        merge, tip = pr.get("merge_commit_sha"), pr.get("head") or {}
+        if not pr.get("merged_at") or not merge or tip.get("ref") != branch:
+            continue
+        if tip.get("sha") not in [p["sha"] for p in api(f"{base}/git/commits/{merge}").get("parents", [])]:
+            continue
+        if merge != main and api(f"{base}/compare/{merge}...{main}").get("status") not in ("ahead", "identical"):
+            continue
+        for commit in api(f"{base}/pulls/{pr['number']}/commits?per_page=100"):
+            listing = api(f"{base}/git/trees/{commit['commit']['tree']['sha']}?recursive=1")
+            if listing.get("truncated"):
+                raise RuntimeError("tree listing truncated")     # an incomplete tree is no evidence of absence
+            blobs = {e["path"]: e["sha"] for e in listing["tree"] if e["type"] == "blob"}
+            if {path: blobs.get(path) for path in a["files"]} == a["files"]:
+                return {"pull_request": pr["number"], "merge_commit": merge, "candidate_commit": commit["sha"]}
+    return None
+
+
+try:
+    from qikvrt_reviewer_mediation import handle_reviewer_mediation
+except Exception:  # pragma: no cover - minimal node layout
+    _here = str(pathlib.Path(__file__).resolve().parent)
+    if _here not in sys.path:
+        sys.path.insert(0, _here)
+    from qikvrt_reviewer_mediation import handle_reviewer_mediation
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "reviewer_mediation": handle_reviewer_mediation,
+    "source_candidate": handle_source_candidate,
+    "source_candidate_readback": handle_source_candidate_readback,
+    "release_description": handle_release_description,
     "peer_binding_readback": handle_peer_binding_readback,
+    "public_service_readback": handle_public_service_readback,
     "release_readback": handle_release_readback,
     "tls_fault_localization": handle_tls_fault_localization,
     "address_probe": handle_address_probe,

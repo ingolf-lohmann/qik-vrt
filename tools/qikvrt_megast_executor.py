@@ -21,7 +21,19 @@ release  PERSISTENCE of receipts and return of the lease, fenced by the epoch.
 No host is needed: neither the IONOS VPS nor any other machine of the Owner.
 Items needing a host, a production credential or a human gate are never
 selected; the MC68000 decision refuses them a second time.
-Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py.
+Handlers are the allowlisted read-only ones of tools/qikvrt_backlog_executor.py. One of them prepares
+an effect; `release` makes it under the same lease (apply_effect), and only a later epoch that reads
+it back publicly fulfils the obligation.
+
+Liveness (Owner, 28.12.2026): Blocked(A), B independent of A and Ready(B) => B is executed. A fault, a hang,
+a dying machine or an oversized result costs only its own obligation; finished results go on to verification;
+a unit that ends without results parts, and a suspect runs alone after everything else that is ready. Shared
+prerequisites (lease, fence, qualified image, catalogue) still stop all. Proof: tests/test_causal_blocker_isolation.py.
+
+Progress (Owner, 28.12.2026, 11:50; replaces the widening retries of 26.12.): time is no reason to repeat an
+obligation. An unfulfilled one runs again only if its premise has demonstrably changed: it was edited, the executing
+mechanism is another one (only for what runs the repository's own programs), or a read-only probe finds another outcome. Events start a claim (a merge, a push, a
+release, a message of the peer, the direct successor); no schedule does. Proof: tests/test_event_driven_continuation.py.
 """
 from __future__ import annotations
 
@@ -32,13 +44,15 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, NamedTuple, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -55,22 +69,32 @@ KERNEL = "src/cloud_transputer/m68k_executor_admission.c"
 PROBE = "src/cloud_transputer/m68k_contract_probe.c"
 POLICY = "policy/QIKVRT_CLOUD_TRANSPUTER_V1.json"
 LEASE = dt.timedelta(minutes=75)          # exceeds the sum of the job timeouts (60)
-RETRY = dt.timedelta(minutes=1)           # doubles per unsuccessful attempt, at most a week (Owner, 26.12.2026)
-RETRY_MAX = dt.timedelta(days=7)
 MAX_IMAGES = 3
 # GitHub refuses short bursts with 403/429 although quota is left (observed 24.12., run
 # 51537329911: the lease was not returned). Waits widen; together they fit a job timeout.
 PATIENCE = (5, 30, 60, 120, 240)
-# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim started
-# by the rare clock tick outwait it (24.12., 17:39 UTC: the tick meant for R2 gave up after 455 s).
+# The hourly quota can stay exhausted for the rest of its hour. The sentinel and a claim outwait it:
+# an event is not repeated, so it must not be lost to a refusal (24.12.: a claim gave up after 455 s).
 OUTWAIT = (5, 30, 60, 120, 240, 480, 900, 900, 900)
 TRANSIENT = re.compile(r": (403|429|5[0-9][0-9]|AMBIGUOUS_TRANSPORT);")
-MAX_DIRECT_SUCCESSORS = 3                 # afterwards the clock continues, never abandoned
+MAX_DIRECT_SUCCESSORS = 3                 # afterwards the next event continues, never abandoned
 ZERO = "0" * 40
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 CFLAGS = ["-std=c90", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-O2"]
 ADMITTED = {"D0": 0, "D4": 1}
+
+
+# Handlers that prepare a change outside this repository's control ref. Everything else only reads.
+EFFECT_APPLIED = "EFFECT_APPLIED_AWAITING_READBACK"
+EFFECT_MARGIN = dt.timedelta(minutes=10)  # an effect starts only while the lease outlives its job
+
+
+# Causal blocker isolation (Owner, 28.12.2026): Blocked(A), B independent of A and ready => B is executed.
+ITEM_LIMIT = 120        # seconds for one handler; a hanging one costs its own result only
+UNIT_BUDGET = 420       # seconds after which `inside` starts no further item; the rest stays ready
+CONTAINER_LIMIT = 600   # below the 15 minutes of the job, so that finished items are still handed over
+FINDINGS_LIMIT = 20_000  # bytes of one receipt; more of it must not block the hand-over of the others
 
 
 class Hold(RuntimeError):
@@ -95,6 +119,28 @@ def patiently(action: Callable[[], Any], pause: Callable[[float], None] = time.s
 
 def sha256(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+class Overtime(BaseException):
+    """Not an Exception, so that no handler swallows its own time limit."""
+
+
+def limited(action: Callable[[], Any], seconds: float) -> Any:
+    """Run one item's work for at most `seconds`; the signal repeats in case something ignores it."""
+    if threading.current_thread() is not threading.main_thread():
+        return action()
+
+    def ring(*_: Any) -> None:
+        raise Overtime(f"longer than {seconds} s")
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 5)
+    try:
+        return action()
+    except Overtime as exc:
+        raise TimeoutError(str(exc)) from None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 def now_utc() -> dt.datetime:
@@ -203,17 +249,30 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
     return found
 
 
-def due(receipt: Mapping[str, Any] | None, digest: str, now: dt.datetime, *, woken: bool = False) -> bool:
+# These causes mean that nothing was observed. No unchanged premise can hold such an obligation back.
+UNOBSERVED = frozenset({"HANDLER_FAULT", "HANDLER_TIMEOUT", "EXECUTION_INTERRUPTED", "EFFECT_PREPARED"})
+# What executes and judges. Another mechanism is another premise only where the claim cannot look itself:
+# the repository's own programs in the machine. Every other handler is run read-only by the claim's probe,
+# so a corrected reader shows as another outcome, and an unchanged outside is not asked again because the
+# kernel was edited (28.12.2026: V1 ran three times for three merges, each time with the same answer).
+MACHINE_BOUND = frozenset({"m68k_program_conformance"})
+MECHANISM = sha256(b"\0".join(Path(f).read_bytes() for f in (__file__, backlog.__file__, backlog.candidate.__file__)))
+
+
+def due(receipt: Mapping[str, Any] | None, digest: str, *, woken: bool = False, mechanism: str | None = None) -> bool:
+    """Has the premise of this obligation changed since its receipt? The time that has passed is none."""
     if receipt is None or receipt["item_digest"] != digest:
         return True
     if receipt["state"] == "DONE":
         return False
-    return woken or now >= next_attempt(receipt)
+    if receipt.get("cause") == EFFECT_APPLIED:      # its readback is the direct successor, once
+        return True
+    return woken or receipt.get("observed") is False or (mechanism is not None and receipt.get("mechanism") != mechanism)
 
 
 def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
     """The receipt saw no published release; is one published now? (Observed 26.12.2026:
-    REL1 read 07:41:29, Owner published 07:45:50, back-off held the readback for 2 h.)"""
+    REL1 read 07:41:29, Owner published 07:45:50, the retry interval of that time held the readback for 2 h.)"""
     args = item.get("runner_args") or {}
     tag, named = args.get("tag"), args.get("description_names")
     if receipt.get("cause") == "RELEASE_DESCRIPTION_MISMATCH" and tag and named:    # REL3: corrected since?
@@ -243,8 +302,11 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
         path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
         fresh = control.call("GET", path)
         if backlog.handle_peer_binding_readback(item, {
-                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh,
+                "api": lambda path: control.call("GET", path.removeprefix("repos/-/"))})["state"] == "DONE":
             return True
+    if "order" in args or not args.get("channel"):
+        return False    # an order is answered where GitHub names the writing app, nowhere else
     prefix = f"refs/heads/{args['channel']}/"
     for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
         if ref["ref"].startswith(prefix):
@@ -271,12 +333,34 @@ class _Once:
         return self.seen[path]
 
 
-# Read-only probes: did the outside condition an unfulfilled receipt
-# observed change since? Then the item is due at once instead of after its back-off.
-# The handler still decides; a probe only ends the waiting.
+def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """The read-only handler itself as the probe: would it end differently now?"""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT,
+        "public_json": lambda url: backlog._public_json(url, 5.0)}), PROBE_LIMIT)
+    if len(json.dumps(now["findings"], sort_keys=True).encode()) > FINDINGS_LIMIT:     # judged as `inside` judges it
+        now = {"state": "ATTEMPTED", "cause": "FINDINGS_TOO_LARGE"}
+    return now["state"] == "DONE" or now["cause"] != receipt["cause"]
+
+
+# Read-only: has the premise of an unfulfilled receipt changed since? The handler still decides in the
+# machine and the verification after it; a probe admits a new attempt, never a result.
+PROBE_LIMIT = 45
+def _candidates_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """Has a candidate arrived, or has the disposition of a known one changed (its pull request merged or closed)?"""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix))}), PROBE_LIMIT)
+    before = receipt.get("findings") or {}
+    return (now["cause"], now["findings"]["candidates"], now["findings"].get("retention")) != (
+        receipt["cause"], before.get("candidates"), before.get("retention"))
+
+
 WAKE_PROBES: Mapping[str, Callable[[Any, Mapping[str, Any], Mapping[str, Any]], bool]] = {
     "release_readback": _release_changed,
     "peer_binding_readback": _peer_answered,
+    "source_candidate": _candidates_changed,
 }
 
 
@@ -284,22 +368,16 @@ def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[st
           now: dt.datetime) -> set[str]:
     out, once = set(), _Once(control)
     for it in items:
-        receipt, probe = receipts.get(it.get("id")), WAKE_PROBES.get(it.get("runner_handler"))
-        if (probe is None or not receipt or receipt.get("state") == "DONE"
-                or receipt.get("item_digest") != backlog.item_digest(it) or now >= next_attempt(receipt)):
+        receipt = receipts.get(it.get("id"))
+        if (not receipt or it.get("runner_handler") not in backlog.HANDLERS
+                or due(receipt, backlog.item_digest(it)) or receipt["state"] == "DONE"):
             continue
         try:
-            if probe(once, it, receipt):
+            if WAKE_PROBES.get(it["runner_handler"], _another_outcome)(once, it, receipt):
                 out.add(it["id"])
-        except Exception:   # quota, transport, 404: no evidence of change, keep the back-off
+        except Exception:   # quota, transport, 404: no evidence of a change
             continue
     return out
-
-
-def next_attempt(receipt: Mapping[str, Any]) -> dt.datetime:
-    """When an unfulfilled receipt may be tried again at the earliest."""
-    wait = min(RETRY * 2 ** min(receipt["attempts"] - 1, 20), RETRY_MAX)
-    return parse_time(receipt["observed_at"]) + wait
 
 
 NODES_PATH = Path(__file__).resolve().parents[1] / "state/autonomy/EXECUTION_CAPABILITIES_V1.json"
@@ -451,14 +529,15 @@ def executable(item: Mapping[str, Any], made: set[str]) -> bool:
 def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                 *, clock: bool = False, nodes: Sequence[Mapping[str, Any]] | None = None,
                 limit: int | None = backlog.MAX_ITEMS_PER_RUN,
-                woken: Iterable[str] = ()) -> list[dict[str, Any]]:
-    """Executable items; one with activation "clock" only on a tick of GitHub's own clock."""
+                woken: Iterable[str] = (), mechanism: str | None = None) -> list[dict[str, Any]]:
+    """Executable items whose premise is new. `now` dates nothing here any more; R2 (activation "clock") is history."""
     view = backlog.overlay(items, list(receipts.values()))
     index = backlog.selector._by_id(view)
     wake = set(woken)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), now, woken=it["id"] in wake) and (clock or it.get("activation") != "clock")]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), woken=it["id"] in wake,
+                     mechanism=mechanism if it.get("runner_handler") in MACHINE_BOUND else None) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
 
 
@@ -474,39 +553,48 @@ def fairness(item: Mapping[str, Any], receipts: Mapping[str, Any], wake: set[str
     return (retry, receipt["observed_at"] if retry else "", backlog.selector._rank(item))
 
 
+def strikes(state: Mapping[str, Any], item_id: str, digest: str) -> int:
+    """How often in a row a unit with exactly this obligation ended without any result for it."""
+    entry = (state.get("unresolved") or {}).get(item_id) or {}
+    return entry.get("count", 0) if entry.get("item_digest") == digest else 0
+
+
+def with_strikes(state: Mapping[str, Any], unit: Mapping[str, str], answered: Iterable[str]) -> dict[str, Any]:
+    """The unit's items without a result get one more strike; a result clears them."""
+    out = {k: v for k, v in (state.get("unresolved") or {}).items() if k not in set(answered)}
+    for name, digest in unit.items():
+        if name not in set(answered):
+            out[name] = {"item_digest": digest, "count": strikes(state, name, digest) + 1}
+    return out
+
+
+def isolate(ready: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The next unit. Items that never took a unit down with them go together and first; a suspect goes
+    alone, the least suspected first, so that a single one can neither hold nor drag along the others."""
+    def suspicion(it: Mapping[str, Any]) -> int:
+        digest, receipt = backlog.item_digest(it), state["receipts"].get(it["id"]) or {}
+        blind = receipt.get("observed") is False and receipt["item_digest"] == digest   # a fault, a hang, a dead machine
+        return strikes(state, it["id"], digest) + (receipt["attempts"] if blind else 0)
+    count = {it["id"]: suspicion(it) for it in ready}
+    clean = [it for it in ready if not count[it["id"]]]
+    return clean[:backlog.MAX_ITEMS_PER_RUN] or sorted(ready, key=lambda it: count[it["id"]])[:1]
+
+
 def waiting_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], now: dt.datetime,
                   nodes: Sequence[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """Executable items held back now only by their retry interval (`not_before`) or by the clock."""
+    """Executable items whose last attempt met an unchanged premise. They wait for an event, not for a date
+    (`not_before` stays in the published shape and is always empty)."""
     chosen = {it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)}
-    # ready_items at the end of time and on a clock tick: everything else that may run at all
-    found = [{"id": it["id"], "clock_only": it.get("activation") == "clock",
-              "not_before": None if due(receipts.get(it["id"]), backlog.item_digest(it), now)
-              else iso(next_attempt(receipts[it["id"]]))}
-             for it in ready_items(items, receipts, dt.datetime.max.replace(tzinfo=dt.timezone.utc),
-                                   clock=True, nodes=nodes, limit=None) if it["id"] not in chosen]
-    return sorted(found, key=lambda w: (w["not_before"] or "", w["id"]))
+    return sorted(({"id": it["id"], "clock_only": it.get("activation") == "clock", "not_before": None,
+                    "waits_for": "CHANGED_PREMISE"}
+                   for it in ready_items(items, receipts, now, clock=True, nodes=nodes, limit=None, woken=receipts)
+                   if it["id"] not in chosen), key=lambda w: w["id"])
 
 
 def resting_phase(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> str:
     """Owner, 26 December 2026: as long as the backlog is not empty, IDLE is inadmissible."""
     view = backlog.overlay(items, list(receipts.values()))
     return "OPEN" if any(it.get("status") != "done" for it in view) else "IDLE"
-
-
-def unguarded(control: Any, items: Sequence[Mapping[str, Any]], now: dt.datetime) -> tuple[int, int] | None:
-    """The last owner (run, attempt) if something will become due and no sentinel stands to start it then.
-
-    A tick that finds nothing due starts no owner and therefore no sentinel (26 December 2026, run 51944927001)."""
-    _, state = read(control)
-    if state is None or state["phase"] == "CLAIMED" or not state["receipts"]:
-        return None
-    if not any(w["not_before"] and not w["clock_only"] for w in waiting_items(items, state["receipts"], now)):
-        return None
-    runs = control.call("GET", "actions/workflows/qikvrt_megast_sentinel.yml/runs?per_page=30")["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        return None
-    last = max(state["receipts"].values(), key=lambda r: r["epoch"])["run_id"]
-    return last, control.call("GET", f"actions/runs/{last}").get("run_attempt", 1)
 
 
 def owner_finished(control: Any, holder: Mapping[str, Any], run_id: int, attempt: int) -> bool:
@@ -528,7 +616,7 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     """Why nothing is executable (Owner, 25.12.2026): four states, never one bucket.
 
     NO_OPEN_OBLIGATIONS            nothing is open
-    OPEN_WAITING                   executable obligations exist; their retry time has not come
+    OPEN_WAITING                   executable obligations exist; the premise of their last attempt is unchanged
     OPEN_PREREQUISITE_RECOVERABLE  a missing prerequisite is established by another open
                                    obligation (followed transitively) or by a proposed,
                                    causally bound recovery
@@ -623,7 +711,7 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
     for it in sorted(open_items, key=backlog.selector._rank):
         missing = missing_of(it)
         if missing is None:
-            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it), now)
+            waiting = waiting or not due(receipts.get(it["id"]), backlog.item_digest(it))
             continue
         ids, carrier, holder, cycle = chain(it)
         klass = "CYCLE" if cycle else carrier_class(carrier, holder)
@@ -684,6 +772,8 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
             "inventory": inventory(items, receipts),
+            "fulfilled": fulfilled(items, receipts),
+            "discovery": (state or {}).get("discovery"),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
@@ -708,6 +798,24 @@ def inventory(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -
     tried = [it for it in still if (receipts.get(it["id"]) or {}).get("item_digest") == backlog.item_digest(it)]
     return {"total": len(view), "done": len(view) - len(still), "open": len(still), "attempted": len(tried),
             "derived": sum(it["id"].startswith("Q:") for it in view)}
+
+
+def made_here(receipt: Mapping[str, Any]) -> bool:
+    return any(adapter.readback_cause == receipt.get("cause") and adapter.attributed(receipt)
+               for adapter in EFFECT_ADAPTERS.values())
+
+
+def fulfilled(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any]) -> dict[str, int]:
+    """Who fulfilled what (Owner, 28.12.2026: the measure is what gets done without him). A reading or an
+    answered question is no productive effect, and `by_commit` was set by an author, not by the executor.
+    An effect counts only if the executor made it: the same state brought about by others is a reading."""
+    own = backlog.valid_done(items, list(receipts.values()))
+    done = [it for it in items if it["id"] in own]
+    effects = sum(it.get("runner_handler") in EFFECT_HANDLERS and made_here(receipts[it["id"]]) for it in done)
+    questions = sum(it["id"].startswith("Q:") for it in done)
+    return {"executor_effects": effects, "executor_questions": questions,
+            "executor_readings": len(done) - effects - questions,
+            "by_commit": sum(it.get("status") == "done" and it["id"] not in own for it in items)}
 
 
 def publish(out: Any, seen: Mapping[str, Any], decision: Mapping[str, Any]) -> dict[str, Any]:
@@ -747,14 +855,19 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     if recovered and now < parse_time(state["lease_expires_at"]) and not owner_finished(control, state["holder"], run_id, attempt):
         return {"work": False, "reason": "ACTIVE_LEASE", "epoch": state["epoch"]}
     failures = state["failures"] + (1 if recovered else 0)
-    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures, "receipts": state["receipts"]}
+    following = {"schema": SCHEMA, "epoch": state["epoch"] + 1, "failures": failures,
+                 "receipts": state["receipts"], "unresolved": dict(state.get("unresolved") or {}), "discovery_required": True}
     interrupted = state.get("unit") if recovered else None
-    if interrupted and failures <= MAX_DIRECT_SUCCESSORS:
+    # A unit of several items is resumed whole once; if it dies again, one of them may be the cause: they part.
+    if interrupted and failures <= (MAX_DIRECT_SUCCESSORS if len(interrupted["items"]) == 1 else 1):
         # Continuation, not replacement: the successor takes over the interrupted
         # work unit itself -- the same items with their digests, the same anchor
         # head and the same qualified images -- so obligation identity and state
         # continuity hold across the crash. A unit that keeps crashing is resumed
         # at most MAX_DIRECT_SUCCESSORS times, then re-planned from the backlog.
+        if "discovery_catalog" in state:
+            following["discovery_catalog"] = state["discovery_catalog"]
+        following["probes_owed"] = bool(waiting_items(items, state["receipts"], now))   # the event may have been about them
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
@@ -763,15 +876,29 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
-    ready = ready_items(items, state["receipts"], now, clock=clock,
-                        woken=woken(control, items, state["receipts"], now))
+    if interrupted:
+        following["unresolved"] = with_strikes(state, interrupted["items"], ())
+    ready = ready_items(items, state["receipts"], now, clock=clock, limit=None, mechanism=MECHANISM)
+    # New work and the readback of an effect do not wait for probes of the outside world. The event that
+    # started this claim may have been about something else, though: then the successor owes the probes.
+    if any((state["receipts"].get(it["id"]) or {}).get("item_digest") != backlog.item_digest(it)
+           or state["receipts"][it["id"]].get("cause") == EFFECT_APPLIED for it in ready):
+        following["probes_owed"] = bool(waiting_items(items, state["receipts"], now))
+    else:
+        ready = ready_items(items, state["receipts"], now, clock=clock, limit=None, mechanism=MECHANISM,
+                            woken=woken(control, items, state["receipts"], now))
+    ready = isolate(ready, following)
     if not ready and not recovered:
-        return {"work": False, "reason": "NOTHING_EXECUTABLE", "epoch": state["epoch"],  # no write
-                "idle": classify_idle(items, state["receipts"], now)}
+        idle = classify_idle(items, state["receipts"], now)
+        # work that an authorized peer could do, but that nothing here hands to it, is not "nothing"
+        peers = any(p["id"].startswith("DELEGATE:") for p in idle["proposed_recovery"])
+        return {"work": False, "reason": "PEER_OPERATION_WITHOUT_CARRIER" if peers else "NOTHING_EXECUTABLE",
+                "epoch": state["epoch"], "idle": idle}  # no write
     images = qualified_images(control, main_head) if ready else []
     if ready:
         if not images:
             raise Hold("NO_QUALIFIED_MEGAST_IMAGE")
+        following["discovery_catalog"] = sha256(canonical([items, load_nodes(), load_bindings()]))
         following.update(phase="CLAIMED", holder=owner,
                          lease_expires_at=iso(now + LEASE),
                          unit={"items": {it["id"]: backlog.item_digest(it) for it in ready}, "main_head": main_head,
@@ -829,11 +956,14 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
     if not identity["ok"]:
         raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
     items = {it["id"]: it for it in all_items(root)}
-    context = {"repository": plan["repository"], "api": public_api, "root": root}
+    context = {"repository": plan["repository"], "api": public_api, "root": root, "main_head": plan["main_head"]}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
         result["admission_program_sha256"] = sha256(program.read_bytes())
+        until = time.monotonic() + UNIT_BUDGET
         for name, digest in plan["items"].items():
+            if time.monotonic() >= until:
+                break       # not a failure of the unit: what is finished is handed over, the rest stays ready
             item = items.get(name, {})
             inputs = admission_inputs(item, identity=identity["ok"] and bool(item) and backlog.item_digest(item) == digest,
                                       lease=now_utc() < parse_time(plan["lease_expires_at"]),
@@ -843,17 +973,29 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
             if {k: decision[k] for k in ADMITTED} != ADMITTED:
                 receipt.update(state="REFUSED", cause="ADMISSION_REFUSED", findings={})
             else:
+                # Written before the handler starts: if it takes the machine down, exactly this obligation
+                # carries the interruption and its back-off, and the finished ones before it survive.
+                receipt.update(state="ATTEMPTED", cause="EXECUTION_INTERRUPTED", findings={}, observed_at=iso(now_utc()))
+                checkpoint(output, {**result, "receipts": [*result["receipts"], receipt]})
                 try:
-                    outcome = backlog.HANDLERS[item["runner_handler"]](item, context)
+                    outcome = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, context), ITEM_LIMIT)
+                    size = len(canonical(outcome.get("findings", {})))
+                    if size > FINDINGS_LIMIT:
+                        outcome = {"state": "ATTEMPTED", "cause": "FINDINGS_TOO_LARGE", "findings": {"bytes": size}}
                 except Exception as exc:  # a handler fault is an attempt, never a result
-                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_FAULT", "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
+                    outcome = {"state": "ATTEMPTED", "cause": "HANDLER_TIMEOUT" if isinstance(exc, TimeoutError) else "HANDLER_FAULT",
+                               "findings": {"error": f"{type(exc).__name__}: {exc}"[:400]}}
                 receipt.update(state=outcome["state"], cause=outcome["cause"], findings=outcome.get("findings", {}))
             receipt["observed_at"] = iso(now_utc())
             result["receipts"].append(receipt)
-            partial = output.with_suffix(".tmp")
-            partial.write_bytes(canonical(result) + b"\n")
-            partial.replace(output)
+            checkpoint(output, result)
     return result
+
+
+def checkpoint(output: Path, result: Mapping[str, Any]) -> None:
+    partial = output.with_suffix(".tmp")
+    partial.write_bytes(canonical(result) + b"\n")
+    partial.replace(output)
 
 
 def public_api(path: str) -> Any:
@@ -874,8 +1016,11 @@ def docker(*arguments: str, timeout: int = 900) -> str:
     return done.stdout
 
 
+CONTAINER = "qikvrt-megast-unit"
+
+
 def container_command(reference: str, root: Path, exchange: Path) -> list[str]:
-    return ["run", "--rm", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+    return ["run", "--rm", f"--name={CONTAINER}-{reference[-12:]}", "--pull=never", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--pids-limit=256", "--memory=2g", "--tmpfs=/tmp:size=256m,mode=1777",
             f"--user={os.getuid()}:{os.getgid()}", "--env=GH_TOKEN", "--env=PYTHONDONTWRITEBYTECODE=1", "--env=HOME=/tmp",
             f"--volume={root}:/work:ro", f"--volume={exchange}:/exchange", "--workdir=/work", "--entrypoint=python3",
@@ -888,17 +1033,31 @@ def execute(plan: Mapping[str, Any], root: Path, exchange: Path, run: Callable[.
     output, rejected = exchange / "execution.json", []
     for commit in plan["images"]:
         output.unlink(missing_ok=True)
+        digests: list[str] = []
         try:
             run("pull", "--quiet", f"{IMAGE}:{commit}")
             digests = [d.partition("@")[2] for d in json.loads(run("image", "inspect", "--format={{json .RepoDigests}}", f"{IMAGE}:{commit}"))
                        if d.startswith(IMAGE + "@")]
             if len(digests) != 1 or not DIGEST.fullmatch(digests[0]):
                 raise Hold("IMAGE_DIGEST_AMBIGUOUS")
-            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange))
+            run(*container_command(f"{IMAGE}@{digests[0]}", root, exchange), timeout=CONTAINER_LIMIT)
             result = json.loads(output.read_bytes())
         except (Hold, OSError, ValueError, subprocess.TimeoutExpired) as exc:
-            rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
-            continue
+            if isinstance(exc, subprocess.TimeoutExpired):  # ends the client only; the machine would go on writing
+                try:
+                    run("kill", f"{CONTAINER}-{digests[0][-12:]}")
+                except (Hold, OSError, subprocess.TimeoutExpired):
+                    pass
+            try:
+                result = json.loads(output.read_bytes())
+            except (OSError, ValueError):
+                result = {}
+            if not result.get("receipts"):      # this machine never worked: the next qualified one takes the unit
+                rejected.append({"commit": commit, "reason": f"{type(exc).__name__}: {exc}"[:600]})
+                continue
+            # It worked and then died. Its finished receipts go to the independent verification like any
+            # others; nothing is counted here, and no other machine repeats them.
+            result["interrupted"] = f"{type(exc).__name__}: {exc}"[:600]
         result["image"] = {"commit": commit, "digest": digests[0], "rejected_predecessors": rejected}
         output.write_bytes(canonical(result) + b"\n")
         return result
@@ -929,7 +1088,9 @@ def effect_protocol(receipt: Mapping[str, Any], evidence: Mapping[str, Any], sub
         risk_classified=True, risk_level=eap.RiskLevel.LOW, responsibility_assigned=True,
         responsibility_owner="Ingolf Lohmann", policy_allows_release=verified,
         connection_decision=eap.ConnectionDecision.RELEASE if verified else eap.ConnectionDecision.CONTINUE,
-        reasons=("READ_ONLY_OBLIGATION_REOBSERVED",) if verified else ("REOBSERVATION_INCOMPLETE",),
+        reasons=(("EFFECT_REOBSERVED_ON_PUBLIC_SURFACE" if receipt["cause"] in
+                  {adapter.readback_cause for adapter in EFFECT_ADAPTERS.values()}
+                  else "READ_ONLY_OBLIGATION_REOBSERVED"),) if verified else ("REOBSERVATION_INCOMPLETE",),
         evidence_refs=(reference,), required_evidence_refs=(reference,)))
     eap.verify_protocol(result.protocol)
     return result.to_dict()
@@ -945,15 +1106,16 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
     image = execution["image"]
     origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
     items = {it["id"]: it for it in all_items(root)}
-    context = {"repository": plan["repository"], "api": public_api, "root": root, **(context or {})}
+    context = {"repository": plan["repository"], "api": public_api, "root": root,
+               "main_head": state["unit"]["main_head"], **(context or {})}
     executed = {r["item_id"]: r for r in execution["receipts"]}
+    if len(executed) != len(execution["receipts"]) or not set(executed) <= set(state["unit"]["items"]):
+        raise Hold("EXECUTION_RECEIPT_IDENTITY_MISMATCH")
     results = {}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["gcc"])
-        for name, digest in state["unit"]["items"].items():
-            receipt = executed.get(name)
-            if receipt is None:
-                continue
+        def judge(name: str, digest: str) -> dict[str, Any]:
+            receipt = executed[name]
             item = items.get(name, {})
             bound = bool(item) and backlog.item_digest(item) == digest == receipt["item_digest"]
             inputs = admission_inputs(item, identity=bound, lease=True, presented=plan["epoch"], current=state["epoch"])
@@ -965,15 +1127,395 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
                 effect = backlog.reobserve(item, receipt, context)
             evidence = {"origin": origin, "context": bound, "decision": decision, "effect": effect,
                         "verified": origin and bound and decision and receipt["state"] == "DONE" and effect["same"] is True}
+            if (origin and bound and decision and item.get("runner_handler") in EFFECT_HANDLERS
+                    and receipt["cause"] == "EFFECT_PREPARED"):
+                try:    # a second machine has to find the same preparation before anything is changed
+                    again = backlog.HANDLERS[item["runner_handler"]](item, context)
+                    evidence["prepared"] = all(again[k] == receipt[k] for k in ("state", "cause", "findings"))
+                except Exception:
+                    evidence["prepared"] = False
             protocol = effect_protocol(receipt, evidence, f"megast:{plan['repository']}:{plan['epoch']}")
             done = evidence["verified"] and protocol["ordinary_release"]
-            results[name] = {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
-                             "state": "DONE" if done else "ATTEMPTED"}
+            return {"receipt": receipt, "evidence": evidence, "effect_ack": protocol,
+                    "state": "DONE" if done else "ATTEMPTED"}
+
+        for name, digest in state["unit"]["items"].items():
+            if name not in executed:
+                continue
+            try:
+                results[name] = limited(lambda: judge(name, digest), ITEM_LIMIT)
+            except Exception as exc:    # no judgement on this one: it stays unresolved, the others keep theirs
+                print(json.dumps({"item": name, "unresolved": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
     return {"schema": "qikvrt_megast_verification_v1", "epoch": state["epoch"], "control": head, "image": image,
-            "results": results, "general_effect_ack_done": False}
+            "results": results, "general_effect_ack_done": False,
+            **({"interrupted": execution["interrupted"]} if execution.get("interrupted") else {})}
+
+
+# ------------------------------------------------------------ the one admitted effect
+
+RELEASE_IDENTITY = ("id", "tag_name", "target_commitish", "name", "draft", "prerelease", "published_at")
+
+
+def apply_release_description(control: Any, plan: Mapping[str, Any], state: Mapping[str, Any],
+                              item: Mapping[str, Any], receipt: dict[str, Any], now: dt.datetime) -> None:
+    """REL2-specific change, never a generic permission to modify a provider.
+
+    Readbacks local to this adapter do not spend the shared control-ref retry budget.
+    Store the attempt before the PATCH in the returned receipt; after ambiguous
+    transport only read, never repeat a PATCH within this epoch.
+    """
+    started = time.monotonic()
+    prefix = f"repos/{plan['repository']}/"
+    get = lambda path: control.api.call("GET", path.removeprefix(prefix))
+    ready = limited(lambda: backlog.HANDLERS[item["runner_handler"]](
+        item, {"repository": plan["repository"], "api": get}), ITEM_LIMIT)
+    if (ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"]):
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    path = f"releases/{int(ready['findings']['release_id'])}"
+    before, latest = limited(lambda: (get(path), get("releases/latest")["id"]), ITEM_LIMIT)
+    target = backlog.release_description(item["runner_args"], plan["repository"])
+    applied = {"operation": f"PATCH {path} body", "epoch": plan["epoch"], "run_id": state["holder"]["run_id"],
+               "at": iso(now_utc()), "before_sha256": backlog._text_sha256(before["body"]), "before_body": before["body"]}
+    if applied["before_sha256"] != item["runner_args"]["replaces_sha256"] or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    if now + dt.timedelta(seconds=time.monotonic() - started) >= parse_time(state["lease_expires_at"]) - EFFECT_MARGIN:
+        receipt["cause"] = "EFFECT_LEASE_MARGIN_INSUFFICIENT"
+        return
+    receipt["applied"] = applied
+    try:
+        control.api.call("PATCH", path, {"body": target})
+    except RuntimeError as exc:
+        applied["error"] = str(exc)[:200]
+    # If this GET fails, the dispatcher preserves the ambiguous attempt and
+    # continues with unrelated verified obligations.
+    after, latest_after = limited(lambda: (get(path), get("releases/latest")["id"]), ITEM_LIMIT)
+    applied.update(after_sha256=backlog._text_sha256(after["body"]),
+                   only_the_description_changed=all(after.get(k) == before.get(k) for k in RELEASE_IDENTITY)
+                   and [x["id"] for x in after["assets"]] == [x["id"] for x in before["assets"]]
+                   and latest_after == latest)
+    applied["confirmed"] = applied["after_sha256"] == backlog._text_sha256(target) and applied["only_the_description_changed"]
+    receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+
+
+# ------------------------------------------------------------ the admitted source writer
+
+candidate = backlog.candidate
+INTEGRITY_FILES = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
+CANDIDATE_TESTS = (("qikvrt_ci.yml", lambda branch, number: {"ref": branch}),
+                   ("qikvrt_requested_review_executor.yml", lambda branch, number: {"ref": "main", "inputs": {"pr": str(number)}}))
+_GENERATE = ("import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom tools import qikvrt_integrity as i\n"
+             "raise SystemExit(0 if getattr(i, sys.argv[3])(pathlib.Path(sys.argv[2])).ok else 1)")
+
+
+def candidate_tree(root: Path, base: str, contents: Mapping[str, bytes | None],
+                   modes: Mapping[str, str]) -> tuple[dict[str, bytes], str]:
+    """The generated integrity files and the tree of `base` with `contents`, from a throw-away work tree.
+
+    The candidate's bytes are written and hashed, never run: the integrity tool is the one of the
+    checkout (`root`), which tools/qikvrt_source_candidate.py does not let a candidate touch."""
+    def git(*arguments: str, at: Path = root) -> str:
+        done = subprocess.run(["git", "-C", str(at), *arguments], capture_output=True, text=True, timeout=300)
+        if done.returncode:
+            raise RuntimeError(f"git {arguments[0]}: {(done.stderr or done.stdout).strip()[-200:]}")
+        return done.stdout.strip()
+
+    if git("rev-parse", "HEAD") != base:
+        raise RuntimeError("CHECKOUT_IS_NOT_THE_PREPARED_BASE")
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder) / "tree"
+        git("worktree", "add", "--detach", str(tree), base)
+        try:
+            inside_tree = tree.resolve()
+            for path, data in contents.items():
+                target = tree / path
+                existing = target.parent
+                while not existing.exists():
+                    existing = existing.parent
+                if target.is_symlink() or not existing.resolve().is_relative_to(inside_tree):
+                    raise RuntimeError("PATH_LEAVES_THE_WORK_TREE " + path)
+                if data is None:
+                    target.unlink()
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                target.chmod(0o755 if modes.get(path) == "100755" else 0o644)
+            for action in ("generate", "generate", "verify"):
+                git("add", "-A", at=tree)
+                done = subprocess.run([sys.executable, "-I", "-B", "-c", _GENERATE, str(root), str(tree), action],
+                                      capture_output=True, text=True, timeout=300)
+                if done.returncode:
+                    raise RuntimeError(f"integrity {action}: {(done.stderr or done.stdout).strip()[-200:]}")
+            git("add", "-A", at=tree)
+            return {name: (tree / name).read_bytes() for name in INTEGRITY_FILES}, git("write-tree", at=tree)
+        finally:
+            subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(tree)], capture_output=True)
+
+
+def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping[str, Any],
+                           item: Mapping[str, Any], receipt: dict[str, Any], now: dt.datetime, *,
+                           build: Callable[..., tuple[dict[str, bytes], str]] | None = None) -> None:
+    """The candidate's own, narrow right to write source (Owner, 28.12.2026), used once and gone with the lease.
+
+    Bound to: the work item and the peer of the obligation, the exact comment and diff by digest, the
+    admitted paths, the exact head and tree of main, this epoch's lease. It creates one new branch
+    megast/candidate/<comment>-<digest> with one commit and opens its pull request. It never moves an
+    existing ref and never merges: tests, review gate and integration queue decide as for every pull
+    request. A branch that exists is only read, so an unclear attempt is never repeated."""
+    started = time.monotonic()
+    repository = plan["repository"]
+    prefix = f"repos/{repository}/"
+    get = lambda path: control.api.call("GET", path.removeprefix(prefix))
+    context = {"repository": repository, "api": get, "main_head": plan["main_head"]}
+    ready = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, context), ITEM_LIMIT)
+    prepared = (ready.get("findings") or {}).get("prepared") or {}
+    branch = str(prepared.get("branch") or "")
+    if ((ready["cause"], ready["findings"]) != ("EFFECT_PREPARED", receipt["findings"])
+            or not branch.startswith(candidate.BRANCH_PREFIX) or control.head() != plan["control"]):
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    applied: dict[str, Any] = {"operation": f"create refs/heads/{branch} and open its pull request", "epoch": plan["epoch"],
+                               "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "branch": branch,
+                               "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"]}
+    late = lambda: now + dt.timedelta(seconds=time.monotonic() - started) >= parse_time(state["lease_expires_at"]) - EFFECT_MARGIN
+    if prepared["kind"] == "integration":
+        comment = get(f"issues/comments/{int(prepared['comment'])}")
+        found = backlog.trusted_candidates([comment], item["runner_args"])
+        head, root_tree, tree = backlog._main_tree(context, get)
+        read = lambda sha: base64.b64decode(get(f"git/blobs/{sha}")["content"])
+        judged = candidate.qualify(found[0][1], tree, read, candidate.EFFECT_HANDLERS) if found else {"state": "REFUSED"}
+        if (not found or hashlib.sha256(found[0][1]).hexdigest() != prepared["patch_sha256"]
+                or candidate.text_sha256(comment["body"]) != prepared["body_sha256"]
+                or f"/issues/{int(item['runner_args']['issue'])}" not in comment.get("issue_url", "")
+                or (head, root_tree) != (prepared["base"], prepared["base_tree"])
+                or get("git/ref/heads/main")["object"]["sha"] != head
+                or judged["state"] != "QUALIFIED" or judged["files"] != prepared["files"]):
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            return
+        entry = candidate.readback_item(prepared["comment"], prepared["patch_sha256"], judged["files"])
+        contents = dict(judged["contents"])
+        contents[candidate.BACKLOG] = candidate.with_readback(
+            contents[candidate.BACKLOG] if contents.get(candidate.BACKLOG) is not None else read(tree[candidate.BACKLOG][1]), entry)
+        modes = {**{path: tree[path][0] for path in contents if path in tree}, **{f["path"]: f["mode"] for f in judged["files"]}}
+        generated, expected = (build or candidate_tree)(ROOT, head, contents, modes)
+        if late():
+            receipt["cause"] = "EFFECT_LEASE_MARGIN_INSUFFICIENT"
+            return
+        entries = []    # objects no ref points to yet: making them again changes nothing
+        for path, data in {**contents, **generated}.items():
+            blob = None if data is None else control.call(
+                "POST", "git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
+            if data is not None and blob != candidate.blob_id(data):
+                raise RuntimeError("BLOB_IS_NOT_THE_COMPUTED_ONE " + path)
+            entries.append({"path": path, "mode": modes.get(path, "100644"), "type": "blob", "sha": blob})
+        made = control.call("POST", "git/trees", {"base_tree": root_tree, "tree": entries})["sha"]
+        if made != expected:
+            receipt["cause"] = "EFFECT_TREE_MISMATCH"
+            return
+        message = (f"candidate(#{int(item['runner_args']['issue'])}): integrate repair candidate {int(prepared['comment'])}\n\n"
+                   f"Diff SHA-256 {prepared['patch_sha256']}, applied without tolerance on {head}.\n"
+                   f"Written by the Mega ST executor, epoch {plan['epoch']}, run {state['holder']['run_id']}. No session wrote this commit.\n")
+        commit = control.call("POST", "git/commits", {"message": message, "tree": made, "parents": [head]})["sha"]
+        if control.head() != plan["control"]:
+            receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+            return
+        applied.update(commit=commit, tree=made, base=head, readback=entry["id"])
+        receipt["applied"] = applied     # stored before the write: after an unclear answer only read
+        try:
+            control.api.call("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
+        except RuntimeError as exc:
+            applied["error"] = str(exc)[:200]
+        if get(f"git/ref/heads/{branch}")["object"]["sha"] != commit:
+            applied["confirmed"] = False
+            receipt["cause"] = "EFFECT_UNCONFIRMED"
+            return
+    else:
+        receipt["applied"] = applied
+    issue = int(item["runner_args"]["issue"])
+    body = (f"Gehört zu Arbeitsauftrag #{issue}. Vom Mega-ST-Executor übernommen, nicht von einer Sitzung.\n\n"
+            f"- **Kandidat:** https://github.com/{repository}/issues/{issue}#issuecomment-{int(prepared['comment'])}\n"
+            f"- **Diff:** SHA-256 `{prepared['patch_sha256']}`, ohne Toleranz angewendet\n"
+            f"- **Übernahme:** Epoche {plan['epoch']}, Lauf {state['holder']['run_id']}, Control `{plan['control']}`\n"
+            f"- **Nachlesen auf main:** Verpflichtung `CAND:{int(prepared['comment'])}` ist im Backlog eingetragen\n\n"
+            "Die Integritätsdateien sind neu erzeugt. Tests, Freigabetor und Integrationsschlange entscheiden wie bei jedem Pull Request.\n\n"
+            "Keine unabhängige Prüfung: Der Executor hat Herkunft, Prüfsummen, Pfade und Anwendbarkeit geprüft, nicht den Inhalt.\n")
+    try:
+        control.api.call("POST", "pulls", {"title": f"candidate(#{issue}): Reparaturkandidat {int(prepared['comment'])} übernehmen",
+                                           "head": branch, "base": "main", "body": body, "draft": False})
+    except RuntimeError as exc:
+        applied["pull_request_error"] = str(exc)[:200]
+    pulls = get(f"pulls?head={repository.split('/')[0]}:{branch}&state=open&per_page=5")
+    applied["confirmed"] = bool(pulls) and pulls[0]["head"]["sha"] == applied.get("commit", pulls[0]["head"]["sha"])
+    if applied["confirmed"]:
+        applied["pull_request"] = pulls[0]["number"]
+        for workflow, body_of in CANDIDATE_TESTS:   # a token push starts no workflow; the tests are started explicitly
+            try:
+                control.api.call("POST", f"actions/workflows/{workflow}/dispatches", body_of(branch, pulls[0]["number"]))
+            except RuntimeError as exc:
+                applied.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}"[:160])
+    receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
+
+
+def source_candidate_attributed(receipt: Mapping[str, Any]) -> bool:
+    return (receipt.get("applied") or {}).get("confirmed") is True
+
+
+def release_description_attributed(receipt: Mapping[str, Any]) -> bool:
+    applied = receipt.get("applied") or {}
+    return (applied.get("confirmed") is True
+            and applied.get("after_sha256") == (receipt.get("findings") or {}).get("body_sha256") is not None)
+
+
+class EffectAdapter(NamedTuple):
+    """An explicitly admitted implementation, including its effect attribution.
+
+    Each new operation must add reviewed code, an exact authorization and an
+    independent observation contract; a backlog entry alone grants no write.
+    """
+    apply: Callable[..., None]
+    readback_cause: str
+    attributed: Callable[[Mapping[str, Any]], bool]
+
+
+EFFECT_ADAPTERS = {"release_description": EffectAdapter(
+    apply_release_description, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE", release_description_attributed),
+    "source_candidate": EffectAdapter(apply_source_candidate, "CANDIDATE_IN_FLIGHT", source_candidate_attributed)}
+assert tuple(EFFECT_ADAPTERS) == candidate.EFFECT_HANDLERS
+EFFECT_HANDLERS = frozenset(EFFECT_ADAPTERS)
+
+
+def valid_preparation(result: Mapping[str, Any], name: str, digest: str, subject: str) -> bool:
+    from src import qikvrt_effect_ack as eap
+    try:
+        r, evidence, ack = result["receipt"], result["evidence"], result["effect_ack"]
+        protocol = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(protocol)
+        return (r["item_id"] == name and r["item_digest"] == digest and r["state"] == "ATTEMPTED"
+                and result["state"] == "ATTEMPTED" and r["cause"] == "EFFECT_PREPARED"
+                and all(evidence.get(k) is True for k in ("origin", "context", "decision", "prepared"))
+                and evidence.get("verified") is False and ack.get("ordinary_release") is False
+                and protocol.state is eap.EffectState.EFFECT_ACK_CONTINUE
+                and protocol.input_id == subject + ":" + name
+                and protocol.input_hash == sha256(canonical(r))
+                and protocol.evidence_refs == (sha256(canonical(evidence)),))
+    except (KeyError, TypeError, ValueError, eap.ProtocolIntegrityError):
+        return False
+
+
+def apply_effect(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any],
+                 items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
+    """The generalized cycle: confirmed preparation, fenced operation adapter,
+    independently reobserved result in a successor epoch. Never release on apply.
+    """
+    out = json.loads(canonical(verification))
+    index = {it["id"]: it for it in items}
+    for name, result in out["results"].items():
+        item, receipt = index.get(name, {}), result["receipt"]
+        adapter = EFFECT_ADAPTERS.get(item.get("runner_handler"))
+        if adapter is None or receipt["cause"] != "EFFECT_PREPARED":
+            continue
+        # These are shared control-plane gates and deliberately outside the adapter exception boundary.
+        head, state = read(control)
+        digest = backlog.item_digest(item)
+        if (head != plan["control"] or head != out["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]
+                or out.get("epoch") != state["epoch"] or state["unit"]["items"].get(name) != digest or item.get("status") != "open"
+                or not backlog.runner_executable(item) or now + EFFECT_MARGIN >= parse_time(state["lease_expires_at"])
+                or not valid_preparation(result, name, digest, f"megast:{plan['repository']}:{state['epoch']}")):
+            continue
+        try:
+            adapter.apply(control, plan, state, item, receipt, now)
+        except Hold:
+            raise   # shared fencing/control-plane failure is not an adapter failure
+        except Exception as exc:
+            # One provider operation failed; do not throw away other obligations or
+            # the evidence of a possibly issued effect. No completion is minted here.
+            if receipt.get("applied") is not None:
+                receipt["applied"].update(confirmed=False, readback_error=f"{type(exc).__name__}: {exc}"[:200])
+                receipt["cause"] = "EFFECT_UNCONFIRMED"
+            else:
+                receipt["cause"] = "EFFECT_ADAPTER_UNAVAILABLE"
+                receipt["adapter_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
 
 
 # ------------------------------------------------------------ release
+
+def check_completion(result, name, digest, subject):
+    """Treat the verify handoff as data. Bind the actual EAP to this receipt and observation."""
+    from src import qikvrt_effect_ack as eap
+    r, evidence, ack = result["receipt"], result["evidence"], result["effect_ack"]
+    try:
+        p = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(p)
+    except (KeyError, TypeError, ValueError, eap.ProtocolIntegrityError) as exc:
+        raise Hold("INVALID_COMPLETION_PROTOCOL") from exc
+    if not (r.get("item_id") == name and r.get("item_digest") == digest and r.get("state") == "DONE"
+            and all(evidence.get(k) is True for k in ("verified", "origin", "context", "decision"))
+            and evidence.get("effect", {}).get("same") is True and ack.get("ordinary_release") is True
+            and p.state is eap.EffectState.EFFECT_ACK_DONE and p.input_id == subject + ":" + name
+            and p.input_hash == sha256(canonical(r)) and p.evidence_refs == (sha256(canonical(evidence)),)):
+        raise Hold("COMPLETION_SUBJECT_MISMATCH")
+
+
+def discovery_frontier(items, receipts, now, nodes, bindings):
+    """Use the same admission predicates as claim, including gates and back-off."""
+    view = backlog.overlay(items, list(receipts.values()))
+    idle = classify_idle(items, receipts, now, nodes=nodes, bindings=bindings)
+    return {"open": sorted(it["id"] for it in view if it.get("status") != "done"),
+            "ready": [it["id"] for it in ready_items(items, receipts, now, nodes=nodes, limit=None)],
+            "waiting": waiting_items(items, receipts, now, nodes),
+            "possibilities": idle["proposed_recovery"], "cycles": idle["cycles"],
+            "capabilities": sorted(established(view) | reachable_capabilities(observe_nodes(nodes, view)))}
+
+
+def discover_after_release(items, previous, receipts, now, claim_ref, main_head, epoch, *,
+                           nodes=None, bindings=None):
+    """One atomic post-state for a batch. For each cause, remove just that
+    completion and recompute to distinguish joint prerequisites from coincidences."""
+    nodes = load_nodes() if nodes is None else nodes
+    bindings = load_bindings() if bindings is None else bindings
+    now = parse_time(iso(now))  # replay the identical retry boundary
+    post = discovery_frontier(items, receipts, now, nodes, bindings)
+    causes = {}
+    for name, r in sorted(receipts.items()):
+        if r.get("epoch") != epoch or r["state"] != "DONE":
+            continue
+        without = dict(receipts)
+        without.pop(name)
+        if name in previous:
+            without[name] = previous[name]
+        prior = discovery_frontier(items, without, now, nodes, bindings)
+        causes[name] = {"receipt": sha256(canonical(r)),
+                        "enabled": sorted(set(post["ready"]) - set(prior["ready"])),
+                        "opened": sorted(set(post["capabilities"]) - set(prior["capabilities"])),
+                        "proposed": [p["id"] for p in post["possibilities"] if p not in prior["possibilities"]]}
+    return {"schema": "qikvrt_completion_discovery_v1", "claim": claim_ref, "epoch": epoch,
+            "main_head": main_head, "observed_at": iso(now), "causes": causes, "frontier": post,
+            "catalog": sha256(canonical([items, nodes, bindings])), "grants_execution": False}
+
+
+def verify_discovery(state, claim_ref, main_head):
+    """Check all and only new completions against the immutable claim and receipt bytes."""
+    scan = state.get("discovery")
+    done = {k: r for k, r in state["receipts"].items()
+            if r.get("epoch") == state["epoch"] and r.get("state") == "DONE"}
+    if not done:
+        return scan is None
+    if (not isinstance(scan, dict) or not isinstance(scan.get("causes"), dict)
+            or not isinstance(scan.get("frontier"), dict)
+            or not all(isinstance(scan["frontier"].get(k), list) for k in
+                       ("open", "ready", "waiting", "possibilities", "cycles", "capabilities"))):
+        return False
+    return (scan.get("schema") == "qikvrt_completion_discovery_v1"
+            and scan.get("grants_execution") is False and scan.get("claim") == claim_ref
+            and scan.get("epoch") == state["epoch"] and scan.get("main_head") == main_head
+            and state.get("discovery_digest") == sha256(canonical(scan))
+            and set(scan["causes"]) == set(done)
+            and all(isinstance(scan["causes"][k], dict)
+                    and scan["causes"][k].get("receipt") == sha256(canonical(r))
+                    and r.get("main_head") == main_head for k, r in done.items()))
+
 
 def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, Any] | None,
             items: Sequence[Mapping[str, Any]], now: dt.datetime) -> dict[str, Any]:
@@ -981,13 +1523,18 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
     if head != plan["control"] or state["phase"] != "CLAIMED" or state["epoch"] != plan["epoch"]:
         raise Hold("STALE_FENCING_EPOCH")
     receipts = dict(state["receipts"])
-    complete = False
+    current = {it["id"]: backlog.item_digest(it) for it in items}
+    answered: list[str] = []
     if verification is not None:
         if verification.get("control") != head or verification.get("epoch") != state["epoch"]:
             raise Hold("VERIFICATION_NOT_OF_THIS_EPOCH")
-        complete = set(verification["results"]) == set(state["unit"]["items"])
+        answered = list(verification["results"])
         for name, result in verification["results"].items():
             digest = state["unit"]["items"][name]
+            if result["state"] == "DONE":
+                if current.get(name) != digest:
+                    raise Hold("DISCOVERY_CATALOG_DRIFT")
+                check_completion(result, name, digest, f"megast:{plan['repository']}:{state['epoch']}")
             prior = receipts.get(name)
             attempts = prior["attempts"] if prior and prior["item_digest"] == digest else 0
             receipts[name] = {"schema": backlog.RECEIPT_SCHEMA, "item_id": name, "item_digest": digest,
@@ -995,15 +1542,48 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "observed_at": iso(now), "epoch": state["epoch"], "run_id": state["holder"]["run_id"],
                               "main_head": state["unit"]["main_head"], "image": verification["image"]["digest"],
                               "decision": result["receipt"]["decision"], "findings": result["receipt"]["findings"],
-                              "evidence": result["evidence"], "effect_ack": result["effect_ack"]}
-    failures = 0 if complete else state["failures"] + 1
-    commit = write(control, head, {"schema": SCHEMA, "epoch": state["epoch"],
-                                   "phase": resting_phase(items, receipts), "failures": failures,
-                                   "receipts": receipts})
-    more = bool(ready_items(items, receipts, now))
+                              "evidence": result["evidence"], "effect_ack": result["effect_ack"],
+                              "mechanism": MECHANISM,
+                              # an outcome that the independent look did not confirm is no observation either
+                              "observed": result["receipt"]["cause"] not in UNOBSERVED
+                              and (result["receipt"]["state"] != "DONE" or result["state"] == "DONE")}
+            # who made the effect stays bound to the obligation until its readback fulfils it
+            applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
+            if applied:
+                receipts[name]["applied"] = applied
+            if result["receipt"].get("adapter_error"):
+                receipts[name]["adapter_error"] = result["receipt"]["adapter_error"]
+    # `failures` counts units in a row without a single result; who caused it is told by the strikes.
+    failures = 0 if answered else state["failures"] + 1
+    unresolved = with_strikes(state, state["unit"]["items"], answered)
+    following = {"schema": SCHEMA, "epoch": state["epoch"], "phase": resting_phase(items, receipts),
+                 "failures": failures, "receipts": receipts, "unresolved": unresolved, "discovery_required": True}
+    if verification is not None and verification.get("interrupted"):
+        following["execution_interruption"] = {
+            "epoch": state["epoch"], "run_id": state["holder"]["run_id"], "failure": verification["interrupted"],
+            "missing_receipts": sorted(set(state["unit"]["items"]) - set(answered)), "received": sorted(answered)}
+    if any(r["state"] == "DONE" and r.get("epoch") == state["epoch"] for r in receipts.values()):
+        nodes, bindings = load_nodes(), load_bindings()
+        scan = discover_after_release(items, state["receipts"], receipts, now, head,
+                                      state["unit"]["main_head"], state["epoch"], nodes=nodes, bindings=bindings)
+        if state.get("discovery_catalog", scan["catalog"]) != scan["catalog"]:
+            raise Hold("DISCOVERY_CATALOG_DRIFT")
+        # Retain exactly the public inputs for independent replay even after main moves.
+        following.update(discovery=scan, discovery_digest=sha256(canonical(scan)),
+                         discovery_inputs=[items, nodes, bindings])
+        following_ids = set(scan["frontier"]["ready"])
+    else:
+        following_ids = {it["id"] for it in ready_items(items, receipts, now, limit=None)}
+    # What failed alone or observed nothing too often waits for the next event; ready work without that history does not.
+    more = any(strikes(following, k, current[k]) < MAX_DIRECT_SUCCESSORS
+               and not ((receipts.get(k) or {}).get("observed") is False and receipts[k]["item_digest"] == current[k]
+                        and receipts[k]["attempts"] >= MAX_DIRECT_SUCCESSORS) for k in following_ids)
+    if not verify_discovery(following, head, state["unit"]["main_head"]):
+        raise Hold("DISCOVERY_INCOMPLETE")
+    commit = write(control, head, following)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
-            "successor": more and failures < MAX_DIRECT_SUCCESSORS}
+            "successor": (more or state.get("probes_owed") is True) and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
 
 
 # ------------------------------------------------------------ command line
@@ -1018,6 +1598,17 @@ def receive(folder: Path, name: str) -> Any:
     value = json.loads(base64.b64decode(raw, validate=True))
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.json").write_bytes(canonical(value) + b"\n")
+    return value
+
+
+def fitting(value: Any) -> Any:
+    """Several results that are too large together: the largest ones wait for the next unit, alone if need be."""
+    results = value.get("results") or {}
+    while len(results) > 1 and len(canonical(value)) * 4 / 3 + 4 > MAX_HANDOFF:
+        results.pop(max(results, key=lambda k: len(canonical(results[k]))))
+    receipts = value.get("receipts") or []
+    while isinstance(receipts, list) and len(receipts) > 1 and len(canonical(value)) * 4 / 3 + 4 > MAX_HANDOFF:
+        receipts.remove(max(receipts, key=lambda r: len(canonical(r))))
     return value
 
 
@@ -1048,7 +1639,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result: dict[str, Any] = inside(plan, ROOT, folder / "execution.json")
         elif args.step == "execute":
             result = execute(receive(folder, "plan"), ROOT, folder)
-            hand_over(folder, "execution", result)
+            hand_over(folder, "execution", fitting(result))
         else:
             repository = os.environ["GITHUB_REPOSITORY"]
             control = Control(repository)
@@ -1069,27 +1660,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(seen, indent=2, sort_keys=True, ensure_ascii=False))
                 return 0
             if args.step == "claim":
-                clock = os.environ.get("QIKVRT_ROOT_EVENT") == "schedule"
-                if clock:
-                    control.patience = OUTWAIT
+                control.patience = OUTWAIT
                 control.head()  # waits here, before the lease is dated
                 head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
                 result = claim(control, items, run_id=int(os.environ["GITHUB_RUN_ID"]),
                                attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), main_head=head, now=now_utc(),
-                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None,
-                               clock=clock)
+                               origin=int(os.environ.get("QIKVRT_ORIGIN") or 0) or None)
                 result["repository"] = repository
-                guard = None if result["work"] else unguarded(control, items, now_utc())
                 # A resumed unit runs at its own anchor head, not at the current main.
                 hand_over(folder, "plan", result, work=str(result["work"]).lower(),
-                          main_head=result.get("main_head") or head,
-                          guard_run=str(guard[0]) if guard else "", guard_attempt=str(guard[1]) if guard else "")
+                          main_head=result.get("main_head") or head)
             elif args.step == "verify":
                 result = verify(control, receive(folder, "plan"), receive(folder, "execution"), ROOT)
-                hand_over(folder, "verification", result)
+                hand_over(folder, "verification", fitting(result))
             else:
-                result = release(control, receive(folder, "plan"), receive(folder, "verification"), items, now_utc())
+                plan, verification = receive(folder, "plan"), receive(folder, "verification")
+                if verification is not None:
+                    try:
+                        verification = apply_effect(control, plan, verification, items, now_utc())
+                    except Exception as exc:    # the lease returns in any case; the successor reads what is there
+                        print(json.dumps({"effect": "NOT_CONFIRMED", "reason": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
+                result = release(control, plan, verification, items, now_utc())
                 hand_over(folder, "released", result, successor=str(result["successor"]).lower())
     except Hold as exc:
         print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
