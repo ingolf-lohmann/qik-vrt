@@ -545,13 +545,13 @@ class RequiredReviewContextContractTests(unittest.TestCase):
 
     def test_owner_authored_promotion_consumes_actual_delegated_native_review(self):
         statuses = [{'id':8,'context':self.context,'state':'success'}]
-        snapshot = self.run_promotion_snapshot(statuses, native_satisfied=True, author_login='ingolf-lohmann', reviewer_login='Goldkelch')
+        snapshot = self.run_promotion_snapshot(statuses, native_satisfied=True, author_login='ingolf-lohmann', reviewer_login='RaumzeitTerminal')
         from tools.qikvrt_expected_head_promotion import evaluate_promotion
         result = evaluate_promotion(snapshot)
         self.assertEqual(result['state'], 'HOLD')
         self.assertEqual(result['first_blocker'], 'ATOMIC_TARGET_REF_CAS_UNVERIFIED')
         self.assertEqual(snapshot['governance_projection']['acceptance'], 'NATIVE_GOVERNANCE_SATISFIED')
-        self.assertEqual(snapshot['governance_projection']['native_review_gate']['required_code_owner'], 'Goldkelch')
+        self.assertEqual(snapshot['governance_projection']['native_review_gate']['required_code_owner'], 'RaumzeitTerminal')
         self.assertEqual(snapshot['governance_projection']['native_review_gate']['review_id'], 4)
         self_review = self.run_promotion_snapshot(statuses, native_satisfied=True, author_login='ingolf-lohmann', reviewer_login='ingolf-lohmann')
         self.assertEqual(evaluate_promotion(self_review)['state'], 'BLOCK')

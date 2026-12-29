@@ -173,7 +173,7 @@ class Repository(unittest.TestCase):
                          (True, "COMMUNICATION_AND_EVIDENCE_CHANNEL", "VERIFIED_EXECUTION_CARRIER", []))
         self.assertEqual(node["comment_channel"], {"issue": 765, "user_id": 294949349, "app": "claude", "app_id": 1236702})
         held = [b["id"] for b in self.registry["bindings"] for h in b["holders"] if h["node"] == "claude"]
-        self.assertEqual(held, ["github-merge-via-integration-queue"])
+        self.assertEqual(held, ["github-merge-via-integration-queue", "github-readback-report-on-765"])
         self.assertFalse([b for b in held if "ionos" in b or "linux" in b])
         self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
 
@@ -186,6 +186,27 @@ class Repository(unittest.TestCase):
             self.assertEqual(published[it["id"]]["order"], a["order"])
             self.assertIsNone(B._order_refused(a, {}))
             self.assertNotIn("channel", a)      # no branch channel: only where GitHub names the app
+
+    def test_the_first_order_asks_for_a_report_and_for_no_execution(self):
+        # 29 December 2026: the first issue of CL1 ordered a merge "which the workflow token may not" do. The
+        # repository merged #1037 itself (run 52442593018). An answer to it would have claimed someone else's work.
+        a = next(i for i in self.items if i["id"] == "CL1")["runner_args"]
+        self.assertEqual(a["binding"], "github-readback-report-on-765")
+        self.assertIn("nothing is to be merged or changed", a["operation"])
+        self.assertNotIn("workflow token", a["operation"])
+        self.assertEqual(a["fields"], ["pull_request", "merge_commit", "head", "tree", "merged_by"])
+        withdrawn = {"request_id": "CL1-20261228-01", "nonce": "75283838f3606041d3a24b31a0d2c7d3",
+                     "query_sha256": "7ff51b6f0d961c2fec1f3ec86b44b54328fe399a2eb34368f4b841966120dcf5"}
+        for key, value in withdrawn.items():
+            self.assertNotEqual({**a, **a["order"]}[key], value, key)
+        reply = {"schema": B.REPLY_SCHEMA, "binding": "github-merge-via-integration-queue", "peer": "claude", "holds": True,
+                 "can_execute_in_place": True, "work_unit": "CL1", **withdrawn,
+                 "result": {"pull_request": 1037, "merge_commit": "4" * 40, "head": "5" * 40, "tree": "0" * 40}}
+        self.assertFalse(B._is_bound(reply, a))     # the withdrawn order is answered by nothing
+        merge = next(b for b in self.registry["bindings"] if b["id"] == "github-merge-via-integration-queue")
+        self.assertIn("EXPLICIT_APPROVAL_FOR", merge["why"])
+        self.assertIn("#1037", merge["corrected"])
+        self.assertIn("github-actions[bot]", merge["corrected"])
 
     def test_independence_an_answer_is_never_the_verification_of_its_own_work(self):
         for it in self.orders:
