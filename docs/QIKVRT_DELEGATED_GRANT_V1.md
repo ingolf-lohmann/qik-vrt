@@ -20,11 +20,19 @@ Ablauf auf dem Host des Owners (Terminal `src/qikvrt_effect_ack_http_terminal.py
 
 `GET /personal/grant/zenodo/status` und `POST /personal/grant/zenodo/forget` sind dem angemeldeten Owner vorbehalten. Ohne `--zenodo-grant-config` gibt es keine dieser Routen.
 
+## Veröffentlichung vom Host
+
+`.github/workflows/qikvrt_publication_host.yml` führt denselben Publisher wie `qikvrt_publication_router.yml` aus, nur kommt der Zenodo-Zugang aus der Freigabe auf dem Host statt aus einem Secret des Repositorys. Die Vorprüfungen laufen auf einem Runner von GitHub ohne Zugang; die Veröffentlichung läuft auf einem Runner des Hosts mit dem Label `qikvrt-zenodo-host` und ruft Schritt 5 auf. Auslösen kann ihn nur der Owner, nur von `main`.
+
+Auf dem Host setzt der Owner für den Runner `QIKVRT_PERSONAL_STATE_DIR` und `QIKVRT_ZENODO_GRANT_CONFIG` (und `QIKVRT_TERMINAL_PORT`, falls nicht 8771). Der Runner muss in der Sitzung des Nutzers laufen, dessen Secret Service die Freigabe hält.
+
+**Risiko, bevor ein Runner registriert wird:** Dieses Repository ist öffentlich. Ein selbst betriebener Runner führt jeden Workflow aus, der sein Label anfordert. Heute fordert es nur dieser eine Workflow an, und er startet nur von Hand. Der Runner sollte in GitHub auf diesen Workflow beschränkt und das Environment `zenodo-production` mit einer Pflichtfreigabe versehen werden. Ohne registrierten Runner startet der Veröffentlichungsschritt nie.
+
 ## Was nicht belegt ist
 
 - Zenodos Endpunkte und Tokenverhalten sind von der Claude-Sitzung aus nicht live beobachtet; `status()` meldet `ENDPOINTS_NOT_OBSERVED_LIVE`. Die Tests laufen gegen Attrappen.
 - In der Claude-Sitzung gibt es keinen Secret Service: Das Terminal endet dort mit `OS_SECRET_SERVICE_UNAVAILABLE_NO_FALLBACK`. Der Ablauf ist auf keinem Host ausgeführt.
-- Der Publisher des Repositorys läuft weiter in GitHub Actions. Damit er die Freigabe nutzt, muss sein Lauf auf dem Host stattfinden (zum Beispiel ein dort registrierter Runner, der Schritt 5 aufruft). Das ist nicht eingerichtet.
+- Der Workflow für die Veröffentlichung vom Host ist vorhanden, aber nie gelaufen: Es ist kein Runner des Hosts registriert.
 - Ein Widerruf bei Zenodo bleibt eine Handlung des Owners.
 
 `EFFECT_ACK_DONE = false`

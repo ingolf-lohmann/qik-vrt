@@ -1,0 +1,124 @@
+name: QIK-VRT publication from the Owner's host grant
+
+# The same exact-authorized publisher as qikvrt_publication_router.yml. The difference is where the
+# Zenodo credential comes from: not from a repository secret, but from the grant the Owner gave once at
+# Zenodo on his own host (src/qikvrt_delegated_grant.py). No job here reads, prints or stores a credential.
+# Without a runner carrying the label qikvrt-zenodo-host the publish job never starts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_path:
+        description: Exact publish-request on main
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 of that manifest
+        required: true
+        type: string
+      expected_main_head:
+        description: Exact main commit
+        required: true
+        type: string
+      expected_main_tree:
+        description: Exact main tree
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-authority-zenodo-request
+  cancel-in-progress: false
+
+jobs:
+  gates:
+    if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.actor == 'ingolf-lohmann'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      REQUEST_MANIFEST: ${{ inputs.manifest_path }}
+      REQUEST_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+      EXPECTED_HEAD: ${{ inputs.expected_main_head }}
+      EXPECTED_TREE: ${{ inputs.expected_main_tree }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - name: Check out the exact trusted Main event
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12.13'
+      - name: Provision the existing hash-locked publication inspection runtime
+        run: >-
+          python3 -I -m pip --isolated --disable-pip-version-check install --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-xml2rfc-3.34.0.txt
+      - name: Verify the exact requested manifest and the ordinary gates without any credential
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B tools/qikvrt_tool_cache.py verify
+          python3 -B tools/qikvrt_integrity.py verify
+          python3 -B tools/qikvrt_publication_router.py --json \
+            --zenodo-operation publish --manifest "$REQUEST_MANIFEST" \
+            --manifest-sha256 "$REQUEST_MANIFEST_SHA256" \
+            --expected-head "$EXPECTED_HEAD" --expected-tree "$EXPECTED_TREE" > /dev/null
+          make test
+
+  publish:
+    needs: gates
+    runs-on: [self-hosted, linux, qikvrt-zenodo-host]
+    timeout-minutes: 60
+    environment: zenodo-production
+    permissions:
+      contents: write # the existing publisher's create-only authorization-consumption ref; no Main push
+    env:
+      REQUEST_MANIFEST: ${{ inputs.manifest_path }}
+      REQUEST_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+      EXPECTED_HEAD: ${{ inputs.expected_main_head }}
+      EXPECTED_TREE: ${{ inputs.expected_main_tree }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - name: Check out the exact trusted Main event
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish with the Owner's grant; the bearer exists only in the publisher's environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ZENODO_API_BASE: https://zenodo.org/api
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          : "${QIKVRT_PERSONAL_STATE_DIR:?set on the host runner}" "${QIKVRT_ZENODO_GRANT_CONFIG:?set on the host runner}"
+          python3 -B tools/qikvrt_integrity.py verify
+          mkdir -p .qikvrt/evidence/publication-request
+          python3 -B src/qikvrt_effect_ack_http_terminal.py zenodo-grant-exec \
+            --personal-state-dir "$QIKVRT_PERSONAL_STATE_DIR" --zenodo-grant-config "$QIKVRT_ZENODO_GRANT_CONFIG" \
+            --port "${QIKVRT_TERMINAL_PORT:-8771}" -- \
+            python3 -B tools/qikvrt_publication_router.py --json --execute \
+              --zenodo-operation publish --manifest "$REQUEST_MANIFEST" \
+              --manifest-sha256 "$REQUEST_MANIFEST_SHA256" \
+              --expected-head "$EXPECTED_HEAD" --expected-tree "$EXPECTED_TREE" \
+            > .qikvrt/evidence/publication-request/execution.json
+      - name: Preserve bound evidence for independent readback and Authority persistence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-host-zenodo-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 90
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .qikvrt/evidence/publication-request
+            **/zenodo-publication.json

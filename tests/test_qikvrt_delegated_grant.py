@@ -300,5 +300,42 @@ class TerminalRouteTests(unittest.TestCase):
                 self.runtime._nonsecret({"note": "x " + secret})
 
 
+class HostPublicationWorkflowTests(unittest.TestCase):
+    """The host workflow uses the grant and never a repository secret for Zenodo."""
+
+    def setUp(self):
+        root = Path(g.__file__).resolve().parents[1]
+        self.text = (root / ".github/workflows/qikvrt_publication_host.yml").read_text(encoding="utf-8")
+        self.router = (root / ".github/workflows/qikvrt_publication_router.yml").read_text(encoding="utf-8")
+
+    def test_no_secret_is_delivered_and_only_the_owner_starts_it_from_main(self):
+        self.assertNotIn("secrets.", self.text)
+        self.assertNotIn("ZENODO_ACCESS_TOKEN", self.text)
+        self.assertEqual(self.text.count("workflow_dispatch"), 1)
+        for trigger in ("pull_request", "push:", "schedule", "workflow_run", "issue_comment"):
+            self.assertNotIn(trigger, self.text)
+        self.assertIn("github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' "
+                      "&& github.actor == 'ingolf-lohmann'", self.text)
+
+    def test_the_effect_runs_only_on_the_host_after_the_gates_and_through_the_grant(self):
+        gates, publish = self.text.split("\n  publish:\n")
+        self.assertIn("runs-on: ubuntu-24.04", gates)
+        self.assertNotIn("--execute", gates)
+        self.assertIn("needs: gates", publish)
+        self.assertIn("runs-on: [self-hosted, linux, qikvrt-zenodo-host]", publish)
+        self.assertIn("environment: zenodo-production", publish)
+        self.assertEqual(publish.count("--execute"), 1)
+        self.assertLess(publish.index("zenodo-grant-exec"), publish.index("tools/qikvrt_publication_router.py --json --execute"))
+        self.assertIn('test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"', publish)
+
+    def test_it_shares_the_one_publication_queue_and_pins_its_actions(self):
+        self.assertIn("group: qikvrt-authority-zenodo-request", self.text)
+        self.assertIn("group: qikvrt-authority-zenodo-request", self.router)
+        import re
+        for use in re.findall(r"uses: (\S+)", self.text):
+            self.assertRegex(use, r"@[0-9a-f]{40}$")
+            self.assertIn(use, self.router)      # the same pinned actions the existing publisher uses
+
+
 if __name__ == "__main__":
     unittest.main()
