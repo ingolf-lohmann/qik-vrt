@@ -81,7 +81,7 @@
   },
   "code_owner_review_delegation": {
     "principal_login": "ingolf-lohmann",
-    "delegate_login": "Goldkelch",
+    "delegate_login": "RaumzeitTerminal",
     "scope": "REPOSITORY_CODE_REVIEW_ONLY",
     "state": "ACTIVE",
     "native_approval_required": true,
@@ -132,5 +132,27 @@
     "scope": "An explicit considered approval by the Principal is review, including on a Principal-authored PR. Record the existing authorization on the actual candidate without asking for the same permission again.",
     "supersedes": "The unconditional independent-native-review prerequisite, not historical event bytes, other acceptance checks, platform restrictions or actual API identity.",
     "account_event_boundary": "The authorized executing instance records the human decision through the connected Principal account. COMMENTED is not APPROVED, an independent account review, or biometric proof."
+  },
+  "review_delegate_change": {
+    "submitted_at": "2026-12-29T09:33:00Z",
+    "owner": "Ingolf Lohmann",
+    "source_kind": "DIRECT_HUMAN_INSTRUCTION_IN_CURRENT_SESSION",
+    "question_answered": "Wer soll statt Goldkelch der unabhängige Prüfer für #1030 sein? Nötig ist ein erreichbares GitHub-Konto, das weder deines noch ein Bot ist.",
+    "text": "RaumzeitTerminal",
+    "text_sha256": "3375d770bb662d6dcc616af949f2a122884ee0f0ac3e2c9308326dd52fd02948",
+    "previous_delegate_login": "Goldkelch",
+    "previous_delegate_reason": "account locked (docs/QIKVRT_BACKLOG.json O7)",
+    "previous_record_sha256": "798bfc42199b9b5c0459cfee3de2470d4074887c12c16b8049b6694a642256e1",
+    "delegate_login": "RaumzeitTerminal",
+    "delegate_github_id": 371222110,
+    "delegate_github_type": "User",
+    "observed_repository_permission": "read",
+    "observed_at": "2026-12-29",
+    "scope": "Names the delegate for repository code review only. No permission, approval, merge or ruleset change is inferred.",
+    "known_limits": [
+      "GitHub counts a Code Owner only with write access; the account has read access at the time of this record.",
+      "The account is used by the Codex node (state/autonomy/EXECUTION_CAPABILITIES_V1.json); its review is a separate cognition's review, not evidence of a separate human.",
+      "Pull requests of every client are opened as ingolf-lohmann; the account name alone does not show whether the Codex node wrote the change it reviews."
+    ]
   }
 }

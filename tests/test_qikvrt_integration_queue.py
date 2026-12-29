@@ -156,6 +156,34 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(q.take_turn(self.api, 2, main), "WAITS_BEHIND_PR_1")
         self.assertEqual(q.take_turn(self.api, 1, main), "LEASE_HELD")
 
+    def test_one_that_waits_for_the_owner_keeps_its_place_and_holds_nobody(self):
+        # 28 to 29 December 2026: #1034 (policy/) stood first for 8 h 39 min; nothing reached main.
+        from tools.qikvrt_auto_merge import STATUS
+        self.enqueue(1)
+        self.enqueue(2)
+        main = q._main(self.api)
+        answers = {"pulls/1/files?per_page=100": [{"filename": "policy/RULE.json"}, {"filename": "docs/A.md"}],
+                   "pulls/1": {"state": "open", "merged": False, "head": {"sha": "h1"}},
+                   "commits/h1/statuses?per_page=100": []}
+        real = self.api.call
+        self.api.call = lambda method, path, body=None: (
+            answers[path] if method == "GET" and path in answers else real(method, path, body))
+        self.assertTrue(q._awaits_owner(self.api, 1))
+        self.assertEqual(q.take_turn(self.api, 2, main), "LEASE_HELD")
+        self.assertEqual([e["pr"] for e in q.read(self.api)[1]["queue"]], [1])   # its place is kept
+        self.clock += dt.timedelta(seconds=q.LEASE_SECONDS + 1)
+        self.assertEqual(q.take_turn(self.api, 1, main), "LEASE_HELD")           # it may take its own turn
+        self.clock += dt.timedelta(seconds=q.LEASE_SECONDS + 1)
+        answers["commits/h1/statuses?per_page=100"] = [{"context": STATUS, "state": "success"}]
+        self.assertFalse(q._awaits_owner(self.api, 1))                           # approved: ordinary again
+        answers["pulls/1/files?per_page=100"] = [{"filename": "docs/A.md"}]
+        answers["commits/h1/statuses?per_page=100"] = []
+        self.assertFalse(q._awaits_owner(self.api, 1))                           # nothing only the Owner decides
+        answers["pulls/1/files?per_page=100"] = [{"filename": "policy/X.json"}] * 100
+        self.assertFalse(q._awaits_owner(self.api, 1))                           # incomplete listing: not passed
+        del answers["pulls/1/files?per_page=100"]
+        self.assertFalse(q._awaits_owner(self.api, 1))                           # unreadable: not passed
+
     def test_an_unknown_conflict_state_is_asked_again(self):
         # 26 December 2026, 08:43 UTC: just after a merge #928 read null and held up #959 (run 51923317332).
         self.api.prs[1]["mergeable"] = None
