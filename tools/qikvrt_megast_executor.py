@@ -32,7 +32,7 @@ prerequisites (lease, fence, qualified image, catalogue) still stop all. Proof: 
 
 Progress (Owner, 28.12.2026, 11:50; replaces the widening retries of 26.12.): time is no reason to repeat an
 obligation. An unfulfilled one runs again only if its premise has demonstrably changed: it was edited, the executing
-mechanism is another one, or a read-only probe finds another outcome. Events start a claim (a merge, a push, a
+mechanism is another one (only for what runs the repository's own programs), or a read-only probe finds another outcome. Events start a claim (a merge, a push, a
 release, a message of the peer, the direct successor); no schedule does. Proof: tests/test_event_driven_continuation.py.
 """
 from __future__ import annotations
@@ -251,7 +251,11 @@ def qualified_images(control: Any, main_head: str) -> list[str]:
 
 # These causes mean that nothing was observed. No unchanged premise can hold such an obligation back.
 UNOBSERVED = frozenset({"HANDLER_FAULT", "HANDLER_TIMEOUT", "EXECUTION_INTERRUPTED", "EFFECT_PREPARED"})
-# What executes and judges. Another mechanism is another premise for every unfulfilled obligation.
+# What executes and judges. Another mechanism is another premise only where the claim cannot look itself:
+# the repository's own programs in the machine. Every other handler is run read-only by the claim's probe,
+# so a corrected reader shows as another outcome, and an unchanged outside is not asked again because the
+# kernel was edited (28.12.2026: V1 ran three times for three merges, each time with the same answer).
+MACHINE_BOUND = frozenset({"m68k_program_conformance"})
 MECHANISM = sha256(b"\0".join(Path(f).read_bytes() for f in (__file__, backlog.__file__, backlog.candidate.__file__)))
 
 
@@ -298,8 +302,11 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
         path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
         fresh = control.call("GET", path)
         if backlog.handle_peer_binding_readback(item, {
-                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh})["state"] == "DONE":
+                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh,
+                "api": lambda path: control.call("GET", path.removeprefix("repos/-/"))})["state"] == "DONE":
             return True
+    if "order" in args or not args.get("channel"):
+        return False    # an order is answered where GitHub names the writing app, nowhere else
     prefix = f"refs/heads/{args['channel']}/"
     for ref in control.call("GET", f"git/matching-refs/heads/{args['channel']}"):
         if ref["ref"].startswith(prefix):
@@ -529,7 +536,8 @@ def ready_items(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any],
     wake = set(woken)
     made = established(view) | reachable_capabilities(observe_nodes(load_nodes() if nodes is None else nodes, view))
     ready = [it for it in view if backlog.selector.is_actionable(it, index) and executable(it, made)
-             and due(receipts.get(it["id"]), backlog.item_digest(it), woken=it["id"] in wake, mechanism=mechanism) and (clock or it.get("activation") != "clock")]
+             and due(receipts.get(it["id"]), backlog.item_digest(it), woken=it["id"] in wake,
+                     mechanism=mechanism if it.get("runner_handler") in MACHINE_BOUND else None) and (clock or it.get("activation") != "clock")]
     return sorted(ready, key=lambda it: fairness(it, receipts, wake))[:limit]
 
 
