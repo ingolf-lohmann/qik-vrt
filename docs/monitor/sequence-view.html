@@ -119,21 +119,20 @@ code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
   add(root, "p", "Gelesen am " + when(seen.observed_at) + " Uhr, beim Öffnen dieser Seite vor " + age + ". Was seitdem geschah, ist hier unbekannt.", minutes < 60 ? "soft" : "stale");
 
   var now = add(root, "section", null, "now"), left = add(now, "div"), right = add(now, "div");
-  var timed = plan.waiting.filter(function (w) { return w.not_before; });
   add(left, "span", "Aufgaben", "soft");
   add(left, "strong", plan.control.writer_active ? "Eine Ausführung läuft." : plan.next_step ? "Als Nächstes: " + (plan.next_step.title || plan.next_step.id) : "Zurzeit ist nichts ausführbar.");
-  add(left, "span", plan.control.writer_active || plan.next_step || !timed.length ? "" : "Frühester nächster Versuch: " + timed[0].id + " am " + when(timed[0].not_before) + " Uhr.", "soft");
+  add(left, "span", plan.control.writer_active || plan.next_step || !plan.waiting.length ? "" : plan.waiting.length + " warten auf eine geänderte Voraussetzung.", "soft");
   add(right, "span", "Einbau in main", "soft");
   add(right, "strong", line.seat ? "Den Platz hat #" + line.seat.pr + "." : "Der Platz ist frei.");
   add(right, "span", line.waiting.length ? line.waiting.length + " warten dahinter, zuerst #" + line.waiting[0] + "." : "Niemand wartet dahinter.", "soft");
 
   add(root, "h2", "Die Aufgaben der Reihe nach");
-  add(root, "p", "Ausführbar ist eine Aufgabe, wenn ihre Vorgänger fertig sind, sie freigegeben ist, das System sie selbst kann und keine Wartezeit läuft. Unter den ausführbaren zählt erst die Priorität, dann das Kürzel. Nach einem erfolglosen Versuch verdoppelt sich die Wartezeit, höchstens auf eine Woche.", "soft");
+  add(root, "p", "Ausführbar ist eine Aufgabe, wenn ihre Vorgänger fertig sind, sie freigegeben ist, das System sie selbst kann und sich seit dem letzten Versuch etwas geändert hat. Unter den ausführbaren zählt erst die Priorität, dann das Kürzel. Verstrichene Zeit allein ist kein Grund für einen neuen Versuch.", "soft");
   var list = add(root, "ol"), n = 0;
   plan.ready.forEach(function (id) { n += 1; row(list, String(n), task(id), id, "Kann sofort starten.", "go"); });
   plan.waiting.forEach(function (w) {
     n += 1;
-    row(list, String(n), task(w.id), w.id, (w.not_before ? "Frühestens " + when(w.not_before) + " Uhr. " : "") + (w.clock_only ? "Startet nur durch die Uhr des Repositorys." : ""), "wait");
+    row(list, String(n), task(w.id), w.id, "Startet, sobald sich die Voraussetzung ändert.", "wait");
   });
   if (!n) add(list, "li", "Keine Aufgabe kann von selbst starten.", "soft");
   if (plan.open.obligations.length) {

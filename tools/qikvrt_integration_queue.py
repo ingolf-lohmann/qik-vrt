@@ -48,11 +48,20 @@ LEASE_SECONDS = 45 * 60
 MAX_RENEWALS = 1
 CAS_ATTEMPTS = 5
 STATUS_CONTEXT = "QIKVRT integration admission"
+UNOBSERVED = "MERGE_OUTCOME_NOT_OBSERVED"   # the request got no answer and the pull request does not show the merge
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
 class QueueHold(RuntimeError):
     """A typed refusal; the state is unchanged."""
+
+
+class PromotedHold(QueueHold):
+    """The merge happened; what was to be read afterwards was not read, or did not match."""
+
+    def __init__(self, reason: str, merge_commit: str):
+        super().__init__(f"{reason}:{merge_commit}")
+        self.merge_commit = merge_commit
 
 
 class ApiError(RuntimeError):
@@ -234,16 +243,25 @@ def enqueue(state: dict[str, Any], now: dt.datetime, pr: int, is_open: Callable[
 
 
 def foreign_lease(api: Any, pr: int) -> int | None:
-    """The pull request that currently holds main, if it is another one."""
+    """The pull request that currently holds main, if it is another one.
+
+    A place whose pull request is no longer open holds nobody back: a run that ended between its merge and
+    the return of the place would otherwise stop every other merge until the place expires."""
     lease = read(api)[1]["lease"]
-    return lease["pr"] if _live(lease, _now()) and lease["pr"] != pr else None
+    if not _live(lease, _now()) or lease["pr"] == pr:
+        return None
+    try:
+        return lease["pr"] if _pr_open(api, lease["pr"]) else None
+    except ApiError:
+        return lease["pr"]                  # not known to be closed: the place stands
 
 
 def take_turn(api: Any, pr: int, main: str) -> str:
     """LEASE_HELD if this queued pull request has the lease or gets it now; otherwise whom it waits for.
 
     Never grants the lease to somebody else on the way. Without a live lease, one that conflicts with main
-    cannot use its turn (25 December 2026: #930 held up #920); it keeps its place."""
+    cannot use its turn (25 December 2026: #930 held up #920); it keeps its place. So does one that waits
+    for the Owner's explicit approval (29 December 2026: #1034)."""
     if other := foreign_lease(api, pr):
         return f"WAITS_FOR_LEASE_OF_PR_{other}"
     state = read(api)[1]
@@ -252,13 +270,37 @@ def take_turn(api: Any, pr: int, main: str) -> str:
         return "LEASE_HELD"
 
     def passes(number: int) -> bool:
-        return number != pr and _pr_conflicted(api, number)
+        return number != pr and (_pr_conflicted(api, number) or _awaits_owner(api, number))
     order = [e["pr"] for e in state["queue"]] + ([lease["pr"]] if lease else [])   # expired: to the back
     first = next((n for n in order if _pr_open(api, n) and not passes(n)), None)
     if first != pr:
         return f"WAITS_BEHIND_PR_{first}"
     granted = transact(api, lambda s, now: admit(s, now, main, lambda n: _pr_open(api, n), passes))
     return "LEASE_HELD" if (granted.get("lease") or {}).get("pr") == pr else "LEASE_REFUSED"
+
+
+def _awaits_owner(api: Any, pr: int) -> bool:
+    """True when only the Owner can let this one through and has not yet: it keeps its place and holds nobody.
+
+    28 to 29 December 2026: #1034 changes policy/, which the standing rule never merges, and stood first
+    without a conflict. For 8 hours 39 minutes nothing reached main, six pull requests with a green gate
+    included. Once its gate is success it is an ordinary entry again. What cannot be read is not passed."""
+    import pathlib
+    root = str(pathlib.Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from tools.qikvrt_auto_merge import STATUS, explicit_only   # late: that module imports this one
+    try:
+        files = api.call("GET", f"pulls/{pr}/files?per_page=100")
+        if not isinstance(files, list) or len(files) >= 100:
+            return False
+        if not any(explicit_only(p) for f in files for p in (f.get("filename"), f.get("previous_filename")) if p):
+            return False
+        head = api.call("GET", f"pulls/{pr}")["head"]["sha"]
+        statuses = api.call("GET", f"commits/{head}/statuses?per_page=100")
+        return next((s["state"] for s in statuses if s["context"] == STATUS), None) != "success"
+    except (ApiError, KeyError, TypeError, AttributeError):
+        return False
 
 
 def _pr_conflicted(api: Any, pr: int, wait: Callable[[float], None] = time.sleep) -> bool:
@@ -373,14 +415,38 @@ def promote(api: Any, pr: int, head: str) -> dict[str, Any]:
     verdict = gate(state, _now(), pr, head, main)
     if not verdict["admitted"]:
         raise QueueHold(verdict["reason"])
-    merged = api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"})
-    promoted = _sha(merged.get("sha"), "merge_commit")
-    t_promoted = api.call("GET", f"git/commits/{promoted}")["tree"]["sha"]
-    t_qualified = api.call("GET", f"git/commits/{head}")["tree"]["sha"]
-    done = transact(api, lambda s, now: release(s, now, pr))
+    promoted, answer = None, "no answer"
+    try:
+        promoted = (api.call("PUT", f"pulls/{pr}/merge", {"sha": head, "merge_method": "merge"}) or {}).get("sha")
+    except ApiError as exc:
+        if exc.status is not None and 400 <= exc.status < 500 and exc.status != 408:
+            raise                               # a refusal is an answer: nothing was merged
+        answer = str(exc.status)
+    if not (isinstance(promoted, str) and SHA.match(promoted)):
+        # No answer, a failing server, or an answer that names no commit: the merge may have happened.
+        # It is read and never sent again.
+        try:
+            seen = api.call("GET", f"pulls/{pr}")
+        except ApiError:
+            seen = {}
+        if seen.get("merged") is not True or not SHA.match(str(seen.get("merge_commit_sha"))):
+            raise QueueHold(f"{UNOBSERVED}:{answer}")
+        promoted = seen["merge_commit_sha"]
+    # From here on the merge is a fact. Nothing below may report it as refused.
+    try:
+        t_promoted = api.call("GET", f"git/commits/{promoted}")["tree"]["sha"]
+        t_qualified = api.call("GET", f"git/commits/{head}")["tree"]["sha"]
+    except (ApiError, KeyError, TypeError):
+        t_promoted = t_qualified = None
+    try:
+        released = transact(api, lambda s, now: release(s, now, pr))["result"]
+    except (QueueHold, ApiError):
+        released = "NOT_RELEASED"               # the place of a merged pull request holds nobody back
+    if t_promoted is None:
+        raise PromotedHold("TREE_NOT_READ_AFTER_PROMOTION", promoted)
     if t_promoted != t_qualified:
-        raise QueueHold(f"TREE_MISMATCH_AFTER_PROMOTION:{promoted}")
-    return {"result": "PROMOTED", "merge_commit": promoted, "tree": t_promoted, "release": done["result"]}
+        raise PromotedHold("TREE_MISMATCH_AFTER_PROMOTION", promoted)
+    return {"result": "PROMOTED", "merge_commit": promoted, "tree": t_promoted, "release": released}
 
 
 def main(argv: list[str] | None = None) -> int:
