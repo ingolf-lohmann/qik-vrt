@@ -119,6 +119,24 @@ class Conditions(unittest.TestCase):
         with self.assertRaises(RuntimeError):       # an unreadable repository is not a wrong answer
             read(it, ok, api=github(fail="HTTP 403: rate limit"))
 
+    def test_time_bounds_count_only_a_late_enough_answer_with_a_later_instant(self):
+        bound = "2026-12-28T17:00:00Z"
+        it = order(not_before=bound, later_than={"x": bound})
+        plain = order()
+        self.assertNotEqual(it["runner_args"]["query_sha256"], plain["runner_args"]["query_sha256"])
+        self.assertNotIn("not_before", B.operation_requests([plain])[0])        # older orders keep their digest
+        good = answer(it, result={"x": "2026-12-28T17:00:01Z"})
+        self.assertEqual(read(it, [comment(good)])["state"], "DONE")            # created_at is exactly the bound
+        early = {**comment(good), "created_at": "2026-12-28T16:59:59Z"}
+        self.assertEqual(read(it, [early])["findings"]["inspected"][0]["invalid"], "ANSWERED_BEFORE_NOT_BEFORE")
+        self.assertEqual(read(it, [{**comment(good), "created_at": None}])["state"], "ATTEMPTED")
+        for value in (bound, "2026-12-28 17:00:01 UTC", "9", 1):
+            seen = read(it, [comment(answer(it, result={"x": value}))])
+            self.assertEqual((seen["state"], seen["findings"]["inspected"][0]["invalid"]), ("ATTEMPTED", "NOT_LATER_THAN_BOUND:x"))
+        for wrong in ({"not_before": "soon"}, {"later_than": {"x": bound}}, {"not_before": bound, "later_than": {"y": bound}}):
+            with self.assertRaises(ValueError):
+                order(**wrong)
+
     def test_limits_only_a_proven_binding_is_ordered(self):
         it = order()
         ok = [comment(answer(it))]
@@ -178,7 +196,7 @@ class Repository(unittest.TestCase):
         self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
 
     def test_every_order_is_published_as_awaited_and_refused_by_nothing(self):
-        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2"])
+        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2", "G5.1"])
         published = {r["id"]: r for r in B.operation_requests(self.items)}
         for it in self.orders:
             a = it["runner_args"]
@@ -207,6 +225,17 @@ class Repository(unittest.TestCase):
         self.assertIn("EXPLICIT_APPROVAL_FOR", merge["why"])
         self.assertIn("#1037", merge["corrected"])
         self.assertIn("github-actions[bot]", merge["corrected"])
+
+    def test_the_second_reading_of_the_expiry_is_bound_and_widens_no_mandate(self):
+        it = next(i for i in self.items if i["id"] == "G5.1")
+        a = it["runner_args"]
+        self.assertEqual((a["binding"], a["not_before"]), ("github-readback-report-on-765", "2026-12-29T16:52:26Z"))
+        self.assertEqual(a["later_than"], {"observed_at": a["not_before"], "token_expires_at": a["not_before"]})
+        self.assertEqual({k: a["expected_result"][k] for k in ("activation", "principal_message", "credential_value_read")},
+                         {"activation": "scheduled_task", "principal_message": False, "credential_value_read": False})
+        for limit in ("at most one comment", "not by the Principal", "neither read, printed nor passed on", "merged or started"):
+            self.assertIn(limit, a["operation"])
+        self.assertIn("Der Auftrag erweitert kein Mandat", it["notes"])
 
     def test_independence_an_answer_is_never_the_verification_of_its_own_work(self):
         for it in self.orders:

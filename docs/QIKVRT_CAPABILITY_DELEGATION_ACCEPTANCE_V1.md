@@ -116,7 +116,7 @@ Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Kn
 | `GATE2` unabhängige Prüfung dieser Korrektur | Auftrag des Kerns an eine Claude-Sitzung, ausführbar allein durch die Antwort auf `GATE1` | die gebundene Antwort auf #765 startet den Executor |
 | `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | — |
 | `CN1` Modellzugang des Claude-Knotens | Der Kern fragt zuerst Codex und die ursprüngliche Linux-Sitzung, ob sie den Zugang halten (Bindung `claude-node-model-credential`). Hält ihn keiner, bleibt der Schritt des Owners an einem eigenen Rechner | danach kann der Knoten Aufträge ohne Sitzung beantworten |
-| `G5.1` zweite Lesung des Ablaufs | irgendeine Claude-Sitzung nach 16:52:26Z | — |
+| `G5.1` zweite Lesung des Ablaufs | gebundener Auftrag an eine Claude-Sitzung, gültig ab 16:52:26Z; verlangt einen Start ohne Nachricht des Principal | die gebundene Antwort auf #765 startet den Executor |
 
 Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen Trägern: Codex, Claude, Owner. Weil Codex schreibt, kann eine Claude-Sitzung die Freigabe des Owners ohne Ausnahme eintragen.
 
