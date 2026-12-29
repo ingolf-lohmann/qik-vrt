@@ -15,7 +15,7 @@ from src.qikvrt_personal_auth import AuthBlock
 
 ORIGIN = "http://127.0.0.1:8771"
 CONFIG = {"provider_profile": "zenodo_oauth2_v1", "client_id": "registered-test-application",
-          "redirect_uri": ORIGIN + "/delegated/zenodo/callback"}
+          "redirect_uri": ORIGIN + "/personal/grant/zenodo/callback"}
 SECRET, TOKEN = "test-client-secret-not-real", "test-access-token-not-real"
 
 
@@ -86,12 +86,12 @@ class DelegatedGrantTests(unittest.TestCase):
         for change in ({"token_endpoint": "https://evil.example/token"}, {"scope": "user:email"},
                        {"provider_profile": "anything_else"}, {"client_id": "a b"}, {"client_id": ""},
                        {"redirect_uri": "http://127.0.0.1:8771/personal/auth/callback"},
-                       {"redirect_uri": "https://example.org/delegated/zenodo/callback"}):
+                       {"redirect_uri": "https://example.org/personal/grant/zenodo/callback"}):
             with self.subTest(change=change), self.assertRaises(AuthBlock):
                 g.validate_config({**CONFIG, **change}, ORIGIN)
         for origin in ("http://localhost:8771", "http://127.0.0.1:0", "http://127.0.0.1:70000", "https://127.0.0.1:8771"):
             with self.subTest(origin=origin), self.assertRaises(AuthBlock):
-                g.validate_config({**CONFIG, "redirect_uri": origin + "/delegated/zenodo/callback"}, origin)
+                g.validate_config({**CONFIG, "redirect_uri": origin + "/personal/grant/zenodo/callback"}, origin)
 
     def test_no_consent_address_without_the_application_secret_and_no_secret_by_argument(self):
         with self.assertRaisesRegex(AuthBlock, "GRANT_CLIENT_SECRET_NOT_PROVISIONED"):
@@ -184,6 +184,120 @@ class DelegatedGrantTests(unittest.TestCase):
             self.assertEqual(g.load_config(path, ORIGIN), CONFIG)
         with self.assertRaisesRegex(AuthBlock, "OIDC_CONFIG_MUST_BE_PRIVATE_OUTSIDE_REPOSITORY"):
             g.load_config(Path(g.__file__).resolve().parents[1] / "zenodo.json", ORIGIN)
+
+
+    def test_one_host_command_gets_the_bearer_in_its_environment_and_nowhere_else(self):
+        self.provision()
+        self.consent()
+        seen = []
+        result = self.grant.run(["publisher", "--execute"], variable="ZENODO_ACCESS_TOKEN",
+                                environment={"PATH": "/usr/bin"}, runner=lambda argv, env: seen.append((argv, env)) or 7)
+        self.assertEqual(result, 7)
+        self.assertEqual(seen, [(["publisher", "--execute"], {"PATH": "/usr/bin", "ZENODO_ACCESS_TOKEN": TOKEN})])
+        for argv, variable in (([], "ZENODO_ACCESS_TOKEN"), (["p", ""], "ZENODO_ACCESS_TOKEN"), ("publisher", "ZENODO_ACCESS_TOKEN"),
+                               (["p", "--token=" + TOKEN], "ZENODO_ACCESS_TOKEN"), (["p"], "lower"), (["p"], "A=B")):
+            with self.subTest(argv=str(argv)[:20], variable=variable), self.assertRaisesRegex(AuthBlock, "GRANT_COMMAND_INVALID"):
+                self.grant.run(argv, variable=variable, environment={}, runner=lambda *a, **k: self.fail("ran"))
+        self.grant.forget()
+        with self.assertRaisesRegex(AuthBlock, "GRANT_REQUIRED"):
+            self.grant.run(["p"], variable="ZENODO_ACCESS_TOKEN", environment={}, runner=lambda *a, **k: self.fail("ran"))
+
+
+class TerminalRouteTests(unittest.TestCase):
+    """The routes of the existing terminal handler, with the doubles above. Not a live consent."""
+
+    LOCAL = "test-local-client-secret-" + "x" * 32
+
+    def setUp(self):
+        import threading
+        from http.server import ThreadingHTTPServer
+        from src import qikvrt_effect_ack_http_terminal as terminal
+        from src import qikvrt_personal_assistant as personal
+        self.personal = personal
+        self.tmp = tempfile.TemporaryDirectory()
+        self.runtime = personal.PersonalRuntime(Path(self.tmp.name) / "private-state", "explicit-test-model",
+                                                "test-provider-secret-" + "y" * 32, self.LOCAL, transport=object())
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), personal.personal_handler(terminal.Handler, self.runtime))
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+        self.vault, self.provider = VaultDouble(), ProviderDouble()
+        self.config = {**CONFIG, "redirect_uri": self.base + "/personal/grant/zenodo/callback"}
+        self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.worker.start()
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.worker.join(timeout=3)
+        self.runtime.close(); self.tmp.cleanup()
+
+    def enable(self):
+        self.runtime.zenodo_grant = g.DelegatedGrant(self.vault, self.config, transport=self.provider)
+        self.runtime.zenodo_grant.provision_client_secret(io.StringIO(SECRET + "\n"))
+
+    def call(self, path, body=None, *, token=True, origin=None, method=None):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+        headers = {"Authorization": "Bearer " + self.LOCAL} if token else {}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        if origin:
+            headers["Origin"] = origin
+        request = Request(self.base + path, data=self.personal.canonical(body) if body is not None else None,
+                          headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=3) as response:
+                return response.status, response.read().decode()
+        except HTTPError as error:
+            return error.code, error.read().decode()
+
+    def test_without_a_configured_grant_the_routes_do_not_exist(self):
+        for path, body in (("/personal/grant/zenodo/status", None), ("/personal/grant/zenodo/start", {"confirmed": True}),
+                           ("/personal/grant/zenodo/callback?code=c&state=s", None)):
+            self.assertEqual(self.call(path, body, origin=self.base)[0], 404, path)
+
+    def test_the_signed_in_owner_starts_the_provider_redirect_completes_and_no_response_carries_a_secret(self):
+        self.enable()
+        self.assertEqual(self.call("/personal/grant/zenodo/status", token=False)[0], 403)
+        self.assertEqual(self.call("/personal/grant/zenodo/start", {"confirmed": True}, token=False, origin=self.base)[0], 403)
+        self.assertEqual(self.call("/personal/grant/zenodo/start", {"confirmed": True}, origin="https://zenodo.org")[0], 403)
+        self.assertEqual(self.call("/personal/grant/zenodo/start", {"confirmed": True})[0], 403)          # no Origin
+        self.assertEqual(self.call("/personal/grant/zenodo/start", {"confirmed": False}, origin=self.base)[0], 403)
+        self.assertEqual(self.provider.calls, [])
+        code, text = self.call("/personal/grant/zenodo/start", {"confirmed": True}, origin=self.base)
+        self.assertEqual(code, 200)
+        begun = json.loads(text)
+        self.assertTrue(begun["authorization_url"].startswith("https://zenodo.org/oauth/authorize?"))
+        seen = [text]
+        code, text = self.call("/personal/grant/zenodo/callback?code=c&state=forged", token=False)
+        self.assertEqual((code, json.loads(text)["reason"]), (403, "GRANT_STATE_EXPIRED_OR_MISMATCH"))
+        seen.append(text)
+        begun = json.loads(self.call("/personal/grant/zenodo/start", {"confirmed": True}, origin=self.base)[1])
+        for bad in ("?code=c&code=d&state=" + begun["state"], "?code=c&state=" + begun["state"] + "&a=1&b=2&c=3", ""):
+            self.assertEqual(self.call("/personal/grant/zenodo/callback" + bad, token=False)[0], 403, bad[:20])
+        self.assertEqual(self.provider.calls, [])
+        # the provider's redirect: a navigation from another site, without the local bearer
+        code, text = self.call("/personal/grant/zenodo/callback?code=one-time&state=" + begun["state"], token=False)
+        self.assertEqual(code, 200)
+        self.assertIn("GRANTED", text)
+        seen.append(text)
+        code, text = self.call("/personal/grant/zenodo/status")
+        self.assertEqual((code, json.loads(text)["state"]), (200, "GRANTED"))
+        self.assertEqual(self.call("/personal/grant/zenodo/status?x=1")[0], 403)
+        seen.append(text)
+        code, text = self.call("/personal/grant/zenodo/forget", {"confirmed": True}, origin=self.base)
+        self.assertEqual((code, json.loads(text)["remote_revocation"]), (200, "OWNER_ACT_AT_PROVIDER_NOT_PERFORMED"))
+        seen.append(text)
+        self.assertEqual(self.call("/personal/grant/zenodo/other", {"confirmed": True}, origin=self.base)[0], 404)
+        for text in seen:
+            for secret in (SECRET, TOKEN, self.LOCAL):
+                self.assertNotIn(secret, text)
+        self.assertEqual(len(self.provider.calls), 1)
+
+    def test_the_runtime_refuses_to_persist_a_payload_that_contains_the_grant(self):
+        self.enable()
+        begun = self.runtime.zenodo_grant.begin()
+        self.runtime.zenodo_grant.complete({"code": "c", "state": begun["state"]})
+        for secret in (SECRET, TOKEN):
+            with self.assertRaises(self.personal.CapabilityBlock):
+                self.runtime._nonsecret({"note": "x " + secret})
 
 
 if __name__ == "__main__":
