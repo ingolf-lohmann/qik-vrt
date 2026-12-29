@@ -124,6 +124,31 @@ Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen 
 
 **`R3.4` über Microsoft 365, fortgesetzt vom Stand 28.12.:** Die Vertragsbestätigung des Anbieters vom 17.10.2026 (Hash des Texts `62a9c3b6829ee063bf918a890810b6fadfabc7aceb50952350e460bc1819360e`) nennt Vertrag und Produkt, aber keine IPv4-Adresse. Die Suche nach Nachrichten des Anbieters mit der Adresse oder dem Wort IP-Adresse fand nur diese und eine Anmeldebenachrichtigung von 2023. Über das Postfach ist damit nicht belegbar, welche Ressource 217.160.163.62 trägt. `R3.4` bleibt offen und verlangt einen authentifizierten Zugang beim Anbieter.
 
+## Zurückgelesen am 29.12.2026: Der Weg vom Host existiert schon
+
+Anlass: Für die Zenodo-Veröffentlichung hatte eine Claude-Sitzung vier Voraussetzungen als Aufgaben des Owners gemeldet und in #1058 einen selbst betriebenen Runner vorgeschlagen. Beides war ungeprüft. #1058 ist zurückgezogen.
+
+**Vorhanden im Repository:**
+
+| Baustein | Ort | Was er tut |
+| --- | --- | --- |
+| Start des Publishers auf dem Host | `tools/qikvrt_self_host.py` (`publication_request`, `publication_resume`, `publication_supervisor`); im Paket als `publication_bootstrap` | genau ein Aufruf des vorhandenen Publishers, Zugänge aus einem privaten Verweisregister außerhalb von Git mit Herkunft, Rechten und Ablaufzeit, Sperren, keine Wiederholungsschleife |
+| Auslösen über REST | `tools/qikvrt_authority_credentials.py` (`publication_handoff`) | nur unter der laufenden SSO-Sitzung des ursprünglichen Linux-Nutzers; Journal vor dem Aufruf; ein unklarer Ausgang erlaubt nur noch Rücklesen |
+| Dienst auf dem Host | `runtime/self-host/ORIGINAL_ADAPTER_IAC.md` | `systemd --user` des ursprünglichen Nutzers, nur `127.0.0.1:8766` |
+| Übergabe von Bindungen an GitHub | `production_environment` ebenda | fünf fest benannte Bindungen des Environments `qikvrt-production`, versiegelt, ohne dass eine Kognition sie liest |
+| Einmalige Zustimmung beim Anbieter | `src/qikvrt_delegated_grant.py`, Routen im Terminal (#1045, #1056) | neu vom 29.12.; als Quelle eines Zenodo-Zugangs noch nicht an den Start oben angeschlossen |
+
+**Die vier gemeldeten Voraussetzungen, neu eingeordnet:**
+
+| Gemeldet als Aufgabe des Owners | Befund |
+| --- | --- |
+| laufender Linux-Host mit Terminal | Der Dienst ist beschrieben und gehört dem ursprünglichen Linux-Nutzer. Kein Knoten, den der Kern erreicht, hat einen Kanal dorthin: `R3.4` bis `R3.6` und `N1` sind offen, die Bindungen `QIKVRT_LINUX_HOST_*` leer, die Fragen an `original-linux-user-session` unbeantwortet. Das ist die gemeinsame Ursache hinter IONOS, Host und Zenodo, keine eigene Zenodo-Aufgabe. |
+| registrierter Runner | Nicht nötig. Der vorhandene Start braucht keinen Runner. |
+| bei Zenodo registrierte Anwendung und ihr Geheimnis | Nur für den Weg über die Zustimmung beim Anbieter. Der vorhandene Start nimmt auch einen auf dem Host liegenden Zugang mit Ablaufzeit. Ob dort einer liegt, ist von keiner Sitzung aus beobachtbar. |
+| einmalige Zustimmung bei Zenodo | Bleibt eine Handlung des Owners, wenn ein neuer Zugang entsteht. Sie ist die einzige der vier, die sich nicht automatisieren lässt. |
+
+**Offen:** der Anschluss der Zustimmung beim Anbieter an den vorhandenen Start; die Antwort eines Knotens, der den Host erreicht. Nicht belegt: irgendein Lauf auf dem Host.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten. Am 29.12. kamen drei Suchen und eine geöffnete Nachricht des Anbieters dazu. Eine der Suchen lieferte Nachrichten ohne Bezug zum Anbieter; sie wurden nicht geöffnet und sind nicht festgehalten.
