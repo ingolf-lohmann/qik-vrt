@@ -17,7 +17,7 @@ bei geschlossener Site weiter.
 
 | Phase | Verpflichtung | Vorhandener Träger | Stand |
 |---|---|---|---|
-| S0 | Bestand inventarisieren | diese Tabelle; Oberflächen `docs/monitor`, `docs/fragen`, `docs/terminal`; außerhalb: OpenAI-Site „QIK-VRT Cognition Workspace“, Bindung `openai-site-project` | Repository erfasst; die OpenAI-Site wird über den Codex-Knoten betrieben (Quelltext nicht im Repository), ihre Domain- und Runtime-Anbindung ist Backlog `S1`–`S5`; die öffentliche Kante (`deploy/universal-terminal/Caddyfile`) ist nur lesend (405/403) |
+| S0 | Bestand inventarisieren | diese Tabelle; Oberflächen `docs/monitor`, `docs/fragen`, `docs/terminal`, `docs/live`, `docs/control`; außerhalb: OpenAI-Site „QIK-VRT Cognition Workspace“, Bindung `openai-site-project` | Repository erfasst; die OpenAI-Site wird über den Codex-Knoten betrieben (Quelltext nicht im Repository), ihre Domain- und Runtime-Anbindung ist Backlog `S1`–`S5`; die öffentliche Kante (`deploy/universal-terminal/Caddyfile`) ist nur lesend (405/403) |
 | S1 | Schnittstellen wiederverwenden | `.github/workflows/qikvrt_backlog_executor.yml` | festgelegt |
 | S2 | Verpflichtungen und Evidenz lesen | `tools/qikvrt_megast_executor.py project` | umgesetzt |
 | S3 | Abhängigkeiten rekursiv auflösen | `classify_idle`, `binding_state` | umgesetzt |
@@ -81,6 +81,55 @@ die Reihenfolge des Einbaus in `main` und um einen abspielbaren Verlauf (Vorgabe
 - „Ohne Platz in der Schlange“ heißt: Die Warteschlange verzeichnet um den Zeitpunkt des Merges keine Lease für diesen
   PR. Für Merges vor dem ersten gelesenen Zustand macht die Seite keine Aussage.
 - Auch diese Seite ist eine Momentaufnahme (Regel 5). Den laufenden Stand des Executors liest `docs/live/index.html`.
+
+## Abnahme- und Wiederanlaufsicht: Control Center (29.12.2026)
+
+`docs/control/index.html`, ausgeliefert unter <https://ingolf-lohmann.github.io/qik-vrt/control/>. Anlass: Der Owner hat am
+29.12.2026 das Konzept „QIK-VRT – Acceptance & Recovery Control“ übergeben; die dafür vorgesehene OpenAI-Site ließ sich an dem
+Tag nicht anlegen. Die Seite ist deshalb eine weitere Oberfläche der vorhandenen Site, kein neuer Host und kein zweiter Controller.
+
+- **Was sie liest:** bei jedem Öffnen und auf Knopfdruck, ohne Uhr. Der Kern kostet 8 Lesezugriffe auf die öffentliche
+  GitHub-API (main, Steuer-Ref, Projektion, Wirkungsverzeichnis, Läufe des Executors, Test von main, Fehlläufe,
+  Integrationsschlange), danach vier Dateien am exakt gelesenen Commit. Der Rest kostet 6 (offene Pull Requests, #765, #758,
+  Releases, Commits von main in zwei Zeitfenstern). Ohne Anmeldung erlaubt GitHub 60 Lesezugriffe je Stunde und Anschluss; den
+  Rest liest die Seite deshalb nur, wenn danach noch Zugriffe frei bleiben, sonst auf Knopfdruck. Je Pull Request kommen auf
+  Knopfdruck drei hinzu.
+- **Was sie nie tut:** schreiben, etwas auslösen, ein Zugangsdatum halten, einen Schritt auswählen (Regeln 1 bis 3). Die
+  Auswahl („ausführbar“, „nächster Schritt“, „wartet auf“) ist wörtlich die der Projektion.
+- **Was sie hinzufügt:** eine Einordnung in acht Zustände und das Abschlussprädikat. Beides sind Regeln der Seite, im Skript
+  `control-logic` ohne Netz und ohne DOM, geprüft durch `tests/test_control_surface.py`.
+
+| Zustand | Wann die Seite ihn vergibt |
+|---|---|
+| `VERIFIED` | Quittung `DONE` des Executors oder Erfüllung im Wirkungsverzeichnis, gültig für den eben gelesenen Stand |
+| `PENDING` | offen ohne äußeres Hindernis: wartet auf eine Vorgängerin, auf eine Sitzung (`capability:in_session`) oder auf eine geänderte Voraussetzung |
+| `READY` | die Projektion nennt die Verpflichtung in `ready` |
+| `STALE` | Projektion, Steuerstand oder `main` stimmen nicht überein (Regel 5), die Quittung gilt für eine frühere Fassung (`item_digest`), oder eine Lease ist abgelaufen |
+| `BLOCKED_EXTERNAL` | der Kern nennt einen Träger außerhalb seiner selbst, oder eine Frage an einen Knoten ist ohne Antwort (`NO_BOUND_REPLY…`) |
+| `BLOCKED_PRODUCTION` | Träger `capability:needs_host`, `gate:human_production` oder `gate:authenticated_origin_and_route_proof`, oder die produktive Herkunft antwortet nicht gültig |
+| `REFUSED` | Verstoß im Wirkungsverzeichnis, Quittung `DONE` ohne `EFFECT_ACK_DONE`, oder der Test des exakten Commits von `main` ist rot |
+| `UNKNOWN` | nicht lesbar, oder im Backlog als erledigt eingetragen, ohne dass der Kern eine eigene Quittung führt (`fulfilled.by_commit`) |
+
+**Abschlussprädikat.** `DONE` verlangt alle sechs Bedingungen einzeln; keine gleicht eine andere aus.
+
+| Bedingung | Regel der Seite |
+|---|---|
+| `ROOT_CAUSE_ELIMINATED` | Fehlläufe auf `main` in 48 Stunden sind ein Beleg dagegen. Einen positiven, maschinenlesbaren Nachweis definiert das Repository nicht; die Seite zeigt diese Bedingung deshalb nie als `VERIFIED`. |
+| `INTRINSIC_CONTINUATION_VERIFIED` | Generalprobe mit diesem Urteil im Wirkungsverzeichnis, `LS3` nachgewiesen, kein menschlicher Eingriff nötig, kein unzulässiger Stillstand |
+| `ALL_SAFETY_INVARIANTS_VERIFIED` | Test des exakten Commits von `main` grün; Wirkungsverzeichnis deckt den Steuerstand und meldet keinen Verstoß; höchstens ein Writer, keine abgelaufene Lease; die Projektion ist weder Autorität noch Scheduler |
+| `EAP_VERIFIED` | jede Verpflichtung trägt eine Quittung `DONE` mit `EFFECT_ACK_DONE` |
+| `EMP_VERIFIED` | das Wirkungsverzeichnis deckt den Steuerstand, meldet keinen Verstoß und führt keine offene Verpflichtung |
+| `ALL_OBLIGATIONS_FULFILLED` | jede Verpflichtung der Projektion ist `VERIFIED` |
+
+**Vier Dimensionen eines Pull Requests**, getrennt geführt: normative Gültigkeit (Status des Tors `QIKVRT required code-owner
+review`), technische Prüfung (Lauf `test` am Head), unabhängige Code-Owner-Freigabe (natives `APPROVED` eines anderen
+menschlichen Kontos am exakten Head), Selbstfreigabe (Freigabe-Eintrag eines Clients unter dem Konto, das den PR gestellt hat).
+
+**Grenzen.** Solange das Repository für `ROOT_CAUSE_ELIMINATED` keinen Nachweis definiert, kann die Seite `DONE` nicht zeigen.
+G5 und G7 der Abnahmekette von `CD1` stehen nur als Text in `docs/QIKVRT_CAPABILITY_DELEGATION_ACCEPTANCE_V1.md`; die Seite
+verweist darauf und ordnet sie nicht ein. Im Zeitfenstervergleich zählt je Verpflichtung nur die letzte Quittung. Den Vergleich
+mit der vorigen Rücklesung hält der Browser des Lesers, nicht das Repository. Erreicht ein Anschluss das Leselimit, zeigt die
+Seite `UNKNOWN`.
 
 ## Auslöseweg (P2), Quellstand
 

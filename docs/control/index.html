@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QIK-VRT Control Center: Acceptance &amp; Recovery Control</title>
+<meta name="description" content="Steuerungsoberfläche des QIK-VRT-Kerns, nur lesend: Entwicklungsepoche, exakter Stand von main, Writer und Lease, Verpflichtungen mit Nachweis, Pull Requests, CI, EAP und EMP, nächster zulässiger Schritt und das Abschlussprädikat. Gelesen bei jedem Öffnen direkt aus GitHub.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7fb,#0b1726);--card:light-dark(#fff,#13233a);--ink:light-dark(#10223a,#e6eef8);--muted:light-dark(#4d5f75,#9fb1c6);--rule:light-dark(#d6dee8,#24364f);--sky:#4fb3e8;
+--s-ok:light-dark(#176b3a,#6fd69a);--s-wait:light-dark(#44566c,#a9b9cb);--s-ready:light-dark(#0b5cab,#7cc0ff);--s-stale:light-dark(#8a5a00,#f0c36a);--s-ext:light-dark(#a3470a,#ffab73);--s-prod:light-dark(#6d2aa5,#cfa3ff);--s-bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.15;margin:0}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;overflow-wrap:anywhere}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.band{background:var(--sky);color:#10223a;padding:26px max(16px,calc((100% - 1200px)/2)) 22px}
+.band h1{font-size:clamp(26px,5vw,42px)}
+.band .sub{margin:.2em 0 0;font-weight:600}
+.band p{margin:.5em 0 0;max-width:78ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:18px}
+.tile{background:#ffffffd9;border-radius:10px;padding:12px 14px;display:grid;gap:4px;align-content:start}
+.tile h2{font-size:14px;font-weight:600;color:#33475f}
+.tile b{font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+.tile small{font-size:13px;color:#33475f}
+.fresh{font-size:13px;margin-top:14px;color:#24364f;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fresh span{overflow-wrap:anywhere}
+.fresh button,.btn{font:inherit;padding:8px 14px;min-height:44px;border-radius:8px;border:1px solid #10223a;background:#fff;color:#10223a;cursor:pointer}
+main{max-width:1200px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:24px}
+section{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:18px}
+section h2{font-size:21px;margin-bottom:4px}
+section h3{font-size:16px;margin:16px 0 6px}
+.kick{color:var(--muted);font-size:14px;margin:0 0 10px}
+.hint{color:var(--muted);font-size:14px;margin:6px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:13px;color:var(--muted);font-weight:600}
+.chip{display:inline-block;font:600 12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 7px;border-radius:6px;border:1.5px solid currentColor;white-space:nowrap;background:var(--card)}
+.s-VERIFIED{color:var(--s-ok)}.s-PENDING{color:var(--s-wait)}.s-READY{color:var(--s-ready)}.s-STALE{color:var(--s-stale)}
+.s-BLOCKED_EXTERNAL{color:var(--s-ext)}.s-BLOCKED_PRODUCTION{color:var(--s-prod)}.s-REFUSED{color:var(--s-bad)}.s-UNKNOWN{color:var(--s-wait);border-style:dashed}
+.tile .chip{background:#fff}
+.tile .s-VERIFIED{color:#176b3a}.tile .s-PENDING,.tile .s-UNKNOWN{color:#44566c}.tile .s-READY{color:#0b5cab}.tile .s-STALE{color:#8a5a00}
+.tile .s-BLOCKED_EXTERNAL{color:#a3470a}.tile .s-BLOCKED_PRODUCTION{color:#6d2aa5}.tile .s-REFUSED{color:#b3261e}
+.verdict{font-size:20px;font-weight:600;margin:6px 0 10px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.filters button{font:inherit;font-size:14px;min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.cols>div{border:1px solid var(--rule);border-radius:10px;padding:12px}
+.cols h3{margin-top:0}
+ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.plain li{overflow-wrap:anywhere}
+.err{color:var(--s-bad);font-weight:600}
+.scroll{overflow-x:auto}
+details{border:1px solid var(--rule);border-radius:10px;padding:8px 12px;margin-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+@media(max-width:640px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em}.stack td::before{content:attr(data-l);float:inline-start;margin-inline-start:-8.5em;width:8em;color:var(--muted);font-size:13px}}
+.legal{max-width:1200px;margin:0 auto;padding:0 16px 32px;font-size:14px;opacity:.85}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>QIK-VRT Control Center</h1>
+  <p class="sub">Acceptance &amp; Recovery Control</p>
+  <p id="lede">Diese Seite liest bei jedem Öffnen direkt aus dem öffentlichen Repository <code>ingolf-lohmann/qik-vrt</code>. Sie zeigt die Ausgabe des Kerns und ordnet sie ein. Sie wählt keinen Schritt aus, gibt nichts frei und löst nichts aus: keine Autorität, kein Scheduler, kein zweiter Controller.</p>
+  <div class="tiles">
+    <div class="tile" id="tile-epoch"><h2>Entwicklungsepoche</h2><b id="t-epoch">–</b><span><span class="chip s-UNKNOWN" id="c-epoch">UNKNOWN</span></span><small id="e-epoch">Nicht rückgelesen</small></div>
+    <div class="tile" id="tile-head"><h2>Exact-HEAD/TREE</h2><b id="t-head" class="mono">–</b><span><span class="chip s-UNKNOWN" id="c-head">UNKNOWN</span></span><small id="e-head">Nicht verifiziert</small></div>
+    <div class="tile" id="tile-writer"><h2>Writer / Lease</h2><b id="t-writer">–</b><span><span class="chip s-UNKNOWN" id="c-writer">UNKNOWN</span></span><small id="e-writer">Nicht verifiziert</small></div>
+    <div class="tile" id="tile-prod"><h2>Produktive Abnahme</h2><b id="t-prod">–</b><span><span class="chip s-UNKNOWN" id="c-prod">UNKNOWN</span></span><small id="e-prod">Nicht nachgewiesen</small></div>
+  </div>
+  <div class="fresh"><span id="fresh">noch nicht gelesen</span><button id="reload" type="button">Jetzt neu lesen</button><button id="rest" type="button" hidden>Auch den Rest lesen (6 Lesezugriffe)</button><span id="limit"></span></div>
+</header>
+
+<main>
+  <section id="predicate">
+    <h2>Abschlussprädikat</h2>
+    <p class="kick">Nicht kompensierbar: Alle sechs Bedingungen müssen einzeln nachgewiesen sein.</p>
+    <p class="verdict" id="done">DONE nicht nachgewiesen</p>
+    <table class="stack"><thead><tr><th>Bedingung</th><th>Zustand</th><th>Befund</th><th>Regel dieser Seite</th></tr></thead><tbody id="b-gates"></tbody></table>
+  </section>
+
+  <section id="next">
+    <h2>Nächster zulässiger Schritt</h2>
+    <p class="kick">Evidenzgebundene Übergabe. Die Auswahl trifft allein der Executor; diese Seite gibt sie wieder.</p>
+    <p class="verdict" id="next-say">–</p>
+    <table class="stack"><thead><tr><th>Angabe des Kerns</th><th>Wert</th></tr></thead><tbody id="b-next"></tbody></table>
+    <details><summary>Worauf der Kern wartet</summary><table class="stack"><thead><tr><th>Gegenstand</th><th>wartet auf</th></tr></thead><tbody id="b-waiting"></tbody></table></details>
+    <details><summary>Vom Kern vorgeschlagene Wiederherstellung</summary><table class="stack"><thead><tr><th>Frage</th><th>stellt her</th><th>für</th><th>Handlung</th></tr></thead><tbody id="b-recovery"></tbody></table></details>
+  </section>
+
+  <section id="obligations">
+    <h2>Verpflichtungen</h2>
+    <p class="kick">Abhängigkeiten und Erfüllungsnachweise. Ein Eintrag „erledigt“ ohne Quittung des Kerns gilt hier nicht als nachgewiesen.</p>
+    <div class="filters" id="f-states" role="group" aria-label="Nach Zustand filtern"></div>
+    <h3>Im Blick: CD1, CD2, G5, G7, R3</h3>
+    <table class="stack"><thead><tr><th>Verpflichtung</th><th>Zustand</th><th>Eintrag im Backlog</th><th>Grund</th><th>Abhängigkeit</th><th>Nachweis</th></tr></thead><tbody id="b-focus"></tbody></table>
+    <p class="hint">G5 und G7 sind Gates der Abnahmekette von CD1. Ihr Stand steht als Text in <a href="https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/QIKVRT_CAPABILITY_DELEGATION_ACCEPTANCE_V1.md">QIKVRT_CAPABILITY_DELEGATION_ACCEPTANCE_V1.md</a>. Maschinenlesbar führt der Kern nur G5.1; für G7 gibt es keinen lesbaren Nachweis.</p>
+    <h3>Alle</h3>
+    <table class="stack"><thead><tr><th>Verpflichtung</th><th>Zustand</th><th>Eintrag im Backlog</th><th>Grund</th><th>Abhängigkeit</th><th>Nachweis</th></tr></thead><tbody id="b-obligations"></tbody></table>
+  </section>
+
+  <section id="blockers">
+    <h2>Blocker-Triage</h2>
+    <p class="kick">Lokale, externe und produktive Hindernisse getrennt. Die Ursache nennt der Kern; die Spalte wählt diese Seite nach ihrer Legende.</p>
+    <div class="cols">
+      <div><h3>Lokal: wartet im Kern</h3><ul class="plain" id="l-local"></ul></div>
+      <div><h3>Extern</h3><ul class="plain" id="l-external"></ul></div>
+      <div><h3>Produktiv</h3><ul class="plain" id="l-production"></ul></div>
+    </div>
+    <details><summary>Bindungen: wer hält welchen Zugang</summary><table class="stack"><thead><tr><th>Bindung</th><th>stellt her</th><th>hier</th><th>im System</th><th>ausführbar durch</th></tr></thead><tbody id="b-bindings"></tbody></table></details>
+  </section>
+
+  <section id="prs">
+    <h2>Pull Requests</h2>
+    <p class="kick">Exact-HEAD/TREE, Review und CAS. Vier Dimensionen bleiben getrennt: normative Gültigkeit, technische Prüfung, unabhängige Code-Owner-Freigabe, Selbstfreigabe.</p>
+    <p class="hint" id="queue-say">–</p>
+    <table class="stack"><thead><tr><th>PR</th><th>Titel</th><th>Head</th><th>Basis</th><th>Vier Dimensionen</th></tr></thead><tbody id="b-prs"></tbody></table>
+    <p class="hint">„Prüfungen lesen“ kostet drei Lesezugriffe je Pull Request und liest Status, Testlauf und Reviews am exakten Head.</p>
+    <details><summary id="drafts-say">Entwürfe</summary><table class="stack"><thead><tr><th>PR</th><th>Titel</th><th>Head</th><th>Basis</th></tr></thead><tbody id="b-drafts"></tbody></table></details>
+  </section>
+
+  <section id="ci">
+    <h2>CI und Regressionen</h2>
+    <p class="kick">Technische Qualifizierung. Maßgeblich ist der Test des exakten Commits von main.</p>
+    <table class="stack"><thead><tr><th>Test von main</th><th>Commit</th><th>Ergebnis</th><th>Start</th><th>Lauf</th></tr></thead><tbody id="b-ci"></tbody></table>
+    <h3>Fehlläufe auf main in 48 Stunden</h3>
+    <p class="hint" id="red-say">–</p>
+    <table class="stack"><thead><tr><th>Workflow</th><th>Commit</th><th>Start</th><th>Lauf</th></tr></thead><tbody id="b-red"></tbody></table>
+  </section>
+
+  <section id="authority">
+    <h2>Autorität und Fencing</h2>
+    <p class="kick">Single-Writer und Lease.</p>
+    <table class="stack"><thead><tr><th>Gegenstand</th><th>Stand</th><th>Quelle</th></tr></thead><tbody id="b-authority"></tbody></table>
+  </section>
+
+  <section id="checkpoints">
+    <h2>Checkpoints und Artefakte</h2>
+    <p class="kick">REUSE_BEFORE_CREATE: Was vorhanden ist und ob sein Nachweis noch für den heutigen Gegenstand gilt.</p>
+    <table class="stack"><thead><tr><th>Checkpoint</th><th>Gegenstand</th><th>Stand</th><th>wiederverwendbar</th></tr></thead><tbody id="b-checkpoints"></tbody></table>
+  </section>
+
+  <section id="continuation">
+    <h2>Intrinsische Fortsetzung</h2>
+    <p class="kick">Kausale Anschlussfähigkeit, Stillstand und Fortschritt je Zeitfenster.</p>
+    <ul class="plain" id="l-standstill"></ul>
+    <h3>Zeitfenstervergleich: letzte 24 Stunden gegen die 24 Stunden davor</h3>
+    <table class="stack"><thead><tr><th>Fortschritt</th><th>letzte 24 h</th><th>24 h davor</th><th>Quelle</th></tr></thead><tbody id="b-windows"></tbody></table>
+    <h3>Seit Ihrer letzten Rücklesung auf diesem Gerät</h3>
+    <ul class="plain" id="l-diff"></ul>
+  </section>
+
+  <section id="eap">
+    <h2>EAP / EMP</h2>
+    <p class="kick">Unabhängige Wirkungsnachweise: Quittungen des Executors und das Wirkungsverzeichnis.</p>
+    <table class="stack"><thead><tr><th>Nachweis</th><th>Stand</th><th>Quelle</th></tr></thead><tbody id="b-eap"></tbody></table>
+  </section>
+
+  <section id="anchors">
+    <h2>Persistenz- und Autoritätsanker</h2>
+    <table class="stack"><thead><tr><th>Anker</th><th>Stand</th><th>zuletzt geändert</th></tr></thead><tbody id="b-anchors"></tbody></table>
+  </section>
+
+  <section id="legend">
+    <h2>Zustandsklassifikation</h2>
+    <p class="kick">Fehlende Evidenz wird weder durch Annahmen noch durch frühere Erfolge ersetzt.</p>
+    <table class="stack"><thead><tr><th>Zustand</th><th>Bedeutung</th><th>Wann diese Seite ihn vergibt</th></tr></thead><tbody id="b-legend"></tbody></table>
+    <p class="hint">Alles gilt für die eben gelesenen Commits. Was die Seite nicht lesen kann, heißt UNKNOWN. Was für einen älteren Stand gilt, heißt STALE. Ohne Anmeldung erlaubt GitHub 60 Lesezugriffe je Stunde und Anschluss. Der Kern der Seite braucht 8, der Rest 6; den Rest liest die Seite nur, wenn danach noch Zugriffe frei bleiben, sonst auf Knopfdruck.</p>
+  </section>
+</main>
+<footer class="legal"><p>Verantwortlich i.S.d. Presserechts (ViSdP): Ingolf Lohmann · <a href="../impressum/">Impressum</a> · <a href="../datenschutz/">Datenschutz</a> · <a href="../barrierefreiheit/">Barrierefreiheit</a> · <a href="../live/">Live-Stand des Executors</a> · Inhalte, soweit nicht Quellcode: <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.de" rel="license">CC BY-NC-ND 4.0</a> © 2026 Ingolf Lohmann.</p></footer>
+
+<script id="control-logic">
+// Pure rules of this surface: no network, no DOM. tests/test_control_surface.py runs exactly this text.
+// The surface orders what the core says; it selects nothing (docs/QIKVRT_OPERATIVE_SITE_V1.md, rules 1 and 5).
+(function (root) {
+'use strict';
+const STATES = ['VERIFIED', 'PENDING', 'READY', 'STALE', 'BLOCKED_EXTERNAL', 'BLOCKED_PRODUCTION', 'REFUSED', 'UNKNOWN'];
+const MEANING = {
+  VERIFIED: ['Aktuell nachgewiesen', 'Der Kern hat die Wirkung selbst beobachtet (Quittung DONE) oder das Wirkungsverzeichnis führt sie als erfüllt, und der Nachweis gilt für den eben gelesenen Stand.'],
+  PENDING: ['Verpflichtung unerfüllt', 'Offen ohne äußeres Hindernis: wartet auf eine Vorgängerin, auf eine Sitzung oder auf eine geänderte Voraussetzung.'],
+  READY: ['Zulässiger nächster Schritt', 'Der Executor nennt sie in seiner Projektion als jetzt ausführbar.'],
+  STALE: ['Evidenz nicht mehr aktuell', 'Der Nachweis gilt für einen älteren Stand: andere Projektion, anderer Steuerstand, anderes main, geänderte Verpflichtung oder abgelaufene Lease.'],
+  BLOCKED_EXTERNAL: ['Externe Abhängigkeit', 'Es fehlt etwas außerhalb des Kerns: ein Zugang bei einem Anbieter, ein Gerät des Owners, eine Entscheidung des Owners oder die Antwort eines anderen Knotens.'],
+  BLOCKED_PRODUCTION: ['Produktive Blockade', 'Es fehlt der produktive Host, ein Nachweis an der produktiven Herkunft oder das menschliche Produktions-Gate.'],
+  REFUSED: ['Sicherheitsbedingung verletzt', 'Das Wirkungsverzeichnis meldet einen Verstoß, eine Quittung DONE trägt keine abgeschlossene Wirkung, oder der Test des exakten Commits ist rot.'],
+  UNKNOWN: ['Keine ausreichende Evidenz', 'Nicht lesbar, oder nur als erledigt eingetragen, ohne dass der Kern dazu eine eigene Quittung führt.']
+};
+const PRODUCTION_CARRIERS = ['gate:human_production', 'capability:needs_host', 'gate:authenticated_origin_and_route_proof'];
+const PRODUCTION_CAUSES = ['ORIGIN_HOST_REJECTS_TLS_FOR_HOSTNAME', 'NO_VALID_HTTPS_ANSWER'];
+const NO_REPLY_CAUSES = ['HOLDER_ACTIVE_NO_BOUND_REPLY', 'NO_BOUND_REPLY_ON_CHANNEL'];
+const SESSION_CARRIER = 'capability:in_session';
+const FOCUS = ['CD1', 'CD2', 'G5.1', 'R3'];
+const DAY = 86400000;
+const say = (state, why) => ({state, why});
+const short = sha => typeof sha === 'string' ? sha.slice(0, 8) : '–';
+const list = v => Array.isArray(v) ? v : [];
+
+// Is the core's projection the one of the state just read? (rule 5: older is never "current")
+function validity(projection, control, main) {
+  if (!projection || !projection.control || !projection.items) return say('UNKNOWN', 'Die Projektion des Executors ist nicht lesbar.');
+  if (!control || !main) return say('UNKNOWN', 'Der aktuelle Steuerstand oder main ist nicht lesbar.');
+  if (projection.control.commit !== control) return say('STALE', 'Die Projektion gilt für den Steuerstand ' + short(projection.control.commit) + ', aktuell ist ' + short(control) + '.');
+  if (projection.source_head !== main) return say('STALE', 'Die Projektion gilt für main ' + short(projection.source_head) + ', aktuell ist ' + short(main) + '.');
+  return say('VERIFIED', 'Projektion, Steuerstand und main stimmen überein.');
+}
+
+// The ledger keeps one entry per version of an obligation; superseded versions say nothing about today.
+function ledgerOf(ledger, id) {
+  const live = Object.values((ledger && ledger.obligations) || {}).filter(e => e && e.item_id === id && e.state !== 'SUPERSEDED');
+  if (!live.length) return null;
+  const open = live.find(e => e.state === 'OPEN');
+  return open || live.find(e => e.state === 'FULFILLED') || live[0];
+}
+const violationsOf = (ledger, id) => list(ledger && ledger.violations).filter(v => v && (v.item === id || v.item_id === id));
+
+// One obligation. c: {valid, item, receipt, open, ready, ledger, violations, digestOk}
+function obligation(c) {
+  if (c.valid.state !== 'VERIFIED') return say(c.valid.state, c.valid.why);
+  if (list(c.violations).length) return say('REFUSED', 'Das Wirkungsverzeichnis meldet einen Verstoß: ' + c.violations.map(v => v.kind || 'ohne Art').join(', ') + '.');
+  const receipt = c.receipt, done = receipt && receipt.state === 'DONE';
+  if (c.item && c.item.status === 'done') {
+    if (done && c.digestOk === false) return say('STALE', 'Die Quittung gilt für eine frühere Fassung dieser Verpflichtung.');
+    if (done) return say('VERIFIED', 'Wirkung vom Executor beobachtet: ' + receipt.cause + '.');
+    if (c.ledger && c.ledger.state === 'FULFILLED') return say('VERIFIED', 'Im Wirkungsverzeichnis erfüllt, Epoche ' + c.ledger.fulfilled_epoch + '.');
+    return say('UNKNOWN', 'Im Backlog als erledigt eingetragen; der Kern führt dazu keine eigene Quittung.');
+  }
+  if (c.ready) return say('READY', 'Laut Executor jetzt ausführbar.');
+  const o = c.open;
+  if (o) {
+    const carrier = o.carrier || '', missing = String(o.missing || '');
+    if (PRODUCTION_CARRIERS.includes(carrier)) return say('BLOCKED_PRODUCTION', 'Es fehlt ' + carrier + (o.carrier_item && o.carrier_item !== c.id ? ' (an ' + o.carrier_item + ')' : '') + '.');
+    if (carrier === SESSION_CARRIER) return say('PENDING', 'Braucht eine Sitzung, die sie bearbeitet.');
+    if (!carrier && missing.startsWith('blocked_by:')) return say('PENDING', 'Wartet auf ' + missing.slice(11).split(',').join(', ') + '.');
+    if (carrier) return say('BLOCKED_EXTERNAL', 'Es fehlt ' + carrier + (o.carrier_item && o.carrier_item !== c.id ? ' (an ' + o.carrier_item + ')' : '') + '.');
+    return say('UNKNOWN', 'Der Kern nennt keinen Träger: ' + (missing || 'ohne Angabe') + '.');
+  }
+  if (receipt) {
+    if (PRODUCTION_CAUSES.includes(receipt.cause)) return say('BLOCKED_PRODUCTION', 'Versucht, die produktive Herkunft antwortet nicht gültig: ' + receipt.cause + '.');
+    if (NO_REPLY_CAUSES.includes(receipt.cause)) return say('BLOCKED_EXTERNAL', 'Gefragt, die Antwort des Inhabers steht aus: ' + receipt.cause + '.');
+    return say('PENDING', 'Versucht (' + receipt.cause + '); wartet auf eine geänderte Voraussetzung.');
+  }
+  return say('UNKNOWN', 'Offen, und der Kern nennt weder Träger noch Quittung.');
+}
+
+// All obligations of the projection, each with what was read about it.
+function obligations(x) {
+  const p = x.projection || {}, valid = x.valid;
+  const openBy = Object.fromEntries(list(p.open && p.open.obligations).map(o => [o.id, o]));
+  const ready = new Set(list(p.ready).map(r => typeof r === 'string' ? r : r && r.id));
+  return Object.keys(p.items || {}).sort().map(id => {
+    const item = p.items[id], receipt = (p.receipts || {})[id] || null, open = openBy[id] || null;
+    const full = ((x.control && x.control.receipts) || {})[id] || null;
+    const c = {id, valid, item, receipt, open, ready: ready.has(id), ledger: ledgerOf(x.ledger, id), violations: violationsOf(x.ledger, id),
+      digestOk: x.digests && full && full.item_digest && x.digests[id] ? x.digests[id] === full.item_digest : null};
+    return {id, title: item.title, entry: item.status, ...obligation(c), receipt, open, ledger: c.ledger, effect: full && full.effect_ack ? full.effect_ack.state : null};
+  });
+}
+
+// The executor's own standstill rule, as on the live page: executable and nobody executes.
+function standstill(projection, valid, running) {
+  if (valid.state !== 'VERIFIED') return say(valid.state, valid.why);
+  const ready = list(projection.ready).map(r => typeof r === 'string' ? r : r && r.id);
+  if (running) return say('VERIFIED', 'Der Executor arbeitet gerade.');
+  if (ready.length) return say('REFUSED', 'Unzulässiger Stillstand: ausführbar und von niemandem ausgeführt: ' + ready.join(', ') + '.');
+  return say('VERIFIED', 'Nichts ist jetzt ausführbar. Eine neue Ausführung beginnt, sobald sich eine Voraussetzung ändert, nicht nach Zeit.');
+}
+
+// Head tiles.
+function tiles(x) {
+  const out = {};
+  const c = x.control;
+  out.epoch = c ? {...say('VERIFIED', 'Steuerstand ' + short(x.controlSha) + ' eben gelesen.'), value: 'Epoche ' + c.epoch + ' · ' + c.phase}
+    : {...say('UNKNOWN', 'Nicht rückgelesen.'), value: '–'};
+  const ci = x.ci;
+  if (!x.main) out.head = {...say('UNKNOWN', 'Nicht verifiziert: main ist nicht lesbar.'), value: '–'};
+  else {
+    const v = short(x.main.sha) + ' / ' + short(x.main.tree);
+    if (!ci) out.head = {...say('UNKNOWN', 'HEAD und TREE gelesen; die Testläufe sind nicht lesbar.'), value: v};
+    else if (!ci.run) out.head = {...say('PENDING', 'HEAD und TREE gelesen; für diesen Commit gibt es noch keinen Testlauf.'), value: v};
+    else if (ci.run.status !== 'completed') out.head = {...say('PENDING', 'HEAD und TREE gelesen; der Test dieses Commits läuft.'), value: v};
+    else if (ci.run.conclusion === 'success') out.head = {...say('VERIFIED', 'HEAD und TREE gelesen; der Test dieses Commits ist grün.'), value: v};
+    else out.head = {...say('REFUSED', 'Der Test dieses Commits endete mit ' + ci.run.conclusion + '.'), value: v};
+  }
+  out.writer = writer(x);
+  const rows = x.rows || [];
+  if (x.valid.state !== 'VERIFIED') out.prod = {...say(x.valid.state, x.valid.why), value: 'Nicht nachgewiesen'};
+  else {
+    const blocked = rows.filter(r => r.state === 'BLOCKED_PRODUCTION').map(r => r.id);
+    if (blocked.length) out.prod = {...say('BLOCKED_PRODUCTION', blocked.length + ' Verpflichtungen produktiv blockiert: ' + blocked.join(', ') + '.'), value: 'Nicht nachgewiesen'};
+    else if (x.done) out.prod = {...say('VERIFIED', 'Alle sechs Bedingungen des Abschlussprädikats sind nachgewiesen.'), value: 'Nachgewiesen'};
+    else out.prod = {...say('PENDING', 'Das Abschlussprädikat ist nicht erfüllt.'), value: 'Nicht nachgewiesen'};
+  }
+  return out;
+}
+
+function expired(iso, now) { const t = Date.parse(iso); return Number.isFinite(t) && t <= now; }
+
+function writer(x) {
+  const c = x.control, q = x.queue, now = x.now;
+  if (!c) return {...say('UNKNOWN', 'Nicht verifiziert: der Steuerstand ist nicht lesbar.'), value: '–'};
+  if (list(x.ledger && x.ledger.violations).length) return {...say('REFUSED', 'Das Wirkungsverzeichnis meldet ' + x.ledger.violations.length + ' Verstöße.'), value: 'Verstoß'};
+  const held = c.phase === 'CLAIMED';
+  if (held && expired(c.lease_expires_at, now)) return {...say('STALE', 'Die Lease des Executors ist seit ' + c.lease_expires_at + ' abgelaufen; ein Nachfolger darf übernehmen.'), value: 'Lease abgelaufen'};
+  if (q && q.lease && expired(q.lease.expires_at, now)) return {...say('STALE', 'Die Lease der Integrationsschlange (PR ' + q.lease.pr + ') ist abgelaufen; der nächste Platz darf übernehmen.'), value: 'Lease abgelaufen'};
+  const parts = [held ? 'Executor: ein Writer, Phase ' + c.phase : 'Executor: kein Writer'];
+  if (!q) parts.push('Schlange nicht lesbar'); else parts.push(q.lease ? 'main: PR ' + q.lease.pr + ' bis ' + q.lease.expires_at : 'main: frei');
+  if (!q) return {...say('UNKNOWN', parts.join('; ') + '.'), value: held ? 'ein Writer' : 'kein Writer'};
+  return {...say('VERIFIED', parts.join('; ') + '. Kein Verstoß im Wirkungsverzeichnis.'), value: held ? 'ein Writer' : 'kein Writer'};
+}
+
+// The six conjuncts. A gate is VERIFIED only where the repository defines machine-readable positive evidence.
+function gates(x) {
+  const rows = x.rows || [], valid = x.valid, L = x.ledger, C = x.control, out = [];
+  const add = (id, r, rule) => out.push({id, ...r, rule});
+
+  const r1 = 'Beleg gegen beseitigte Ursachen: Fehlläufe auf main in 48 Stunden. Einen positiven, maschinenlesbaren Nachweis definiert das Repository für diese Bedingung nicht; ohne ihn bleibt sie UNKNOWN.';
+  if (!x.red) add('ROOT_CAUSE_ELIMINATED', say('UNKNOWN', 'Ungeprüft: die Läufe sind nicht lesbar.'), r1);
+  else if (x.red.count > 0) add('ROOT_CAUSE_ELIMINATED', say('PENDING', x.red.count + (x.red.more ? ' oder mehr' : '') + ' Fehlläufe auf main in 48 Stunden: ihre Ursachen sind nicht beseitigt.'), r1);
+  else add('ROOT_CAUSE_ELIMINATED', say('UNKNOWN', 'Kein Fehllauf auf main in 48 Stunden gelesen. Das belegt keine beseitigte Ursache.'), r1);
+
+  const r2 = 'Generalprobe im Wirkungsverzeichnis mit Urteil INTRINSIC_CONTINUATION_VERIFIED, die Verpflichtung LS3 (technischer Nachweis ohne jede Sitzung) nachgewiesen, kein menschlicher Eingriff nötig, kein unzulässiger Stillstand.';
+  if (valid.state !== 'VERIFIED') add('INTRINSIC_CONTINUATION_VERIFIED', say(valid.state, valid.why), r2);
+  else if (!L) add('INTRINSIC_CONTINUATION_VERIFIED', say('UNKNOWN', 'Ungeprüft: das Wirkungsverzeichnis ist nicht lesbar.'), r2);
+  else {
+    const still = x.standstill, rehearsed = Object.values(L.rehearsals || {}).some(r => r && r.verdict === 'INTRINSIC_CONTINUATION_VERIFIED');
+    const ls3 = rows.find(r => r.id === 'LS3'), human = list(x.projection.open && x.projection.open.human_interventions);
+    const lacks = [];
+    if (!rehearsed) lacks.push('keine Generalprobe mit diesem Urteil');
+    if (!ls3 || ls3.state !== 'VERIFIED') lacks.push('LS3 ist ' + (ls3 ? ls3.state : 'nicht verzeichnet'));
+    if (human.length) lacks.push(human.length + ' nötige menschliche Eingriffe');
+    if (still && still.state === 'REFUSED') add('INTRINSIC_CONTINUATION_VERIFIED', say('REFUSED', still.why), r2);
+    else if (lacks.length) add('INTRINSIC_CONTINUATION_VERIFIED', say('PENDING', (rehearsed ? 'Generalprobe belegt; ' : '') + 'es fehlt: ' + lacks.join('; ') + '.'), r2);
+    else add('INTRINSIC_CONTINUATION_VERIFIED', say('VERIFIED', 'Generalprobe belegt, LS3 nachgewiesen, kein Eingriff nötig, kein Stillstand.'), r2);
+  }
+
+  const r3 = 'Vier lesbare Bedingungen: Test des exakten Commits von main grün; Wirkungsverzeichnis deckt den aktuellen Steuerstand und meldet keinen Verstoß; höchstens ein Writer, keine abgelaufene Lease; die Projektion ist weder Autorität noch Scheduler. Weitere Invarianten prüft der Test von main, nicht diese Seite.';
+  {
+    const w = x.tiles.writer, h = x.tiles.head, p = x.projection;
+    if (h.state === 'REFUSED') add('ALL_SAFETY_INVARIANTS_VERIFIED', say('REFUSED', h.why), r3);
+    else if (w.state === 'REFUSED') add('ALL_SAFETY_INVARIANTS_VERIFIED', say('REFUSED', w.why), r3);
+    else if (!L || !C || !p) add('ALL_SAFETY_INVARIANTS_VERIFIED', say('UNKNOWN', 'Ungeprüft: Steuerstand, Wirkungsverzeichnis oder Projektion sind nicht lesbar.'), r3);
+    else if (p.authority !== false || p.scheduler !== false || p.grants_execution !== false) add('ALL_SAFETY_INVARIANTS_VERIFIED', say('REFUSED', 'Die Projektion gibt sich als Autorität, Scheduler oder Zulassung aus.'), r3);
+    else if (L.through !== x.controlSha) add('ALL_SAFETY_INVARIANTS_VERIFIED', say('STALE', 'Das Wirkungsverzeichnis reicht bis ' + short(L.through) + ', der Steuerstand ist ' + short(x.controlSha) + '.'), r3);
+    else if (w.state !== 'VERIFIED') add('ALL_SAFETY_INVARIANTS_VERIFIED', say(w.state, w.why), r3);
+    else if (h.state !== 'VERIFIED') add('ALL_SAFETY_INVARIANTS_VERIFIED', say(h.state, h.why), r3);
+    else add('ALL_SAFETY_INVARIANTS_VERIFIED', say('VERIFIED', 'Alle vier lesbaren Bedingungen sind erfüllt.'), r3);
+  }
+
+  const r4 = 'Jede Verpflichtung trägt eine Quittung DONE mit abgeschlossener Wirkung (EFFECT_ACK_DONE). Eine Quittung DONE ohne sie verletzt die Bedingung.';
+  if (valid.state !== 'VERIFIED') add('EAP_VERIFIED', say(valid.state, valid.why), r4);
+  else if (!C) add('EAP_VERIFIED', say('UNKNOWN', 'Ungeprüft: der Steuerstand ist nicht lesbar.'), r4);
+  else {
+    const broken = Object.entries(C.receipts || {}).filter(([, r]) => r && r.state === 'DONE' && (!r.effect_ack || r.effect_ack.state !== 'EFFECT_ACK_DONE')).map(([id]) => id);
+    const without = rows.filter(r => !(r.receipt && r.receipt.state === 'DONE')).length;
+    if (broken.length) add('EAP_VERIFIED', say('REFUSED', 'Quittung DONE ohne abgeschlossene Wirkung: ' + broken.join(', ') + '.'), r4);
+    else if (without) add('EAP_VERIFIED', say('PENDING', without + ' von ' + rows.length + ' Verpflichtungen ohne Quittung DONE.'), r4);
+    else add('EAP_VERIFIED', say('VERIFIED', 'Alle ' + rows.length + ' Verpflichtungen tragen eine Quittung mit abgeschlossener Wirkung.'), r4);
+  }
+
+  const r5 = 'Das Wirkungsverzeichnis deckt den aktuellen Steuerstand, meldet keinen Verstoß und führt keine offene Verpflichtung.';
+  if (!L) add('EMP_VERIFIED', say('UNKNOWN', 'Ungeprüft: das Wirkungsverzeichnis ist nicht lesbar.'), r5);
+  else if (!x.controlSha) add('EMP_VERIFIED', say('UNKNOWN', 'Ungeprüft: der Steuerstand ist nicht lesbar.'), r5);
+  else if (list(L.violations).length) add('EMP_VERIFIED', say('REFUSED', L.violations.length + ' Verstöße im Wirkungsverzeichnis.'), r5);
+  else if (L.through !== x.controlSha) add('EMP_VERIFIED', say('STALE', 'Das Wirkungsverzeichnis reicht bis ' + short(L.through) + ', der Steuerstand ist ' + short(x.controlSha) + '.'), r5);
+  else {
+    const open = Object.values(L.obligations || {}).filter(e => e && e.state === 'OPEN').length;
+    if (open) add('EMP_VERIFIED', say('PENDING', open + ' Verpflichtungen im Wirkungsverzeichnis offen, kein Verstoß.'), r5);
+    else add('EMP_VERIFIED', say('VERIFIED', 'Keine offene Verpflichtung, kein Verstoß, bis zum aktuellen Steuerstand.'), r5);
+  }
+
+  const r6 = 'Jede Verpflichtung der Projektion ist VERIFIED. Ein Eintrag „erledigt“ ohne Quittung zählt nicht.';
+  if (valid.state !== 'VERIFIED') add('ALL_OBLIGATIONS_FULFILLED', say(valid.state, valid.why), r6);
+  else {
+    const ok = rows.filter(r => r.state === 'VERIFIED').length, bad = rows.filter(r => r.state === 'REFUSED').map(r => r.id);
+    if (bad.length) add('ALL_OBLIGATIONS_FULFILLED', say('REFUSED', 'Verstoß bei ' + bad.join(', ') + '.'), r6);
+    else if (rows.length && ok === rows.length) add('ALL_OBLIGATIONS_FULFILLED', say('VERIFIED', 'Alle ' + rows.length + ' Verpflichtungen sind nachgewiesen.'), r6);
+    else add('ALL_OBLIGATIONS_FULFILLED', say('PENDING', ok + ' von ' + rows.length + ' Verpflichtungen nachgewiesen.'), r6);
+  }
+  return out;
+}
+const done = g => g.length === 6 && g.every(x => x.state === 'VERIFIED');
+
+// Progress in two windows. Each obligation keeps only its latest receipt, so the earlier window is a lower bound.
+function windows(x) {
+  const now = x.now, w = t => { const d = now - Date.parse(t); return d >= 0 && d < DAY ? 0 : d >= DAY && d < 2 * DAY ? 1 : -1; };
+  const count = times => { const n = [0, 0]; for (const t of times) { const i = w(t); if (i >= 0) n[i]++; } return n; };
+  const out = [];
+  out.push(x.commits ? {what: 'Autorität: Commits auf main', n: [x.commits.last, x.commits.before], source: 'Commits von main, von GitHub gezählt'}
+    : {what: 'Autorität: Commits auf main', n: null, source: 'nicht gelesen'});
+  const receipts = Object.values((x.control && x.control.receipts) || {});
+  out.push(x.control ? {what: 'Erkenntnis: Quittungen des Executors (je Verpflichtung die letzte)', n: count(receipts.map(r => r.observed_at)), source: 'Steuerstand'}
+    : {what: 'Erkenntnis: Quittungen des Executors', n: null, source: 'nicht lesbar'});
+  const fulfilled = Object.values((x.ledger && x.ledger.obligations) || {}).filter(e => e && e.state === 'FULFILLED' && e.observed_at);
+  out.push(x.ledger ? {what: 'Wirkung: im Wirkungsverzeichnis erfüllt', n: count(fulfilled.map(e => e.observed_at)), source: 'Wirkungsverzeichnis'}
+    : {what: 'Wirkung: im Wirkungsverzeichnis erfüllt', n: null, source: 'nicht lesbar'});
+  return out;
+}
+
+// What changed since the reader's previous readback on this device.
+function summary(x) {
+  return {at: new Date(x.now).toISOString(), epoch: x.control ? x.control.epoch : null, main: x.main ? x.main.sha : null,
+    states: Object.fromEntries((x.rows || []).map(r => [r.id, r.state])), gates: Object.fromEntries((x.gates || []).map(g => [g.id, g.state]))};
+}
+function changes(before, after) {
+  if (!before) return null;
+  const out = [];
+  if (before.epoch !== after.epoch) out.push('Epoche: ' + before.epoch + ' → ' + after.epoch);
+  if (before.main !== after.main) out.push('main: ' + short(before.main) + ' → ' + short(after.main));
+  for (const [id, s] of Object.entries(after.gates)) if (before.gates && before.gates[id] !== s) out.push(id + ': ' + (before.gates[id] || 'neu') + ' → ' + s);
+  for (const [id, s] of Object.entries(after.states)) if (before.states && before.states[id] !== s) out.push(id + ': ' + (before.states[id] || 'neu') + ' → ' + s);
+  for (const id of Object.keys(before.states || {})) if (!(id in after.states)) out.push(id + ': nicht mehr verzeichnet');
+  return out;
+}
+
+// Four dimensions of a pull request, kept apart. Nothing here implies anything in another column.
+function dimensions(pr, statuses, checks, reviews) {
+  const head = pr.head.sha, author = pr.user && pr.user.login, human = r => r.user && r.user.type === 'User';
+  const gate = list(statuses).find(s => s.context === 'QIKVRT required code-owner review');
+  const normative = gate ? say(gate.state === 'success' ? 'VERIFIED' : gate.state === 'pending' ? 'PENDING' : 'REFUSED', 'Tor des Repositorys: ' + gate.description)
+    : say('UNKNOWN', 'Das Tor des Repositorys hat für diesen Head keinen Status.');
+  const tests = list(checks).filter(c => c.name === 'test');
+  const technical = !tests.length ? say('UNKNOWN', 'Kein Testlauf an diesem Head.')
+    : tests.some(c => c.status !== 'completed') ? say('PENDING', 'Der Test läuft.')
+    : tests.every(c => c.conclusion === 'success') ? say('VERIFIED', 'Test an diesem Head grün.')
+    : say('REFUSED', 'Test an diesem Head: ' + tests.map(c => c.conclusion).join(', ') + '.');
+  const mine = list(reviews).filter(r => r.commit_id === head);
+  const foreign = mine.filter(r => human(r) && r.user.login !== author && r.state === 'APPROVED');
+  const stale = list(reviews).filter(r => human(r) && r.user.login !== author && r.state === 'APPROVED' && r.commit_id !== head);
+  const independent = foreign.length ? say('VERIFIED', 'APPROVE von ' + foreign.map(r => r.user.login).join(', ') + ' an diesem Head.')
+    : stale.length ? say('STALE', 'APPROVE von ' + stale.map(r => r.user.login).join(', ') + ' gilt für einen früheren Head.')
+    : say('PENDING', 'Kein APPROVE eines anderen Kontos an diesem Head.');
+  const own = mine.filter(r => r.user && r.user.login === author && /qikvrt-owner-principal-review-v1/.test(r.body || ''));
+  const byClient = own.filter(r => /_Generated by \[Claude Code\]/.test(r.body || ''));
+  const self = byClient.length ? say('REFUSED', 'Freigabe-Eintrag eines Claude-Clients unter dem Konto, das den PR gestellt hat (' + author + '). Er ist keine unabhängige Freigabe.')
+    : own.length ? say('UNKNOWN', 'Freigabe-Eintrag unter dem Konto, das den PR gestellt hat (' + author + '), ohne Kennzeichen eines Clients: Wer ihn eingetragen hat, ist nicht lesbar.')
+    : say('VERIFIED', 'Kein Freigabe-Eintrag unter dem Konto des Autors an diesem Head.');
+  return {normative, technical, independent, self};
+}
+
+root.QIKVRTControl = {STATES, MEANING, FOCUS, validity, ledgerOf, obligation, obligations, standstill, tiles, writer, gates, done, windows, summary, changes, dimensions, short};
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<script>
+{
+const K = QIKVRTControl;
+const R = 'ingolf-lohmann/qik-vrt', API = 'https://api.github.com/repos/' + R, RAW = 'https://raw.githubusercontent.com/' + R + '/', WEB = 'https://github.com/' + R;
+const $ = id => document.getElementById(id);
+let limit = null, pressed = 'ALLE', S = null;
+
+// Reads only: every request is a GET to GitHub's public API or to its raw file host.
+async function read(url) {
+  const r = await fetch(url, {headers: url.startsWith(API) ? {accept: 'application/vnd.github+json'} : {}, cache: 'no-store'});
+  if (url.startsWith(API)) { const left = r.headers.get('x-ratelimit-remaining'), reset = r.headers.get('x-ratelimit-reset'); if (left !== null) limit = {left: +left, reset: reset ? +reset * 1000 : null}; }
+  if (!r.ok) throw Error('HTTP ' + r.status + (limit && limit.left === 0 ? ', Leselimit dieses Anschlusses erreicht' : ''));
+  return r;
+}
+const get = url => read(url).then(r => r.json());
+// How many entries a list has, from GitHub's own paging: one entry per page, the number of the last page.
+async function count(url) {
+  const r = await read(url + '&per_page=1'), last = /[?&]page=(\d+)>; rel="last"/.exec(r.headers.get('link') || '');
+  return last ? +last[1] : (await r.json()).length;
+}
+const soft = (promise, errors, name) => promise.catch(e => { errors.push(name + ' (' + e.message + ')'); return null; });
+const local = iso => iso ? new Date(iso).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '–';
+function ago(iso) {
+  if (!iso) return '–';
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return 'vor ' + s + ' s';
+  if (s < 5400) return 'vor ' + Math.round(s / 60) + ' min';
+  if (s < 172800) return 'vor ' + Math.round(s / 3600) + ' h';
+  return 'vor ' + Math.round(s / 86400) + ' Tagen';
+}
+// The executor's own rule (tools/qikvrt_megast_executor.py: item_digest): a receipt counts only for the unchanged item.
+function canonical(v) {
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+async function digest(item) {
+  const {status, ...rest} = item;
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(rest)));
+  return [...new Uint8Array(raw)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+function chip(state) { return el('span', state, 'chip s-' + state); }
+function link(href, text) { const a = el('a', text); a.href = href; a.rel = 'noopener'; return a; }
+function cell(c) {
+  if (c instanceof Node) return c;
+  if (Array.isArray(c)) { const s = el('span'); c.forEach((p, i) => { if (i) s.append(' '); s.append(cell(p)); }); return s; }
+  return document.createTextNode(c == null ? '' : String(c));
+}
+function rows(tbody, list, cells, empty = 'Nichts zu zeigen.') {
+  const head = [...tbody.closest('table').tHead.rows[0].cells].map(c => c.textContent);
+  tbody.replaceChildren(...list.map(item => {
+    const tr = document.createElement('tr');
+    cells(item).forEach((c, i) => { const td = document.createElement('td'); td.dataset.l = head[i] || ''; td.append(cell(c)); tr.append(td); });
+    return tr;
+  }));
+  if (!list.length) { const tr = document.createElement('tr'), td = el('td', empty); td.colSpan = head.length; tr.append(td); tbody.append(tr); }
+}
+function items(ul, list) { ul.replaceChildren(...(list.length ? list : ['Nichts zu zeigen.']).map(t => { const li = document.createElement('li'); li.append(cell(t)); return li; })); }
+function tile(name, t) { $('t-' + name).textContent = t.value; const c = $('c-' + name); c.textContent = t.state; c.className = 'chip s-' + t.state; $('e-' + name).textContent = t.why; }
+const commitLink = sha => sha ? link(WEB + '/commit/' + sha, K.short(sha)) : '–';
+const runLink = id => id ? link(WEB + '/actions/runs/' + id, String(id)) : '';
+const UNREAD = 'Noch nicht gelesen.';
+
+function obligationCells(r) {
+  const dep = r.open ? [r.open.missing || '', r.open.recovery_chain && r.open.recovery_chain.length ? '· Kette: ' + r.open.recovery_chain.join(' → ') : ''] : '';
+  const proof = r.receipt ? [r.receipt.state, r.receipt.cause, '·', local(r.receipt.observed_at), runLink(r.receipt.run_id)]
+    : r.ledger && r.ledger.state === 'FULFILLED' ? 'Wirkungsverzeichnis, Epoche ' + r.ledger.fulfilled_epoch : 'keine Quittung';
+  return [[el('b', r.id), r.title], chip(r.state), r.entry === 'done' ? 'erledigt' : 'offen', r.why, dep, proof];
+}
+function drawObligations() {
+  rows($('b-obligations'), pressed === 'ALLE' ? S.rows : S.rows.filter(r => r.state === pressed), obligationCells);
+}
+function drawFilters() {
+  const all = S.rows, counts = Object.fromEntries(K.STATES.map(s => [s, all.filter(r => r.state === s).length]));
+  if (pressed !== 'ALLE' && !counts[pressed]) pressed = 'ALLE';
+  $('f-states').replaceChildren(...['ALLE', ...K.STATES.filter(s => counts[s])].map(s => {
+    const b = el('button', s === 'ALLE' ? 'Alle (' + all.length + ')' : s + ' (' + counts[s] + ')');
+    b.type = 'button'; b.setAttribute('aria-pressed', String(s === pressed));
+    b.addEventListener('click', () => { pressed = s; drawFilters(); drawObligations(); });
+    return b;
+  }));
+}
+
+async function readPr(pr, td) {
+  td.replaceChildren(el('span', 'lese …'));
+  try {
+    const [status, checks, reviews] = await Promise.all([get(API + '/commits/' + pr.head.sha + '/status'),
+      get(API + '/commits/' + pr.head.sha + '/check-runs?check_name=test&filter=latest'), get(API + '/pulls/' + pr.number + '/reviews?per_page=100')]);
+    const d = K.dimensions(pr, status.statuses, checks.check_runs, reviews), ul = el('ul', null, 'plain');
+    for (const [name, label] of [['normative', 'Normative Gültigkeit'], ['technical', 'Technische Prüfung'], ['independent', 'Unabhängige Code-Owner-Freigabe'], ['self', 'Selbstfreigabe']]) {
+      const li = document.createElement('li'); li.append(el('b', label + ': '), chip(d[name].state), ' ' + d[name].why); ul.append(li);
+    }
+    td.replaceChildren(ul);
+  } catch (e) { td.replaceChildren(el('span', 'Nicht lesbar: ' + e.message, 'err')); }
+  showFresh();
+}
+
+function showFresh() {
+  const f = $('fresh'), errors = [...S.errors, ...(S.rest ? S.rest.errors : [])];
+  f.textContent = 'Gelesen ' + new Date(S.now).toLocaleTimeString('de-DE') + (S.main ? ' · main ' + K.short(S.main.sha) : '') + (S.controlSha ? ' · Steuerstand ' + K.short(S.controlSha) : '');
+  if (errors.length) { f.append(' · '); f.append(el('span', 'Nicht lesbar: ' + errors.join('; ') + '. Was nicht lesbar ist, heißt UNKNOWN.', 'err')); }
+  $('limit').textContent = limit ? '· ' + limit.left + ' Lesezugriffe frei' + (limit.reset ? ' bis ' + new Date(limit.reset).toLocaleTimeString('de-DE', {timeStyle: 'short'}) : '') : '';
+  $('rest').hidden = !!S.rest;
+}
+
+// The core of the page: 8 reads of the API; every file is then taken at the exact commit just read, never at a moving name.
+async function load() {
+  $('fresh').textContent = 'lese …';
+  const errors = [], now = Date.now(), since = new Date(now - 2 * 86400000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const [head, refC, refP, refL, exec, ciRuns, redRuns, queueCommit] = await Promise.all([
+    soft(get(API + '/commits/main'), errors, 'main'),
+    soft(get(API + '/git/ref/qikvrt/megast-executor/control'), errors, 'Steuerstand'),
+    soft(get(API + '/git/ref/qikvrt/megast-executor/projection'), errors, 'Projektion'),
+    soft(get(API + '/git/ref/qikvrt/megast-effect-management/ledger'), errors, 'Wirkungsverzeichnis'),
+    soft(get(API + '/actions/workflows/qikvrt_backlog_executor.yml/runs?per_page=30'), errors, 'Läufe des Executors'),
+    soft(get(API + '/actions/workflows/qikvrt_ci.yml/runs?branch=main&per_page=5'), errors, 'Test von main'),
+    soft(get(API + '/actions/runs?branch=main&status=failure&per_page=30&created=' + encodeURIComponent('>=' + since)), errors, 'Fehlläufe'),
+    soft(get(API + '/commits/qikvrt/integration-queue'), errors, 'Integrationsschlange')]);
+  const controlSha = refC && refC.object.sha, main = head && {sha: head.sha, tree: head.commit.tree.sha, date: head.commit.committer.date, message: head.commit.message.split('\n')[0]};
+  const [control, projection, ledger, backlog] = await Promise.all([
+    controlSha ? soft(get(RAW + controlSha + '/state.json'), errors, 'Steuerstand, Datei') : null,
+    refP ? soft(get(RAW + refP.object.sha + '/state.json'), errors, 'Projektion, Datei') : null,
+    refL ? soft(get(RAW + refL.object.sha + '/state.json'), errors, 'Wirkungsverzeichnis, Datei') : null,
+    main ? soft(get(RAW + main.sha + '/docs/QIKVRT_BACKLOG.json'), errors, 'Backlog') : null]);
+  let queue = null;
+  if (queueCommit) { try { queue = {...JSON.parse(queueCommit.commit.message), sha: queueCommit.sha, at: queueCommit.commit.committer.date}; } catch (e) { errors.push('Integrationsschlange (Zustand nicht lesbar)'); } }
+  const digests = {};
+  if (backlog && backlog.items && crypto.subtle) await Promise.all(backlog.items.map(async i => { digests[i.id] = await digest(i); }));
+
+  const x = {now, errors, projection, control, controlSha, ledger, queue, main, digests: backlog ? digests : null, backlog: !!backlog,
+    refs: {projection: refP && refP.object.sha, ledger: refL && refL.object.sha}, ciRuns: ciRuns ? ciRuns.workflow_runs || [] : null, redRuns: redRuns ? redRuns.workflow_runs || [] : null, rest: null};
+  x.valid = K.validity(projection, controlSha, main && main.sha);
+  x.rows = projection ? K.obligations(x) : [];
+  x.ci = x.ciRuns && main ? {run: x.ciRuns.find(r => r.head_sha === main.sha) || null} : null;
+  x.red = x.redRuns ? {count: x.redRuns.length, more: x.redRuns.length >= 30} : null;
+  x.running = exec ? (exec.workflow_runs || []).some(r => r.status !== 'completed') : false;
+  x.standstill = K.standstill(projection || {}, x.valid, x.running);
+  x.tiles = K.tiles(x); x.gates = K.gates(x); x.done = K.done(x.gates); x.tiles = K.tiles(x);
+  S = x;
+  draw();
+  // The rest costs 6 more reads. It is read at once only if a later look at the core stays affordable.
+  if (!limit || limit.left >= 14) await loadRest(); else showFresh();
+}
+
+async function loadRest() {
+  const errors = [], now = S.now, iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), day = 86400000;
+  const [pulls, i765, i758, releases, last, before] = await Promise.all([
+    soft(get(API + '/pulls?state=open&per_page=50'), errors, 'Pull Requests'),
+    soft(get(API + '/issues/765'), errors, '#765'), soft(get(API + '/issues/758'), errors, '#758'),
+    soft(get(API + '/releases?per_page=3'), errors, 'Releases'),
+    soft(count(API + '/commits?sha=main&since=' + encodeURIComponent(iso(now - day)) + '&until=' + encodeURIComponent(iso(now))), errors, 'Commits, letzte 24 h'),
+    soft(count(API + '/commits?sha=main&since=' + encodeURIComponent(iso(now - 2 * day)) + '&until=' + encodeURIComponent(iso(now - day))), errors, 'Commits, 24 h davor')]);
+  S.rest = {errors, pulls, anchors: [[765, i765], [758, i758]], releases};
+  S.commits = last !== null && before !== null ? {last, before} : null;
+  draw();
+}
+
+function draw() {
+  const x = S, p = x.projection || {}, valid = x.valid, main = x.main, control = x.control, ledger = x.ledger, queue = x.queue, rest = x.rest;
+  for (const name of ['epoch', 'head', 'writer', 'prod']) tile(name, x.tiles[name]);
+
+  $('done').textContent = x.done ? 'DONE nachgewiesen' : 'DONE nicht nachgewiesen';
+  rows($('b-gates'), x.gates, g => [el('code', g.id), chip(g.state), g.why, g.rule]);
+
+  $('next-say').replaceChildren(chip(x.standstill.state), ' ' + x.standstill.why);
+  const ready = (p.ready || []).map(r => typeof r === 'string' ? r : r && r.id);
+  rows($('b-next'), x.projection ? [
+    ['Jetzt ausführbar', ready.length ? ready.join(', ') : 'nichts'],
+    ['Nächster Schritt', p.next_step ? (typeof p.next_step === 'string' ? p.next_step : JSON.stringify(p.next_step)) : 'keiner genannt'],
+    ['Letzte Entscheidung der Zulassung', [p.decision ? (p.decision.work ? 'Arbeit aufgenommen' : 'keine Arbeit') + ': ' + p.decision.reason : '–', p.decision ? runLink(p.decision.run_id) : '']],
+    ['Ausführung erfolgt durch', p.execute_with ? p.execute_with.workflow + ' (' + p.execute_with.event + ' auf ' + p.execute_with.ref + '); Zulassung: ' + p.execute_with.admission : '–'],
+    ['Projektion beobachtet', local(p.observed_at) + ' · ' + ago(p.observed_at)],
+    ['Gültigkeit', [chip(valid.state), valid.why]]] : [], r => r, 'Die Projektion ist nicht lesbar.');
+  rows($('b-waiting'), p.waiting || [], w => [w.id, w.waits_for === 'CHANGED_PREMISE' ? 'geänderte Voraussetzung' : w.waits_for]);
+  rows($('b-recovery'), (p.open && p.open.proposed_recovery) || [], q => [q.id, q.establishes, (q.for || []).join(', '), q.action]);
+
+  drawFilters(); drawObligations();
+  rows($('b-focus'), K.FOCUS.map(id => x.rows.find(r => r.id === id) || {id, title: 'nicht in der Projektion', entry: '', state: valid.state === 'VERIFIED' ? 'UNKNOWN' : valid.state, why: valid.state === 'VERIFIED' ? 'Der Kern verzeichnet diese Kennung nicht.' : valid.why}),
+    r => r.entry === '' ? [[el('b', r.id), r.title], chip(r.state), '–', r.why, '', ''] : obligationCells(r));
+
+  const openRows = x.rows.filter(r => r.entry !== 'done'), blockItem = r => [el('b', r.id + ' '), chip(r.state), ' ' + r.why];
+  items($('l-local'), openRows.filter(r => r.state === 'PENDING' || r.state === 'READY').map(blockItem));
+  items($('l-external'), openRows.filter(r => r.state === 'BLOCKED_EXTERNAL').map(blockItem));
+  items($('l-production'), openRows.filter(r => r.state === 'BLOCKED_PRODUCTION').map(blockItem));
+  rows($('b-bindings'), (p.open && p.open.bindings) || [], b => [b.id, b.establishes, b.local || '–', b.system_wide || '–', (b.executor || []).join(', ') || '–']);
+
+  $('queue-say').textContent = queue ? 'Integrationsschlange, Zustand ' + K.short(queue.sha) + ' (' + ago(queue.at) + '): '
+    + (queue.lease ? 'Lease bei PR ' + queue.lease.pr + ' bis ' + local(queue.lease.expires_at) + ', gebunden an Head ' + K.short(queue.lease.head) + ' und Basis ' + K.short(queue.lease.base) : 'keine Lease')
+    + '; wartend: ' + ((queue.queue || []).map(e => '#' + e.pr).join(', ') || 'niemand') + '.' : 'Die Integrationsschlange ist nicht lesbar.';
+  const pulls = rest && rest.pulls, prCells = pr => {
+    const base = main && pr.base.sha === main.sha;
+    return [link(pr.html_url, '#' + pr.number), [pr.title, '· ' + (pr.user ? pr.user.login : '')], [commitLink(pr.head.sha), '· ' + ago(pr.updated_at)],
+      [chip(base ? 'VERIFIED' : 'STALE'), base ? 'gleich main' : 'nicht der aktuelle main: ' + K.short(pr.base.sha)]];
+  };
+  rows($('b-prs'), (pulls || []).filter(pr => !pr.draft), pr => {
+    const td = el('span'), b = el('button', 'Prüfungen lesen', 'btn'); b.type = 'button';
+    b.addEventListener('click', () => readPr(pr, td)); td.append(b);
+    return [...prCells(pr), td];
+  }, pulls ? 'Kein offener Pull Request außer Entwürfen.' : UNREAD);
+  const drafts = (pulls || []).filter(pr => pr.draft);
+  $('drafts-say').textContent = pulls ? 'Entwürfe (' + drafts.length + ')' + (pulls.length >= 50 ? ' · gelesen sind die 50 zuletzt angelegten Pull Requests' : '') : 'Entwürfe';
+  rows($('b-drafts'), drafts, prCells, pulls ? 'Keine Entwürfe.' : UNREAD);
+
+  rows($('b-ci'), x.ciRuns || [], r => [r.name, [commitLink(r.head_sha), main && r.head_sha === main.sha ? '(exakter Head)' : ''],
+    chip(r.status !== 'completed' ? 'PENDING' : r.conclusion === 'success' ? 'VERIFIED' : 'REFUSED'), local(r.created_at), link(r.html_url, String(r.id))], 'Nicht lesbar.');
+  const red = x.redRuns;
+  if (red) {
+    const groups = {}; for (const r of red) { const k = r.name + '@' + r.head_sha; groups[k] = (groups[k] || 0) + 1; }
+    const piles = Object.entries(groups).filter(([, n]) => n >= 3).map(([k, n]) => k.split('@')[0] + ' (' + n + ' am selben Commit)');
+    $('red-say').textContent = red.length ? red.length + (red.length >= 30 ? ' oder mehr' : '') + ' Fehlläufe gelesen.' + (piles.length ? ' Häufung: ' + piles.join('; ') + '.' : '') : 'Kein Fehllauf gelesen.';
+  } else $('red-say').textContent = 'Nicht lesbar.';
+  rows($('b-red'), red || [], r => [r.name, commitLink(r.head_sha), local(r.created_at), link(r.html_url, String(r.id))], red ? 'Kein Fehllauf.' : 'Nicht lesbar.');
+
+  rows($('b-authority'), [
+    ['Executor: Phase und Writer', control ? 'Epoche ' + control.epoch + ', Phase ' + control.phase + (control.holder ? ', Halter Lauf ' + (control.holder.run_id || '?') : '') + (control.lease_expires_at ? ', Lease bis ' + local(control.lease_expires_at) : '') : 'nicht lesbar', ['Steuerstand', commitLink(x.controlSha)]],
+    ['Integrationsschlange: wer main gerade ändern darf', queue ? (queue.lease ? 'PR ' + queue.lease.pr + ' bis ' + local(queue.lease.expires_at) : 'niemand') + '; Zustand Nr. ' + queue.epoch : 'nicht lesbar', queue ? ['Zweig qikvrt/integration-queue', commitLink(queue.sha)] : ''],
+    ['Wirkungsverzeichnis: Verstöße', ledger ? (ledger.violations || []).length + ' Verstöße; ' + (ledger.withdrawn_violations || []).length + ' zurückgenommene Meldungen; reicht bis Steuerstand ' + K.short(ledger.through) : 'nicht lesbar', x.refs.ledger ? ['Verzeichnis', commitLink(x.refs.ledger)] : ''],
+    ['Projektion: gibt sie sich als Autorität aus?', x.projection ? 'authority ' + p.authority + ', scheduler ' + p.scheduler + ', grants_execution ' + p.grants_execution : 'nicht lesbar', x.refs.projection ? ['Projektion', commitLink(x.refs.projection)] : ''],
+    ['Diese Seite', 'liest nur; sendet keine Schreibanfrage und hält kein Zugangsdatum', 'Quelltext dieser Seite']], r => r);
+
+  const reuse = x.rows.filter(r => r.receipt && r.receipt.state === 'DONE'), stale = reuse.filter(r => r.state === 'STALE').map(r => r.id);
+  const check = [
+    ['main', main ? main.message : '–', main ? [commitLink(main.sha), '· Tree ' + K.short(main.tree) + ' · ' + local(main.date)] : 'nicht lesbar', chip(main ? 'VERIFIED' : 'UNKNOWN')],
+    ['Steuerstand des Executors', 'refs/qikvrt/megast-executor/control', control ? [commitLink(x.controlSha), '· Epoche ' + control.epoch] : 'nicht lesbar', chip(control ? 'VERIFIED' : 'UNKNOWN')],
+    ['Wirkungsverzeichnis', 'refs/qikvrt/megast-effect-management/ledger', ledger ? [commitLink(x.refs.ledger), '· Epoche ' + ledger.epoch] : 'nicht lesbar', chip(ledger ? (ledger.through === x.controlSha ? 'VERIFIED' : 'STALE') : 'UNKNOWN')],
+    ['Projektion', 'refs/qikvrt/megast-executor/projection', x.projection ? [commitLink(x.refs.projection), '· ' + local(p.observed_at)] : 'nicht lesbar', chip(valid.state)],
+    ['Quittungen DONE', reuse.length + ' Verpflichtungen', valid.state !== 'VERIFIED' ? valid.why : stale.length ? 'gelten für eine frühere Fassung: ' + stale.join(', ') : x.backlog ? 'alle gelten für die heutige Fassung ihrer Verpflichtung' : 'Backlog nicht lesbar, Fassung ungeprüft',
+      chip(valid.state !== 'VERIFIED' ? valid.state : stale.length ? 'STALE' : x.backlog ? 'VERIFIED' : 'UNKNOWN')]];
+  for (const [key, r] of Object.entries((ledger && ledger.rehearsals) || {})) check.push(['Generalprobe ' + key.split('@')[0], r.root_event ? 'Anlass ' + r.root_event : '', r.verdict, chip(/VERIFIED$/.test(r.verdict || '') ? 'VERIFIED' : 'UNKNOWN')]);
+  if (!rest || !rest.releases) check.push(['Releases', '', rest ? 'nicht lesbar' : UNREAD, chip('UNKNOWN')]);
+  else for (const r of rest.releases) check.push(['Release', link(r.html_url, r.name || r.tag_name), 'Tag ' + r.tag_name + ' · Ziel ' + r.target_commitish + ' · ' + local(r.published_at), chip('VERIFIED')]);
+  rows($('b-checkpoints'), check, r => r);
+
+  const missing = x.rows.filter(r => r.receipt && r.receipt.state !== 'DONE' && /NO_BOUND_REPLY/.test(r.receipt.cause || ''));
+  const still = [[chip(x.standstill.state), ' Executor: ' + x.standstill.why]];
+  if (queue) still.push(queue.queue && queue.queue.length && !queue.lease
+    ? [chip('PENDING'), ' Integrationsschlange: ' + queue.queue.length + ' wartend, keine Lease; Platz 1 ist #' + queue.queue[0].pr + ', eingereiht ' + ago(queue.queue[0].enqueued_at) + '.']
+    : [chip('VERIFIED'), ' Integrationsschlange: ' + (queue.lease ? 'Lease bei PR ' + queue.lease.pr + '.' : 'niemand wartet.')]);
+  else still.push([chip('UNKNOWN'), ' Integrationsschlange: nicht lesbar.']);
+  still.push(valid.state !== 'VERIFIED' ? [chip(valid.state), ' Ausbleibende Antworten: ' + valid.why]
+    : missing.length ? [chip('BLOCKED_EXTERNAL'), ' Ausbleibende Antworten: ' + missing.map(r => r.id + ' (gefragt ' + ago(r.receipt.observed_at) + ')').join('; ') + '.']
+    : [chip('VERIFIED'), ' Ausbleibende Antworten: keine.']);
+  items($('l-standstill'), still);
+  rows($('b-windows'), K.windows(x), w => [w.what, w.n ? String(w.n[0]) : 'UNKNOWN', w.n ? String(w.n[1]) : 'UNKNOWN', w.source]);
+
+  const now2 = K.summary(x);
+  let before = null;
+  try { before = JSON.parse(localStorage.getItem('qikvrt-control-last') || 'null'); } catch (e) { before = null; }
+  if (before && before.at === now2.at) before = x.before || null; else x.before = before;
+  const diff = K.changes(before, now2);
+  items($('l-diff'), diff === null ? ['Dies ist die erste Rücklesung auf diesem Gerät.'] : diff.length ? ['Verglichen mit ' + local(before.at) + ':', ...diff] : ['Nichts hat sich seit ' + local(before.at) + ' geändert.']);
+  if (!x.errors.length) { try { localStorage.setItem('qikvrt-control-last', JSON.stringify(now2)); } catch (e) { /* a private window keeps nothing */ } }
+
+  const C = (control && control.receipts) || {}, doneR = Object.values(C).filter(r => r.state === 'DONE');
+  const E = Object.values((ledger && ledger.obligations) || {}), n = s => E.filter(e => e.state === s).length;
+  const fulfilledIds = new Set(E.filter(e => e.state === 'FULFILLED').map(e => e.item_id));
+  const apart = doneR.filter(r => !fulfilledIds.has(r.item_id)).map(r => r.item_id);
+  rows($('b-eap'), [
+    ['EAP: Quittungen DONE mit abgeschlossener Wirkung', control ? doneR.filter(r => r.effect_ack && r.effect_ack.state === 'EFFECT_ACK_DONE').length + ' von ' + doneR.length + ' Quittungen DONE; ' + (Object.keys(C).length - doneR.length) + ' weitere Quittungen ohne Abschluss' : 'nicht lesbar', ['Steuerstand', commitLink(x.controlSha)]],
+    ['EMP: Verpflichtungen im Wirkungsverzeichnis', ledger ? n('FULFILLED') + ' erfüllt, ' + n('OPEN') + ' offen, ' + n('SUPERSEDED') + ' abgelöste Fassungen' : 'nicht lesbar', x.refs.ledger ? ['Verzeichnis', commitLink(x.refs.ledger)] : ''],
+    ['Abgleich beider', control && ledger ? (apart.length ? 'Quittung DONE, im Verzeichnis nicht erfüllt: ' + apart.join(', ') : 'Jede Quittung DONE ist im Verzeichnis erfüllt.') : 'nicht lesbar', 'beide Quellen'],
+    ['Selbst ausgeführt und öffentlich zurückgelesen', x.projection && p.fulfilled ? p.fulfilled.executor_effects + ' Wirkungen, ' + p.fulfilled.executor_readings + ' Rücklesungen, ' + p.fulfilled.executor_questions + ' beantwortete Fragen; ' + p.fulfilled.by_commit + ' nur als erledigt eingetragen' : 'nicht lesbar', 'Projektion']], r => r);
+
+  rows($('b-anchors'), rest ? rest.anchors : [], ([number, i]) => [link(WEB + '/issues/' + number, '#' + number + (i ? ' ' + i.title : '')),
+    i ? [chip(i.state === 'open' ? 'VERIFIED' : 'STALE'), i.state === 'open' ? 'offen' : 'geschlossen am ' + local(i.closed_at), '· ' + i.comments + ' Kommentare'] : chip('UNKNOWN'),
+    i ? local(i.updated_at) + ' · ' + ago(i.updated_at) : 'nicht lesbar'], UNREAD);
+  showFresh();
+}
+
+rows($('b-legend'), K.STATES, s => [chip(s), K.MEANING[s][0], K.MEANING[s][1]]);
+$('reload').addEventListener('click', load);
+$('rest').addEventListener('click', loadRest);
+load();
+}
+</script>
+</body>
+</html>
