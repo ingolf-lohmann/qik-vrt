@@ -64,6 +64,12 @@ anschließen und die Zweideutigkeit über die Phonetik erkennen.
   hören („es wirkt“) und als Name („QIK-VRT“). Die Abschrift kann das nicht entscheiden
   und muss es nicht: Beide Hörweisen gelten zugleich. Als Verb ist es die dritte Bedingung
   des Metatransistors, die belegte Wirkung.
+- Zweite Zweideutigkeit, vom Owner um 14:33 Uhr schriftlich benannt (OWNER_ASSERTED):
+  In „Hokuspokus“ steckt „der Kuss vom Product Owner“. Gesprochen ist „Pokus“ zugleich
+  „PO-Kuss“; die Zeichnung endet mit „Product Owner“. Die Zerlegung in „PO“ und „Kuss“ ist
+  die Lesart der Sitzung zu diesem Satz des Owners.
+- Offenheit, Owner 14:33 Uhr: „Zweideutigkeiten gibt es ja theoretisch beliebig viele.“
+  Die Liste hier ist deshalb nicht abschließend.
 - Die Sprachnachricht von 11:23 Uhr, aus der die Abschrift oben stammt, liegt nicht im
   Repository. Gebunden ist ihr SHA-256
   `cb06fdae5b140a90095d3ce66c692076959db047d76fb10d3b0cb8f9f59f6eb5`

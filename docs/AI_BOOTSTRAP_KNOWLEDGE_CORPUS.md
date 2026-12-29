@@ -238,6 +238,8 @@ SHA-256 in the record, and not `VERBATIM_VERIFIED`.
 | **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
 | **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
 | **wirkt / VRT** | A phonetic double meaning in the Owner's spoken signature of 28 December 2026: the same sound is the verb "wirkt" (it takes effect) and the second half of the name QIK-VRT. Both hearings hold at once; a transcript MUST record the ambiguity instead of resolving it. The Owner named the ambiguity; this wording of it is the session's reading. |
+| **Hokuspokus / PO-Kuss** | A second phonetic double meaning in the same signature, stated by the Owner: "Hokuspokus" carries "der Kuss vom Product Owner". Spoken, "Pokus" is also "PO-Kuss"; the signature ends with "Product Owner". |
+| **Zweideutigkeit (ambiguity)** | The Owner: "Zweideutigkeiten gibt es ja theoretisch beliebig viele." The recorded ones are examples, not a closed list. A client MUST NOT treat an ambiguity as a transcription error to be removed, and MUST NOT present one it found itself as stated by the Owner. |
 
 Layers, following the interpretation rule above:
 

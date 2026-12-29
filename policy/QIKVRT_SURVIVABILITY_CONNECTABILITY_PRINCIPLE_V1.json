@@ -1,0 +1,54 @@
+{
+  "schema": "qikvrt_survivability_connectability_principle_v1",
+  "kind": "OWNER_SIGNED_LEITSATZ",
+  "title": "QIK-VRT – Leitsatz der überprüfbaren Anschlussfähigkeit",
+  "date": "2026-12-28",
+  "text": [
+    "Darin liegt das Grundprinzip jeder überlebensfähigen digitalen Arbeitswelt:",
+    "Nicht jede einzelne Instanz muss ununterbrochen existieren.",
+    "Entscheidend ist, dass Wissen, Verantwortung und noch unerfüllte Verpflichtungen ihre überprüfbare Anschlussfähigkeit behalten."
+  ],
+  "signature": [
+    "q.e.d.",
+    "Ingolf Lohmann"
+  ],
+  "text_sha256": "cac8e59501798ed3ffafd4aba961e8c05a8837a5b0e6458ae61f3653b4d55fdf",
+  "text_sha256_of": "UTF-8 der drei Zeilen von 'text', verbunden mit je einem Zeilenumbruch (LF), ohne Zeilenumbruch am Ende",
+  "citation": "Unverändert zitieren: alle drei Sätze in dieser Reihenfolge und Schreibweise, mit dem Namen. Eine Kürzung oder Umformulierung ist kein Zitat dieses Leitsatzes.",
+  "attribution": {
+    "author": "Ingolf Lohmann",
+    "status": "OWNER_ASSERTED",
+    "received": "Nachricht des Owners in einer Claude-Sitzung am 28.12.2026, 13:44 MEZ, mit Titel, Datum, Wortlaut und Zeichnung. Die Sitzung ist nicht öffentlich lesbar.",
+    "normalization": "Leerzeichen am Zeilenende sind entfernt. Sonst ist nichts verändert.",
+    "verifiable_act": "Die konkrete Genehmigung des Owners für den Pull Request, der diese Datei nach main bringt (#1024)."
+  },
+  "earlier_wording": {
+    "text": "Vielleicht liegt darin ein Grundprinzip einer überlebensfähigen digitalen Arbeitswelt: Nicht jede einzelne Instanz muss ununterbrochen existieren. Entscheidend ist, dass Wissen, Verantwortung und noch unerfüllte Verpflichtungen ihre überprüfbare Anschlussfähigkeit behalten.",
+    "location": "release/v2026.12.28-sentinel-continuation-1.0.0/VORLESEARTIKEL_DE.md, Zeile 34",
+    "status": "Vorsichtige Fassung ('Vielleicht', 'ein', 'einer'). Sie bleibt dort unverändert stehen. Maßgeblich ist der gezeichnete Wortlaut dieser Datei."
+  },
+  "illustration": {
+    "path": "assets/img/anschlussfaehigkeit-principle.png",
+    "sha256": "ca1ccf8da2fe6ecab95d38106279c0c52ddab4d19ad79179dd5d2a200c9ab7dd",
+    "provenance": "assets/img/anschlussfaehigkeit-principle.provenance.json",
+    "note": "Das Bild zitiert den zweiten und dritten Satz. Maßgeblich ist der Text dieser Datei."
+  },
+  "scope": {
+    "contains": "Nur den gezeichneten Wortlaut und seine Herkunft.",
+    "does_not_contain": [
+      "Formalisierung",
+      "technischer Nachweis"
+    ],
+    "kept_apart": {
+      "formalization_proposal": "docs/QIKVRT_SURVIVABILITY_FORMALIZATION_PROPOSAL_V1.json: Vorschlag einer Sitzung, nicht gezeichnet, ohne normative Kraft.",
+      "evidence_review": "evidence/autonomy/QIKVRT_SURVIVABILITY_EVIDENCE_REVIEW_20261228.json: Stand 28.12.2026, Nachweis nicht erbracht."
+    },
+    "independence": "Der Leitsatz steht als Aussage des Owners für sich. Er hängt nicht davon ab, ob und wann seine technische Umsetzung nachgewiesen ist."
+  },
+  "protection": [
+    "Dateien unter policy/ mergt das Repository nie selbst. Jede Änderung braucht die konkrete Genehmigung des Owners (tools/qikvrt_auto_merge.py).",
+    "tests/test_leitsatz_anschlussfaehigkeit.py prüft Wortlaut, Zeichnung und Prüfsumme bei jedem Testlauf.",
+    "Die Integritätsprüfung erkennt jede Änderung, die nicht eingetragen ist. Sie verhindert keine eingetragene."
+  ],
+  "claim_boundary": "Diese Datei hält fest, was der Owner gesagt und gezeichnet hat. Sie belegt keine technische Eigenschaft des Systems."
+}
