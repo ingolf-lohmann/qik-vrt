@@ -32,7 +32,7 @@ class ReviewGateInputError(ValueError):
     pass
 
 
-def validate_review_acceptance_policy(policy: Mapping[str, Any], root: pathlib.Path) -> Mapping[str, Any] | None:
+def validate_review_acceptance_policy(policy: Mapping[str, Any], root: pathlib.Path, *, owner_bytes: bytes | None = None) -> Mapping[str, Any] | None:
     """Validate the Owner's versioned decision; never infer an account approval.
 
     Historical independent-review policies remain readable. The alternative
@@ -50,7 +50,7 @@ def validate_review_acceptance_policy(policy: Mapping[str, Any], root: pathlib.P
     if configured.get("source") != OWNER_RECORD or policy.get("owner_delegation") != OWNER_RECORD:
         raise ReviewGateInputError("Principal review has an unbound Owner source")
     try:
-        original = (root / OWNER_RECORD).read_bytes()
+        original = (root / OWNER_RECORD).read_bytes() if owner_bytes is None else owner_bytes
         record = json.loads(original)
     except (OSError, UnicodeError, ValueError) as exc:
         raise ReviewGateInputError("Principal review Owner source is unavailable or invalid") from exc
@@ -103,7 +103,7 @@ def validate_review_acceptance_policy(policy: Mapping[str, Any], root: pathlib.P
     return configured
 
 
-def resolve_required_code_owner(repository: str, *, policy: Mapping[str, Any] | None = None, codeowners: str | None = None, pr_author: str | None = None) -> str:
+def resolve_required_code_owner(repository: str, *, policy: Mapping[str, Any] | None = None, codeowners: str | None = None, pr_author: str | None = None, owner_bytes: bytes | None = None) -> str:
     """Bind the trusted repository's three roles without creating native approval.
 
     Unknown repositories or a policy/CODEOWNERS disagreement fail closed.
@@ -140,7 +140,7 @@ def resolve_required_code_owner(repository: str, *, policy: Mapping[str, Any] | 
         raise ReviewGateInputError("native Code Owner must be a human principal")
     if executor.get("may_submit_native_approve") is not False or memory.get("may_submit_native_approve") is not False:
         raise ReviewGateInputError("executor and repository cannot supply native human approval")
-    validate_review_acceptance_policy(policy, root)
+    validate_review_acceptance_policy(policy, root, owner_bytes=owner_bytes)
     delegate = None
     configured = authority.get("code_owner_review_delegation")
     if configured is not None:
@@ -150,7 +150,7 @@ def resolve_required_code_owner(repository: str, *, policy: Mapping[str, Any] | 
         if configured.get("source") != source or policy.get("owner_delegation") != source:
             raise ReviewGateInputError("Code Owner review delegation has an unbound source")
         try:
-            original = (root / source).read_bytes()
+            original = (root / source).read_bytes() if owner_bytes is None else owner_bytes
             record = json.loads(original)
         except (OSError, UnicodeError, ValueError) as exc:
             raise ReviewGateInputError("Code Owner review delegation source is unavailable or invalid") from exc
