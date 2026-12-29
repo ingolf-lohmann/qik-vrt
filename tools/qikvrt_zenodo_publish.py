@@ -77,7 +77,10 @@ GITHUB_API_BASE = "https://api.github.com"
 GITHUB_TOKEN_ENVIRONMENT_VARIABLE = "GITHUB_TOKEN"
 MAX_GITHUB_RESPONSE_BYTES = 1024 * 1024
 MAX_INVENTORY_PAGES = 100
-INVENTORY_PAGE_SIZE = 100
+# 25 is the size Zenodo serves to every caller. With 100, a request Zenodo does not treat as authenticated is
+# answered 400 for its size, which hides the cause: 21 and 29 December 2026 both ended in ZENODO_API_HTTP_400.
+# With 25 a refused credential is answered as a refused credential. The bound stays 100 pages, 2500 depositions.
+INVENTORY_PAGE_SIZE = 25
 RECOVERY_PHASES = (
     "authorization_consumed",
     "create_requested",

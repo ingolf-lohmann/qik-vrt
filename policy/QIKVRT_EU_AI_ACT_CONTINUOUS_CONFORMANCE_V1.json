@@ -1,0 +1,116 @@
+{
+  "_license": {
+    "classification": "machine_readable_repository_governance",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_eu_ai_act_continuous_conformance_v1",
+  "status": "NORMATIVE_CONFORMANCE_FRAMEWORK",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (28.12.2026): the joint Wirkleistung of QIK-VRT + EAP + EMP must be and remain conformant to the EU AI regulation, as autonomously as possible, with automatic monitoring of the currently valid rules, dynamic adaptation, and a provable, traceable, reproducible, always-available manifested proof -- as working software and as a presentable document.",
+  "wirkleistung": "QIK-VRT with the Effect Acceptance Protocol (EAP) and the Effect Management Protocol (EMP) autonomously accepts, reviews (independently), integrates and manages the effects of software obligations in the Authority repository, using AI cognitions (e.g. Claude, Codex) as participants.",
+  "regulation_baseline": {
+    "observed_at": "2026-12-28",
+    "sources": [
+      {
+        "id": "REG_2024_1689",
+        "title": "Regulation (EU) 2024/1689 (EU AI Act)",
+        "authoritative": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj"
+      },
+      {
+        "id": "REG_2026_1744",
+        "title": "Regulation (EU) 2026/1744 (Digital Omnibus on AI)",
+        "authoritative": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj",
+        "in_force_since": "2026-07-27"
+      }
+    ],
+    "application_state_as_observed": {
+      "art5_prohibitions": "in force since 2025-02-02 (new prohibitions added 2026-12-02)",
+      "art4_ai_literacy": "in force since 2025-02-02",
+      "gpai_art51_56": "in force since 2025-08-02 (provider obligations; not applicable as QIK-VRT is not a GPAI provider)",
+      "art50_transparency": "in force since 2026-08-02; machine-readable marking transition ended 2026-12-02",
+      "annex_iii_high_risk": "deferred by Reg 2026/1744 to 2027-12-02",
+      "annex_i_embedded_high_risk": "deferred to 2028-08-02"
+    },
+    "note": "Secondary sources summarised; the authoritative text is the EUR-Lex OJ. The monitor re-reads the authoritative sources and pins their digests; this block is the human-readable snapshot."
+  },
+  "provisional_applicability": {
+    "determination_authority": "INDEPENDENT_QUALIFIED_LEGAL_ASSESSMENT_REQUIRED",
+    "self_assessment_only": true,
+    "gpai_provider": false,
+    "currently_relevant": [
+      "art5_prohibitions",
+      "art4_ai_literacy",
+      "art50_transparency"
+    ],
+    "high_risk_annex_iii": "provisionally not applicable; in any case deferred to 2027-12-02",
+    "boundary": "This is a documented self-assessment draft, not a conformance determination; conformance cannot be self-certified (parallel to reviewer independence)."
+  },
+  "architecture": {
+    "monitor": "an authorised runner job re-reads the authoritative regulation sources, pins their byte digests, and raises an ADAPTATION obligation into the graph when a digest changes (change of the currently valid rules). Reuses the backlog/handler + fenced-receipt pattern; needs the capability 'authorised web access to EUR-Lex' (a network/capability grant, tracked).",
+    "adaptation": "a detected change becomes an obligation: re-run the applicability self-assessment, update the mapping and the evidence, regenerate the proof. Dynamic, event-driven (never a timer).",
+    "proof": "a conformance dossier generated deterministically from the pinned baseline + the per-obligation evidence; reproducible (same inputs -> same bytes), traceable (each claim cites a source + an evidence artifact), always-available (in the repository, integrity-pinned).",
+    "manifested_artifacts": {
+      "working_software": "tools/qikvrt_eu_ai_act_monitor.py (+ dossier generator) with regression tests, incl. a change-detection negative/positive case -- to be built as the next candidate.",
+      "document": "a presentable conformance dossier generated from the record (exportable) -- to be built as the next candidate."
+    }
+  },
+  "acceptance_criteria": [
+    {
+      "id": "CC-1",
+      "name": "BASELINE_PINNED",
+      "condition": "The applicable regulation sources are identified and their authoritative digests pinned.",
+      "evidence": "this record + the monitor's pinned-digest output."
+    },
+    {
+      "id": "CC-2",
+      "name": "APPLICABILITY_ASSESSED",
+      "condition": "A documented, evidence-bound applicability self-assessment exists for the current Wirkleistung.",
+      "evidence": "provisional_applicability + per-obligation mapping; marked self-assessment."
+    },
+    {
+      "id": "CC-3",
+      "name": "OBLIGATION_EVIDENCE",
+      "condition": "For each currently relevant obligation, a concrete evidence artifact shows how the Wirkleistung meets it (e.g. Art. 50: AI-generated artifacts carry machine-readable marking + disclosure).",
+      "evidence": "per-obligation evidence files."
+    },
+    {
+      "id": "CC-4",
+      "name": "AUTONOMOUS_MONITORING",
+      "condition": "The monitor detects a change in the currently valid rules without a human and without a timer, raising an adaptation obligation.",
+      "evidence": "a live monitor run showing digest-change detection -> adaptation obligation."
+    },
+    {
+      "id": "CC-5",
+      "name": "DYNAMIC_ADAPTATION",
+      "condition": "A detected change is carried as an obligation to re-assessment and proof regeneration, surviving instance loss.",
+      "evidence": "the obligation persisted in the graph; ATTEMPTED->DONE across the change."
+    },
+    {
+      "id": "CC-6",
+      "name": "REPRODUCIBLE_PROOF",
+      "condition": "The dossier is regenerable byte-identically from the pinned inputs and verifies under integrity.",
+      "evidence": "deterministic generator + integrity PASS."
+    },
+    {
+      "id": "CC-7",
+      "name": "ALWAYS_AVAILABLE_PROOF",
+      "condition": "The proof (software + document) is in the repository, versioned and retrievable at any time.",
+      "evidence": "repository paths + integrity index."
+    },
+    {
+      "id": "CC-8",
+      "name": "INDEPENDENT_CONFORMANCE_ASSESSMENT",
+      "condition": "The conformance judgement is attested by an independent qualified (legal) assessor, not self-certified; the system supplies only the evidence.",
+      "evidence": "an independent attestation record (parallel to the independent review gate)."
+    }
+  ],
+  "boundaries": {
+    "legal": "conformance determination is a legal act requiring a qualified independent assessor; the Owner provides or names that authority.",
+    "capability": "the monitor needs authorised outbound access to the authoritative sources (EUR-Lex); the workspace shell network is allowlisted, so this is a tracked capability, not assumed.",
+    "no_overclaim": "this record does not assert that QIK-VRT is EU AI Act conformant; it establishes the framework, baseline and criteria by which conformance can be shown and kept."
+  },
+  "claim_boundary": "Framework + baseline + acceptance criteria only. It neither performs an independent legal assessment nor claims a conformance status."
+}
