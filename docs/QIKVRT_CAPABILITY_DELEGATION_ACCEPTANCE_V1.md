@@ -33,11 +33,11 @@ Belegt mit Codex: fünf beantwortete Fragen (Epoche 39) und drei selbst ausgefü
 | G2 Claude kann ihn nutzen | ja | ja | nein |
 | G3 Anmeldung über die vorgesehene Schnittstelle | ja | ja | nein |
 | G4 Operation selbst ausgeführt | ja | ja, nur lesend | nein |
-| G5 Erneuerung ohne Eingriff | nicht nachgewiesen | nicht nachgewiesen | nein |
+| G5 Erneuerung ohne Eingriff | mittelbar gemessen; zweite Lesung offen (`G5.1`) | mittelbar gemessen | nein |
 | G6 Wirkung unabhängig geprüft, EAP und EMP | ja: für den Merge von #1024 (`LS1`) und für die Meldung einer Claude-Sitzung auf `CL1` (`CL2`, Epoche 122) | nein: kein Handler liest ein Ergebnis einer Claude-Sitzung | nein |
 | G7 Fortsetzung ohne ChatGPT und ohne Anstoß | der Executor setzt nach einer Antwort selbst fort (Epochen 121 und 122); Claude antwortet nur, solange eine Sitzung läuft | nein | nein |
 
-Zu G5: Beobachtet ist nur, dass beide Zugänge ohne Eingriff ein gültiges Token hatten. Ein Erneuerungsvorgang selbst ist von der Sitzung aus nicht sichtbar.
+Zu G5, Stand 28.12.: Beobachtet war nur, dass beide Zugänge ohne Eingriff ein gültiges Token hatten. Stand 29.12., 13:49Z: GitHub nennt für den Zugang der Sitzung einen Ablauf (`github-authentication-token-expiration: 2026-12-29 16:52:26 UTC`). Dieselbe Sitzung hat am 28.12. um 15:48:42Z und am 29.12. um 13:39:47Z gemergt. Ein Zugang, der um 16:52Z abläuft, kann bei höchstens acht Stunden Laufzeit nicht der vom Vortag sein; in der Sitzung hat niemand neu zugestimmt. Den Erneuerungsvorgang selbst zeigt das nicht. Die zweite Lesung nach dem Ablauf steht als `G5.1` im Backlog. Microsoft 365: Aufrufe am 28.12. gegen 16:30Z und am 29.12. um 13:49Z erfolgreich; einen Ablauf zeigt der Connector nicht.
 
 ## Lücken
 
@@ -103,6 +103,24 @@ Vorhandene Bausteine, mit denen der Fall zu schließen ist:
 
 Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Knoten, der den Zugang hält.
 
+## Stand 29.12.2026, 15:00 MEZ: was der Kern jetzt selbst trägt
+
+**Anlass (Owner, 29.12.2026, OWNER_ASSERTED):** Die Ausnahme, mit der #1053 und #1030 eingetragen wurden, darf nicht zum regulären Verfahren werden. Unerfüllte Verpflichtungen müssen ohne neuen Anstoß des Owners anschlussfähig bleiben.
+
+| Verpflichtung | Träger | Was sie auslöst |
+| --- | --- | --- |
+| `GATE1` Korrektur des Review-Tors | Auftrag des Kerns an Codex, veröffentlicht unter `state/autonomy/CAPABILITY_QUERIES_V1.json` | die gebundene Antwort von Codex auf #765 startet den Executor |
+| `GATE2` unabhängige Prüfung dieser Korrektur | Auftrag des Kerns an eine Claude-Sitzung, ausführbar allein durch die Antwort auf `GATE1` | die gebundene Antwort auf #765 startet den Executor |
+| `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | — |
+| `CN1` Modellzugang des Claude-Knotens | Owner, an einem eigenen Rechner | danach kann der Knoten Aufträge ohne Sitzung beantworten |
+| `G5.1` zweite Lesung des Ablaufs | irgendeine Claude-Sitzung nach 16:52:26Z | — |
+
+Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen Trägern: Codex, Claude, Owner. Weil Codex schreibt, kann eine Claude-Sitzung die Freigabe des Owners ohne Ausnahme eintragen.
+
+**Was offen bleibt:** Zwischen `GATE1` und `GATE2` läuft nur dann etwas ohne den Owner, wenn Codex läuft und danach eine Claude-Sitzung. Codex läuft, wenn sein ChatGPT-Client gestartet wird; eine Claude-Sitzung, wenn jemand schreibt. Das schließt erst `CN1`.
+
+**`R3.4` über Microsoft 365, fortgesetzt vom Stand 28.12.:** Die Vertragsbestätigung des Anbieters vom 17.10.2026 (Hash des Texts `62a9c3b6829ee063bf918a890810b6fadfabc7aceb50952350e460bc1819360e`) nennt Vertrag und Produkt, aber keine IPv4-Adresse. Die Suche nach Nachrichten des Anbieters mit der Adresse oder dem Wort IP-Adresse fand nur diese und eine Anmeldebenachrichtigung von 2023. Über das Postfach ist damit nicht belegbar, welche Ressource 217.160.163.62 trägt. `R3.4` bleibt offen und verlangt einen authentifizierten Zugang beim Anbieter.
+
 ## Grenze dieser Aufstellung
 
-Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten.
+Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten. Am 29.12. kamen drei Suchen und eine geöffnete Nachricht des Anbieters dazu. Eine der Suchen lieferte Nachrichten ohne Bezug zum Anbieter; sie wurden nicht geöffnet und sind nicht festgehalten.

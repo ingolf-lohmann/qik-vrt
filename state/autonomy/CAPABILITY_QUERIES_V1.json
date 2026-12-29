@@ -418,6 +418,98 @@
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "find the cause why a native APPROVED review of the delegated code owner at the exact head does not satisfy tools/qikvrt_required_review_gate.py for a pull request of the principal account, and open a pull request that corrects it while reviewer independence is kept (policy/QIKVRT_REVIEWER_INDEPENDENCE_PRINCIPLE_V1.json): the authenticated native APPROVED of the delegate at the exact head must suffice; the author's own approval, a bot's approval and a COMMENTED review as a substitute must not; report the pull request, its head and its tree; nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE1",
+    "request_id": "GATE1-20261229-01",
+    "nonce": "0eaf05946763255e4b06876443e961b3"
+   },
+   "query_sha256": "d6b01a65737da41c0c953f26ea524be97a9259e16b6e5ba89337723844d767b2"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE2",
+   "binding": "independent-review-report-on-765",
+   "peer": "claude",
+   "operation": "read the pull request that the bound answer to work unit GATE1 names (control state, receipt GATE1), at exactly the head and tree named there; review it independently: the diff, its tests and the three cases of the order GATE1 (the delegate's native APPROVED suffices; the author's own approval and a bot's approval do not; a COMMENTED review is no substitute); document the findings on the pull request and report the pull request, head, tree, the technical decision and the URL of the review comment; no approval under the Owner's identity, nothing is to be merged or changed",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "decision",
+    "review_url"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE2",
+    "request_id": "GATE2-20261229-01",
+    "nonce": "ed81977128783671cc5d66a87749d546"
+   },
+   "query_sha256": "f7ce5a7516004cb32566c75fa0d85446ff0ab9ef1dbd3a593c709dd1a2fe0ed7"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
    "id": "R3.C",
    "binding": "onedrive-recovery-archive",
    "peer": "codex",
