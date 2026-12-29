@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
+"""CD2 (Owner, 28.12.2026, 17:49): a Claude session is an authorized channel for messages and evidence,
+not a verified executor. The delegation proven with Codex is reused; what is new is bound here:
+identity, order, evidence, replay, limits, independence, continuation."""
+import datetime as dt
+import json
+import unittest
+
+import yaml
+
+from tools import qikvrt_megast_executor as M
+
+B = M.backlog
+CH = {"issue": 765, "user_id": 7, "app": "claude", "app_id": 99}
+HEAD, TREE, MAIN = "a" * 40, "b" * 40, "c" * 40
+NOW = dt.datetime(2026, 12, 28, 18, 0, tzinfo=dt.timezone.utc)
+
+
+def registry(state="HOLDS", authorized=True, channel=CH):
+    return {"nodes": [{"id": "claude", "authorized": authorized}],
+            "bindings": [{"id": "b", "holders": [{"node": "claude", "state": state, "comment_channel": channel}]}]}
+
+
+def order(nonce="1" * 32, request="R1", unit="W", channel=CH, **more):
+    it = {"id": unit, "title": unit, "priority": 1, "status": "open", "authorization": "granted", "capability": "needs_megast",
+          "gate": "none", "blocked_by": [], "runner_handler": "peer_binding_readback",
+          "runner_args": {"binding": "b", "peer": "claude", "comment_channel": dict(channel), "operation": "op", "fields": ["x"],
+                          "order": {"work_unit": unit, "request_id": request, "nonce": nonce}, "evidence": "head_tree", **more}}
+    it["runner_args"]["query_sha256"] = B.operation_requests([it])[0]["query_sha256"]
+    return it
+
+
+def answer(it, **change):
+    a = it["runner_args"]
+    return {"schema": B.REPLY_SCHEMA, "binding": "b", "peer": "claude", "query_sha256": a["query_sha256"], "holds": True,
+            "can_execute_in_place": True, "evidence": "e", "result": {"x": 1}, **a["order"], "head": HEAD, "tree": TREE, **change}
+
+
+def comment(reply, user=7, app="claude", app_id=99, number=1):
+    return {"id": number, "html_url": "u", "user": {"id": user}, "created_at": "2026-12-28T17:00:00Z",
+            "performed_via_github_app": None if app is None else {"slug": app, "id": app_id},
+            "body": "```json\n" + json.dumps(reply) + "\n```"}
+
+
+def github(tree=TREE, status="ahead", fail=None):
+    def api(path):
+        if fail:
+            raise RuntimeError(fail)
+        if path == f"repos/o/r/git/commits/{HEAD}":
+            return {"tree": {"sha": tree}}
+        if path == "repos/o/r/git/ref/heads/main":
+            return {"object": {"sha": MAIN}}
+        if path == f"repos/o/r/compare/{HEAD}...{MAIN}":
+            return {"status": status}
+        raise AssertionError(path)
+    return api
+
+
+def read(it, comments, reg=None, api=None):
+    def no_branch(_):
+        raise AssertionError("an order is never answered on a branch")
+    return B.handle_peer_binding_readback(it, {"repository": "o/r", "api": api or github(), "peer_comments": lambda _: comments,
+                                               "peer_refs": no_branch, "registry": registry() if reg is None else reg})
+
+
+class Conditions(unittest.TestCase):
+    def test_a_bound_answer_is_read_with_its_order_and_its_evidence(self):
+        it = order()
+        out = read(it, [comment(answer(it))])
+        self.assertEqual((out["state"], out["cause"]), ("DONE", "PEER_REPORTED_RESULT"))
+        f = out["findings"]
+        self.assertEqual((f["work_unit"], f["request_id"], f["nonce"], f["head"], f["tree"], f["comment_id"]),
+                         ("W", "R1", "1" * 32, HEAD, TREE, 1))
+
+    def test_identity_is_the_app_github_records_not_a_name_in_the_text(self):
+        it = order()
+        for wrong in ({"user": 8}, {"app": None}, {"app": "chatgpt-codex-connector"}, {"app_id": 100}):
+            out = read(it, [comment(answer(it, peer="claude", evidence="written by Claude"), **wrong)])
+            self.assertEqual(out["state"], "ATTEMPTED", wrong)
+        self.assertEqual(read(order(channel={k: CH[k] for k in ("issue", "user_id", "app")}), [],
+                              reg=registry(channel={k: CH[k] for k in ("issue", "user_id", "app")}))["cause"],
+                         "ORDER_CHANNEL_WITHOUT_APP_IDENTITY")
+
+    def test_order_work_unit_request_nonce_and_digest_must_all_be_those_of_this_order(self):
+        it = order()
+        for wrong in ({"nonce": "2" * 32}, {"request_id": "R2"}, {"work_unit": "V"}, {"query_sha256": "0" * 64}):
+            self.assertEqual(read(it, [comment(answer(it, **wrong))])["state"], "ATTEMPTED", wrong)
+        for missing in B.ORDER_FIELDS:
+            reply = answer(it)
+            del reply[missing]
+            self.assertEqual(read(it, [comment(reply)])["state"], "ATTEMPTED", missing)
+        with self.assertRaises(ValueError):
+            order(nonce="short")
+        with self.assertRaises(ValueError):
+            B.operation_requests([{**it, "id": "OTHER"}])       # an order belongs to exactly its work unit
+
+    def test_replay_an_answer_counts_for_one_request_only(self):
+        first, again = order(), order(nonce="2" * 32, request="R2")
+        old = comment(answer(first))
+        self.assertEqual(read(first, [old])["state"], "DONE")
+        self.assertNotEqual(first["runner_args"]["query_sha256"], again["runner_args"]["query_sha256"])
+        self.assertEqual(read(again, [old])["state"], "ATTEMPTED")                              # the consumed one
+        forged = comment(answer(first, query_sha256=again["runner_args"]["query_sha256"]))      # old nonce, new digest
+        self.assertEqual(read(again, [forged])["state"], "ATTEMPTED")
+        other = order(unit="V")
+        self.assertEqual(read(other, [old])["state"], "ATTEMPTED")                              # another work unit
+
+    def test_evidence_head_and_tree_are_read_back_not_believed(self):
+        it = order()
+        ok = [comment(answer(it))]
+        for api in (github(tree="d" * 40), github(status="diverged"), github(status="behind"), github(fail="HTTP 404: Not Found")):
+            out = read(it, ok, api=api)
+            self.assertEqual(out["state"], "ATTEMPTED")
+            self.assertEqual(out["findings"]["inspected"], [{"comment_id": 1, "invalid": "HEAD_TREE_NOT_ON_MAIN"}])
+        for shape in ({"head": "main"}, {"tree": None}, {"head": HEAD.upper()}):
+            self.assertEqual(read(it, [comment(answer(it, **shape))])["state"], "ATTEMPTED", shape)
+        with self.assertRaises(RuntimeError):       # an unreadable repository is not a wrong answer
+            read(it, ok, api=github(fail="HTTP 403: rate limit"))
+
+    def test_limits_only_a_proven_binding_is_ordered(self):
+        it = order()
+        ok = [comment(answer(it))]
+        self.assertEqual(read(it, ok, reg=registry(authorized=False))["cause"], "ORDER_PEER_NOT_AUTHORIZED")
+        for state in ("UNQUERIED", "NOT_HELD"):
+            self.assertEqual(read(it, ok, reg=registry(state=state))["cause"], "ORDER_BINDING_NOT_PROVEN_FOR_PEER")
+        self.assertEqual(read(it, ok, reg=registry(channel={**CH, "user_id": 8}))["cause"], "ORDER_BINDING_NOT_PROVEN_FOR_PEER")
+        self.assertEqual(read(it, ok, reg={"nodes": [{"id": "claude", "authorized": True}], "bindings": []})["cause"],
+                         "ORDER_BINDING_NOT_PROVEN_FOR_PEER")
+
+    def test_the_wake_probe_reads_the_same_way_and_no_branch(self):
+        it = order()
+        receipt = {"observed_at": "2026-12-28T17:30:00Z", "item_digest": B.item_digest(it), "state": "ATTEMPTED"}
+
+        class Control:
+            def __init__(self, comments):
+                self.comments, self.paths = comments, []
+
+            def call(self, method, path):
+                self.paths.append(path)
+                if path.startswith("issues/765/comments"):
+                    return self.comments
+                return github()("repos/o/r/" + path)
+        import unittest.mock as mock
+        with mock.patch.object(B, "REGISTRY_PATH", self.registry_file()):
+            control = Control([comment(answer(it))])
+            self.assertTrue(M._peer_answered(control, it, receipt))
+            self.assertFalse(any(p.startswith("git/matching-refs") for p in control.paths))
+            self.assertFalse(M._peer_answered(Control([comment(answer(it, nonce="2" * 32))]), it, receipt))
+
+    def registry_file(self):
+        import tempfile
+        from pathlib import Path
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "registry.json"
+        path.write_text(json.dumps(registry()), encoding="utf-8")
+        return path
+
+
+class Repository(unittest.TestCase):
+    """What the committed registry, backlog and workflow say."""
+
+    def setUp(self):
+        self.registry = json.loads(B.REGISTRY_PATH.read_text(encoding="utf-8"))
+        self.items = M.all_items()
+        self.orders = [i for i in self.items if "order" in (i.get("runner_args") or {})]
+
+    def test_claude_is_a_channel_for_messages_and_evidence_and_holds_nothing_at_ionos(self):
+        node = next(n for n in self.registry["nodes"] if n["id"] == "claude")
+        self.assertEqual((node["authorized"], node["role"], node["not"], node["capabilities"]),
+                         (True, "COMMUNICATION_AND_EVIDENCE_CHANNEL", "VERIFIED_EXECUTION_CARRIER", []))
+        self.assertEqual(node["comment_channel"], {"issue": 765, "user_id": 294949349, "app": "claude", "app_id": 1236702})
+        held = [b["id"] for b in self.registry["bindings"] for h in b["holders"] if h["node"] == "claude"]
+        self.assertEqual(held, ["github-merge-via-integration-queue", "github-readback-report-on-765"])
+        self.assertFalse([b for b in held if "ionos" in b or "linux" in b])
+        self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
+
+    def test_every_order_is_published_as_awaited_and_refused_by_nothing(self):
+        self.assertEqual([i["id"] for i in self.orders], ["CL1"])
+        published = {r["id"]: r for r in B.operation_requests(self.items)}
+        for it in self.orders:
+            a = it["runner_args"]
+            self.assertEqual(published[it["id"]]["query_sha256"], a["query_sha256"])
+            self.assertEqual(published[it["id"]]["order"], a["order"])
+            self.assertIsNone(B._order_refused(a, {}))
+            self.assertNotIn("channel", a)      # no branch channel: only where GitHub names the app
+
+    def test_the_first_order_asks_for_a_report_and_for_no_execution(self):
+        # 29 December 2026: the first issue of CL1 ordered a merge "which the workflow token may not" do. The
+        # repository merged #1037 itself (run 52442593018). An answer to it would have claimed someone else's work.
+        a = next(i for i in self.items if i["id"] == "CL1")["runner_args"]
+        self.assertEqual(a["binding"], "github-readback-report-on-765")
+        self.assertIn("nothing is to be merged or changed", a["operation"])
+        self.assertNotIn("workflow token", a["operation"])
+        self.assertEqual(a["fields"], ["pull_request", "merge_commit", "head", "tree", "merged_by"])
+        withdrawn = {"request_id": "CL1-20261228-01", "nonce": "75283838f3606041d3a24b31a0d2c7d3",
+                     "query_sha256": "7ff51b6f0d961c2fec1f3ec86b44b54328fe399a2eb34368f4b841966120dcf5"}
+        for key, value in withdrawn.items():
+            self.assertNotEqual({**a, **a["order"]}[key], value, key)
+        reply = {"schema": B.REPLY_SCHEMA, "binding": "github-merge-via-integration-queue", "peer": "claude", "holds": True,
+                 "can_execute_in_place": True, "work_unit": "CL1", **withdrawn,
+                 "result": {"pull_request": 1037, "merge_commit": "4" * 40, "head": "5" * 40, "tree": "0" * 40}}
+        self.assertFalse(B._is_bound(reply, a))     # the withdrawn order is answered by nothing
+        merge = next(b for b in self.registry["bindings"] if b["id"] == "github-merge-via-integration-queue")
+        self.assertIn("EXPLICIT_APPROVAL_FOR", merge["why"])
+        self.assertIn("#1037", merge["corrected"])
+        self.assertIn("github-actions[bot]", merge["corrected"])
+
+    def test_independence_an_answer_is_never_the_verification_of_its_own_work(self):
+        for it in self.orders:
+            readers = [i for i in self.items if it["id"] in i.get("blocked_by", [])]
+            self.assertTrue(readers, it["id"])
+            for reader in readers:
+                if reader.get("runner_handler"):
+                    self.assertNotEqual(reader["runner_handler"], "peer_binding_readback", reader["id"])
+            self.assertTrue(any(r.get("runner_handler") == "independent_github_readback" for r in readers))
+
+    def test_continuation_the_bound_answer_alone_makes_the_readback_executable(self):
+        cl1 = next(i for i in self.items if i["id"] == "CL1")
+        before = [i["id"] for i in M.ready_items(self.items, {}, NOW, limit=None)]
+        self.assertIn("CL1", before)
+        self.assertNotIn("CL2", before)
+        done = {"CL1": {"schema": B.RECEIPT_SCHEMA, "item_id": "CL1", "item_digest": B.item_digest(cl1), "state": "DONE",
+                        "cause": "PEER_REPORTED_RESULT", "attempts": 1, "observed_at": M.iso(NOW), "findings": {}}}
+        self.assertIn("CL2", [i["id"] for i in M.ready_items(self.items, done, NOW, limit=None)])
+
+    def test_the_answer_event_wakes_the_executor_for_each_declared_channel(self):
+        text = (M.ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
+        claude = ("(github.event.comment.user.id == 294949349 && github.event.comment.performed_via_github_app.id == 1236702"
+                  " && contains(github.event.comment.body, 'qikvrt_capability_reply_v1'))")
+        self.assertEqual(text.count(claude), 2)     # the job, and the queue that other comments must not occupy
+        self.assertEqual(text.count("github.event.comment.user.id == 371222110 || " + claude), 2)
+        workflow = yaml.safe_load(text)
+        self.assertEqual(workflow[True]["issue_comment"], {"types": ["created", "edited"]})
+        self.assertNotIn("schedule", workflow[True])
+
+
+if __name__ == "__main__":
+    unittest.main()
