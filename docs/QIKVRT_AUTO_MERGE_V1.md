@@ -29,7 +29,7 @@ Stattdessen prüft das Tor den Test selbst: Es meldet für **jede** Grundlage, a
 
 Was `test` umfasst (seit 26.12.2026): jedes Modul unter `tests/`. Module, die kein Ziel im `Makefile` nennt, nimmt `repository-autonomy-test` von selbst auf. Acht Ausnahmen (`OWN_WORKFLOW_TESTS`) laufen in eigenen Workflows, weil sie xml2rfc, Node 24 mit Python 3.12 oder mehrere Minuten brauchen. Vorher fehlten 65 Module, darunter die dieses Ausführers. Der C-Kern läuft in jedem Durchgang mit 7.864.387 Prüfungen (`tests/test_effect_ack_core.sh`).
 
-Grenzen: Das Vertrauen liegt damit beim Tor-Status allein; wer Statusmeldungen schreiben darf, könnte ihn setzen, wie bisher. Das Workflow-Token darf keine PRs mergen, die Workflow-Dateien ändern; sie brauchen weiter einen Benutzer.
+Grenzen: Das Vertrauen liegt damit beim Tor-Status allein; wer Statusmeldungen schreiben darf, könnte ihn setzen, wie bisher. PRs, die Workflow-Dateien ändern, mergt das Repository selbst. Berichtigt am 29.12.2026: Hier stand, das Workflow-Token dürfe das nicht. #1037 ändert `.github/workflows/qikvrt_backlog_executor.yml` und wurde von `github-actions[bot]` gemergt (Lauf 52442593018, Merge `4cda27f2`). Einen Benutzer brauchen weiter nur PRs mit Pfaden, die eine ausdrückliche Freigabe verlangen.
 
 ## Ein Schreiber zur Zeit
 
