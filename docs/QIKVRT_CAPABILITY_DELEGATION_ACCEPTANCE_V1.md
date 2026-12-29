@@ -112,12 +112,12 @@ Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Kn
 | `GATE1` Korrektur des Review-Tors | Auftrag des Kerns an Codex, veröffentlicht unter `state/autonomy/CAPABILITY_QUERIES_V1.json` | die gebundene Antwort von Codex auf #765 startet den Executor |
 | `GATE2` unabhängige Prüfung dieser Korrektur | Auftrag des Kerns an eine Claude-Sitzung, ausführbar allein durch die Antwort auf `GATE1` | die gebundene Antwort auf #765 startet den Executor |
 | `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | — |
-| `CN1` Modellzugang des Claude-Knotens | Owner, an einem eigenen Rechner | danach kann der Knoten Aufträge ohne Sitzung beantworten |
+| `CN1` Modellzugang des Claude-Knotens | Der Kern fragt zuerst Codex und die ursprüngliche Linux-Sitzung, ob sie den Zugang halten (Bindung `claude-node-model-credential`). Hält ihn keiner, bleibt der Schritt des Owners an einem eigenen Rechner | danach kann der Knoten Aufträge ohne Sitzung beantworten |
 | `G5.1` zweite Lesung des Ablaufs | irgendeine Claude-Sitzung nach 16:52:26Z | — |
 
 Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen Trägern: Codex, Claude, Owner. Weil Codex schreibt, kann eine Claude-Sitzung die Freigabe des Owners ohne Ausnahme eintragen.
 
-**Was offen bleibt:** Zwischen `GATE1` und `GATE2` läuft nur dann etwas ohne den Owner, wenn Codex läuft und danach eine Claude-Sitzung. Codex läuft, wenn sein ChatGPT-Client gestartet wird; eine Claude-Sitzung, wenn jemand schreibt. Das schließt erst `CN1`.
+**Was offen bleibt:** Zwischen `GATE1` und `GATE2` läuft nur dann etwas ohne den Owner, wenn Codex läuft und danach eine Claude-Sitzung. Codex läuft, wenn sein ChatGPT-Client gestartet wird; eine Claude-Sitzung, wenn jemand schreibt. Das schließt erst `CN1`. `CN1` ist eine eigene Verpflichtung und blockiert nichts außer dem, was den Knoten selbst braucht. Vor dem Schritt geprüft (REUSE_BEFORE_CREATE): Die Claude-GitHub-App ist installiert, der Workflow und der Name des Secrets bestehen; im Repository ist kein Wert gebunden, und ein Secret-Wert lässt sich aus keinem Repository zurücklesen.
 
 **`R3.4` über Microsoft 365, fortgesetzt vom Stand 28.12.:** Die Vertragsbestätigung des Anbieters vom 17.10.2026 (Hash des Texts `62a9c3b6829ee063bf918a890810b6fadfabc7aceb50952350e460bc1819360e`) nennt Vertrag und Produkt, aber keine IPv4-Adresse. Die Suche nach Nachrichten des Anbieters mit der Adresse oder dem Wort IP-Adresse fand nur diese und eine Anmeldebenachrichtigung von 2023. Über das Postfach ist damit nicht belegbar, welche Ressource 217.160.163.62 trägt. `R3.4` bleibt offen und verlangt einen authentifizierten Zugang beim Anbieter.
 

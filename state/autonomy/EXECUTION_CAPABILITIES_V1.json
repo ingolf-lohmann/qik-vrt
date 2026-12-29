@@ -411,6 +411,36 @@
      "evidence": "Auftrag REVIEW-1052-998c7c92 (Kommentar 8184080081 auf #765): Befund als Kommentar 8184634619 auf #1052, Antwort als Kommentar 8184642146 auf #765, beide am 29.12.2026 von GitHub der App claude (ID 1236702) unter user.id 294949349 zugeschrieben."
     }
    ]
+  },
+  {
+   "id": "claude-node-model-credential",
+   "establishes": "needs_model_credential",
+   "operation": "run the repository's Claude node (.github/workflows/claude.yml) with model access, so that it answers orders of the kernel without a session",
+   "why": "Owner 29.12.2026 (OWNER_ASSERTED): CN1 bleibt eine eigene Verpflichtung; der fehlende Claude-Knoten blockiert nur, was kausal von ihm abhaengt. Das Zugangsdatum gehoert zum Anthropic-Konto des Owners und geht an keine Kognition (CD1). Wiederverwendet werden die installierte Claude-GitHub-App (ID 1236702), der Workflow und der Name des Secrets; neu ist nur der Wert.",
+   "peers_enumerated_evidence": "Holders taken from the nodes of this register on 2026-12-29; no node was added.",
+   "holders": [
+    {
+     "node": "github-actions-runner",
+     "state": "NOT_HELD",
+     "evidence": "29.12.2026: In allen drei Laeufen von .github/workflows/claude.yml, die die Historie noch zeigt und die nicht uebersprungen wurden, waren anthropic_api_key und claude_code_oauth_token leer (52511660854 vom 29.12., 52381100475 vom 28.12., 51045579947 vom 22.12.); am 24.12. meldete obligation-think HOLD_MODEL_CREDENTIAL_ABSENT (Lauf 51642030280). Die Workflows lesen fuer den Modellzugang nur die Secrets ANTHROPIC_API_KEY und CLAUDE_CODE_OAUTH_TOKEN. Die Liste der Secrets ist aus einer Claude-Sitzung nicht lesbar (Proxy)."
+    },
+    {
+     "node": "codex",
+     "state": "UNQUERIED",
+     "channel": "communication/codex",
+     "comment_channel": {
+      "issue": 765,
+      "user_id": 371222110,
+      "app": "chatgpt-codex-connector"
+     }
+    },
+    {
+     "node": "original-linux-user-session",
+     "state": "UNQUERIED",
+     "channel": "communication/original-linux-session",
+     "evidence": "29.12.2026: not asked about a model credential before. A Claude Code installation that is signed in on this host could issue the token there (claude setup-token) and store it as the repository's secret without the value passing through any cognition. Not observed."
+    }
+   ]
   }
  ]
 }
