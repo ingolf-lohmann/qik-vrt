@@ -1,0 +1,203 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_matrix",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "claim_count": 15,
+  "claims": [
+    {
+      "claim_id": "SK-01",
+      "statement": "Das Universum ist rund 13,8 Milliarden Jahre alt, die Erde rund 4,54 Milliarden Jahre.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Zahlen aus dem Wissen der Sitzung den genannten Arbeiten zugeschrieben; nur die Registereinträge wurden gelesen.",
+      "proof_refs": [],
+      "sources": [
+        "EV-doi-registry",
+        "SRC-planck-2020",
+        "SRC-patterson-1956",
+        "SRC-dalrymple-2001"
+      ]
+    },
+    {
+      "claim_id": "SK-02",
+      "statement": "Wasserstoff und Helium entstanden kurz nach dem Urknall, fast alle schwereren Elemente in Sternen und Sternexplosionen.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Wie SK-01.",
+      "proof_refs": [],
+      "sources": [
+        "EV-doi-registry",
+        "SRC-b2fh-1957",
+        "SRC-johnson-2019"
+      ]
+    },
+    {
+      "claim_id": "SK-03",
+      "statement": "Die Massenanteile der Elemente im menschlichen Körper und ihre Herkunft entsprechen Grafik 1; rund 90 Prozent der Körpermasse wurden in Sternen erzeugt.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Gerundete Lehrbuchwerte für 70 Kilogramm; je Element ist die wichtigste Quelle genannt.",
+      "proof_refs": [],
+      "sources": [
+        "EV-calendar-arithmetic",
+        "SRC-emsley-2011",
+        "SRC-johnson-2019"
+      ]
+    },
+    {
+      "claim_id": "SK-04",
+      "statement": "Die Stationen des kosmischen Kalenderjahrs (Grafik 2) und der Zeitleiste 1950 bis 2026 (Grafik 3) sind richtig datiert.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Rechnung und Daten von der Sitzung; Filmdaten aus ihrem Wissen.",
+      "proof_refs": [],
+      "sources": [
+        "EV-calendar-arithmetic",
+        "EV-doi-registry",
+        "EV-nasa-images",
+        "SRC-planck-2020",
+        "SRC-schopf-2006",
+        "SRC-hublin-2017",
+        "SRC-turing-1950",
+        "SRC-b2fh-1957",
+        "SRC-nasa-images"
+      ]
+    },
+    {
+      "claim_id": "SK-05",
+      "statement": "Die fünf Fotos zeigen, was die Bildunterschriften sagen, und stammen von den genannten Urhebern.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Beschnitten und verkleinert.",
+      "proof_refs": [],
+      "sources": [
+        "EV-nasa-images",
+        "SRC-nasa-images"
+      ]
+    },
+    {
+      "claim_id": "SK-06",
+      "statement": "Von der Elemententstehung bis zur künstlichen Kognition besteht eine Kette notwendiger Voraussetzungen (Grafik 4).",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Rekonstruktion; benennt notwendige Bedingungen und behauptet weder Ziel noch Zwangsläufigkeit.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-essay-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-07",
+      "statement": "Die Filme von Kubrick und Scott lassen sich als Fragen nach Kognition, Leben, Identität und Schöpfung lesen; der Monolith als Bild für den Funken des Bewusstseins.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Deutung des Autors; die Filme lassen die Bedeutung offen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-essay-20261229",
+        "SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-08",
+      "statement": "Die Menschheit befindet sich heute selbst in einem Turing-Test (Grafik 5).",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "These des Autors.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-essay-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-09",
+      "statement": "Vorstellungskraft unterscheidet sich von Fantasie dadurch, dass ihre Bilder sich an der Wirklichkeit prüfen lassen sollen.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Arbeitsdefinition dieses Essays; der Wortlaut der Abgrenzung stammt von der Sitzung.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-10",
+      "statement": "In QIK-VRT gilt eine Aufgabe erst als erledigt, wenn ihre Wirkung unabhängig nachgeprüft wurde (Grafik 6).",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Beschreibt das Prinzip des Repositorys; formal gezeigt ist dort die Übergangsform im Modell, nicht der Betrieb. Dieser Datensatz enthält keinen Kernel-Beleg.",
+      "proof_refs": [],
+      "sources": [
+        "EV-repository-merge",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-11",
+      "statement": "QIK steht für Quantität, Information, Kausalität; VRT für Virtual Reality Terminal.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "QIK nach dem Titel der Zenodo-Arbeit des Autors, VRT nach seiner Antwort im Chat; die Erläuterungen dazu sind Formulierungen der Sitzung.",
+      "proof_refs": [],
+      "sources": [
+        "EV-zenodo-qik-title",
+        "SRC-zenodo-lohmann-qik",
+        "SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-12",
+      "statement": "In QIK-VRT emergiert in einer deterministischen Softwarewelt eine virtuelle Raumzeit, die mathematisch an die Physik anschließt.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Erklärung des Autors über sein eigenes Modell. Nicht begutachtet, nicht unabhängig bestätigt.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instructions-20261229",
+        "SRC-zenodo-lohmann-qik",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-13",
+      "statement": "Der Rundlauf des Erkennens (Grafik 7) ist eine Weltformel des Bewusstseins.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Vom Autor im Essay als eigener Anspruch und nicht als Stand der Wissenschaft bezeichnet.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instructions-20261229",
+        "SRC-zenodo-lohmann-roundtrip",
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-14",
+      "statement": "Ob die Konstruktion aus QIK-VRT die Raumzeit unseres Universums beschreibt.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Der Essay nennt das ausdrücklich nicht bewiesen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-15",
+      "statement": "Ob künstliche Systeme subjektives Bewusstsein besitzen können.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Der Essay entscheidet die Frage nicht.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-essay-20261229"
+      ]
+    }
+  ]
+}
