@@ -168,7 +168,8 @@ class OSSecretStore:
             os.close(descriptor)
 
 
-def load_config(path, origin):
+def load_private_json(path):
+    """A registered client's configuration: a private regular file outside every repository."""
     requested = Path(path).expanduser().absolute()
     if requested == ROOT or ROOT in requested.parents or requested.is_symlink() or any(p.is_symlink() or (p / ".git/config").is_file() or (p / ".git").is_file() for p in requested.parents):
         raise AuthBlock("OIDC_CONFIG_MUST_BE_PRIVATE_OUTSIDE_REPOSITORY")
@@ -176,9 +177,13 @@ def load_config(path, origin):
         info = requested.stat()
         if not stat.S_ISREG(info.st_mode) or info.st_size > LIMIT or info.st_mode & 0o077:
             raise AuthBlock("OIDC_CONFIG_REQUIRES_PRIVATE_REGULAR_FILE")
-        return validate_config(object_json(requested.read_bytes()), origin)
+        return object_json(requested.read_bytes())
     except OSError:
         raise AuthBlock("OIDC_REGISTERED_CLIENT_CONFIG_UNAVAILABLE") from None
+
+
+def load_config(path, origin):
+    return validate_config(load_private_json(path), origin)
 
 
 def validate_config(config, origin):

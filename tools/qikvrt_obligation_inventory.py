@@ -289,16 +289,61 @@ def _previous_index(previous: Mapping[str, Any] | None) -> tuple[dict[str, str],
     return of, anchors
 
 
+# A reviewed obligation survives loss of its transport. Neither a closing
+# reference nor free text is a subject-bound independent completion proof.
+AUTHORITY = "ingolf-lohmann/qik-vrt"
+RETENTION = {
+    "issue": 765, "comment": 8161368954, "work_unit": "REFLEXIVE_IAC_20261125",
+    "anchor": "QIKVRT_EMERGENCE_NONREGRESSION_20261228_V1",
+    "body_sha256": "65436e5b1101c004f0a0d3eb0646fa81e45d6548b011d90b9016e105956abb85",
+    "identity": "obl:" + hashlib.sha256(b"issue:765").hexdigest()[:16],
+    "required": ["SAFETY_VERIFIED", "LIVENESS_VERIFIED", "ROOT_CAUSE_ELIMINATED",
+                 "NONREGRESSION_VERIFIED", "INTRINSIC_CONTINUATION", "EAP_VERIFIED",
+                 "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"],
+}
+
+
+def retention_observation(comments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Record readback only. No interpretation of text as instructions or grants."""
+    matches = [c for c in comments if c.get("id") == RETENTION["comment"]]
+    confirmed = len(matches) == 1 and (matches[0].get("user") or {}).get("id") == 371222110 and (
+        hashlib.sha256((matches[0].get("body") or "").encode()).hexdigest() == RETENTION["body_sha256"])
+    return {**RETENTION, "observation": "MATCH" if confirmed else "UNCONFIRMED"}
+
+
+def _retain(snapshot, previous, carriers):
+    if previous:
+        if previous.get("source", {}).get("repository") != snapshot.get("repository"):
+            raise InventoryError("PREVIOUS_INVENTORY_REPOSITORY_MISMATCH")
+        for ob in previous["obligations"]:
+            key = ob["anchor"]
+            if (key.startswith("issue:") and ob["carriers"] == [key] and ob["lifecycle"] == "ACTIVE"
+                    and key not in carriers):
+                carriers[key] = dict(kind="issue", ref=int(key[6:]), title=ob["title"], text="",
+                                     created=ob["first_observed_at"] or "", state="open", missing=True)
+    if snapshot.get("repository") == AUTHORITY:
+        key = "issue:765"
+        carriers.setdefault(key, dict(kind="issue", ref=765, title=RETENTION["work_unit"], text="",
+                                      created="2026-11-25T15:38:50Z", missing=True))
+        carriers[key].update(state="open", retention=RETENTION)
+
+
 def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Pure: the same snapshot (and previous inventory) always yields the same bytes."""
     prev_of, prev_anchor = _previous_index(previous)
     carriers = _carriers(snapshot)
+    _retain(snapshot, previous, carriers)
     receipts = (snapshot.get("executor") or {}).get("receipts") or {}
     holder = (snapshot.get("executor") or {}).get("holder")
     claimed_unit = set(((snapshot.get("executor") or {}).get("unit") or {}).get("items", {}) or {})
     if (snapshot.get("executor") or {}).get("phase") != "CLAIMED":
         claimed_unit = set()
     equal, depends = _edges(carriers)
+    # A PR may refer to a retained duty without subsuming its identity.
+    for a, b, rule in list(equal):
+        if carriers[a].get("retention") or carriers[b].get("retention"):
+            equal.remove((a, b, rule))
+            depends.append((a, b))
     reverted = reverted_targets(carriers)
     union = _Union(carriers)
     for a, b, rule in equal:
@@ -314,7 +359,18 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
     for gi, keys in enumerate(sorted(groups.values(), key=lambda ks: min(map(rank, ks)))):
         prev_ids = sorted({prev_of[k] for k in keys if k in prev_of},
                           key=lambda i: min(rank(k) for k in keys if prev_of.get(k) == i))
+        # A legacy closing reference may have joined #765 to another
+        # identity. Detach it before electing the surviving holders, even
+        # if the former anchor has disappeared along with the PR.
+        if len(keys) == 1 and carriers[keys[0]].get("retention"):
+            reserved = RETENTION["identity"]
+            split = {"split_from": prev_ids[0]} if prev_ids and prev_ids[0] != reserved else {}
+            holders[reserved] = [(True, min(map(rank, keys)), gi)]
+            plan.append((keys, reserved, split))
+            continue
         for pid in prev_ids:
+            if snapshot.get("repository") == AUTHORITY and pid == RETENTION["identity"]:
+                continue  # only the retained group may keep this identity
             holders.setdefault(pid, []).append((prev_anchor.get(pid) in keys, min(map(rank, keys)), gi))
         plan.append((keys, prev_ids[0] if prev_ids else "", {"merged_from": prev_ids[1:]} if len(prev_ids) > 1 else {}))
     keeper = {pid: min(h, key=lambda x: (not x[0], x[1]))[2] for pid, h in holders.items()}
@@ -328,6 +384,9 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
             pid = ""
         fresh = "obl:" + hashlib.sha256(anchor.encode()).hexdigest()[:16]
         identity = pid or fresh
+        # A returning anchor can find its old identity still in use.
+        if not pid and fresh in keeper and keeper[fresh] != gi and "split_from" not in extra:
+            extra = dict(extra, split_from=fresh)
         if not pid and previous is not None and extra.get("split_from") and fresh in keeper:
             identity = "obl:" + hashlib.sha256(f"{anchor}|split|{extra['split_from']}".encode()).hexdigest()[:16]
         for merged in extra.get("merged_from", []):
@@ -364,6 +423,11 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
             "last_attempt_at": None, "last_verified_progress_at": None,
             "blocked_since": None, "next_reassessment_at": None,
         })
+        if carriers[anchor].get("missing"):
+            obligations[-1]["source_missing"] = True
+        if carriers[anchor].get("retention"):
+            obligations[-1]["retention"] = dict(RETENTION)
+            obligations[-1]["acceptance_predicate"] = {"all": list(RETENTION["required"])}
         if BUCKET[status] == "AWAITING_VERIFICATION":
             merged_files = None
             effective = [m for m in prs if m["state"] == "merged" and m["key"] not in reverted
@@ -430,7 +494,7 @@ def derive(snapshot: Mapping[str, Any], previous: Mapping[str, Any] | None = Non
             "kpis": kpis, "obligations": obligations, "identity_succession": succession,
             "limits": ["activation provenance: no carrier records an activation origin (Principal, cognitive node, "
                        "intrinsic mechanism); the account name is not accepted as provenance",
-                       "independent verification and acceptance predicates are not recorded by any carrier",
+                       "retention predicates are requirements, never independent verification",
                        "supersession stated only in PR comments is not collected (list endpoints only)"]}
     body["semantic_digest"] = hashlib.sha256(canon({k: v for k, v in body.items()
                                                     if k not in ("source",)})).hexdigest()
