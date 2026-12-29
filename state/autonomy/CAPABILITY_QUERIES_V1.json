@@ -296,6 +296,70 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:zenodo-deposit-publication:codex",
+   "binding": "zenodo-deposit-publication",
+   "establishes": "needs_zenodo_deposit_access",
+   "operation": "create, upload and publish one Zenodo record from an exact publish-request of this repository (first: release/eap-emp-specification-2026-12-28/publish-request.json, SHA-256 6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e) with the node's own, already authorized Zenodo access, and report record id, DOI and the SHA-256 of every published file",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/zenodo-deposit-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "c984328aa7403482cf4863dfd615fa453891cbbdc564071b78ab7eff8c4e2282",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:zenodo-deposit-publication:original-linux-user-session",
+   "binding": "zenodo-deposit-publication",
+   "establishes": "needs_zenodo_deposit_access",
+   "operation": "create, upload and publish one Zenodo record from an exact publish-request of this repository (first: release/eap-emp-specification-2026-12-28/publish-request.json, SHA-256 6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e) with the node's own, already authorized Zenodo access, and report record id, DOI and the SHA-256 of every published file",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/zenodo-deposit-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "a1054e072c8e0d6b9610285cf30a9d28ad443676985e279b173f2a5af66ffb13"
   }
  ],
  "operations": [
