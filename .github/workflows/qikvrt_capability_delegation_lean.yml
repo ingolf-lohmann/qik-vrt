@@ -1,0 +1,43 @@
+name: QIK-VRT capability delegation proof
+
+on:
+  pull_request:
+    paths:
+      - 'docs/proofs/capability-delegation-2026-12-29/**'
+      - '.github/workflows/qikvrt_capability_delegation_lean.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-head-capability-delegation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact candidate head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Bind head, provision hash-locked Lean 4.19.0 and check the proof
+        shell: bash
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          t="$RUNNER_TEMP/lean"; mkdir -p "$t"
+          curl -fsSL -o "$t/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst
+          echo "6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe  $t/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$t/lean.tar.zst" -C "$t"
+          sh docs/proofs/capability-delegation-2026-12-29/verify.sh "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify.log"
+          {
+            echo "head=$(git rev-parse HEAD)"; echo "tree=$(git rev-parse 'HEAD^{tree}')"
+            echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"; cat "$t/verify.log"
+          } > "$t/native.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-capability-delegation-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 90
+          if-no-files-found: error
+          path: ${{ runner.temp }}/lean/native.txt
