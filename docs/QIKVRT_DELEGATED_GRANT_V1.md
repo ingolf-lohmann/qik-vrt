@@ -10,18 +10,21 @@
 
 `src/qikvrt_delegated_grant.py` ist das Gegenstück für die Freigabe eines eng benannten Rechts. Es benutzt den vorhandenen Speicher, den vorhandenen Dateileser und den vorhandenen Transport. Erstes Profil: `zenodo_oauth2_v1` mit genau `deposit:write` und `deposit:actions`. Endpunkte und Rechte stehen im Code und sind nicht konfigurierbar.
 
-Ablauf auf dem Host des Owners:
+Ablauf auf dem Host des Owners (Terminal `src/qikvrt_effect_ack_http_terminal.py`, Stand 29.12.2026):
 
-1. Der Owner registriert bei Zenodo einmal eine Anwendung mit der Rückrufadresse `http://127.0.0.1:<Port>/delegated/zenodo/callback`.
-2. Er gibt das Geheimnis der Anwendung am Host ein (Eingabestrom, nie als Argument); es geht direkt in den geschützten Speicher.
-3. Er öffnet die Adresse aus `begin()` und stimmt bei Zenodo zu.
-4. `complete()` löst den Code genau einmal ein und legt den Token in den geschützten Speicher. Zurück kommt nur ein Status ohne Geheimnis.
+1. Der Owner registriert bei Zenodo einmal eine Anwendung mit der Rückrufadresse `http://127.0.0.1:<Port>/personal/grant/zenodo/callback` und legt die private Konfiguration außerhalb des Repositorys ab (`provider_profile`, `client_id`, `redirect_uri`; Dateirechte 0600).
+2. `… --personal-state-dir <Verzeichnis> --zenodo-grant-config <Datei> --zenodo-grant-store-client-secret`: Er gibt das Geheimnis der Anwendung an der Eingabeaufforderung ein; es geht direkt in den geschützten Speicher.
+3. Das Terminal läuft mit `--personal-auth-config` und `--zenodo-grant-config`. Der angemeldete Owner löst `POST /personal/grant/zenodo/start` aus, öffnet die zurückgegebene Adresse und stimmt bei Zenodo zu.
+4. Zenodo leitet auf `GET /personal/grant/zenodo/callback` zurück. Das Terminal löst den Code genau einmal ein und legt den Token in den geschützten Speicher. Die Antwort nennt nur den Zustand.
+5. `… zenodo-grant-exec --personal-state-dir <Verzeichnis> --zenodo-grant-config <Datei> -- <Kommando>` führt ein Kommando des Hosts mit dem Token in dessen Umgebung aus (`ZENODO_ACCESS_TOKEN`). So nutzt ein Publisher auf dem Host die Freigabe, ohne dass eine Kognition den Token liest.
+
+`GET /personal/grant/zenodo/status` und `POST /personal/grant/zenodo/forget` sind dem angemeldeten Owner vorbehalten. Ohne `--zenodo-grant-config` gibt es keine dieser Routen.
 
 ## Was nicht belegt ist
 
 - Zenodos Endpunkte und Tokenverhalten sind von der Claude-Sitzung aus nicht live beobachtet; `status()` meldet `ENDPOINTS_NOT_OBSERVED_LIVE`. Die Tests laufen gegen Attrappen.
-- Der Rückruf ist noch nicht in den Listener des Terminals eingehängt.
-- Der Publisher läuft in GitHub Actions und liest das Environment-Secret. Er erreicht den Speicher des Hosts nicht. Dafür muss er auf dem Host laufen; das ist nicht gebaut.
+- In der Claude-Sitzung gibt es keinen Secret Service: Das Terminal endet dort mit `OS_SECRET_SERVICE_UNAVAILABLE_NO_FALLBACK`. Der Ablauf ist auf keinem Host ausgeführt.
+- Der Publisher des Repositorys läuft weiter in GitHub Actions. Damit er die Freigabe nutzt, muss sein Lauf auf dem Host stattfinden (zum Beispiel ein dort registrierter Runner, der Schritt 5 aufruft). Das ist nicht eingerichtet.
 - Ein Widerruf bei Zenodo bleibt eine Handlung des Owners.
 
 `EFFECT_ACK_DONE = false`
