@@ -3715,9 +3715,9 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
                 )
                 page = int(query["page"][0])
                 values = (
-                    [{"id": index} for index in range(1, 101)]
+                    [{"id": index} for index in range(1, publish.INVENTORY_PAGE_SIZE + 1)]
                     if page == 1
-                    else [{"id": 101}]
+                    else [{"id": publish.INVENTORY_PAGE_SIZE + 1}]
                 )
                 return Response(request.full_url, values)
 
@@ -3728,13 +3728,13 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
             return_value=StableOpener(),
         ):
             inventory = publish._list_all_owned_depositions(client, "z" * 32)
-        self.assertEqual([item["id"] for item in inventory], list(range(1, 102)))
+        self.assertEqual([item["id"] for item in inventory], list(range(1, publish.INVENTORY_PAGE_SIZE + 2)))
 
         class FullPageOpener:
             def open(self, request: Any, timeout: int) -> Response:
                 return Response(
                     request.full_url,
-                    [{"id": index} for index in range(1, 101)],
+                    [{"id": index} for index in range(1, publish.INVENTORY_PAGE_SIZE + 1)],
                 )
 
         with mock.patch.object(

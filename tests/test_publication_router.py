@@ -90,6 +90,7 @@ class RequestedAuthorityPublicationTests(unittest.TestCase):
         mock.patch.object(self.router, "_publication_dependencies", return_value=(
             self.executor, self.publisher, self.editor)).start()
         self.governance = mock.patch.object(self.router, "_main_governance", return_value={"gate_state": "success"}).start()
+        self.access = mock.patch.object(self.router, "_zenodo_access", return_value="OWNER_INVENTORY_READ_ACCEPTED_BEFORE_ANY_EFFECT").start()
         mock.patch.dict(os.environ, self.env).start()
 
     def git(self, *args) -> str:
@@ -217,6 +218,43 @@ class RequestedAuthorityPublicationTests(unittest.TestCase):
             self.assertTrue(capability["workflow_binding"].startswith("none"))
             self.assertEqual(capability["invocation_routes"][0]["repository"], self.repository)
             self.assertEqual(capability["invocation_routes"][0]["default"], "PREFLIGHT_ONLY; execute=false")
+
+class ZenodoAccessBeforeEffectTests(RequestedAuthorityPublicationTests):
+    """A credential Zenodo refuses ends the run before the publisher, which consumes the authorization first."""
+
+    def test_refused_credential_never_reaches_the_publisher(self):
+        from tools import qikvrt_zenodo_actions as zenodo
+        self.access.side_effect = zenodo.ZenodoError("Zenodo deposition inventory request rejected (HTTP 403): -")
+        with self.assertRaises(zenodo.ZenodoError) as caught:
+            self.request(execute=True)
+        self.assertEqual(self.router._requested_failure_reason(caught.exception), "ZENODO_API_HTTP_403")
+        self.publisher.publish.assert_not_called()
+        self.editor.edit_published_metadata.assert_not_called()
+
+    def test_the_read_follows_governance_and_precedes_the_effect(self):
+        order = []
+        self.governance.side_effect = lambda *a: order.append("governance") or {"gate_state": "success"}
+        self.access.side_effect = lambda *a: order.append("access") or "OWNER_INVENTORY_READ_ACCEPTED_BEFORE_ANY_EFFECT"
+        self.publisher.publish.side_effect = lambda *a: order.append("effect") or {"phase": "public_verified"}
+        result = self.request(execute=True)
+        self.assertEqual(order, ["governance", "access", "effect"])
+        self.assertEqual(result["zenodo_access"], "OWNER_INVENTORY_READ_ACCEPTED_BEFORE_ANY_EFFECT")
+
+    def test_a_preflight_reads_nothing_from_zenodo(self):
+        self.assertNotIn("zenodo_access", self.request())
+        self.access.assert_not_called()
+
+    def test_the_read_is_the_publishers_own_client_and_writes_nothing(self):
+        mock.patch.stopall()  # the real read, with the publisher replaced by a recorder
+        client_type = mock.Mock()
+        publication = SimpleNamespace(
+            _validated_network_secrets=mock.Mock(return_value={"ZENODO_ACCESS_TOKEN": "z" * 32}),
+            zenodo=SimpleNamespace(validate_base_url=lambda value: value, DEFAULT_BASE_URL="https://zenodo.org/api",
+                                   TOKEN_ENVIRONMENT_VARIABLE="ZENODO_ACCESS_TOKEN", ZenodoClient=client_type))
+        self.assertEqual(self.router._zenodo_access(publication), "OWNER_INVENTORY_READ_ACCEPTED_BEFORE_ANY_EFFECT")
+        client_type.assert_called_once_with("z" * 32, "https://zenodo.org/api")
+        self.assertEqual([c[0] for c in client_type.return_value.method_calls], ["list_owned_depositions"])
+
 
 class EditorialContinuationTests(unittest.TestCase):
     """Real v2 proof/author controls; only remote effects use invented transports."""

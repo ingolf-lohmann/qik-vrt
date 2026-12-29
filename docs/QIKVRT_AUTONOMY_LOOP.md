@@ -77,7 +77,10 @@ Zeit ist kein Grund, eine Verpflichtung zu wiederholen. Eine unerfüllte Verpfli
 ihre Voraussetzung nachweislich geändert hat. Das ist genau einer dieser Fälle:
 
 - Der Punkt selbst wurde geändert (anderer Digest).
-- Der ausführende Mechanismus ist ein anderer (`mechanism`, SHA-256 über Executor und Handler).
+- Der ausführende Mechanismus ist ein anderer (`mechanism`, SHA-256 über Executor und Handler). Das gilt nur für
+  Punkte, die Programme des Repositorys in der Maschine ausführen. Alles andere liest `claim` mit dem aktuellen Handler
+  selbst nach; ein geänderter Kern ist dort kein geändertes Außen (berichtigt am 28.12.2026: `V1` lief nach drei Merges
+  dreimal mit derselben Antwort).
 - Der letzte Versuch hat nichts beobachtet (`observed: false`): Störung, Zeitüberschreitung, Abbruch der Maschine
   oder ein Ergebnis, das die Gegenprobe nicht bestätigt hat. Höchstens drei direkte Versuche, danach beim nächsten Ereignis.
 - Eine selbst ausgeführte Wirkung wartet auf ihre Rücklesung (einmal, im direkten Nachfolger).
