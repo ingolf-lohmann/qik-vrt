@@ -1,0 +1,38 @@
+{
+  "EFFECT_ACK_DONE": false,
+  "artifacts": {
+    "ANSWER.md": "8ce601aae505bd4d3ba45d84fda9994c714b23da72e5444a7f1b4a90791b85b4",
+    "CONTEXT.md": "aa30e6f78dc3c439c01efbf8371bd98c359845bf6579f42654b6f3ef37e35544",
+    "REQUEST.json": "0a59e82468b988c62e83deaf605c4ca3c9bf2b2de146c4c9ddd8958b22250d1f",
+    "REQUEST.sha256": "f32dac83d4c5556dc3f0f9c9a4be3167b90742478eab7e303c39a9f9a7b2cec1",
+    "STATUS.json": "133fa2eebe19f4e52231534f2a93b03118fbe742574f931c2ac889b77787a64c"
+  },
+  "automatic_issue_close": false,
+  "automatic_merge": false,
+  "execute": true,
+  "fingerprint": "3ae2e31ec9cfdea6bfc62a69e0537e2633087a84588d4d952f547784ad509baa",
+  "inputs": {
+    "context_sha256": "aa30e6f78dc3c439c01efbf8371bd98c359845bf6579f42654b6f3ef37e35544",
+    "processor_blobs": {
+      ".github/workflows/issue-agent-backlog-resume.yml": "7351f28c9bfdc4a312174581e2da0fd32eba3b28652ec8e2e0636fabfd5cd5a7",
+      ".github/workflows/issue-autonomous-processing.yml": "dbfe303036671ad1ed70bda8da6d80aeec2d3783f2eaa7ba5b1da82baba80319",
+      "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": "c28f213741a9e0abf55c3f227efca00f7ec1e044741ba95231b3023a389949fe",
+      "scripts/issue_agent/compile.py": "5ced441f5e1f309e1ccf42e7749ffc275709a5c6b75f197bc4572a20d79dc6fd",
+      "scripts/issue_agent/finalize.py": "d3165683c6441f5c13ae97da3168bc5e3e5768e8e54ce564a425a28aae66b13a",
+      "scripts/issue_agent/handoff.py": "5feda65b7f206e38d8ad9907233d4b40d8507b35bf996b9116af68072a9c562a",
+      "scripts/issue_agent/materialize.py": "59bf9c5794470a2ae64cb6583ee226c3d1395332b1ca46ac96b126781e689a63",
+      "scripts/issue_agent/promote.py": "a17a69a57ca7cd22f846978d2849f4d3b2aafebc98c6018155ee92d2bed4dbaf",
+      "scripts/issue_agent/validate.py": "612d4f2cd89874166a2cd0c22565d2abd1db609ab93b8fc47ba85193b55c6359",
+      "tools/qikvrt_integrity.py": "701c7e70808687ecaa9fe84452a7f5e8b4378acb9de8c7e3341215195619c2b0",
+      "tools/qikvrt_subprocess.py": "8344349b8e5c1827764e595b3ae56b8bdd720acb7feaaaee4abb1ca5656d5807"
+    },
+    "request_sha256": "00b7ad44360521c4d73520e3777b1f706345088ffcfc88fbf2bf5c0c2918757a"
+  },
+  "issue_number": 942,
+  "previous_branch_head": "83abb0fe7c14905a2a3d15d32e130d10e12582bd",
+  "processing_status": "BLOCK",
+  "reason": "NEW_CAUSAL_INPUT",
+  "recorded": true,
+  "repository": "ingolf-lohmann/qik-vrt",
+  "schema": "qikvrt_issue_causal_attempt_v1"
+}

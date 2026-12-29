@@ -1,0 +1,46 @@
+{
+  "schema": "qikvrt_survivability_formalization_proposal_v1",
+  "status": "DERIVED_FORMALIZATION_PROPOSED",
+  "not_part_of_the_signed_principle": true,
+  "principle": {
+    "record": "policy/QIKVRT_SURVIVABILITY_CONNECTABILITY_PRINCIPLE_V1.json",
+    "text_sha256": "cac8e59501798ed3ffafd4aba961e8c05a8837a5b0e6458ae61f3653b4d55fdf",
+    "note": "Der Leitsatz ist der gezeichnete Wortlaut von Ingolf Lohmann. Diese Datei leitet daraus eine Formalisierung ab und ändert ihn nicht."
+  },
+  "author": {
+    "who": "Claude-Sitzung (Mirror-Knoten), Git-Autor 'Claude Mirror'",
+    "commit": "6ce35f93c532faad42ec272213644c14e6df4cd7",
+    "original_location": "policy/QIKVRT_SURVIVABILITY_CONNECTABILITY_PRINCIPLE_V1.json, Abschnitt 'formalization', Blob c734443522ad93225b1fb44361ebcb79bee8937b (Pull Request #1024 vor der Trennung)"
+  },
+  "normative_force": "Keine. Normativ wird eine Formalisierung erst durch eine eigene, konkrete Policy-Genehmigung des Owners für genau ihren Wortlaut. Im Repository ist dafür keine verzeichnet: Die beiden Review-Einträge zu #1023 und #1024 hat eine Sitzung für Heads eingetragen, die nie gemergt wurden.",
+  "relation": {
+    "composes_with": "policy/QIKVRT_EPISTEMIC_CONNECTABILITY_CONTINUITY_V1.json",
+    "distinction": "That invariant forbids epistemic loss across composition/consolidation; this one forbids loss of connectability across the TERMINATION of any single executing instance."
+  },
+  "formalization": {
+    "sets": {
+      "I": "instances (sessions/processes), each with a finite lifetime",
+      "O": "obligations; O_open(t) are the unfulfilled ones at time t",
+      "K": "knowledge and responsibility carried byte-bound in the Authority repository"
+    },
+    "connectability_predicate": "C(o, sigma) = 1 iff obligation o is verifiably connectable in state sigma: its identity, provenance, supporting and contradicting evidence, authority/responsibility boundary and parent-successor relation are reachable and byte-verifiable from the Authority (integrity immutable digests).",
+    "survivability_invariant": "for all i in I, for all o in O_open(t): C(o, sigma_t)=1  implies  C(o, sigma_{t+1})=1  even under terminate(i). No single instance's termination may reduce the verifiably-connectable open set.",
+    "objective_zielrichtung": "maximize Phi(sigma) = |{ o in O_open(sigma) : C(o,sigma)=1 }| / |O_open(sigma)|  (connectability coverage, target 1), subject to the survivability invariant, with Phi monotone non-decreasing under terminate(i).",
+    "optimum": "the fixpoint sigma* at which every open obligation is verifiably connectable and instance-independent. Connectability itself is the discovery fixpoint R_{n+1} = R_n union (union over m in R_n of discover(m)); survivability requires this fixpoint to be invariant under instance termination."
+  },
+  "required_preservation": [
+    "verifiable connectability of every open obligation independent of any single instance continuing",
+    "byte-bound reachability of knowledge and responsibility from the Authority",
+    "monotone non-decrease of Phi under instance termination"
+  ],
+  "forbidden": [
+    "making the continuation of work depend on the uninterrupted existence of any single instance",
+    "any state transition that reduces the verifiably-connectable open-obligation set under instance termination"
+  ],
+  "open": [
+    "C(o, sigma) und Phi(sigma) berechnet kein Werkzeug des Repositorys. Ohne Messung ist jede Aussage über Phi eine Behauptung.",
+    "Die frühere Begründung 'unveränderlich durch die Integritätsprüfung' trägt nicht: tools/qikvrt_integrity.py erkennt eine nicht eingetragene Änderung, verhindert aber keine eingetragene. Geschützt sind Dateien unter policy/ dadurch, dass das Repository sie nie selbst mergt (tools/qikvrt_auto_merge.py, EXPLICIT).",
+    "Technischer Nachweis: evidence/autonomy/QIKVRT_SURVIVABILITY_EVIDENCE_REVIEW_20261228.json. Stand: nicht erbracht."
+  ],
+  "claim_boundary": "Vorschlag einer Sitzung. Kein Beleg, keine Policy, keine Aussage des Owners."
+}
