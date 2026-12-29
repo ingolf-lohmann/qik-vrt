@@ -3,20 +3,20 @@
   "artifacts": {
     "ANSWER.md": "55a1d7affd2e4addeb880d5fe323a1e517abe1c4613970fe0ac5cb18fb9de80a",
     "CONTEXT.md": "a2361de98edea3aeb7bda5a542d3ad3290061bf84496b85fe447945a70e13ffb",
-    "REQUEST.json": "cf5e93967960779d3979c96848f9be0b3c19cfe91545f4ab734e825a47d47d6d",
-    "REQUEST.sha256": "d49605b3e2b2dab106933e3499d4af52e4f40315d72d64e2e59764685adb0af8",
-    "STATUS.json": "e8e1d574faea55c109070fd030ad8e4c8fa38d6d8772187589379e478409d68f"
+    "REQUEST.json": "c713d4e129b675fbd5e047b1715782ad74c7d57a2f5d04f2535e15368a9cdc61",
+    "REQUEST.sha256": "9fea19a62c1ef18523d12f63767cc994953e52cd9f906922fbcf0f3172f4ffe0",
+    "STATUS.json": "19411ffb4fdc683ab53f550a5c27f3200202ff276cd3660f2d3af9d512f72bcf"
   },
   "automatic_issue_close": false,
   "automatic_merge": false,
   "execute": true,
-  "fingerprint": "09ffd50a47e0dd054de844a18ecaf9e5d892e036261cb6efd9ab54e81735f3b7",
+  "fingerprint": "b877388daf496cefaad5f3f8ea10072159370f93a6886732dc3a5185b9e55c78",
   "inputs": {
     "context_sha256": "a2361de98edea3aeb7bda5a542d3ad3290061bf84496b85fe447945a70e13ffb",
     "processor_blobs": {
       ".github/workflows/issue-agent-backlog-resume.yml": "7351f28c9bfdc4a312174581e2da0fd32eba3b28652ec8e2e0636fabfd5cd5a7",
       ".github/workflows/issue-autonomous-processing.yml": "dbfe303036671ad1ed70bda8da6d80aeec2d3783f2eaa7ba5b1da82baba80319",
-      "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": "c28f213741a9e0abf55c3f227efca00f7ec1e044741ba95231b3023a389949fe",
+      "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json": "b771c077b57616f7c9ab6fede15fc645057656982fb713ae38e3b041fe26f23e",
       "scripts/issue_agent/compile.py": "5ced441f5e1f309e1ccf42e7749ffc275709a5c6b75f197bc4572a20d79dc6fd",
       "scripts/issue_agent/finalize.py": "d3165683c6441f5c13ae97da3168bc5e3e5768e8e54ce564a425a28aae66b13a",
       "scripts/issue_agent/handoff.py": "5feda65b7f206e38d8ad9907233d4b40d8507b35bf996b9116af68072a9c562a",
@@ -29,7 +29,7 @@
     "request_sha256": "aa60329af2ff8175d55f779570d4acd457458a1f3d23dd96bf0e6d88398db26f"
   },
   "issue_number": 924,
-  "previous_branch_head": "8726371d34a89b94d9b3490ecec5786dab2b110e",
+  "previous_branch_head": "e59d49a91e122a8c55c5afe2377580985adb3068",
   "processing_status": "BLOCK",
   "reason": "NEW_CAUSAL_INPUT",
   "recorded": true,
