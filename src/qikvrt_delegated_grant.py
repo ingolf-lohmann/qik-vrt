@@ -11,7 +11,8 @@ existing ones and are imported, not rebuilt.
 
 The first profile is Zenodo, for publishing. What is not established by this file or its tests:
 Zenodo's endpoints and token behaviour have not been observed live from here (`status()` says so), and
-nothing here delivers the token to a publisher. A test double never attests a live grant.
+a test double never attests a live grant. `run` hands the bearer to one command of the host through
+its environment; whether a publisher runs on that host is outside this file.
 """
 from __future__ import annotations
 
@@ -23,7 +24,10 @@ import threading
 import time
 from urllib.parse import urlencode
 
-from src.qikvrt_personal_auth import AuthBlock, OIDCTransport, b64, encoded, load_private_json
+try:    # the terminal imports its modules flat, the tests as a package; one module object either way
+    from .qikvrt_personal_auth import AuthBlock, OIDCTransport, b64, encoded, load_private_json
+except ImportError:
+    from qikvrt_personal_auth import AuthBlock, OIDCTransport, b64, encoded, load_private_json
 
 ZENODO_PROFILE = "zenodo_oauth2_v1"
 # One provider, its exact origin and the two scopes its publisher needs. A profile is added here, in
@@ -33,7 +37,7 @@ PROFILES = {
         "authorization_endpoint": "https://zenodo.org/oauth/authorize",
         "token_endpoint": "https://zenodo.org/oauth/token",
         "scopes": ("deposit:actions", "deposit:write"),
-        "callback": "/delegated/zenodo/callback",
+        "callback": "/personal/grant/zenodo/callback",
         "live_observation": "ENDPOINTS_NOT_OBSERVED_LIVE",
     },
 }
@@ -70,7 +74,7 @@ class DelegatedGrant:
     """One grant in one protected slot. The slot is the store's; use a provider name of its own."""
 
     def __init__(self, store, config, *, transport=None, clock=time.time):
-        origin = config["redirect_uri"].split("/delegated/")[0] if isinstance(config, dict) and isinstance(
+        origin = config["redirect_uri"].split("/personal/")[0] if isinstance(config, dict) and isinstance(
             config.get("redirect_uri"), str) else ""
         self.config = validate_config(config, origin)
         self.profile = PROFILES[self.config["provider_profile"]]
@@ -199,6 +203,19 @@ class DelegatedGrant:
             if "expires_at" in grant and self.clock() >= grant["expires_at"] - 30:
                 raise AuthBlock("GRANT_EXPIRED_REAUTHORIZATION_REQUIRED")
             return grant["access_token"]
+
+    def run(self, argv, *, variable, environment, runner):
+        """Run one command of the host with the bearer in its environment, and in nothing else.
+
+        The command line carries no secret, so it may be logged; the child's output is the child's.
+        This is how a publisher on the host uses the grant without any cognition reading it."""
+        if (not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) and a for a in argv)
+                or not isinstance(variable, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{2,63}", variable)):
+            raise AuthBlock("GRANT_COMMAND_INVALID")
+        bearer = self.bearer()
+        if any(bearer in a for a in argv):
+            raise AuthBlock("GRANT_COMMAND_INVALID")
+        return runner(list(argv), env={**environment, variable: bearer})
 
     def forget(self):
         """Drop the token locally. Revoking it at the provider is the Owner's act and is not claimed."""
