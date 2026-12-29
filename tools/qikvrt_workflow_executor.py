@@ -214,10 +214,6 @@ def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str,
 
 def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Read the declared Authority and its policy with the mandatory job token."""
-    try:
-        from tools.qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
-    except ModuleNotFoundError:
-        from qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
     contract = load_contract(root)
     repository = authority_repository(contract, root)
     if (previous is not None and previous.get("retry_binding_sha256") == authority_retry_binding(root)
@@ -334,6 +330,10 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
     policy, blob_sha = document(ROLE_POLICY_PATH)
     validate_authority_policy(contract, policy, root)
     governance, governance_blob = document(GOVERNANCE_POLICY_PATH)
+    try:
+        from tools.qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
+    except ModuleNotFoundError:
+        from qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
     # The checkout may be a PR changing delegation. Never mix it into Main.
     owner_bytes, owner_blob = content(OWNER_RECORD)
     validate_governance_policy(contract, governance, root, owner_bytes=owner_bytes)
