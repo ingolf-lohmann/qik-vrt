@@ -2088,6 +2088,15 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             if (not isinstance(source, dict) or not re.fullmatch(r"[a-f0-9-]{36}", str(source.get("id")))
                     or type(source.get("min_version")) is not int or source["min_version"] < 1):
                 raise ExecutorBlock("WORKSPACE_WORK_ITEMS_INVALID")
+            # A bounded request must never inherit the rolling admission of the
+            # original coordination item. Reject partial pins before reading it.
+            pinned = "exact_version" in source or "task_sha256" in source
+            if pinned and (set(source) != {"id", "min_version", "exact_version", "task_sha256"}
+                           or type(source.get("exact_version")) is not int
+                           or source["exact_version"] != source["min_version"]
+                           or not isinstance(source.get("task_sha256"), str)
+                           or not re.fullmatch(r"[a-f0-9]{64}", source["task_sha256"])):
+                raise ExecutorBlock("WORKSPACE_TASK_PIN_INVALID")
             url = WORKSPACE_ORIGIN + "/api/v1/authority/tasks/" + source["id"]
             initial = _workspace_http(url, token, stage="TASK_READ")
             task = _mapping(initial.get("task"), "workspace task")
@@ -2095,6 +2104,8 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             if (task.get("id") != source["id"] or task["version"] < source["min_version"]
                     or initial.get("task_sha256") != digest):
                 raise ExecutorBlock("WORKSPACE_TASK_VERSION_OR_BYTES_CHANGED")
+            if pinned and (task["version"] != source["exact_version"] or digest != source["task_sha256"]):
+                raise ExecutorBlock("WORKSPACE_TASK_PIN_MISMATCH")
             binding = {"id": task["id"], "version": task["version"], "sha256": digest}
             if initial.get("workflowAcceptance") is None:
                 # An uncertain response is never retried. A successor GETs the
@@ -2105,6 +2116,18 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             readback = _workspace_http(url, token, stage="TASK_READBACK")
             receipt = validate_workspace_acceptance(_mapping(readback.get("workflowAcceptance"), "stored workspace acceptance"),
                 _mapping(readback.get("task"), "task readback"), binding, contract_hash)
+            if pinned:
+                # The workspace stores an intake receipt, not a peer ACK. Only
+                # publish the correlation fields, never any free-form payload.
+                value.setdefault("holder_requests", []).append({
+                    **binding, "state": "AWAITING_HOLDER_ACK",
+                    "holder_delivery_verified": False, "execution_verified": False})
+                receipt = {key: receipt[key] for key in (
+                    "schema", "task_id", "task_version", "task_sha256", "state",
+                    "independent_readback_required", "productive_effect_verified", "effect_ack_done")}
+                receipt["authority"] = {key: readback["workflowAcceptance"]["authority"][key] for key in (
+                    "repository", "workflow", "scope", "workflow_sha", "head", "tree",
+                    "contract_sha256", "run_id", "run_attempt")}
             value["receipts"].append(receipt)
         value.update(state="WORKFLOW_ACCEPTANCE_STORED_READBACK_PENDING_INDEPENDENT_CHECK",
             head=head, tree=tree, observer_run_id=int(os.environ["GITHUB_RUN_ID"]),
