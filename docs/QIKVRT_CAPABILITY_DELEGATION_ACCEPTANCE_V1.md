@@ -58,11 +58,13 @@ Umgesetzt im bestehenden Verfahren für Peers (`peer_binding_readback`), ohne zw
 | Auftrag | Work-Unit, Request-ID und Nonce stehen im veröffentlichten Auftrag und gehen in dessen Digest ein; die Antwort muss alle vier tragen | `test_order_…` |
 | Evidenz | Die Antwort nennt Head und Tree; der Executor liest nach, dass der Commit existiert, diesen Tree hat und auf `main` liegt. EAP und EMP erzeugt der Executor | `test_evidence_…` |
 | Replay | Eine Antwort gilt für genau eine Nonce und eine Work-Unit, nie für einen späteren Auftrag | `test_replay_…` |
-| Grenzen | Nur eine im Register als gehalten belegte Bindung wird beauftragt. Claude hält dort genau eine, keine zu IONOS | `test_limits_…`, `test_claude_is_a_channel_…` |
+| Grenzen | Nur eine im Register als gehalten belegte Bindung wird beauftragt. Claude hält dort zwei: den Kanal selbst und den Merge ausdrücklich freigegebener Pull Requests. Keine zu IONOS | `test_limits_…`, `test_claude_is_a_channel_…` |
 | Unabhängigkeit | Eine Antwort ist Meldung und Beleg. Die Wirkung liest eine eigene Verpflichtung mit einem anderen Handler zurück | `test_independence_…` |
 | Fortsetzung | Ein Kommentar über die App mit einer Antwort ist ein Ereignis; nach der gebundenen Antwort wird die Rücklesung von selbst ausführbar | `test_continuation_…`, `test_the_answer_event_…` |
 
-**Erster Zyklus:** `CL1` beauftragt eine Claude-Sitzung, den Pull Request #1037 über die Integrationsschlange zu mergen und den Merge zu melden. Das Workflow-Token darf Pull Requests mit Workflow-Änderungen nicht mergen (`docs/QIKVRT_AUTO_MERGE_V1.md`). `CL2` liest den Merge unabhängig zurück. `CD2` bleibt offen, bis beide erfüllt sind.
+**Erster Zyklus:** `CL1` beauftragt eine Claude-Sitzung, den Merge von #1037 zurückzulesen und mit Beleg zu melden: Merge-Commit, Head, Tree und wer gemergt hat. Ausgeführt wird dabei nichts. `CL2` liest den Merge unabhängig zurück. `CD2` bleibt offen, bis beide erfüllt sind.
+
+**Berichtigung vom 29.12.2026:** Der erste Auftrag verlangte, dass eine Claude-Sitzung #1037 mergt, weil das Workflow-Token das nicht dürfe. Das Repository hat #1037 um 03:40:06Z selbst nachgezogen, geprüft und gemergt (`github-actions[bot]`, Lauf 52442593018). Die Begründung war falsch. Eine Meldung auf den alten Auftrag hätte eine Ausführung behauptet, die Claude nicht geleistet hat; er bleibt unbeantwortet. Die Bindung für den Kanal heißt jetzt `github-readback-report-on-765`. Einen Benutzer braucht ein Merge nur bei Pfaden mit ausdrücklicher Freigabe, wie bei #1024.
 
 **Was damit nicht erreicht ist:** Eine Claude-Sitzung läuft nur, wenn jemand schreibt. Der Executor wartet auf die Antwort, er kann sie nicht hervorrufen. G7 für Claude, G5 und `R3.4` bleiben offen.
 
