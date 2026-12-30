@@ -98,6 +98,32 @@ class LinkMap(unittest.TestCase):
         self.assertFalse(any("chatgpt.site" in host for host in manifest["host_permissions"]))
         self.assertIn("eigene Freigabe fuer diesen Host", self.items["FX5"]["notes"])
 
+    def test_the_virtual_mega_st_carries_what_needs_no_sign_on_and_the_rehearsal_claims_no_more_than_it_saw(self):
+        """Owner, 30.12.2026, 04:43: the virtual Mega ST maps the server side as well as the browser and is usable."""
+        folder = ROOT / "evidence/megast-firefox-addon/2026-12-30"
+        record = json.loads((folder / "REHEARSAL.json").read_text(encoding="utf-8"))
+        import hashlib
+        self.assertEqual(record["procedure"]["sha256"], hashlib.sha256((folder / record["procedure"]["file"]).read_bytes()).hexdigest())
+        self.assertTrue(record["subject"]["image"].endswith("/" + M.IMAGE_PATH.split("/", 1)[1]) or record["subject"]["image"] == M.IMAGE)
+        addon = record["result"]["addon"]
+        self.assertEqual((addon["active"], addon["temporary"], addon["signed_state"], addon["version"]), (True, True, 0, "1.2.0"))
+        self.assertEqual(record["result"]["prepare"]["commit_disabled"], True)            # without a network it held
+        self.assertEqual((record["external_effect"], record["effect_ack_done"], record["predecessor_evidence_transfer"]), ("NONE", False, False))
+        self.assertTrue(any("Prepare, DONE and Commit" in line for line in record["not_established"]))
+        self.assertTrue(any("this was a session, not the workflow" in line for line in record["not_established"]))
+        limits = record["container_limits"]
+        self.assertLessEqual({"--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256"}, set(limits["as_the_executor"]))
+        self.assertLessEqual(set(limits["as_the_executor"]) - {"--env=HOME=/tmp"}, set(M.container_command("x" * 12, ROOT, ROOT)))
+        it = self.items["FX0"]
+        self.assertEqual((it["status"], it["capability"], it["blocked_by"]), ("open", "in_session", []))
+        for word in ("temporaer", "kein signiertes Add-on", "keine Anmeldung", "external_effects NONE"):
+            self.assertIn(word, it["notes"])
+        self.assertNotIn("FX0", self.items["FX2"]["blocked_by"] + self.items["FX4"]["blocked_by"])      # it replaces neither
+        self.assertIn("FX0", self.items["FX5"]["notes"])
+        text = read("docs/QIKVRT_FIREFOX_SSO_LINK_MAP_V1.md")
+        for line in ("Er ersetzt die Signatur nicht.", "Er ersetzt die Anmeldung nicht.", "`FX0`"):
+            self.assertIn(line, text)
+
     def test_the_overview_names_every_link_and_accepts_nothing(self):
         text = read("docs/QIKVRT_FIREFOX_SSO_LINK_MAP_V1.md")
         for name in CHAIN + tuple(BINDINGS) + ("linux-host-mtls",):

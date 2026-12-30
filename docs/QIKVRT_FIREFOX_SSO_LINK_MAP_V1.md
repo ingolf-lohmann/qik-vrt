@@ -53,6 +53,39 @@ Der Kern fragt jetzt selbst, wer die ersten beiden hält: Codex und die ursprün
 
 **Erster Anwendungsfall des Owners:** der gemeinsame Arbeitsraum, dessen Aufgaben und Journal nur ein angemeldetes ChatGPT-Mitglied liest. Das Standard-Add-on hat für diesen Host keine Freigabe. Dafür braucht es eine eigene Host-Freigabe und eine gebundene Anforderung; beides gehört zu `FX5`.
 
+## Zweiter Weg: der virtuelle Mega ST
+
+**Anlass (Ingolf Lohmann, 30.12.2026, 04:43 MEZ, OWNER_ASSERTED):** Neben dem Host gibt es den virtuellen Atari Mega ST. Er bildet über den Browser hinaus die ganze Serverseite ab und ist nutzbar.
+
+Das trifft zu, und es war in der Kette oben nicht berücksichtigt. Der virtuelle Mega ST ist das veröffentlichte Abbild `ghcr.io/ingolf-lohmann/qik-vrt/universal-terminal` (`deploy/universal-terminal/Dockerfile`). Der Executor aktiviert es in jedem Lauf, in dem er etwas ausführt; einen Host des Owners braucht er dafür nicht (`tools/qikvrt_megast_executor.py`).
+
+**Was das Abbild enthält** (gelesen am 30.12.2026 im Abbild `v2026.12.28-sentinel-continuation-1.0.0`, unter den Grenzen des Executors):
+
+- die Maschine: `qemu-m68k` mit dem Selbsttest (`ARCH=MC68000_FAMILY`) und der m68k-Werkzeugkette,
+- den Browser: Firefox 162.0.2 und Firefox ESR 153.9.0, dazu das Add-on 1.2.0 im Startprofil,
+- die Serverseite: Terminal-Brücke, nginx, bind9, sshd, PostgreSQL 15, snmpd, noVNC mit websockify, x11vnc und Xvfb, git.
+
+**Was darin gelaufen ist** (Probe einer Claude-Sitzung, kein Lauf des Executors; `evidence/megast-firefox-addon/2026-12-30/REHEARSAL.json`):
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Abbild startet mit nur lesbarem Dateisystem, ohne Rechte, mit höchstens 256 Tasks | ja; mit laufendem Firefox 132 Tasks |
+| Terminal-Brücke auf Loopback | antwortet, `external_effects` `NONE` |
+| Firefox des Abbilds | startet ohne Bildschirm |
+| Add-on in diesem Firefox | installiert und aktiv, Hintergrundkontext vorhanden; temporär geladen, unsigniert |
+| Terminal des Add-ons | sichtbar mit Prepare und Commit; Commit gesperrt |
+| Prepare ohne Netz | `HOLD`: Das Add-on beobachtet zuerst `main` auf GitHub, und die Probe hatte kein Netz. Bei der Brücke kam nichts an. |
+
+Damit ist zum ersten Mal belegt, dass das Add-on in einem echten Firefox aktiv wird. Soweit das Repository es belegt, gab es dafür bisher nur nachgebildete Browser-Schnittstellen und die Ablehnung unter der Standardrichtlinie.
+
+**Was der virtuelle Mega ST ersetzt und was nicht:**
+
+- **Er ersetzt den Host** für alles, was keine Anmeldung des Owners braucht: Add-on im Browser, Terminal, Brücke, Transputer und die übrige Serverseite. Das Abbild steht jedem Lauf des Executors zur Verfügung und wartet auf keinen Wert.
+- **Er ersetzt die Signatur nicht.** Das temporäre Laden ist der Entwicklungsweg von Mozilla. Für ein dauerhaft installiertes Add-on bleibt `FX1`.
+- **Er ersetzt die Anmeldung nicht.** Ein Lauf ist von außen nicht erreichbar und vergeht mit seinem Ende; der Owner kann sich darin nicht anmelden, und eine Sitzung wird nicht hineingetragen. Dafür bleiben `FX3` und `FX4`.
+
+**Nächstes Glied auf diesem Weg (`FX0`):** dieselbe Probe als Verpflichtung des Kerns, im Lauf des Executors mit Netz und gebundener Brücke, bis Prepare, Commit und unabhängige Rücklesung vorliegen. Dafür braucht der Kern einen eigenen, zugelassenen Handler; den gibt es noch nicht.
+
 ## Grenze dieser Aufstellung
 
-Gemessen von einer Claude-Sitzung aus. Die Liste der Secrets ist von dort nicht lesbar; gelesen ist die Angabe der Jobs. Die Belege aus dem Oktober gelten für ihre Heads und werden nicht übertragen. Diese Aufstellung nimmt nichts ab: kein signiertes Add-on, keine Anmeldung, kein Host.
+Gemessen von einer Claude-Sitzung aus. Die Liste der Secrets ist von dort nicht lesbar; gelesen ist die Angabe der Jobs. Die Belege aus dem Oktober gelten für ihre Heads und werden nicht übertragen. Die Probe im virtuellen Mega ST lief in einer Sitzung, nicht im Executor, und an einem veröffentlichten Abbild, das nicht das des letzten Executor-Laufs ist. Diese Aufstellung nimmt nichts ab: kein signiertes Add-on, keine Anmeldung, kein Host.
