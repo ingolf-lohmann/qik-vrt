@@ -1931,6 +1931,88 @@ class _WorkspaceNoRedirect(urllib.request.HTTPRedirectHandler):
         raise ExecutorBlock("WORKSPACE_REDIRECT_FORBIDDEN")
 
 
+# The existing intake job serializes all readers and writers. Its immutable
+# artifacts survive checkout changes. Only the trusted main workflow can
+# supply a checkpoint. Neither artifact data nor a trigger grants admission.
+WORKSPACE_CHECKPOINT = "qikvrt-workspace-quota-v1"
+
+
+def workspace_checkpoint(root: Path, name: str) -> dict[str, Any] | None:
+    listing = _amo_get(root, f"repos/{AMO_REPOSITORY}/actions/artifacts?name={name}&per_page=1")
+    if listing.get("total_count") == 0 and listing.get("artifacts") == []:
+        return None
+    rows = listing.get("artifacts")
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise ExecutorBlock("WORKSPACE_CHECKPOINT_AMBIGUOUS")
+    item = rows[0]
+    producer = item.get("workflow_run") or {}
+    run_id = producer.get("id")
+    if (item.get("name") != name or type(run_id) is not int or item.get("expired") is not False
+            or producer.get("head_branch") != "main"):
+        raise ExecutorBlock("WORKSPACE_CHECKPOINT_UNVERIFIED")
+    run = amo_run(root, run_id, AMO_NATIVE_WORKFLOW)
+    if (run.get("head_repository", {}).get("full_name") != AMO_REPOSITORY
+            or run["head_sha"] != producer.get("head_sha")):
+        raise ExecutorBlock("WORKSPACE_CHECKPOINT_SOURCE_MISMATCH")
+    files = amo_artifact(root, run_id, name, {"quota.json"})
+    if not files or "quota.json" not in files:
+        raise ExecutorBlock("WORKSPACE_CHECKPOINT_MISSING")
+    row = _amo_object(files["quota.json"])
+    if (row.get("schema") != WORKSPACE_CHECKPOINT or row.get("run_id") != run_id
+            or row.get("head") != run["head_sha"] or row.get("state") not in {"HOLD", "CLAIM", "CLEAR"}
+            or type(row.get("reset")) is not int or not 0 <= row["reset"] < 10**12
+            or (row["state"] == "CLEAR") != (row["reset"] == 0)):
+        raise ExecutorBlock("WORKSPACE_CHECKPOINT_INVALID")
+    return row
+
+
+def workspace_marker(directory: Path, state: str, reset: int) -> None:
+    amo_write(directory, "quota.json", canonical_json_bytes({
+        "schema": WORKSPACE_CHECKPOINT, "state": state, "reset": reset,
+        "run_id": int(os.environ["GITHUB_RUN_ID"]), "head": os.environ["GITHUB_SHA"]}))
+
+
+def workspace_plan(directory: Path, root: Path = ROOT) -> str:
+    """No workspace request or OIDC token before the reported reset.
+    Only a due HOLD can turn a workflow completion into an intake attempt.
+    """
+    import time
+    if (os.environ.get("GITHUB_RUN_ATTEMPT") != "1" or os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or os.environ.get("GITHUB_REPOSITORY") != AMO_REPOSITORY):
+        raise ExecutorBlock("WORKSPACE_FRESH_MAIN_RUN_REQUIRED")
+    last = workspace_checkpoint(root, WORKSPACE_CHECKPOINT)
+    if not last or last["state"] == "CLEAR":
+        return "IDLE" if os.environ["GITHUB_EVENT_NAME"] == "workflow_run" else "START"
+    if last["state"] != "HOLD":
+        raise ExecutorBlock("WORKSPACE_HOLD_REQUIRED")
+    reset = last["reset"]
+    if time.time() < reset + 5:
+        return "WAIT"
+    # Check the live ref before reserving this retry. Admission repeats the
+    # authority checks after reservation and again at the receiver.
+    current = read_authority_main(root)
+    if current["main_head"] != os.environ["GITHUB_SHA"]:
+        raise ExecutorBlock("WORKSPACE_MAIN_CHANGED")
+    if workspace_checkpoint(root, f"{WORKSPACE_CHECKPOINT}-claim-{reset}"):
+        return "ALREADY_CLAIMED"
+    workspace_marker(directory, "CLAIM", reset)
+    return "RESUME"
+
+
+def verify_workspace_claim(root: Path) -> None:
+    """Fail closed if the reservation upload was skipped or is not visible yet."""
+    reset = os.environ.get("WORKSPACE_RETRY_RESET")
+    if not reset and os.environ.get("GITHUB_EVENT_NAME") != "workflow_run":
+        return
+    if not reset or not re.fullmatch(r"[1-9][0-9]{0,11}", reset):
+        raise ExecutorBlock("WORKSPACE_RETRY_RESERVATION_REQUIRED")
+    claim = workspace_checkpoint(root, f"{WORKSPACE_CHECKPOINT}-claim-{reset}")
+    if (not claim or claim["state"] != "CLAIM" or claim["reset"] != int(reset)
+            or str(claim["run_id"]) != os.environ.get("GITHUB_RUN_ID")
+            or claim["head"] != os.environ.get("GITHUB_SHA")):
+        raise ExecutorBlock("WORKSPACE_RETRY_RESERVATION_UNVERIFIED")
+
+
 def _workspace_http(url: str, token: str, payload: Mapping[str, Any] | None = None, *, stage: str = "REQUEST") -> dict[str, Any]:
     """A single bounded request. Tokens and task text never enter output files."""
     data = None if payload is None else canonical_json_bytes(payload)
@@ -1953,6 +2035,7 @@ def _workspace_http(url: str, token: str, payload: Mapping[str, Any] | None = No
                 raise ExecutorBlock("WORKSPACE_RESPONSE_TOO_LARGE")
         return dict(_mapping(json.loads(raw), "workspace response"))
     except urllib.error.HTTPError as exc:
+        diagnostic = None
         code = "NON_JSON_DENIAL"
         try:
             response = json.loads(exc.read(4097))
@@ -1967,12 +2050,18 @@ def _workspace_http(url: str, token: str, payload: Mapping[str, Any] | None = No
                         remaining = upstream.get("rate_limit_remaining")
                         if status in (403, 429) and type(remaining) is int and remaining == 0:
                             code += "_RATE_LIMIT_EXHAUSTED"
+                        reset = upstream.get("rate_limit_reset")
+                        if (stage in {"TASK_READ", "TASK_ACCEPT", "TASK_READBACK"} and resource != "OIDC_KEYS"
+                                and (status == 429 or (status == 403 and type(remaining) is int and remaining == 0))
+                                and type(reset) is int and 0 < reset < 10**12):
+                            diagnostic = {"resource": resource, "http_status": status, "rate_limit_reset": reset,
+                                "retry_condition": "QUOTA_RESET_AND_FRESH_ORIGINAL_READBACK_REQUIRED"}
                     elif upstream.get("reason") == "REQUEST_FAILED" and status == 0:
                         code += "_UPSTREAM_" + resource + "_REQUEST_FAILED"
         except (OSError, ValueError):
             pass
         # No response message, token, caller identity or task text is logged.
-        raise ExecutorBlock("WORKSPACE_" + stage + "_HTTP_" + str(exc.code) + "_" + code) from None
+        raise ExecutorBlock("WORKSPACE_" + stage + "_HTTP_" + str(exc.code) + "_" + code, readback=diagnostic) from None
     except (OSError, ValueError) as exc:
         raise ExecutorBlock("WORKSPACE_READBACK_UNAVAILABLE") from exc
 
@@ -2064,6 +2153,7 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
                 or os.environ.get("GITHUB_WORKFLOW_REF") != AMO_REPOSITORY + "/" + AMO_NATIVE_WORKFLOW + "@refs/heads/main"
                 or not SHA_RE.fullmatch(head) or not SHA_RE.fullmatch(tree)):
             raise ExecutorBlock("WORKSPACE_NATIVE_MAIN_ADMISSION_REQUIRED")
+        verify_workspace_claim(root)
         current = read_authority_main(root)
         if current["main_head"] != head or current["main_tree"] != tree:
             raise ExecutorBlock("WORKSPACE_MAIN_CHANGED")
@@ -2137,6 +2227,11 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
         value["first_boundary"] = str(exc) if isinstance(exc, ExecutorBlock) else "WORKSPACE_CHECKER_UNAVAILABLE"
         if isinstance(exc, ExecutorBlock) and exc.readback is not None:
             value["authority_readback"] = exc.readback
+            reset = exc.readback.get("rate_limit_reset")
+            if (exc.readback.get("retry_condition") == "QUOTA_RESET_AND_FRESH_ORIGINAL_READBACK_REQUIRED"
+                    and type(reset) is int and 0 < reset < 10**12):
+                value["retry_not_before"] = reset + 5
+                workspace_marker(directory / "checkpoint", "HOLD", reset)
         raise ExecutorBlock(value["first_boundary"]) from None
     finally:
         amo_write(directory, "acceptance.json", canonical_json_bytes(value))
@@ -2152,6 +2247,8 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
+    plan_intake = subcommands.add_parser("workspace-intake-plan")
+    plan_intake.add_argument("--output-dir", type=Path, required=True)
     intake = subcommands.add_parser("workspace-task-intake")
     intake.add_argument("--output-dir", type=Path, required=True)
     for name in ("amo-plan", "amo-pre-dispatch", "amo-record"):
@@ -2193,8 +2290,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
     try:
+        if arguments.command == "workspace-intake-plan":
+            mode = workspace_plan(arguments.output_dir)
+            print("WORKSPACE_INTAKE_PLAN=" + mode)
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                print("mode=" + mode, file=output)
+                if mode == "RESUME":
+                    claim = _amo_object((arguments.output_dir / "quota.json").read_bytes())
+                    print("reset=" + str(claim["reset"]), file=output)
+            return 0
         if arguments.command == "workspace-task-intake":
             value = workspace_task_intake(arguments.output_dir)
+            workspace_marker(arguments.output_dir / "checkpoint", "CLEAR", 0)
             print("WORKSPACE_TASK_INTAKE=" + value["state"])
             return 0
         elif arguments.command == "github-completion-feedback":

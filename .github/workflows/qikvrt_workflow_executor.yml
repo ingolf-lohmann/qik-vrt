@@ -58,7 +58,9 @@ permissions:
 jobs:
   workspace-task-intake:
     name: Accept versioned workspace tasks
-    if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_run' && (github.event_name != 'workflow_dispatch' || inputs.task_mode == 'executor')
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
+      (github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'workflow_run')) && (github.event_name != 'workflow_dispatch' || inputs.task_mode == 'executor'))
     concurrency:
       group: qikvrt-workspace-task-intake-${{ github.repository }}
       cancel-in-progress: false
@@ -83,12 +85,35 @@ jobs:
           python3 -B tools/qikvrt_tool_cache.py verify
           python3 -B tools/qikvrt_integrity.py verify
           python3 -B -m unittest tests.test_qikvrt_workflow_executor_mesh_contract.WorkspaceTaskIntakeTests
-      - name: Read admitted task and persist run-bound coordination acceptance
+      - name: Read the last trusted quota checkpoint under the intake lock
+        id: intake
         env:
           GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/qikvrt_workflow_executor.py workspace-intake-plan --output-dir "$RUNNER_TEMP/workspace-claim"
+      - name: Persist the single retry reservation before using the workspace
+        if: steps.intake.outputs.mode == 'RESUME'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-workspace-quota-v1-claim-${{ steps.intake.outputs.reset }}
+          path: ${{ runner.temp }}/workspace-claim/quota.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Read admitted task and persist run-bound coordination acceptance
+        if: steps.intake.outputs.mode == 'START' || steps.intake.outputs.mode == 'RESUME'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKSPACE_RETRY_RESET: ${{ steps.intake.outputs.reset }}
         run: python3 -B tools/qikvrt_workflow_executor.py workspace-task-intake --output-dir "$RUNNER_TEMP/workspace-task-intake"
+      - name: Persist a new quota boundary or clear it after successful readback
+        if: always() && (steps.intake.outputs.mode == 'START' || steps.intake.outputs.mode == 'RESUME')
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-workspace-quota-v1
+          path: ${{ runner.temp }}/workspace-task-intake/checkpoint/quota.json
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Preserve task-bound acceptance or precise HOLD
-        if: always()
+        if: always() && (steps.intake.outputs.mode == 'START' || steps.intake.outputs.mode == 'RESUME')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: qikvrt-workspace-task-intake-${{ github.run_id }}-${{ github.run_attempt }}

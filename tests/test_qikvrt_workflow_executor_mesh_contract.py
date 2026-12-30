@@ -1735,6 +1735,115 @@ class WorkspaceTaskIntakeTests(unittest.TestCase):
                 self.assertEqual(str(caught.exception), "WORKSPACE_TASK_READ_HTTP_503_AUTHORITY_READBACK_UNAVAILABLE" + expected)
                 self.assertNotIn("synthetic-secret", str(caught.exception))
 
+    def test_quota_reset_is_sanitized_and_preserved_in_hold(self):
+        for stage in ("TASK_READ", "TASK_ACCEPT", "TASK_READBACK"):
+            for reset in (1900000000, True, "1900000000", -1, 10**12):
+                url = MODULE.WORKSPACE_ORIGIN + "/api/v1/authority/tasks/test"
+                raw = json.dumps({"error": {"code": "AUTHORITY_READBACK_UNAVAILABLE", "readback": {
+                    "reason": "HTTP_DENIAL", "resource": "MAIN_REF", "status": 403,
+                    "rate_limit_remaining": 0, "rate_limit_reset": reset, "private": "do-not-export"}}}).encode()
+                opener = mock.Mock()
+                opener.open.side_effect = MODULE.urllib.error.HTTPError(url, 503, "", {}, io.BytesIO(raw))
+                with mock.patch.object(MODULE.urllib.request, "build_opener", return_value=opener):
+                    with self.assertRaises(MODULE.ExecutorBlock) as caught:
+                        MODULE._workspace_http(url, "opaque", stage=stage)
+                if reset != 1900000000:
+                    self.assertIsNone(caught.exception.readback)
+                    continue
+                _, failure, _, record = self.invoke([{"value": "signed.native.jwt"}, caught.exception])
+                self.assertIn("RATE_LIMIT_EXHAUSTED", failure)
+                self.assertEqual(record["state"], "HOLD")
+                self.assertEqual(record["authority_readback"]["rate_limit_reset"], reset)
+                self.assertEqual(record["retry_not_before"], reset + 5)
+                self.assertNotIn("do-not-export", json.dumps(record))
+
+    def test_workflow_completion_can_only_resume_once_after_the_reset(self):
+        env = dict(self.environment, GITHUB_RUN_ATTEMPT="1", GITHUB_EVENT_NAME="workflow_run")
+        hold = {"state": "HOLD", "reset": 100}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env), \
+                mock.patch.object(MODULE, "workspace_checkpoint") as read, \
+                mock.patch.object(MODULE, "read_authority_main", return_value={"main_head": "a"*40}) as main, \
+                mock.patch("time.time", return_value=104) as clock:
+            path = pathlib.Path(tmp)
+            read.return_value = None
+            self.assertEqual(MODULE.workspace_plan(path), "IDLE")
+            read.return_value = hold
+            self.assertEqual(MODULE.workspace_plan(path), "WAIT")
+            main.assert_not_called()
+            self.assertFalse((path / "quota.json").exists())
+            clock.return_value = 105
+            read.side_effect = [hold, None]
+            self.assertEqual(MODULE.workspace_plan(path), "RESUME")
+            claim = json.loads((path / "quota.json").read_bytes())
+            self.assertEqual((claim["state"], claim["reset"]), ("CLAIM", 100))
+            read.side_effect = [hold, claim]
+            self.assertEqual(MODULE.workspace_plan(path), "ALREADY_CLAIMED")
+            read.side_effect = [{"state": "HOLD", "reset": 200}]
+            self.assertEqual(MODULE.workspace_plan(path), "WAIT")
+            read.side_effect = [{"state": "CLEAR"}]
+            self.assertEqual(MODULE.workspace_plan(path), "IDLE")
+
+    def test_push_respects_server_stop_and_head_drift_does_not_spend_retry(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, self.environment, GITHUB_RUN_ATTEMPT="1"), \
+                mock.patch.object(MODULE, "workspace_checkpoint") as read, mock.patch("time.time", return_value=100):
+            path = pathlib.Path(tmp)
+            read.return_value = None
+            self.assertEqual(MODULE.workspace_plan(path), "START")
+            read.return_value = {"state": "HOLD", "reset": 101}
+            self.assertEqual(MODULE.workspace_plan(path), "WAIT")
+            read.return_value = {"state": "HOLD", "reset": 90}
+            with mock.patch.object(MODULE, "read_authority_main", return_value={"main_head": "f"*40}):
+                with self.assertRaisesRegex(MODULE.ExecutorBlock, "MAIN_CHANGED"):
+                    MODULE.workspace_plan(path)
+            self.assertFalse((path / "quota.json").exists())
+
+    def test_durable_hold_requires_authenticated_workflow_and_exact_artifact(self):
+        name = MODULE.WORKSPACE_CHECKPOINT
+        run = {"id": 71, "path": MODULE.AMO_NATIVE_WORKFLOW, "repository": {"full_name": MODULE.AMO_REPOSITORY},
+               "head_repository": {"full_name": MODULE.AMO_REPOSITORY}, "head_branch": "main",
+               "run_attempt": 1, "event": "push", "head_sha": "a"*40}
+        row = dict(schema=name, state="HOLD", reset=100, run_id=71, head="a"*40)
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("quota.json", json.dumps(row))
+        raw = archive.getvalue()
+        artifact = {"name": name, "id": 46, "expired": False, "workflow_run": run,
+                    "digest": "sha256:" + hashlib.sha256(raw).hexdigest(), "size_in_bytes": len(raw)}
+        listing = {"total_count": 1, "artifacts": [artifact]}
+        with mock.patch.object(MODULE, "_amo_get", side_effect=[listing, run, listing, raw]):
+            self.assertEqual(MODULE.workspace_checkpoint(ROOT, name), row)
+        with mock.patch.object(MODULE, "_amo_get", side_effect=[listing, run, listing, raw + b"x"]):
+            with self.assertRaisesRegex(MODULE.ExecutorBlock, "DIGEST_MISMATCH"):
+                MODULE.workspace_checkpoint(ROOT, name)
+        with mock.patch.object(MODULE, "_amo_get", side_effect=[listing, dict(run, path="foreign")]):
+            with self.assertRaisesRegex(MODULE.ExecutorBlock, "RUN_IDENTITY_INVALID"):
+                MODULE.workspace_checkpoint(ROOT, name)
+
+    def test_incomplete_or_foreign_reservation_cannot_spend_a_retry(self):
+        claim = {"reset": 100, "state": "CLAIM", "run_id": 71, "head": "a"*40}
+        for row in (None, dict(claim, run_id=72), dict(claim, reset=99), dict(claim, head="b"*40)):
+            with mock.patch.object(MODULE, "workspace_checkpoint", return_value=row):
+                _, failure, calls, _ = self.invoke([], GITHUB_EVENT_NAME="workflow_run", WORKSPACE_RETRY_RESET="100")
+                self.assertEqual(failure, "WORKSPACE_RETRY_RESERVATION_UNVERIFIED")
+                self.assertFalse(calls)
+        with mock.patch.object(MODULE, "workspace_checkpoint", return_value=claim):
+            result, failure, calls, _ = self.invoke([{"value": "signed.native.jwt"}, self.response, {},
+                {**self.response, "workflowAcceptance": self.receipt}],
+                GITHUB_EVENT_NAME="workflow_run", WORKSPACE_RETRY_RESET="100")
+            self.assertIsNone(failure)
+            self.assertEqual(len(calls), 4)
+            self.assertFalse(result["effect_ack_done"])
+
+    def test_reservation_precedes_retry_without_new_clock_or_job_permissions(self):
+        source = EXECUTOR_WORKFLOW.read_text()
+        job = source.split("  workspace-task-intake:", 1)[1].split("  owner-reminders:", 1)[0]
+        self.assertIn("workflow_run", self.contract["workspace_task_intake"]["allowed_events"])
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", job)
+        self.assertNotIn("cron:", source)
+        self.assertLess(job.index("workspace-intake-plan"), job.index("quota-v1-claim-"))
+        self.assertLess(job.index("quota-v1-claim-"), job.index("workspace-task-intake --output-dir"))
+        self.assertIn("cancel-in-progress: false", job)
+
     def test_claim_diagnostics_are_boolean_and_not_authentication(self):
         claims = {"repository": MODULE.AMO_REPOSITORY, "sub": "private-value-never-exported"}
         part = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
