@@ -445,6 +445,75 @@ class RepositoryIONOSReadonlyTests(unittest.TestCase):
                 mock.patch.object(provider.urllib.request, 'build_opener', return_value=opener):
             return provider.repository_readonly(self.directory, self.subject)
 
+    def origin_fixture(self, *, count=1, server='server-fixture', host='217.160.163.62', key_host=None):
+        original = self.open
+        def response(request, timeout):
+            data = original(request, timeout)
+            if '/servers?' in request.full_url:
+                body = provider.decode(data.getvalue())
+                resource = body['items'][0]
+                resource['entities']['nics']['items'][0]['properties']['ips'] = ['217.160.163.62']
+                body['items'] = [dict(resource, id='extra-' + str(i)) if i else resource for i in range(count)]
+                data.seek(0)
+                data.truncate()
+                data.write(provider.wire(body))
+                data.seek(0)
+            return data
+        self.open = response
+        def private(name, raw):
+            path = Path(self.temporary.name) / name
+            path.write_bytes(raw)
+            path.chmod(0o600)
+            return str(path)
+        known = ((key_host or host) + ' ' + KEY + '\n').encode()
+        binding = provider.wire(dict(schema=provider.STATIC_BINDING, provider='ionos', product='vps',
+            contract_id='424242', server_id=server, host=host, port=22, user='fixture',
+            domain='raumzeitterminal.de', webroot='/srv/example', identity_file=private('identity', b'fixture'),
+            known_hosts_file=private('known', known), known_hosts_sha256=provider.sha(known),
+            authorization_reference='fixture'))
+        return dict(self.environment, QIKVRT_STATIC_BINDING_FILE=private('binding', binding),
+                    QIKVRT_STATIC_BINDING_SHA256=provider.sha(binding))
+
+    def test_origin_requires_unique_resource_before_any_host_operation(self):
+        with mock.patch.object(provider, 'static_binding') as access:
+            chain = self.observe(self.origin_fixture(count=2))['origin_chain']
+        self.assertEqual(chain['verified'], [])
+        access.assert_not_called()
+
+    def test_no_origin_does_not_promote_a_generic_inventory(self):
+        self.assertEqual(self.observe()['origin_chain']['verified'], [])
+
+    def test_unrelated_server_cannot_open_an_ssh_session(self):
+        with mock.patch.object(provider, 'static_ssh') as access:
+            chain = self.observe(self.origin_fixture(server='different'))['origin_chain']
+        self.assertEqual(chain['verified'], ['R3.4'])
+        access.assert_not_called()
+
+    def test_first_contact_or_wildcard_is_not_an_independent_host_key(self):
+        with mock.patch.object(provider, 'static_ssh') as access:
+            chain = self.observe(self.origin_fixture(key_host='*'))['origin_chain']
+        self.assertEqual(chain['verified'], ['R3.4'])
+        access.assert_not_called()
+
+    def test_host_failure_preserves_only_the_two_verified_predecessors(self):
+        with mock.patch.object(provider, 'static_ssh', side_effect=ValueError('PRIVATE_ERROR')) as access:
+            receipt = self.observe(self.origin_fixture())
+        self.assertEqual(receipt['origin_chain']['verified'], ['R3.4', 'R3.5'])
+        self.assertEqual(access.call_count, 1)
+        self.assertNotIn('PRIVATE_ERROR', str(receipt))
+
+    def test_origin_chain_uses_existing_transport_once_and_projects_only_digests(self):
+        with mock.patch.object(provider, 'static_ssh', return_value={
+                'schema': 'qikvrt-static-host-readback/v1', 'bytes': 0, 'sha256': None}) as access:
+            receipt = self.observe(self.origin_fixture())
+        self.assertEqual(receipt['origin_chain']['verified'], ['R3.4', 'R3.5', 'R3.6'])
+        self.assertEqual(receipt['origin_chain']['host_key_sha256'], KEY_SHA)
+        self.assertFalse(receipt['effect_ack_done'])
+        self.assertEqual(access.call_count, 1)
+        self.assertEqual(access.call_args.args[1], {'mode': 'readback', 'webroot': '/srv/example'})
+        for value in ('424242', 'server-fixture', KEY, '217.160.163.62', self.temporary.name):
+            self.assertNotIn(value, str(receipt))
+
     def workflow_job(self):
         workflow = (ROOT / '.github/workflows/qikvrt_workflow_executor.yml').read_text()
         self.assertIn('\n  ionos-readonly:\n', workflow, 'existing provider has no protected workflow consumer')

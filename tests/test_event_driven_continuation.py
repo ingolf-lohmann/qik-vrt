@@ -131,7 +131,18 @@ class NoClock(unittest.TestCase):
 
     def test_no_other_scheduled_workflow_starts_it(self):
         starts = [p.name for p in WORKFLOWS.glob("*.yml") if "qikvrt_backlog_executor.yml/dispatches" in p.read_text()]
-        self.assertEqual(sorted(starts), ["qikvrt_auto_merge.yml", "qikvrt_backlog_executor.yml"])
+        self.assertEqual(sorted(starts), ["qikvrt_auto_merge.yml", "qikvrt_backlog_executor.yml",
+                                          "qikvrt_workflow_executor.yml"])
+        source = (WORKFLOWS / "qikvrt_workflow_executor.yml").read_text()
+        self.assertNotRegex(source, r"(?m)^\s*(schedule|cron):")
+        self.assertEqual(source.count("qikvrt_backlog_executor.yml/dispatches"), 1)
+        inventory, wake = source.split("\n  wake-origin-readback:", 1)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.task_mode == 'ionos-inventory-classify'",
+                      inventory.split("\n  ionos-readonly:", 1)[1])
+        self.assertIn("needs: ionos-readonly", wake)
+        self.assertIn("needs.ionos-readonly.result == 'success' && needs.ionos-readonly.outputs.origin != ''", wake)
+        self.assertIn("github.run_attempt == '1'", wake)
+        self.assertNotIn("secrets.", wake)
         merge = (WORKFLOWS / "qikvrt_auto_merge.yml").read_text()
         self.assertRegex(merge, r"(?s)if: [^\n]*merged[^\n]*\n(?:(?!- name).)*qikvrt_backlog_executor.yml/dispatches")
         # No tool starts it past this reading: the merge executor's tool sends one kind of request only, to its gate.

@@ -1112,6 +1112,70 @@ class ReadOnlyIONOSAPI(API):
         return result
 
 
+def origin_readback(inventory, contract, env):
+    """Consume only the independently pinned, reread Cloud inventory on its holder.
+
+    A publicly routable address is a selector, never authority for a connection.
+    No lookup of missing credentials, DNS change, upload or first-contact trust.
+    """
+    result = {"verified": [], "boundary": "HOLD_ORIGIN_INVENTORY"}
+    try:
+        validate_snapshot(inventory)
+        if (inventory["provider"] != "ionos" or inventory["observer"] != "LIVE_FIXED_ORIGIN_API"
+                or not all(inventory[k] is True for k in ("authenticated", "complete", "control_plane_bound"))
+                or inventory["account"]["status"] != "API_READ_ADMITTED"
+                or inventory["principal_sha256"] != sha(wire({"provider": "ionos", "principal_id": contract}))
+                or not inventory["reads"] or any(r["method"] != "GET" for r in inventory["reads"])):
+            return result
+        ip = "217.160.163.62"
+        result["boundary"] = "HOLD_ORIGIN_NOT_UNIQUE"
+        matches = [r for r in inventory["resources"] if ip in r["public_ipv4"]]
+        if len(matches) != 1:
+            return result
+        resource = matches[0]
+        server = identifier(resource["id"])
+        dc = identifier(resource["datacenter_id"])
+        if sum(d["id"] == dc for d in inventory["datacenters"]) != 1:
+            return result
+        result.update(resource_sha256=sha(wire(["ionos-cloud-v6", inventory["principal_sha256"], dc, server, ip])),
+                      boundary="HOLD_ORIGIN_INDEPENDENT_HOST_PIN")
+        result["verified"].append("R3.4")
+        # Only the existing local holder can reach this branch. GitHub receives
+        # neither a login nor a host key from another machine.
+        path, digest = env.get("QIKVRT_STATIC_BINDING_FILE"), env.get("QIKVRT_STATIC_BINDING_SHA256")
+        if not path or not digest:
+            return result
+        value = static_binding(Path(path), digest)
+        if (value["host"], value["contract_id"], value["server_id"]) != (ip, contract, server):
+            return result
+        data = Path(value["known_hosts_file"]).read_bytes()
+        if sha(data) != value["known_hosts_sha256"]:
+            return result
+        # Reject wildcard, revoked, ambiguous and unrelated pins. A dedicated
+        # pre-provisioned entry is required for this exact host and port.
+        lines = [line.split() for line in data.decode().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        target = ip if value["port"] == 22 else f"[{ip}]:{value['port']}"
+        if len(lines) != 1 or len(lines[0]) < 3 or lines[0][0] != target:
+            return result
+        key = public_key(" ".join(lines[0][1:3]))
+        result.update(host_key_sha256=key["sha256"], boundary="HOLD_ORIGIN_HOST_READBACK")
+        result["verified"].append("R3.5")
+        if resource.get("state") != "running":
+            return result
+        fresh(inventory["completed_at"])
+        # Same read-only operation and strict transport as host-static-readback.
+        observed = static_read(value, static_ssh)
+        if observed["schema"] != "qikvrt-static-host-readback/v1":
+            return result
+        fresh(inventory["completed_at"])
+        result.update(readback_sha256=sha(wire([result["resource_sha256"], key["sha256"],
+                                                observed["bytes"], observed["sha256"]])), boundary=None)
+        result["verified"].append("R3.6")
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        pass  # Keep only verified predecessors, never private diagnostics.
+    return result
+
+
 def repository_readonly(directory, subject):
     """Reuse both provider operations; persist only a bounded metadata receipt.
 
@@ -1206,6 +1270,7 @@ def repository_readonly(directory, subject):
                     classification={key: classification[key] for key in ("state", "first_boundary", "inventory_sha256", "resources_returned")},
                     inventory_metadata={key + "_count": len(observed[key]) for key in ("resources", "datacenters", "regions", "sizes", "images", "reads")},
                     contract_response_sha256=observed["account"]["contract_response_sha256"])
+            receipt["origin_chain"] = origin_readback(observed, binding["principal_id"], env)
     except (ValueError, OSError, KeyError, TypeError, RecursionError) as exc:
         code = str(exc)
         preflight_errors = {"HOLD_IONOS_EXACT_SOURCE_SUBJECT_REQUIRED", "HOLD_IONOS_READONLY_BINDING_UNAVAILABLE",
