@@ -342,6 +342,134 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:mozilla-amo-signing-credential:codex",
+   "binding": "mozilla-amo-signing-credential",
+   "establishes": "needs_extension_signing",
+   "operation": "have Mozilla sign the Standard Firefox extension of this repository (browser/firefox/qikvrt-terminal) from one exact reviewed head through the existing job amo_unlisted of .github/workflows/qikvrt_ci.yml (inputs amo_sign_unlisted, amo_expected_head, amo_expected_tree), with the node's own, already authorized addons.mozilla.org API credential bound as the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, and report run id, version and SHA-256 of the signed XPI",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/mozilla-amo-signing-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "ba06174f44385556765abcfb9dbcfdd4be2a967a41ae0f1ef79b43865ed89fb2",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:mozilla-amo-signing-credential:original-linux-user-session",
+   "binding": "mozilla-amo-signing-credential",
+   "establishes": "needs_extension_signing",
+   "operation": "have Mozilla sign the Standard Firefox extension of this repository (browser/firefox/qikvrt-terminal) from one exact reviewed head through the existing job amo_unlisted of .github/workflows/qikvrt_ci.yml (inputs amo_sign_unlisted, amo_expected_head, amo_expected_tree), with the node's own, already authorized addons.mozilla.org API credential bound as the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, and report run id, version and SHA-256 of the signed XPI",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/mozilla-amo-signing-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "0fe021585a397f1c5eb453c829b3fde9409352438eb3ac99ffc9100967a7bcaf"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:oidc-registered-public-client:codex",
+   "binding": "oidc-registered-public-client",
+   "establishes": "needs_registered_oidc_client",
+   "operation": "provide the existing registered OIDC public client for the Personal sign-on path of src/qikvrt_personal_auth.py (issuer with its concrete tenant, client id, registered loopback redirect and the application-specific Owner subject) as the private configuration the terminal reads with --personal-auth-config on the admitted desktop host, and report the SHA-256 of that configuration and the result of personal-auth-readback; no token, no subject value and no secret is reported",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/oidc-registered-public-client.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "11dc5a3e9518db848a4aa145ebf2ed2b134284e82993eb0f4ab160e0ff8c165d",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:oidc-registered-public-client:original-linux-user-session",
+   "binding": "oidc-registered-public-client",
+   "establishes": "needs_registered_oidc_client",
+   "operation": "provide the existing registered OIDC public client for the Personal sign-on path of src/qikvrt_personal_auth.py (issuer with its concrete tenant, client id, registered loopback redirect and the application-specific Owner subject) as the private configuration the terminal reads with --personal-auth-config on the admitted desktop host, and report the SHA-256 of that configuration and the result of personal-auth-readback; no token, no subject value and no secret is reported",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/oidc-registered-public-client.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "fb2a826a1f759d84d420319be989c221ea1e8921d574e1f282b2cbe2adf68f2f"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:openai-site-project:codex",
    "binding": "openai-site-project",
    "establishes": "needs_site_provider_access",
