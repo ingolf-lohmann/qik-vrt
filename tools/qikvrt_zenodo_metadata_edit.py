@@ -1041,7 +1041,7 @@ def _wait_editable_deposition(
     record_id = manifest["target"]["record_id"]
     expected = dict(expected_metadata)
     expected.pop("prereserve_doi", None)
-    for attempt in range(client.poll_attempts):
+    for _ in client.probes():
         status, value = client.get(
             f"/api/deposit/depositions/{record_id}",
             accept=(200, 202, 404),
@@ -1065,8 +1065,6 @@ def _wait_editable_deposition(
                 _fail("metadata-edit draft metadata differs")
             client.gate_files(value, manifest["files"])
             return value
-        if attempt + 1 < client.poll_attempts:
-            client.sleeper(client.poll_interval)
     _fail("timed out waiting for editable metadata-only deposition")
 
 
@@ -1075,7 +1073,7 @@ def _wait_public_after(
     manifest: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     last_error: zenodo.ZenodoError | None = None
-    for attempt in range(client.poll_attempts):
+    for _ in client.probes():
         response, record = _public_read(
             client,
             manifest["target"]["record_id"],
@@ -1094,8 +1092,6 @@ def _wait_public_after(
                 return snapshot, record
             except zenodo.ZenodoError as exc:
                 last_error = exc
-        if attempt + 1 < client.poll_attempts:
-            client.sleeper(client.poll_interval)
     if last_error is not None:
         _fail("republished metadata record failed its public gate: " + str(last_error))
     _fail("timed out waiting for republished metadata record")
