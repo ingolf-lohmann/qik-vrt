@@ -285,6 +285,8 @@ def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str
 
 # A receipt is dated when the lease returns, minutes after its handler looked.
 ANSWER_MARGIN = dt.timedelta(minutes=15)
+# What a peer can say about an order before its result: it takes it on, or it does not.
+ORDER_READ_CAUSES = (backlog.ORDER_RECEIVED, backlog.ORDER_DECLINED)
 
 
 def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
@@ -305,7 +307,8 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
             "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh,
             "api": lambda path: control.call("GET", path.removeprefix("repos/-/"))})
         # A receipt of the order is news once: it is recorded, and the order goes on waiting for its result.
-        if seen["state"] == "DONE" or seen["cause"] == backlog.ORDER_RECEIVED != receipt.get("cause"):
+        # A refusal is news the same way, and so is the change from one to the other.
+        if seen["state"] == "DONE" or (seen["cause"] in ORDER_READ_CAUSES and seen["cause"] != receipt.get("cause")):
             return True
     if "order" in args or not args.get("channel"):
         return False    # an order is answered where GitHub names the writing app, nowhere else
@@ -813,7 +816,8 @@ def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
             "eap_evidence_refs_total": len(refs)}
 
 
-NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", backlog.ORDER_RECEIVED)     # received is not answered
+# Received is not answered, and refused is not answered either: each is counted under its own cause.
+NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES)
 ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
               "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
 
@@ -869,6 +873,8 @@ def orders(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], coun
         findings = current.get("findings") or {}
         result = it["id"] in counted
         read = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_RECEIVED else None
+        # A refusal shows that the order was read and is no acknowledgement: the state stays NOT_VERIFIED and says why.
+        refused = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_DECLINED else None
         # Whoever verifies is not the peer that answered; an obligation entered as done by an author verifies nothing.
         checks = sorted(r["id"] for r in items if it["id"] in (r.get("blocked_by") or []) and r["id"] in counted
                         and (r.get("runner_args") or {}).get("peer") != args["peer"])
@@ -878,6 +884,8 @@ def orders(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], coun
                  "RESULT_RECEIVED": f"receipt of run {current.get('run_id')}" if result else None,
                  "INDEPENDENTLY_VERIFIED": ", ".join(checks) or None}
         absent = {name: "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION" for name in ("DISPATCHED", "EXECUTION_STARTED", "EFFECT_VERIFIED")}
+        if refused and not result:
+            absent["HOLDER_ACK_VERIFIED"] = f"DECLINED_BY_HOLDER: order receipt {refused.get('comment_id')}, accepts=false"
         out[it["id"]] = {"peer": args["peer"], "request_id": args["order"]["request_id"], "states": {
             name: {"state": "VERIFIED" if basis.get(name) else "NOT_VERIFIED",
                    "basis": basis.get(name) or absent.get(name, "NO_EVIDENCE_YET")} for name in ORDER_STATES}}
