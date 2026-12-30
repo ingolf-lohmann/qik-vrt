@@ -149,12 +149,26 @@ jobs:
         with:
           ref: ${{ needs.claim.outputs.main_head }}
           persist-credentials: false
+      - name: Mint repository-scoped publication token
+        id: publisher
+        if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && vars.QIKVRT_RULESET_APP_ID != ''
+        # A mint failure must never strand the lease. Refuse candidate publication below.
+        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.QIKVRT_RULESET_APP_ID }}
+          private-key: ${{ secrets.QIKVRT_RULESET_APP_PRIVATE_KEY }}
+          owner: ingolf-lohmann
+          repositories: qik-vrt
+          permission-pull-requests: write
       - name: Make the one admitted effect if it is confirmed, persist receipts and return the lease
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           QIKVRT_PLAN: ${{ needs.claim.outputs.plan }}
           QIKVRT_VERIFICATION: ${{ needs.verify.outputs.verification }}
+          QIKVRT_PR_TOKEN: ${{ steps.publisher.outputs.token }}
+          QIKVRT_PR_APP_REQUIRED: ${{ vars.QIKVRT_RULESET_APP_ID != '' }}
         run: python3 -B tools/qikvrt_megast_executor.py release --directory "$RUNNER_TEMP/megast"
       - name: Start the successor while work is ready
         # Someone who cancels the run stops it: no successor then, the lease is returned.
