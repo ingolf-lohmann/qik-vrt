@@ -89,7 +89,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         reviewer = MODULE.resolve_required_code_owner(
             "ingolf-lohmann/qik-vrt", pr_author="ingolf-lohmann"
         )
-        self.assertEqual(reviewer, "Goldkelch")
+        self.assertEqual(reviewer, "RaumzeitTerminal")
         result = MODULE.evaluate_required_review(
             self.pr(user={"login": "ingolf-lohmann"}),
             self.enforced_rules(),
@@ -100,11 +100,11 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
 
     def test_delegate_authored_pr_requires_the_owner_instead(self):
         reviewer = MODULE.resolve_required_code_owner(
-            "ingolf-lohmann/qik-vrt", pr_author="Goldkelch"
+            "ingolf-lohmann/qik-vrt", pr_author="RaumzeitTerminal"
         )
         self.assertEqual(reviewer, "ingolf-lohmann")
         result = MODULE.evaluate_required_review(
-            self.pr(user={"login": "Goldkelch"}),
+            self.pr(user={"login": "RaumzeitTerminal"}),
             self.enforced_rules(), [self.approval()],
             required_code_owner=reviewer,
         )
@@ -116,7 +116,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
                 MODULE.resolve_required_code_owner(repository)
 
     def test_policy_codeowners_disagreement_never_falls_back_to_former_owner(self):
-        for codeowners in ("* @Goldkelch", "* @ingolf-lohmann\n/runtime/ @Goldkelch", "", "* @ingolf-lohmann", "* @ingolf-lohmann @someone-else"):
+        for codeowners in ("* @Goldkelch", "* @ingolf-lohmann\n/runtime/ @Goldkelch", "", "* @ingolf-lohmann", "* @ingolf-lohmann @someone-else", "* @ingolf-lohmann @Goldkelch"):
             with self.subTest(codeowners=codeowners), self.assertRaises(MODULE.ReviewGateInputError):
                 MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", codeowners=codeowners)
 
@@ -124,7 +124,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         policy = json.loads((ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text())
         del policy["mesh_authority"]["code_owner_review_delegation"]
         with self.assertRaises(MODULE.ReviewGateInputError):
-            MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", policy=policy, codeowners="* @ingolf-lohmann @Goldkelch", pr_author="ingolf-lohmann")
+            MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", policy=policy, codeowners="* @ingolf-lohmann @RaumzeitTerminal", pr_author="ingolf-lohmann")
 
     def test_delegate_requires_the_exact_active_owner_record(self):
         policy = json.loads((ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text())
@@ -394,7 +394,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
     def test_actual_publisher_accepts_delegate_for_owner_authored_pr(self):
         source = self.embedded_python("qikvrt_required_review_gate.yml", "python3 -B - <<'PY'\n")
         pr = self.pr(user={"login": "ingolf-lohmann"}, base={"sha": "a" * 40, "ref": "main"}, state="open")
-        review = self.approval(user={"login": "Goldkelch", "type": "User"})
+        review = self.approval(user={"login": "RaumzeitTerminal", "type": "User"})
         posts = []
         def read(command, **kwargs):
             path = command[-1]
@@ -409,7 +409,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
                 namespace = {}
                 exec(compile(source, "publisher-delegated-owner-review", "exec"), namespace)
             self.assertEqual(namespace["decision"]["gate_state"], "success")
-            self.assertEqual(namespace["decision"]["required_code_owner"], "Goldkelch")
+            self.assertEqual(namespace["decision"]["required_code_owner"], "RaumzeitTerminal")
             self.assertEqual(len(posts), 2)
             self.assertTrue(all("state=success" in post for post in posts))
             self.assertTrue(all(not any("/reviews" in arg for arg in post) for post in posts))
