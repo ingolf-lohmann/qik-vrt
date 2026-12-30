@@ -1,0 +1,42 @@
+{
+  "_license": {
+    "classification": "machine_readable_owner_decision_provenance",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_publication_owner_decision_normalization_v1",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "source_head": "aac7da506d02af5ebebec95a8ee89e74c817d85b",
+  "owner_messages": [
+    {
+      "verbatim": "Persistiere nun den Hochglanzartikel und den Vorleseartikel und auch die Audiodatei im QIK-VRT-Repository und bereite zugleich auch ihre Veröffentlichung auf Zenodo",
+      "sent": "2026-12-29T16:21:00+01:00",
+      "scope": "The instruction to persist and to prepare. No release of a candidate."
+    },
+    {
+      "verbatim": "Also die Autorisierung erteile ich hiermit jetzt nochmal mündlich. Und der gesprochene Text, das Stimmmodells, unterliegt natürlich genauso wie alles andere nicht Source-Code-mäßige dergleichen Lizenz, CC BY NC ND 4.0.",
+      "sent": "2026-12-29T16:56:00+01:00",
+      "scope": "Statement of intent and licence decision. It preceded the return of the exact candidate (16:59:55 CET) and is by the policy no candidate-specific authorization."
+    },
+    {
+      "verbatim": "Ja",
+      "sent": "2026-12-29T21:39:00+01:00",
+      "scope": "Answer to the question put to him after the return: to reply with Ja if exactly this returned candidate (Sternenkinder_Zenodo_Kandidat_20261229.zip, ten content files with the accompanying files) is to be published on Zenodo under his name. Other documents are not covered."
+    }
+  ],
+  "grant_recorded_at": "2026-12-29T20:39:00+00:00",
+  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=wir-sind-alle-sternenkinder-20261229-01 publication_id=qikvrt-wir-sind-alle-sternenkinder-20261229-v1 return_sha256=b404c76454e27a0839dc63a24bafca472ce477f718aa4f4983995ec78f225f13 metadata_sha256=359125d9ea5f5c630cd0d2d44eb250575deeef0ac3d2869b82d2aec157edaa51 machine_proof_sha256=e3eaa35b073615ebf34abe12ab1d90092652067845d3102280fdfe23924b5f2d",
+  "normalized_decision_is_verbatim_owner_utterance": false,
+  "basis": "Explicit approval in the Claude app of the exact candidate returned in the same conversation. The canonical line serializes that grant for the existing v2 publisher; it is not a literal Owner message or an independent GitHub APPROVED review. The session that recorded it also prepared the candidate; the decision itself is the Owner's.",
+  "new_scientific_content_approval_inferred": false,
+  "new_publication_target_inferred": false,
+  "new_generic_permission_requested": false,
+  "biometric_or_cryptographic_owner_authentication_claimed": false,
+  "platform_write_is_independent_owner_review": false
+}

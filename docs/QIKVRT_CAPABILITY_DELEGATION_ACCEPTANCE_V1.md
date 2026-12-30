@@ -33,9 +33,9 @@ Belegt mit Codex: fünf beantwortete Fragen (Epoche 39) und drei selbst ausgefü
 | G2 Claude kann ihn nutzen | ja | ja | nein |
 | G3 Anmeldung über die vorgesehene Schnittstelle | ja | ja | nein |
 | G4 Operation selbst ausgeführt | ja | ja, nur lesend | nein |
-| G5 Erneuerung ohne Eingriff | mittelbar gemessen; zweite Lesung offen (`G5.1`) | mittelbar gemessen | nein |
+| G5 Erneuerung ohne Eingriff | für den Zugang des Kontos gemessen: drei Abläufe in Folge ohne Anmeldung, einer davon aus einer per Zeitplan gestarteten Sitzung gemeldet (`G5.1`, Epoche 131) und von einer weiteren Sitzung gelesen (`G5.2`); was die Erneuerung auslöst, ist nicht gemessen | mittelbar gemessen | nein |
 | G6 Wirkung unabhängig geprüft, EAP und EMP | ja: für den Merge von #1024 (`LS1`) und für die Meldung einer Claude-Sitzung auf `CL1` (`CL2`, Epoche 122) | nein: kein Handler liest ein Ergebnis einer Claude-Sitzung | nein |
-| G7 Fortsetzung ohne ChatGPT und ohne Anstoß | der Executor setzt nach einer Antwort selbst fort (Epochen 121 und 122); Claude antwortet nur, solange eine Sitzung läuft | nein | nein |
+| G7 Fortsetzung ohne ChatGPT und ohne Anstoß | der Executor setzt nach einer Antwort selbst fort (Epochen 121 und 122); Claude antwortet nur, solange eine Sitzung läuft; am 30.12. antwortete eine per Zeitplan gestartete Sitzung auf `G5.1`, also ohne Nachricht, aber nicht durch das Ereignis geweckt | nein | nein |
 
 Zu G5, Stand 28.12.: Beobachtet war nur, dass beide Zugänge ohne Eingriff ein gültiges Token hatten. Stand 29.12., 13:49Z: GitHub nennt für den Zugang der Sitzung einen Ablauf (`github-authentication-token-expiration: 2026-12-29 16:52:26 UTC`). Dieselbe Sitzung hat am 28.12. um 15:48:42Z und am 29.12. um 13:39:47Z gemergt. Ein Zugang, der um 16:52Z abläuft, kann bei höchstens acht Stunden Laufzeit nicht der vom Vortag sein; in der Sitzung hat niemand neu zugestimmt. Den Erneuerungsvorgang selbst zeigt das nicht. Die zweite Lesung nach dem Ablauf steht als `G5.1` im Backlog. Microsoft 365: Aufrufe am 28.12. gegen 16:30Z und am 29.12. um 13:49Z erfolgreich; einen Ablauf zeigt der Connector nicht.
 
@@ -116,7 +116,7 @@ Der Fall zeigt dieselbe Lücke wie IONOS (Lücke 4): Der Kern erreicht keinen Kn
 | `GATE2` unabhängige Prüfung dieser Korrektur | Auftrag des Kerns an eine Claude-Sitzung, ausführbar allein durch die Antwort auf `GATE1` | die gebundene Antwort auf #765 startet den Executor |
 | `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | — |
 | `CN1` Modellzugang des Claude-Knotens | Der Kern fragt zuerst Codex und die ursprüngliche Linux-Sitzung, ob sie den Zugang halten (Bindung `claude-node-model-credential`). Hält ihn keiner, bleibt der Schritt des Owners an einem eigenen Rechner | danach kann der Knoten Aufträge ohne Sitzung beantworten |
-| `G5.1` zweite Lesung des Ablaufs | irgendeine Claude-Sitzung nach 16:52:26Z | — |
+| `G5.1` zweite Lesung des Ablaufs | gebundener Auftrag an eine Claude-Sitzung, gültig ab 16:52:26Z; verlangt einen Start ohne Nachricht des Principal | die gebundene Antwort auf #765 startet den Executor |
 
 Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen Trägern: Codex, Claude, Owner. Weil Codex schreibt, kann eine Claude-Sitzung die Freigabe des Owners ohne Ausnahme eintragen.
 
@@ -124,6 +124,63 @@ Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen 
 
 **`R3.4` über Microsoft 365, fortgesetzt vom Stand 28.12.:** Die Vertragsbestätigung des Anbieters vom 17.10.2026 (Hash des Texts `62a9c3b6829ee063bf918a890810b6fadfabc7aceb50952350e460bc1819360e`) nennt Vertrag und Produkt, aber keine IPv4-Adresse. Die Suche nach Nachrichten des Anbieters mit der Adresse oder dem Wort IP-Adresse fand nur diese und eine Anmeldebenachrichtigung von 2023. Über das Postfach ist damit nicht belegbar, welche Ressource 217.160.163.62 trägt. `R3.4` bleibt offen und verlangt einen authentifizierten Zugang beim Anbieter.
 
+## Empfang eines Auftrags (30.12.2026)
+
+Veröffentlicht ist nicht zugestellt. Bis zum Ergebnis war bisher nicht zu sehen, ob ein Auftrag seinen Träger erreicht hat. Ein Empfangsbeleg `qikvrt_order_receipt_v1` schließt diese Lücke. Die Form steht in `state/autonomy/CAPABILITY_QUERIES_V1.json#/order_receipt`, neben den Aufträgen, damit deren Digests gleich bleiben.
+
+- **Bindung:** wie die Antwort an Konto, App, Digest, Request-ID und Nonce; dazu `accepts`.
+- **Wirkung:** Mit `accepts: true` hält der Executor ihn als `ORDER_RECEIVED_RESULT_OPEN` fest. Der Auftrag bleibt offen und zählt weiter als unbeantwortet, bis das gebundene Ergebnis vorliegt.
+- **Ablehnung:** Mit `accepts: false` hält er `ORDER_DECLINED_BY_HOLDER` fest. Das belegt, dass der Träger den Auftrag gelesen hat, und ist keine Annahme: `HOLDER_ACK_VERIFIED` bleibt `NOT_VERIFIED` mit dem Grund `DECLINED_BY_HOLDER`. Es gilt der jeweils letzte Beleg des Trägers; eine spätere Annahme ersetzt die Ablehnung, und ein gebundenes Ergebnis zählt in jedem Fall. Bis zum 30.12.2026 ergaben Annahme und Ablehnung denselben Zustand (Befund aus der Qualifizierung des Zustellwegs für `WS1`, Kommentar 8206340852 auf #765). Einen anderen Träger sucht der Kern für einen abgelehnten Auftrag nicht selbst; die Ablehnung wird als eigene Ursache gezählt.
+- **Auslöser:** Ein Kommentar von Codex auf #765 startet den Executor. Für Claude weckt weiter nur eine Antwort mit `qikvrt_capability_reply_v1`.
+
+**Startweg von Codex, gemessen bis 30.12.2026:** `@codex` startet in Issues keine Aufgaben und in Pull Requests nur Reviews. Der Owner lässt deshalb als Übergang zu, dass die bestehende QIK-VRT-Integrationsautomation in ChatGPT Aufträge an `codex` liest und beantwortet; die reine CI-Beobachtung bleibt unverändert lesend. Eingerichtet wird das in ChatGPT. Ob es geschehen ist und ob die Automation Codex überhaupt starten kann, ist hier nicht belegt. Ein Beleg, der so entsteht, weist die Zustellung nach, nicht die intrinsische Fortsetzung (`G7`). Die Verpflichtung bleibt: Ein offener Auftrag muss auch ohne ChatGPT zur geprüften Wirkung kommen.
+
+**Zustände eines Auftrags** (Projektion, `orders`): `ORDER_PERSISTED`, `DISPATCHED`, `HOLDER_ACK_VERIFIED`, `EXECUTION_STARTED`, `RESULT_RECEIVED`, `INDEPENDENTLY_VERIFIED`, `EFFECT_VERIFIED`. Jeder steht auf eigener Evidenz und ist sonst `NOT_VERIFIED`. Für Übergabe, Ausführungsbeginn und Wirkung gibt es bisher keine Quelle: Das Repository startet keinen Peer, ein Peer meldet keinen Beginn, und ein gemeldetes Ergebnis ist keine Wirkung.
+
+**Was hat Codex am 27.12.2026 gestartet? (rekonstruiert aus GitHub, Zeiten in UTC)**
+
+| Zeit | Ereignis |
+| --- | --- |
+| 02:37:32 | #988 mit dem Auftrag `S1` gemergt |
+| 02:43:35 | eine Claude-Sitzung nennt den Auftrag in #765 (8110078900), ohne `@codex` |
+| 02:47:37 | Codex antwortet gebunden auf `S1` (8110147516) |
+| 02:51:59 | #989 mit dem Auftrag `S3.1` eröffnet |
+| 03:01:07 | Codex antwortet auf `S3.1` am Head von #989 (8110374678) |
+| 03:11:01 | #989 gemergt |
+
+- **Ein Merge oder ein Lauf auf `main` war nicht der Auslöser für `S3.1`:** Die Antwort kam zehn Minuten vor dem Merge und nennt den offenen Pull Request.
+- **Ein fester Takt ist nicht zu sehen:** Die Kommentare von Codex kommen in Gruppen mit Abständen von wenigen Minuten, dazwischen liegen Stunden.
+- **Schluss, plausibel und nicht bewiesen:** Codex lief in einer bereits gestarteten Sitzung und las das Repository mit. Wer sie gestartet hat, steht nicht auf GitHub; das kann nur das ChatGPT-Protokoll belegen. Einen Startweg, der sich wiederverwenden ließe, zeigt der Fall nicht.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten. Am 29.12. kamen drei Suchen und eine geöffnete Nachricht des Anbieters dazu. Eine der Suchen lieferte Nachrichten ohne Bezug zum Anbieter; sie wurden nicht geöffnet und sind nicht festgehalten.
+
+## `WS1`: Aufgabenannahme bei erschöpftem Kontingent (30.12.2026)
+
+Der Kern kann Aufgaben des Arbeitsraums mit seiner eigenen GitHub-Identität annehmen, ohne ein Geheimnis zu übertragen. Vom 23. bis 30.12.2026 gelang das in 3 von 15 Versuchen; die übrigen endeten mit `RATE_LIMIT_EXHAUSTED`, weil der Server des Arbeitsraums GitHub ohne Anmeldung abfragt. `WS1` beauftragt Codex mit einem Pull Request: weniger Abfragen oder ein eigener Lesezugang des Servers, dazu eine Wiederaufnahme nach der gemeldeten Rücksetzzeit durch ein vorhandenes Ereignis. Merge und Veröffentlichung der Seite gehören nicht zum Auftrag. `WS2` prüft das Ergebnis unabhängig und misst die Wiederaufnahme. Befund und Grenzen stehen im Eintrag `WS1` in `docs/QIKVRT_BACKLOG.json`.
+
+Wie bei `GATE1` gilt: Veröffentlicht ist nicht zugestellt.
+
+## `G5.1` und `G5.2`: Ergebnis (30.12.2026)
+
+Der Executor hat `G5.1` in Epoche 128 gestellt. Beantwortet hat ihn am 30.12.2026 um 01:02:27Z eine Claude-Sitzung, die die Aufgabe „QIK-VRT Beobachtung“ per Zeitplan gestartet hat (Kommentar 8205548744 auf #765). Der Executor lief drei Sekunden später durch das Ereignis `issue_comment` an (Lauf 52651043305) und schloss `G5.1` in Epoche 131 mit `PEER_REPORTED_RESULT` und EFFECT_ACK_DONE.
+
+`G5.2` ordnet das ein. Geprüft hat eine andere Claude-Sitzung als die antwortende; sie wurde durch eine Nachricht des Owners gestartet.
+
+| Aussage | Wer sie trägt |
+| --- | --- |
+| Konto 294949349, App `claude` (1236702), Zeit des Kommentars nach GitHub, Digest, Nonce, verlangte Felder und Werte, Ablauf später als 2026-12-29T16:52:26Z | der Executor, Quittung `G5.1` in Epoche 131 |
+| Ablaufwert `2026-12-30T08:46:14Z` | Angabe der antwortenden Sitzung; von der prüfenden Sitzung um 01:13:42Z mit demselben Wert gelesen (HTTP 200) |
+| Start durch Zeitplan | Angabe der antwortenden Sitzung; der Laufeintrag der Aufgabe nennt Auslösung 00:57:19Z und Ende 01:03:32Z, Lesung (01:01:48Z) und Kommentar liegen in diesem Fenster |
+| keine Nachricht des Principals in der Sitzung | Angabe der antwortenden Sitzung; die Aufgabe startet je Auslösung eine frische Sitzung, deren Verlauf von außen nicht lesbar ist |
+
+Die prüfende Sitzung hat den Ablauf dreimal gelesen: 13:49:14Z → 16:52:26Z, 16:52:46Z → 00:47:38Z, 01:13:42Z → 08:46:14Z. In ihr hat sich zwischen den Lesungen niemand angemeldet.
+
+**Belegt:** Der GitHub-Zugang des Kontos wurde zweimal erneuert, ohne dass in der beobachtenden Sitzung eine Anmeldung stattfand. Eine Sitzung ohne Nachricht des Principals konnte ihn lesend und für einen Kommentar nutzen.
+
+**Nicht belegt:** was die Erneuerung auslöst und ob sie geschieht, wenn keine Sitzung läuft. Dass genau die per Zeitplan gestartete Sitzung den Kommentar schrieb, ist zeitlich gebunden, nicht kryptografisch. Die Ausnahme im Auftrag der Aufgabe (ein Kommentar je gebundenem Auftrag) nennt Freigaben des Owners vom 29.12., 21:39 MEZ, und vom 30.12., 00:42 MEZ; das ist Angabe des Aufgabentexts.
+
+**Grenze:** Die Antwort kam über einen Zeitplan alle vier Stunden. Das zeigt Aktivierbarkeit ohne Nachricht, keine ereignisgesteuerte Fortsetzung. G7 für Claude bleibt offen und hängt an `CN1`.
+
+**Halteranfrage im Arbeitsraum:** Der Vertrag bindet seit #1065 die Aufgabe `24671a11-efdb-5c38-9ad4-b3ff22a93dd8` in Version 2. Ihr Text ist für eine Claude-Sitzung nicht lesbar. Die Annahme durch den Kern endete im Lauf 52640445140 mit `RATE_LIMIT_EXHAUSTED`; eine Quittung liegt nicht vor (`WS1`). Dieser Abschnitt erfüllt `G5.2`, wie `main` es beschreibt, und ist keine Quittung für jene Aufgabe.

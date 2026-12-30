@@ -606,6 +606,12 @@ Saving this rule proves neither runtime enforcement nor adoption by other client
 
 ## Repository continuation and status-only ChatGPT — Owner 2026-10-31
 
+Later narrow exception, Owner 2026-12-30, transitional: the existing QIK-VRT
+integration automation in ChatGPT may read bound orders addressed to `codex` and answer
+them on #765; the task that observes CI stays read-only. The limits are in
+`state/autonomy/AUTONOMOUS_SELF_HEALING_CONTRACT_V1.json#/repository_continuation/chatgpt_bound_order_exception`.
+No other work follows from it, and a start by a clock proves no intrinsic continuation.
+
 The existing hourly ChatGPT task only reads and reports status. Its previous
 contracts remain inactive historical data; it cannot execute work or write a
 checkpoint. The repository workflows have no cron triggers. Source changes and

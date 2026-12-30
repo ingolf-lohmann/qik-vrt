@@ -1,0 +1,102 @@
+{
+  "_license": {
+    "classification": "machine_readable_source_evidence_bindings",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_source_evidence_bindings_v1",
+  "sources": [
+    {
+      "id": "SRC-owner-essay-20261229",
+      "locator": "Essay „Wir sind alle Sternenkinder“ von Ingolf Lohmann, als Datei im Chat übermittelt am 29.12.2026, 14:30 MEZ",
+      "access": "Ausgangstext; im Paket redigiert enthalten"
+    },
+    {
+      "id": "SRC-owner-instructions-20261229",
+      "locator": "Anweisungen von Ingolf Lohmann im Claude-Chat am 29.12.2026 (14:34, 14:54, 15:03, 16:21, 16:56 MEZ)",
+      "access": "Redaktion, Bilder und Grafiken; Name, Monolith, virtuelle Raumzeit, Weltformel, Vorstellungskraft, Glossar, Links; VRT = Virtual Reality Terminal; Persistenz und Zenodo-Vorbereitung; Lizenz der Aufnahme"
+    },
+    {
+      "id": "SRC-planck-2020",
+      "locator": "https://doi.org/10.1051/0004-6361/201833910",
+      "access": "Im DOI-Register nachgeschlagen am 29.12.2026; Arbeit nicht geöffnet"
+    },
+    {
+      "id": "SRC-patterson-1956",
+      "locator": "https://doi.org/10.1016/0016-7037(56)90036-9",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-dalrymple-2001",
+      "locator": "https://doi.org/10.1144/GSL.SP.2001.190.01.14",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-b2fh-1957",
+      "locator": "https://doi.org/10.1103/RevModPhys.29.547",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-johnson-2019",
+      "locator": "https://doi.org/10.1126/science.aau9540",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-emsley-2011",
+      "locator": "Emsley, J.: Nature's Building Blocks, 2. Auflage, Oxford University Press 2011",
+      "access": "Aus dem Wissen der Sitzung; Buch nicht geöffnet"
+    },
+    {
+      "id": "SRC-schopf-2006",
+      "locator": "https://doi.org/10.1098/rstb.2006.1834",
+      "access": "Im DOI-Register nachgeschlagen am 29.12.2026; Arbeit nicht geöffnet"
+    },
+    {
+      "id": "SRC-hublin-2017",
+      "locator": "https://doi.org/10.1038/nature22336",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-turing-1950",
+      "locator": "https://doi.org/10.1093/mind/LIX.236.433",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-bombelli-1987",
+      "locator": "https://doi.org/10.1103/PhysRevLett.59.521",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-malament-1977",
+      "locator": "https://doi.org/10.1063/1.523436",
+      "access": "wie oben"
+    },
+    {
+      "id": "SRC-nasa-images",
+      "locator": "https://images.nasa.gov/ (AS08-14-2383, AS17-148-22727, PIA23645, PIA03606, GSFC_20171208_Archive_e000842)",
+      "access": "Bilder und Beschreibungen abgerufen am 29.12.2026"
+    },
+    {
+      "id": "SRC-repository-state",
+      "locator": "https://github.com/ingolf-lohmann/qik-vrt/tree/0e7152f1ee83fee9b72600459db65a5d2d16a86e",
+      "access": "docs/AI_BOOTSTRAP_KNOWLEDGE_CORPUS.md, docs/Die_Spirale_des_entscheidenden_Unterschieds.md, docs/proofs/native-kernel-2026-12-24/original/MetatransistorInvariant.lean gelesen am 28. und 29.12.2026"
+    },
+    {
+      "id": "SRC-zenodo-lohmann-qik",
+      "locator": "https://doi.org/10.5281/zenodo.22907017",
+      "access": "Seite der Version 22907018 am 29.12.2026 gelesen: Titel, Datum, Hinweis auf fehlende Begutachtung"
+    },
+    {
+      "id": "SRC-zenodo-lohmann-roundtrip",
+      "locator": "https://doi.org/10.5281/zenodo.21888129",
+      "access": "Titel aus dem Verzeichnis im Repository vom 15.10.2026; Seite nicht geöffnet"
+    }
+  ],
+  "not_retrieved": [
+    "Die zitierten Fachaufsätze selbst: nur die Registereinträge wurden gelesen",
+    "Eine Begutachtung der Forschungsbehauptungen des Autors: es gibt keine",
+    "Die Filme: aus dem Wissen der Sitzung beschrieben, nicht gesichtet"
+  ]
+}
