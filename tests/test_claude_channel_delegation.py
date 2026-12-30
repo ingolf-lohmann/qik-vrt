@@ -195,8 +195,23 @@ class OrderReceipt(unittest.TestCase):
         out = self.read(it, comment(self.receipt(it), number=5))
         self.assertEqual((out["state"], out["cause"]), ("ATTEMPTED", "ORDER_RECEIVED_RESULT_OPEN"))
         self.assertEqual((out["findings"]["order_receipt"]["comment_id"], out["findings"]["order_receipt"]["accepts"]), (5, True))
-        refused = self.read(it, comment(self.receipt(it)), comment(self.receipt(it, accepts=False), number=2))
-        self.assertEqual((refused["cause"], refused["findings"]["order_receipt"]["accepts"]), ("ORDER_RECEIVED_RESULT_OPEN", False))
+
+    def test_a_refusal_is_delivery_and_no_acknowledgement(self):
+        """30.12.2026, found while qualifying the path for WS1: a refusing receipt was kept as the same state as
+        an accepting one, and the projection showed the holder's acknowledgement as verified."""
+        it = order()
+        refused = self.read(it, comment(self.receipt(it, accepts=False), number=2))
+        self.assertEqual((refused["state"], refused["cause"]), ("ATTEMPTED", "ORDER_DECLINED_BY_HOLDER"))
+        self.assertEqual((refused["findings"]["order_receipt"]["comment_id"], refused["findings"]["order_receipt"]["accepts"]), (2, False))
+        self.assertIn("does not take it on", refused["findings"]["next"])
+        self.assertIs(refused["findings"]["human_required"], False)
+
+    def test_the_last_receipt_of_the_peer_counts_in_both_directions(self):
+        it = order()
+        yes, no = self.receipt(it), self.receipt(it, accepts=False)
+        self.assertEqual(self.read(it, comment(yes), comment(no, number=2))["cause"], B.ORDER_DECLINED)
+        self.assertEqual(self.read(it, comment(no), comment(yes, number=2))["cause"], B.ORDER_RECEIVED)
+        self.assertEqual(self.read(it, comment(no), comment(answer(it), number=2))["state"], "DONE")      # the result still counts
 
     def test_the_result_counts_whether_or_not_a_receipt_came_first(self):
         it = order()
@@ -226,6 +241,12 @@ class OrderReceipt(unittest.TestCase):
             self.assertEqual(M.woken(Api(got), [it], held("HOLDER_ACTIVE_NO_BOUND_REPLY"), NOW), {"W"})
             self.assertEqual(M.woken(Api(got), [it], held(B.ORDER_RECEIVED), NOW), set())
             self.assertEqual(M.woken(Api(got, result), [it], held(B.ORDER_RECEIVED), NOW), {"W"})
+            no = comment(self.receipt(it, accepts=False), number=3)
+            self.assertEqual(M.woken(Api(no), [it], held("HOLDER_ACTIVE_NO_BOUND_REPLY"), NOW), {"W"})     # a refusal is news once
+            self.assertEqual(M.woken(Api(no), [it], held(B.ORDER_DECLINED), NOW), set())
+            self.assertEqual(M.woken(Api(got, no), [it], held(B.ORDER_RECEIVED), NOW), {"W"})              # taken on, then refused
+            self.assertEqual(M.woken(Api(no, comment(self.receipt(it), number=4)), [it], held(B.ORDER_DECLINED), NOW), {"W"})
+            self.assertEqual(M.woken(Api(no, result), [it], held(B.ORDER_DECLINED), NOW), {"W"})
 
     def states(self, items, receipts):
         counted = B.valid_done(items, list(receipts.values()))
@@ -246,6 +267,12 @@ class OrderReceipt(unittest.TestCase):
         self.assertEqual(self.states([it, check], {"W": done}), {"W": first + ["HOLDER_ACK_VERIFIED", "RESULT_RECEIVED"]})
         self.assertEqual(self.states([it, check], {"W": done, "V": verified}),
                          {"W": first + ["HOLDER_ACK_VERIFIED", "RESULT_RECEIVED", "INDEPENDENTLY_VERIFIED"]})
+        no = kept(it, state="ATTEMPTED", cause=B.ORDER_DECLINED, findings={"order_receipt": {"comment_id": 6, "accepts": False}})
+        self.assertEqual(self.states([it, check], {"W": no}), {"W": first})                             # read, and not acknowledged
+        self.assertEqual(M.orders([it, check], {"W": no}, set())["W"]["states"]["HOLDER_ACK_VERIFIED"],
+                         {"state": "NOT_VERIFIED", "basis": "DECLINED_BY_HOLDER: order receipt 6, accepts=false"})
+        self.assertEqual(M.orders([it, check], {"W": waiting}, set())["W"]["states"]["HOLDER_ACK_VERIFIED"],
+                         {"state": "NOT_VERIFIED", "basis": "NO_EVIDENCE_YET"})
         same = dict(check, runner_args={"peer": "claude"})              # the answering peer verifies nothing of its own
         self.assertNotIn("INDEPENDENTLY_VERIFIED", self.states([it, same], {"W": done, "V": kept(same, state="DONE")})["W"])
 
@@ -257,6 +284,8 @@ class OrderReceipt(unittest.TestCase):
 
     def test_a_received_order_still_counts_as_unanswered_and_its_form_is_published_beside_the_orders(self):
         self.assertIn(B.ORDER_RECEIVED, M.NO_REPLY_CAUSES)
+        self.assertIn(B.ORDER_DECLINED, M.NO_REPLY_CAUSES)
+        self.assertNotEqual(B.ORDER_DECLINED, B.ORDER_RECEIVED)
         published = json.loads((M.ROOT / "state/autonomy/CAPABILITY_QUERIES_V1.json").read_text(encoding="utf-8"))
         self.assertEqual(published["order_receipt"], B.order_receipt_form())
         self.assertEqual(set(self.receipt(order())), set(published["order_receipt"]["fields"]))

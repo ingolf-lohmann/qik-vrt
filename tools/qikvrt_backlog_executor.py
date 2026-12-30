@@ -674,6 +674,7 @@ REPLY_SCHEMA = "qikvrt_capability_reply_v1"
 REPLY_DIR = "capability-replies"
 ORDER_RECEIPT_SCHEMA = "qikvrt_order_receipt_v1"
 ORDER_RECEIVED = "ORDER_RECEIVED_RESULT_OPEN"
+ORDER_DECLINED = "ORDER_DECLINED_BY_HOLDER"
 ORDER_FIELDS = ("work_unit", "request_id", "nonce")
 EVIDENCE_HEAD_TREE = "head_tree"
 _NONCE = re.compile(r"[0-9a-f]{32,64}\Z")
@@ -894,9 +895,15 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
                 return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
                  "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
-    if received:
+    if received and received["accepts"]:
         diagnosis.update(order_receipt=received, next="the order reached its peer; its result is still open")
         return {"state": "ATTEMPTED", "cause": ORDER_RECEIVED, "findings": diagnosis}
+    if received:
+        # A refusal is delivery too, and it is not an acknowledgement: until 30 December 2026 both were kept
+        # as the same state, and a refused order waited for a result this peer had said it would not give.
+        diagnosis.update(order_receipt=received, next="the peer read the order and does not take it on: no result follows from "
+                         "this receipt; the order stays open until a later accepting receipt, a bound result or another holder")
+        return {"state": "ATTEMPTED", "cause": ORDER_DECLINED, "findings": diagnosis}
     if own:
         diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
         return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}
@@ -919,7 +926,8 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
 
 def _is_order_receipt(block: Any, a: Mapping[str, Any]) -> bool:
     """The peer has read exactly this order and says whether it takes it on. It proves delivery and nothing
-    else: never a result, and it fulfils no obligation. The last one written by the peer counts."""
+    else: never a result, and it fulfils no obligation. The last one written by the peer counts, so a later
+    acceptance replaces a refusal and a later refusal replaces an acceptance."""
     return (isinstance(block, dict) and "order" in a and block.get("schema") == ORDER_RECEIPT_SCHEMA
             and all(block.get(k) == a[k] for k in ("binding", "peer", "query_sha256"))
             and all(block.get(k) == a["order"][k] for k in ORDER_FIELDS) and isinstance(block.get("accepts"), bool))
