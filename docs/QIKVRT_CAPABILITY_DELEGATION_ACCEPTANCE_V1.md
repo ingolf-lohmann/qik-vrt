@@ -200,7 +200,7 @@ Wie bei `GATE1` gilt: Veröffentlicht ist nicht zugestellt.
 
 Die schon ausgestellten Aufträge `GATE1`, `GATE2`, `GATE1.1`, `WS1` und `WS1.1` behalten ihre Frage und ihren Digest. `GATE2.1` aus #1076 war noch nicht ausgestellt und ist durch den stehenden Prüfauftrag ersetzt; die feste Antwort (`expected_result`) entfällt, weil sie die Rekursion nach einer Runde beendet hätte.
 
-**Gemessen vor dem Merge** (Claude-Sitzung, 12:30 MEZ, mit den 317 Kommentaren von #765 und den Pull Requests, wie GitHub sie liefert): Schleife Review-Tor: Runde 2, `CORRECTION_OWED_AFTER_BLOCKING_REVIEW`, am Zug ist der Urheber (Head `af30b331`, Befund aus `GATE2`). Schleife Aufgabenannahme: `PULL_REQUEST_HEAD_NOT_REPORTED`; gemeldet ist `1979e984`, der Pull Request steht an `2252a4f3`.
+**Gemessen vor dem Merge** (Claude-Sitzung, zwischen 12:20 und 12:27 MEZ, mit den 317 Kommentaren von #765 und den Pull Requests, wie GitHub sie liefert): Schleife Review-Tor: Runde 2, `CORRECTION_OWED_AFTER_BLOCKING_REVIEW`, am Zug ist der Urheber (Head `af30b331`, Befund aus `GATE2`). Schleife Aufgabenannahme: `PULL_REQUEST_HEAD_NOT_REPORTED`; gemeldet ist `1979e984`, der Pull Request steht an `2252a4f3`.
 
 **Was das nicht leistet:**
 
