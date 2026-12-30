@@ -637,6 +637,51 @@
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
+   "id": "WS1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "open one pull request in this repository that makes the workspace task intake (workspace-task-intake in .github/workflows/qikvrt_workflow_executor.yml) survive an exhausted GitHub allowance of the workspace server, in two parts. (1) Receiver, source of the site of evidence/cognition-workspace/20261101-quota-repair: carry the changed source and its tests as evidence, with fewer GitHub requests per admission or with a read access of the server's own; name every check whose freshness changes. (2) Executor, tools/qikvrt_workflow_executor.py: keep the reset instant the server already reports in the HOLD, and let an existing event or clock of this repository start the intake again after it, at most once per reset; no new clock. The bound task 24671a11-efdb-5c38-9ad4-b3ff22a93dd8 stays at version 2; no credential of another node is copied; nothing is to be merged, deployed or published by this order; report the pull request, its head and its tree",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "WS1",
+    "request_id": "WS1-20261230-01",
+    "nonce": "a1142709c0a608344c4b0158eab8d882"
+   },
+   "query_sha256": "39e9d9da4813396d35dc2a9b93e482b2b7939f7632bd241a7b21b798344a90ab"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
    "id": "R3.C",
    "binding": "onedrive-recovery-archive",
    "peer": "codex",

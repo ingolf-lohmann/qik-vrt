@@ -127,3 +127,9 @@ Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen 
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten. Am 29.12. kamen drei Suchen und eine geöffnete Nachricht des Anbieters dazu. Eine der Suchen lieferte Nachrichten ohne Bezug zum Anbieter; sie wurden nicht geöffnet und sind nicht festgehalten.
+
+## `WS1`: Aufgabenannahme bei erschöpftem Kontingent (30.12.2026)
+
+Der Kern kann Aufgaben des Arbeitsraums mit seiner eigenen GitHub-Identität annehmen, ohne ein Geheimnis zu übertragen. Vom 23. bis 30.12.2026 gelang das in 3 von 15 Versuchen; die übrigen endeten mit `RATE_LIMIT_EXHAUSTED`, weil der Server des Arbeitsraums GitHub ohne Anmeldung abfragt. `WS1` beauftragt Codex mit einem Pull Request: weniger Abfragen oder ein eigener Lesezugang des Servers, dazu eine Wiederaufnahme nach der gemeldeten Rücksetzzeit durch ein vorhandenes Ereignis. Merge und Veröffentlichung der Seite gehören nicht zum Auftrag. `WS2` prüft das Ergebnis unabhängig und misst die Wiederaufnahme. Befund und Grenzen stehen im Eintrag `WS1` in `docs/QIKVRT_BACKLOG.json`.
+
+Wie bei `GATE1` gilt: Veröffentlicht ist nicht zugestellt.

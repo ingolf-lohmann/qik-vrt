@@ -196,7 +196,7 @@ class Repository(unittest.TestCase):
         self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
 
     def test_every_order_is_published_as_awaited_and_refused_by_nothing(self):
-        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2", "G5.1"])
+        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2", "G5.1", "WS1"])
         published = {r["id"]: r for r in B.operation_requests(self.items)}
         for it in self.orders:
             a = it["runner_args"]
