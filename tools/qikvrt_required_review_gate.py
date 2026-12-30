@@ -384,16 +384,23 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
 
     repository = ((pr.get("base") or {}).get("repo") or {}).get("full_name")
     principal = None
+    delegated = False
+    native = native_code_owner_rule_is_enforced(rules)
     if repository is not None:
-        resolve_required_code_owner(repository)
         root = pathlib.Path(__file__).resolve().parents[1]
         policy = json.loads((root / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text(encoding="utf-8"))
         configured = validate_review_acceptance_policy(policy, root)
-        if configured is not None:
+        # A Principal-authored PR requires the distinct reviewer from the
+        # byte-bound delegation. The publisher consumes this review even when
+        # main enforces only the status check. Never return the Principal
+        # fallback blockers here: they activate the standing merge rule.
+        owner_login = resolve_required_code_owner(repository, policy=policy, pr_author=author_login)
+        delegated = author_login.casefold() == policy["mesh_authority"]["human"]["github_login"].casefold()
+        if configured is not None and not delegated:
             principal = _evaluate_principal_review(pr, reviews, configured, native_enforcement=native_code_owner_rule_is_enforced(rules))
             if principal["first_blocker"] not in {"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE"}:
                 return principal
-    if not native_code_owner_rule_is_enforced(rules):
+    if not native and not delegated:
         if principal is not None:
             return principal
         return _block(
@@ -435,6 +442,17 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
         raise ReviewGateInputError(f"unsupported decisive review state: {latest_state}")
     if author_login.casefold() == owner_login.casefold():
         return _block(gate_state=FAILURE, blocker="CODE_OWNER_REVIEW_SELF_APPROVAL", detail="the pull-request author cannot satisfy the independent Code Owner review gate", pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
+    if delegated:
+        actor = latest["user"]
+        if (actor.get("type") != "User" or type(actor.get("id")) is not int or actor["id"] <= 0
+                or actor["id"] == author.get("id")
+                or (configured and actor["id"] == configured["principal_github_id"])
+                or (owner_login.casefold() == "raumzeitterminal" and actor["id"] != 371222110)
+                or type(latest.get("id")) is not int or latest["id"] <= 0
+                or not latest.get("submitted_at") or latest.get("state") != "APPROVED"):
+            return _block(gate_state=FAILURE, blocker="DELEGATED_REVIEW_UNVERIFIED",
+                          detail="a submitted native review from a distinct user is required",
+                          pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
     if latest["user"].get("type") == "Bot" or owner_login.casefold().endswith("[bot]"):
         return _block(gate_state=FAILURE, blocker="CODE_OWNER_REVIEW_AUTOMATED_APPROVAL", detail="an automated reviewer cannot satisfy independent Code Owner approval", pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
 
@@ -449,7 +467,7 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
         "review_id": latest.get("id"),
         "review_basis": "INDEPENDENT_NATIVE_APPROVAL",
         "independent_native_approval": True,
-        "native_code_owner_rule_enforced": True,
+        "native_code_owner_rule_enforced": native,
         "platform_review_state": latest_state,
         "external_effect": "NONE",
         "review_mutation": "FORBIDDEN",

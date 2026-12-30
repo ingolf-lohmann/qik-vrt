@@ -43,14 +43,9 @@ class ContinuationRESTTests(unittest.TestCase):
                    "node_id": "PR_fixture_631", "user": {"login": "ingolf-lohmann"},
                    "head": {"sha": self.head, "ref": "repair/fixture", "repo": {"full_name": client.RULESET_REPOSITORY}},
                    "base": {"sha": self.main, "ref": "main", "repo": {"full_name": client.RULESET_REPOSITORY}}}
-        config = json.loads((REPOSITORY_ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_bytes())["mesh_authority"]["principal_review"]
-        payload = {"schema": "qikvrt_owner_principal_review_v1", "repository": client.RULESET_REPOSITORY,
-            "pull_request": 631, "head_sha": self.head, "base_sha": self.main,
-            "owner_record_sha256": config["source_sha256"], "instruction_sha256": config["instruction_sha256"],
-            "decision": "APPROVE"}
-        self.reviews = [{"id": 500, "user": {"login": "ingolf-lohmann", "id": 294949349, "type": "User"},
-            "state": "COMMENTED", "commit_id": self.head, "submitted_at": "2026-10-29T00:00:00Z",
-            "body": "<!-- qikvrt-owner-principal-review-v1 -->\n```json\n" + json.dumps(payload) + "\n```"}]
+        self.reviews = [{"id": 500, "user": {"login": "RaumzeitTerminal", "id": 371222110, "type": "User"},
+                         "state": "APPROVED", "commit_id": self.head, "submitted_at": "2026-10-29T00:00:00Z",
+                         "body": ""}]
         names = ["test", "offline_browser (chromium)", "offline_browser (webkit)",
                  "Linux S1 native terminal production and smoke"]
         self.jobs = [{"id": 100 + i, "name": name, "status": "completed", "conclusion": "success",
