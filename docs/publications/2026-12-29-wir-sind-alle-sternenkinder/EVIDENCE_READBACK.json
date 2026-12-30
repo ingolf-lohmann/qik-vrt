@@ -1,0 +1,48 @@
+{
+  "_license": {
+    "classification": "machine_readable_evidence_readback",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_evidence_readback_v1",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "observed_on": "2026-12-29",
+  "observed_by": "Claude-Sitzung (Anthropic) auf Anweisung des Autors; ein Beobachter, keine unabhängige Wiederholung",
+  "doi_registry": {
+    "id": "EV-doi-registry",
+    "what": "Zehn externe DOI im Register nachgeschlagen (Crossref, eine über doi.org); Titel, Zeitschrift, Band, Seiten und Jahr stimmen mit den Angaben im Essay überein",
+    "limit": "Belegt die bibliografischen Angaben, nicht die Zahlen, die der Essay den Arbeiten zuschreibt"
+  },
+  "images": {
+    "id": "EV-nasa-images",
+    "what": "Fünf Bilder über images.nasa.gov bezogen; Kennungen und Aufnahmedaten aus den dortigen Beschreibungen (24.12.1968, 7.12.1972, Pale Blue Dot Revisited 2020)",
+    "limit": "Beschnitten und verkleinert; Bildinhalt nur von der Sitzung betrachtet"
+  },
+  "self_contained": {
+    "id": "EV-no-external-requests",
+    "what": "index.html im Headless-Chromium geladen: 0 Anfragen an fremde Server; Schriften eingebettet",
+    "limit": "Einmal gemessen in der Sitzungsumgebung"
+  },
+  "calculation": {
+    "id": "EV-calendar-arithmetic",
+    "what": "Kalenderjahr: 13,8 Mrd. Jahre auf 365 Tage; 1 s entspricht rund 438 Jahren; 300.000 Jahre entsprechen 11,4 Minuten, 5.000 Jahre 11,4 Sekunden, 76 Jahre 0,17 Sekunden. Körper: Wasserstoff 10 Prozent der Masse, rund 62 Prozent der Atome",
+    "limit": "Von der Sitzung gerechnet, nicht unabhängig nachgerechnet"
+  },
+  "audio": {
+    "id": "EV-audio-spotcheck",
+    "what": "Aufnahme 2021 Sekunden; drei Ausschnitte (Anfang, Minute 19, Ende) mit faster-whisper in Text zurückgewandelt, verständlich und dem Vorlesetext entsprechend",
+    "limit": "Nicht vollständig abgehört; englische Namen klingen eingedeutscht"
+  },
+  "zenodo_read": {
+    "id": "EV-zenodo-qik-title",
+    "what": "zenodo.org/records/22907018 gelesen: Titel „Quantität–Information–Kausalität (QIK): …“, Autor Lohmann, 23.09.2026; die Seite beansprucht keine Begutachtung und keine unabhängige Bestätigung",
+    "limit": "Eine Seite, einmal gelesen"
+  },
+  "repository": {
+    "id": "EV-repository-merge",
+    "what": "Paket als PR #1059 am 29.12.2026 15:53:51 UTC nach main gemergt (0e7152f1); Tree gleich dem geprüften Head; verify_package.py ohne Abweichung",
+    "limit": "Belegt die Ablage, nicht den Inhalt"
+  }
+}
