@@ -433,6 +433,58 @@ class Writer(unittest.TestCase):
         M.apply_source_candidate(self.control, self.plan, self.state, self.item, self.receipt, self.now, build=self.build)
         return [c for c in self.api.calls if c[0] != "GET"]
 
+    def test_app_only_opens_the_pr_and_does_not_duplicate_its_checks(self):
+        self.control.pr_token = "test-installation"
+        original, scoped = self.api.call, []
+
+        def observe(method, path, body=None, **options):
+            if options:
+                scoped.append((method, path, options))
+            return original(method, path, body)
+
+        self.api.call = observe
+        writes = self.apply()
+        self.assertEqual(scoped, [("POST", "pulls", {"publication_token": "test-installation"})])
+        self.assertFalse(any(path.endswith("/dispatches") for _, path in writes))
+        self.assertEqual(self.receipt["applied"]["trigger"], "APP_OPENED")
+        self.assertTrue(self.receipt["applied"]["confirmed"])
+        self.assertNotIn("test-installation", json.dumps(self.receipt))
+
+    def test_failed_mint_cannot_fall_back_to_the_workflow_writer(self):
+        with patch.dict(M.os.environ, QIKVRT_PR_APP_REQUIRED="true"):
+            self.assertEqual(self.apply(), [])
+        self.assertEqual(self.receipt["cause"], "PUBLICATION_APP_UNAVAILABLE")
+
+    def test_no_retry_under_another_identity_after_app_refusal(self):
+        self.control.pr_token = "test-installation"
+        original, attempts = self.api.call, []
+
+        def refuse(method, path, body=None, **options):
+            if (method, path) == ("POST", "pulls"):
+                attempts.append(options)
+                raise RuntimeError("REST POST pulls: 403")
+            return original(method, path, body)
+
+        self.api.call = refuse
+        self.apply()
+        self.assertEqual(attempts, [{"publication_token": "test-installation"}])
+        self.assertFalse(self.receipt["applied"]["confirmed"])
+
+    def test_publication_credential_is_scoped_to_one_gh_child(self):
+        from tools.qikvrt_autonomous_self_heal import GitHubREST, SelfHealBlock
+        api = GitHubREST(REPO)
+        with patch.dict(M.os.environ, GH_TOKEN="control"), patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = "{}"
+            api.call("POST", "pulls", {}, publication_token="app-publication")
+            self.assertEqual(run.call_args.kwargs["env"]["GH_TOKEN"], "app-publication")
+            self.assertNotIn("app-publication", str(run.call_args.args))
+            self.assertEqual(M.os.environ["GH_TOKEN"], "control")
+            for method, path in (("GET", "pulls"), ("POST", "git/refs"), ("PUT", "pulls/1/merge")):
+                with self.assertRaises(SelfHealBlock):
+                    api.call(method, path, {}, publication_token="app-publication")
+            self.assertEqual(run.call_count, 1)
+
     def test_the_candidate_becomes_one_branch_one_commit_and_one_pull_request(self):
         writes = self.apply()
         branch = self.receipt["findings"]["prepared"]["branch"]
@@ -621,7 +673,12 @@ class Catalogue(unittest.TestCase):
         text = (M.ROOT / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
         release = text[text.index("\n  release:"):text.index("\n  manage:")]
         self.assertIn("pull-requests: write", release)
-        self.assertEqual(text.count("pull-requests: write"), 1)
+        self.assertEqual([line.strip() for line in text.splitlines() if line.strip().startswith("pull-requests: write")],
+                         [next(line.strip() for line in release.splitlines() if line.strip().startswith("pull-requests: write"))])
+        self.assertEqual(text.count("permission-pull-requests: write"), 1)
+        self.assertIn("permission-pull-requests: write", release)
+        self.assertNotIn("permission-contents: write", release)
+        self.assertIn("QIKVRT_PR_TOKEN: ${{ steps.publisher.outputs.token }}", release)
         self.assertNotIn("workflows: write", text)
 
 
