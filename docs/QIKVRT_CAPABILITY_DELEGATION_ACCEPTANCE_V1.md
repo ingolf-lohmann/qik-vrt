@@ -162,6 +162,53 @@ Der Kern kann Aufgaben des Arbeitsraums mit seiner eigenen GitHub-Identität ann
 
 Wie bei `GATE1` gilt: Veröffentlicht ist nicht zugestellt.
 
+## Prüfung mit Befund: die Berichtigungsrunde als Auftrag (30.12.2026)
+
+**Anlass:** `GATE2` wurde am 30.12. um 10:25:53Z von einer Claude-Sitzung gebunden beantwortet (Epoche 136, Lauf 52730549090), mit der Entscheidung `CHANGES_REQUIRED` für #1073 am Head `af30b3313fc2c38da336778e1567be46c8300854`. Der Kern führte die Prüfung damit als erledigt. `GATE3`, die Freigabe des Owners, hing nur an `GATE2` und wäre frei geworden, ohne dass ein freigabefähiger Stand vorliegt. Für Codex stand der Befund nur als Kommentar am Pull Request, nicht als Auftrag.
+
+| Verpflichtung | Träger | Erfüllt durch |
+| --- | --- | --- |
+| `GATE1.1` #1073 nach dem Befund berichtigen | Auftrag des Kerns an Codex, ausführbar durch die Antwort auf `GATE2` | siehe Berichtigungsschleife unten |
+| `GATE2.1` den berichtigten Stand prüfen | Auftrag des Kerns an eine Claude-Sitzung | siehe Berichtigungsschleife unten |
+| `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | hängt an der geschlossenen Schleife |
+| `WS1.1` #1074 nach dem Befund berichtigen | Auftrag des Kerns an Codex | siehe Berichtigungsschleife unten |
+| `WS2` Messung am echten Lauf | Sitzung | hängt an der geschlossenen Schleife |
+
+**Befund zu #1073 (`GATE2`):** Der bestellte Fall ist erfüllt: Das native `APPROVED` des Delegierten am exakten Head genügt; Bot, fremde Konto-ID, `COMMENTED`, alter Head und das Autorenkonto zählen nicht. Der Head meldet aber für jeden Pull Request des Kontos `ingolf-lohmann` ohne Review `CODE_OWNER_REVIEW_MISSING`. Der Tor-Workflow fragt die stehende Merge-Regel des Owners nur auf `OWNER_PRINCIPAL_REVIEW_MISSING` oder `OWNER_PRINCIPAL_REVIEW_STALE`. Jeder Pull Request einer Claude-Sitzung wartete dann auf ein natives `APPROVED` von Codex. Außerdem zählt die festgehaltene Freigabe des Owners unter seinem Konto an diesem Head nicht mehr. Das ändert, was der Owner-Record als Anweisung vom 18.10.2026 festhält; bis der Owner anders entscheidet, verlangt `GATE1.1` den Stand von `main`.
+
+**Befund zu #1074 (`WS2`, erster Teil, Head `2252a4f3415e4363901935b2a0a5c27d8350768b`):** Der gemeinsame Sturmschutz ist wiederverwendet, die CI ist grün. Scheitert der eine Wiederholungsversuch nach einer Kontingentsperre aus einem anderen Grund als einer neuen Sperre mit Reset-Zeit, bleibt die Reservierung verbraucht, und jeder spätere Lauf endet mit `ALREADY_CLAIMED`, ohne Versuch. Nachgespielt mit den Funktionen des Heads; nichts löst den Zustand auf.
+
+**Stand von #1076 (11:00:55Z):** Eine einzelne Runde, von Hand als Aufträge gebunden. Das Folgende ersetzt sie.
+
+## Berichtigungsschleife im Kern (30.12.2026, nach 12:14 MEZ)
+
+**Anlass (Owner, 30.12.2026, 12:14 MEZ, OWNER_ASSERTED):** „Die erfolgreiche Ausführung einer Prüfung darf nicht mit der erfolgreichen Erfüllung der geprüften Verpflichtung gleichgesetzt werden.“ Verlangt ist eine rekursive Berichtigung ohne fest vorgegebene Rundenzahl und ohne Umgehung der Prüferunabhängigkeit. Jeder blockierende Befund erzeugt eine persistente Nachfolgeverpflichtung; sie schließt erst nach nachgewiesener Erfüllung, auch wenn die ausführende Kognition unterbrochen wird.
+
+**Was der Kern jetzt tut** (`_review_loop` in `tools/qikvrt_backlog_executor.py`, im bestehenden Handler `peer_binding_readback`):
+
+- Eine Schleife ist eine Menge von Aufträgen, die `main` schon hält: solche, die ein Urheber beantwortet (Pull Request, Head, Tree), und solche, die ein Prüfer beantwortet (genau dieser Head, Entscheidung, Prüfkommentar). Jedes Mitglied nennt die anderen mit ihrem Digest (`runner_args.loop`).
+- Der Stand wird bei jedem Lauf neu aus allen gebundenen Antworten auf #765 gefaltet, in der Reihenfolge, in der GitHub sie datiert hat. Er liegt in keinem Prozess und in keiner Sitzung.
+- Ein blockierender Befund macht die Berichtigung wieder fällig (`CORRECTION_OWED_AFTER_BLOCKING_REVIEW`), ein neuer Head die Prüfung (`REVIEW_OWED_AT_REPORTED_HEAD`). Eine Rundenzahl gibt es nicht.
+- Erledigt ist jedes Mitglied erst, wenn der zuletzt gemeldete Head eine Prüfung mit `NO_BLOCKING_FINDINGS` hat **und** der Pull Request noch an diesem Head und Tree steht; beides liest der Kern selbst von GitHub. Steht der Pull Request an einem Head, den keine gebundene Antwort nennt, ist das ein eigener Zustand (`PULL_REQUEST_HEAD_NOT_REPORTED`).
+- Urheber und Prüfer sind verschiedene Peers unter verschiedenen Konten. Sonst entscheidet die Schleife nichts (`REVIEW_LOOP_NOT_INDEPENDENT`).
+- Nicht zählen: derselbe Head noch einmal, ein Head, den eine Prüfung blockiert hat, eine Berichtigung, die eine andere als die offene Prüfung nennt, eine Prüfung eines anderen als des gemeldeten Heads, eine Antwort unter fremdem Konto.
+
+| Schleife | Urheber-Aufträge (Codex) | Prüf-Aufträge (Claude) | Erst danach |
+| --- | --- | --- | --- |
+| Review-Tor, #1073 | `GATE1`, `GATE1.1`, stehend `GATE1.2` | `GATE2`, stehend `GATE2.1` | `GATE3` |
+| Aufgabenannahme, #1074 | `WS1`, `WS1.1`, stehend `WS1.2` | stehend `WS2.1` | `WS2` |
+
+Die schon ausgestellten Aufträge `GATE1`, `GATE2`, `GATE1.1`, `WS1` und `WS1.1` behalten ihre Frage und ihren Digest. `GATE2.1` aus #1076 war noch nicht ausgestellt und ist durch den stehenden Prüfauftrag ersetzt; die feste Antwort (`expected_result`) entfällt, weil sie die Rekursion nach einer Runde beendet hätte.
+
+**Gemessen vor dem Merge** (Claude-Sitzung, zwischen 12:20 und 12:27 MEZ, mit den 317 Kommentaren von #765 und den Pull Requests, wie GitHub sie liefert): Schleife Review-Tor: Runde 2, `CORRECTION_OWED_AFTER_BLOCKING_REVIEW`, am Zug ist der Urheber (Head `af30b331`, Befund aus `GATE2`). Schleife Aufgabenannahme: `PULL_REQUEST_HEAD_NOT_REPORTED`; gemeldet ist `1979e984`, der Pull Request steht an `2252a4f3`.
+
+**Was das nicht leistet:**
+
+- Der Kern hält die Verpflichtung und nennt, wer am Zug ist. Er startet keine Kognition. Codex läuft, wenn sein Client läuft; eine Claude-Prüfung braucht eine Sitzung, solange der Claude-Knoten keinen Modellzugang hat (`CN1`). Die vom Owner genannte Liveness-Eigenschaft, dass eine offene Verpflichtung auch ohne Anstoß durch ChatGPT irgendwann nachgewiesen erfüllt wird, ist damit **nicht bewiesen**.
+- Nur gebundene Antworten zählen. Ein Befund, der nur als Kommentar an einem Pull Request steht, erzeugt nichts. Die erste Prüfung von #1074 war ein solcher Kommentar; ihr Inhalt steht deshalb im Auftrag `WS1.1`.
+- Eine Schleife gilt für die Aufträge, die sie nennt. Für andere Arbeit entsteht sie nicht von selbst; sie muss auf `main` erklärt werden.
+- Der Kern prüft, wer geschrieben hat und auf welchen Head sich eine Antwort bezieht. Ob eine Prüfung gut ist, prüft er nicht.
+
 ## `G5.1` und `G5.2`: Ergebnis (30.12.2026)
 
 Der Executor hat `G5.1` in Epoche 128 gestellt. Beantwortet hat ihn am 30.12.2026 um 01:02:27Z eine Claude-Sitzung, die die Aufgabe „QIK-VRT Beobachtung“ per Zeitplan gestartet hat (Kommentar 8205548744 auf #765). Der Executor lief drei Sekunden später durch das Ereignis `issue_comment` an (Lauf 52651043305) und schloss `G5.1` in Epoche 131 mit `PEER_REPORTED_RESULT` und EFFECT_ACK_DONE.

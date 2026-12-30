@@ -330,6 +330,104 @@ class Lifecycle(unittest.TestCase):
             self.claim()
 
 
+class Succession(unittest.TestCase):
+    """Owner 30.12.2026: a later epoch is admitted only if it keeps what its predecessors verified, and an
+    interruption removes no open obligation. Until then the ledger found a loss afterwards; the write took it."""
+    setUp, claim, verification = Lifecycle.setUp, Lifecycle.claim, Lifecycle.verification
+
+    @staticmethod
+    def state(epoch, phase="OPEN", **receipts):
+        body = {"schema": M.SCHEMA, "epoch": epoch, "phase": phase, "failures": 0,
+                "receipts": {name: {"state": state, "item_digest": digest} for name, (state, digest) in receipts.items()}}
+        if phase == "CLAIMED":
+            body.update(holder={}, unit={}, lease_expires_at=M.iso(T0))
+        return M.valid_state(body)
+
+    def test_every_way_the_executor_moves_its_state_is_admitted(self):
+        kept = {"A": ("DONE", "d1"), "B": ("ATTEMPTED", "d1")}
+        rest, held = self.state(4, **kept), self.state(5, "CLAIMED", **kept)
+        for before, after in (
+                (None, self.state(1, "CLAIMED")),                                                 # the first claim
+                (rest, held),                                                                     # a claim
+                (self.state(4, "IDLE", **kept), held),
+                (self.state(4, "CLAIMED", **kept), held),                                         # a dead owner succeeded
+                (self.state(4, "CLAIMED", **kept), self.state(5, **kept)),                        # its lease returned
+                (held, self.state(5, A=("DONE", "d1"), B=("DONE", "d1"), C=("ATTEMPTED", "d1"))),  # a release
+                (held, self.state(5, "IDLE", **kept)),
+                (rest, self.state(5, "CLAIMED", A=("ATTEMPTED", "d2"), B=("ATTEMPTED", "d1")))):   # A was edited
+            self.assertEqual(M.succession(before, after), [], (before, after))
+
+    def test_a_successor_that_takes_something_back_is_named(self):
+        kept = {"A": ("DONE", "d1"), "B": ("ATTEMPTED", "d1")}
+        rest, held = self.state(4, **kept), self.state(5, "CLAIMED", **kept)
+        for after, faults in (
+                (self.state(3, **kept), ["EPOCH_WENT_BACK"]),
+                (self.state(6, "CLAIMED", **kept), ["EPOCH_NOT_SUCCESSIVE"]),
+                (self.state(6, **kept), ["EPOCH_NOT_SUCCESSIVE"]),
+                (self.state(4, "CLAIMED", **kept), ["EPOCH_NOT_SUCCESSIVE"]),                      # a claim without a new epoch
+                (self.state(5, "CLAIMED", A=("ATTEMPTED", "d1"), B=("ATTEMPTED", "d1")), ["FULFILMENT_WITHDRAWN A"]),
+                (self.state(5, "CLAIMED", B=("ATTEMPTED", "d1")), ["FULFILMENT_WITHDRAWN A"]),
+                (self.state(5, "CLAIMED", A=("DONE", "d1")), ["RECEIPT_REMOVED B"]),
+                (self.state(3, "CLAIMED"), ["EPOCH_WENT_BACK", "FULFILMENT_WITHDRAWN A", "RECEIPT_REMOVED B"])):
+            self.assertEqual(M.succession(rest, after), faults, after)
+        self.assertEqual(M.succession(held, self.state(5, A=("ATTEMPTED", "d1"), B=("DONE", "d1"))), ["FULFILMENT_WITHDRAWN A"])
+        self.assertEqual(M.succession(None, self.state(2, "CLAIMED")), ["EPOCH_NOT_SUCCESSIVE"])
+
+    def test_the_state_is_not_stored_when_the_successor_takes_something_back(self):
+        for run, items in ((1, [item()]), (2, [item(), item("E2")])):
+            plan = self.claim(run=run, items=items)
+            M.release(self.control, plan, self.verification(plan), items, T0)
+        head, good = M.read(self.control)
+        self.assertEqual((good["epoch"], {k: v["state"] for k, v in good["receipts"].items()}), (2, {"E1": "DONE", "E2": "DONE"}))
+        stored = dict(self.control.commits)
+        for change in (lambda s: s["receipts"]["E1"].update(state="ATTEMPTED"), lambda s: s["receipts"].clear(),
+                       lambda s: s.update(epoch=s["epoch"] - 1), lambda s: s.update(epoch=s["epoch"] + 2)):
+            bad = copy.deepcopy(good)
+            change(bad)
+            with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: "):
+                M.write(self.control, head, bad, good)
+            self.assertEqual((self.control.ref, self.control.commits), (head, stored))            # nothing stored, nothing moved
+        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_NOT_READ"):
+            M.write(self.control, head, good, None)                                              # unjudged is refused as well
+        self.assertEqual((self.control.ref, self.control.commits), (head, stored))
+        self.assertTrue(self.claim(run=3, items=[item(), item("E2"), item("E3")])["work"])        # and the executor goes on
+
+    def test_the_real_paths_keep_every_fulfilled_obligation_across_claims_crashes_and_edits(self):
+        items = [item(), item("E2")]
+        plan = self.claim(items=items)
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        first = M.read(self.control)[1]["receipts"]
+        self.assertEqual({k: v["state"] for k, v in first.items()}, {"E1": "DONE", "E2": "DONE"})
+        edited = [item(), item("E2", title="edited")]
+        dead = self.claim(run=2, items=edited)                                                    # E2 is a new obligation
+        self.assertEqual(list(dead["items"]), ["E2"])
+        self.control.runs[2] = "completed"                                                        # its owner dies
+        heir = self.claim(run=3, items=edited)
+        self.assertEqual((heir["reason"], heir["epoch"]), ("RESUMED", 3))
+        M.release(self.control, heir, self.verification(heir, state="ATTEMPTED"), edited, T0)
+        last = M.read(self.control)[1]["receipts"]
+        self.assertEqual(last["E1"], first["E1"])                                                 # untouched through all of it
+        self.assertEqual((last["E2"]["state"], last["E2"]["item_digest"] != first["E2"]["item_digest"]), ("ATTEMPTED", True))
+
+    def test_a_returned_lease_raises_the_epoch_and_keeps_every_receipt(self):
+        items = [item(), item("E2")]
+        plan = self.claim(items=items)
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        kept = M.read(self.control)[1]["receipts"]
+        run, heir = 2, self.claim(run=2, items=[*items, item("E3")])
+        while heir["work"]:                                # its owner dies each time; E3 has left the backlog meanwhile
+            self.control.runs[run], run = "completed", run + 1
+            heir = self.claim(run=run, items=items)
+        self.assertEqual((heir["reason"], heir["epoch"]), ("ABANDONED_LEASE_RETURNED", run))
+        state = M.read(self.control)[1]
+        self.assertEqual((state["phase"], state["epoch"], state["receipts"]), ("IDLE", run, kept))
+
+    def test_the_ledger_finds_afterwards_what_the_write_refuses_before(self):
+        ledger = (M.ROOT / "tools/qikvrt_megast_effect_management.py").read_text()
+        for fault in ("EPOCH_NOT_SUCCESSIVE", "EPOCH_WENT_BACK", "FULFILMENT_WITHDRAWN"):
+            self.assertIn(f'"{fault}"', ledger)
+
+
 class Activation(unittest.TestCase):
     def fake(self, broken):
         self.calls = []
@@ -1338,7 +1436,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "G5.1", "WS1", "R3.C", "S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "GATE1.1", "GATE1.2", "GATE2.1", "G5.1", "WS1", "WS1.1", "WS1.2", "WS2.1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
