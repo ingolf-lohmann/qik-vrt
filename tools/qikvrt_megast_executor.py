@@ -325,6 +325,8 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
     On the comment channel the original handler judges: exact author, app and query digest.
     On the branch channel a commit newer than the receipt is enough to look again."""
     args = item.get("runner_args") or {}
+    if "loop" in args:
+        return _loop_moved(control, item, receipt)
     since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
     if args.get("delivery") and backlog.delivered(args["delivery"], lambda path: control.call("GET", path)):
         return True
@@ -348,6 +350,16 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
             if since < written <= now_utc():
                 return True
     return False
+
+
+def _loop_moved(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """A correction loop is folded from all bound answers, never from the fresh ones alone. News is another
+    turn, another round or another head: two answers between two runs can leave the turn where it was."""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT}), PROBE_LIMIT)
+    mark = lambda outcome: (outcome.get("cause"), *(((outcome.get("findings") or {}).get("loop") or {}).get(k) for k in ("round", "head")))
+    return now["state"] == "DONE" or mark(now) != mark(receipt)
 
 
 class _Once:
@@ -846,7 +858,7 @@ def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # Received is not answered, and refused is not answered either: each is counted under its own cause.
-NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES)
+NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES, *backlog.LOOP_CAUSES)
 ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
               "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
 

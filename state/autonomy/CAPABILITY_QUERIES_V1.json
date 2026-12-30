@@ -763,10 +763,56 @@
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE1.2",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "standing order of the correction loop for the pull request that the bound answers to the work units GATE1, GATE1.1 and GATE1.2 report (pull request 1073 today): whenever the latest bound review of the head you reported last (work units GATE2 and GATE2.1, on issue 765) has the decision CHANGES_REQUIRED, or the pull request stands at a head or tree that no bound answer of yours names, correct the blocking findings of that review in the pull request and answer this order again with the pull request, its head, its tree and, as corrects, the review_url of the review you corrected (the word none while no blocking review is open); every such answer is one more bound reply to this same order and there is no limit of rounds; a head that a review has blocked cannot be reported again; an answer to work unit GATE1.1 for the round it names counts the same; the review is not yours and the loop closes only with a review without blocking findings at the head you reported last: no approval, nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "corrects"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE1.2",
+    "request_id": "GATE1.2-20261230-01",
+    "nonce": "e683b5c6ea2ab8c183067609c15b012b"
+   },
+   "query_sha256": "03c71033500c25d391df2c9873addf45ce36b095c16e03f9bb99e6565a22057c"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
    "id": "GATE2.1",
    "binding": "independent-review-report-on-765",
    "peer": "claude",
-   "operation": "read the pull request that the bound answer to work unit GATE1.1 names (control state, receipt GATE1.1), at exactly the head and tree named there; review it independently: the diff, its tests, the three points of the order GATE1.1 (the standing merge rule stays reachable for a pull request of the principal account; the Owner's recorded approval counts as on main unless the Owner decided otherwise; the cases of the order GATE1 hold) and anything else the head changes; document the findings on the pull request and report the pull request, head, tree, the technical decision (NO_BLOCKING_FINDINGS or CHANGES_REQUIRED) and the URL of the review comment; no approval under the Owner's identity, nothing is to be merged or changed",
+   "operation": "standing order of the correction loop for the pull request that the bound answers to the work units GATE1, GATE1.1 and GATE1.2 report: whenever the head reported last by the author has no review yet, read the pull request at exactly that head and tree and review it independently: the diff, its tests, the points of the orders GATE1 and GATE1.1, whether the blocking findings of the previous review are corrected, and anything else the head changes; document the findings on the pull request and answer this order again with the pull request, head, tree, the technical decision (NO_BLOCKING_FINDINGS or CHANGES_REQUIRED) and the URL of the review comment; every such answer is one more bound reply to this same order and there is no limit of rounds; a review of another head than the one reported last decides nothing; no approval under the Owner's identity, nothing is to be merged or changed",
    "result_fields": [
     "pull_request",
     "head",
@@ -803,13 +849,10 @@
    ],
    "order": {
     "work_unit": "GATE2.1",
-    "request_id": "GATE2.1-20261230-01",
-    "nonce": "4345eb5ce209abc5df7e2b4d034847ea"
+    "request_id": "GATE2.1-20261230-02",
+    "nonce": "a4fc16ccb43186bc28bc51ba9387844c"
    },
-   "expected_result": {
-    "decision": "NO_BLOCKING_FINDINGS"
-   },
-   "query_sha256": "99dc9a233b6b0ff20c8006609f73b826430e30012a6fa9fce438d3c6737f91a3"
+   "query_sha256": "3b606518ae9d5c881a145417a1bcd867ee8ab05a8a990c7a39f2251790171aa5"
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
@@ -963,6 +1006,99 @@
     "nonce": "e3b4d32182854518ab7bc07587919fd3"
    },
    "query_sha256": "217066ea5cbab2b42b4f3676a9c2a25c2708561096f5bec0875afce6e156005b"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "WS1.2",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "standing order of the correction loop for the pull request that the bound answers to the work units WS1, WS1.1 and WS1.2 report (pull request 1074 today): whenever the latest bound review of the head you reported last (work unit WS2.1, on issue 765) has the decision CHANGES_REQUIRED, or the pull request stands at a head or tree that no bound answer of yours names, correct the blocking findings of that review in the pull request and answer this order again with the pull request, its head, its tree and, as corrects, the review_url of the review you corrected (the word none while no blocking review is open); every such answer is one more bound reply to this same order and there is no limit of rounds; a head that a review has blocked cannot be reported again; an answer to work unit WS1.1 for the round it names counts the same; the review is not yours and the loop closes only with a review without blocking findings at the head you reported last: no approval, nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "corrects"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "WS1.2",
+    "request_id": "WS1.2-20261230-01",
+    "nonce": "715c222ac378dde41f473d380e3ee813"
+   },
+   "query_sha256": "3d28aec90c72863a52813e2552de24848b2ee78e4decbbca9f43c2aa41ca06b4"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "WS2.1",
+   "binding": "independent-review-report-on-765",
+   "peer": "claude",
+   "operation": "standing order of the correction loop for the pull request that the bound answers to the work units WS1, WS1.1 and WS1.2 report: whenever the head reported last by the author has no review yet, read the pull request at exactly that head and tree and review it independently: the diff, its tests, the points of the orders WS1 and WS1.1 (what changes in the freshness of main and of the running workflow, and whether every weakening is named), whether the blocking findings of the previous review are corrected, and anything else the head changes; document the findings on the pull request and answer this order again with the pull request, head, tree, the technical decision (NO_BLOCKING_FINDINGS or CHANGES_REQUIRED) and the URL of the review comment; every such answer is one more bound reply to this same order and there is no limit of rounds; a review of another head than the one reported last decides nothing; no approval under the Owner's identity, nothing is to be merged or changed",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "decision",
+    "review_url"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "WS2.1",
+    "request_id": "WS2.1-20261230-01",
+    "nonce": "6c86938465d075ccc83d3fb911fd359d"
+   },
+   "query_sha256": "722e531246007e645a15939b7c38daf4bf0b3e021148af0f247f1844b7b1cd67"
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
