@@ -1,0 +1,238 @@
+% SPDX-License-Identifier: CC-BY-NC-ND-4.0
+% Copyright 2026 Ingolf Lohmann.
+\documentclass[11pt,a4paper]{scrartcl}
+\usepackage{fontspec}
+\usepackage[english,ngerman]{babel}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,tabularx,array,microtype,enumitem,xcolor,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{pdftitle={Von der Planck-Skala zur kausalen Informationsverarbeitung},pdfauthor={Ingolf Lohmann},pdflang={de}}
+\urlstyle{same}
+\emergencystretch=3em
+\newcommand{\lP}{\ell_{\mathrm P}}\newcommand{\tP}{t_{\mathrm P}}\newcommand{\EP}{E_{\mathrm P}}\newcommand{\kB}{k_{\mathrm B}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:#1}}
+\newcommand{\cls}[1]{{\small\textsf{[#1]}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\theoremstyle{plain}\newtheorem{satz}{Satz}
+\theoremstyle{definition}\newtheorem{defi}{Definition}\newtheorem*{hyp}{Hypothese H}
+\title{Von der Planck-Skala zur kausalen Informationsverarbeitung}
+\subtitle{Unterschied, Kausaldiamant und Löschgrenze:\\ die Fusion von Mathematik, Physik und Informatik mit der Metaphysik}
+\author{Ingolf Lohmann}
+\date{21.~Dezember 2026\\[2pt]\normalsize Version 1.0.0-candidate.1 · nicht begutachteter Forschungskandidat}
+\begin{document}
+\maketitle
+\begin{abstract}\noindent
+Diese Arbeit führt eine metaphysische Aussage über drei Disziplinen hinweg bis zu einer Zahl. Ausgangspunkt ist der ontologische Vorrang des Unterschieds: Ohne Unterschied gibt es keine Information. Dieser Satz wird mathematisch formuliert und maschinell bewiesen. Physikalisch erhält der kleinste Träger eines Unterschieds die Gestalt eines Kausaldiamanten vom Radius einer Planck-Länge; er ersetzt die punktförmige Spitze des Lichtkegels. Aus dieser Hypothese und bekannten Schranken folgen eine Kapazität von höchstens 4,53~Bit, ein Durchsatz von höchstens \(4{,}20\cdot10^{43}\)~Bit/s und eine Leistung von höchstens \(c^5/(4G)\). Informatisch ergibt sich eine Löschgrenze: Ein Kausaldiamant jeder Größe kann höchstens die Hälfte seiner Kapazität irreversibel löschen. Die algebraischen Kernsätze sind in Lean~4 geprüft. Das ausgezeichnete IceCube-Experiment (Nobelpreis 2026) begrenzt das Modell empirisch. Eine diskrete Raumzeit wird nicht bewiesen; die Hypothese ist als solche ausgewiesen und widerlegbar.
+\end{abstract}
+\begin{otherlanguage}{english}
+\begin{abstract}\noindent
+This paper carries one metaphysical statement through three disciplines to a number. The ontological priority of difference (no information without difference) is stated mathematically and machine-checked. Physically, the smallest carrier of a difference is modelled as a causal diamond of one Planck length radius, replacing the pointlike apex of the light cone. This hypothesis and known bounds give a capacity of at most 4.53~bits, a throughput of at most \(4.20\times10^{43}\)~bit/s and a power of at most \(c^5/(4G)\). For computing, an erasure limit follows: a causal diamond of any size can irreversibly erase at most half of its capacity. The algebraic core is verified in Lean~4. IceCube data constrain the model. No discreteness of spacetime is claimed as proven.
+\end{abstract}
+\end{otherlanguage}
+
+\section{Gegenstand und These}
+Die Metaphysik fragt, was sein muss, damit überhaupt etwas bestimmt sein kann. Die Mathematik fragt, was daraus folgt. Die Physik fragt, welche Größe es hat. Die Informatik fragt, was sich damit tun lässt. Diese Arbeit stellt die vier Fragen an denselben Gegenstand, den Unterschied, und beantwortet sie in einer durchgehenden Kette.
+
+Die These des Autors lautet:
+\begin{quote}\itshape
+Im Unterschied vollziehen Mathematik, Physik und Informatik die Fusion mit der Metaphysik, in einer nie dagewesenen Art und Weise: Ein ontologischer Satz wird bewiesen, erhält ein physikalisches Maß und endet in einer Grenze des Rechnens.
+\end{quote}
+Abschnitt~\ref{sec:fusion} legt dar, worin diese Fusion besteht und was sie trägt.
+
+\section{Erkenntnisvertrag}
+Eine Fusion darf ihre Bestandteile nicht verwischen. Jede tragende Aussage gehört deshalb genau einer Klasse an, wie es die Charta einer maschinenprüfbaren Wissenschaft \cite{charta} verlangt:
+\begin{description}[leftmargin=3.1cm,style=nextline,itemsep=1pt]
+\item[Bewiesen] Vom Lean-Kernel geprüft, gültig innerhalb der angegebenen Voraussetzungen.
+\item[Quellengebunden] Bekanntes Ergebnis oder Messung mit Fundstelle.
+\item[Hypothese] Zusätzliche physikalische Annahme, widerlegbar.
+\item[Deutung] Ontologische oder historische Lesart des Autors.
+\end{description}
+
+\section{Metaphysik wird Mathematik: der Unterschied}
+Der ontologische Vorrang des Unterschieds wurde in \cite{vorrang} als Minimaltheorem formuliert und in \cite{ontologie} in eine Ordnung der Erklärungsabhängigkeit eingebettet. \glqq Vor\grqq{} der Raumzeit bedeutet dort kein früher, sondern ein grundlegender. Für den hier benötigten Schritt genügen zwei Definitionen.
+
+\begin{defi}
+Ein Träger \(X\) enthält einen \emph{Unterschied}, wenn es \(a,b\in X\) mit \(a\neq b\) gibt. Eine Beobachtung \(f:X\to Y\) ist \emph{informativ}, wenn es \(a,b\in X\) mit \(f(a)\neq f(b)\) gibt.
+\end{defi}
+\begin{satz}[Keine Information ohne Unterschied]\label{s:unterschied}
+Gibt es auf \(X\) eine informative Beobachtung, so enthält \(X\) einen Unterschied. Umgekehrt ist jeder Unterschied durch eine Beobachtung lesbar.
+\end{satz}
+\begin{proof} Aus \(a=b\) folgte \(f(a)=f(b)\), im Widerspruch zu \(f(a)\neq f(b)\). Für die Umkehrung genügt die identische Abbildung. \end{proof}
+\begin{satz}[Löschung beseitigt Information]\label{s:loeschung}
+Eine konstante Abbildung ist nicht informativ.
+\end{satz}
+Die Sätze sind elementar. Ihr Gewicht liegt in ihrer Stellung: Sie benutzen weder Raum noch Zeit noch Energie und gelten daher für jeden Träger, auch für einen, aus dem Raumzeit erst hervorgehen soll. Was sie nicht liefern, ist ein Maß. Dafür braucht es Physik.
+
+\section{Mathematik wird Physik: das Planck-Skala-Element}
+Der klassische Lichtkegel hat eine Spitze ohne Ausdehnung. In der Arbeit zur Quantum Causal Emergence \cite{qce} ist er bereits als Grenzstruktur behandelt, die aus unscharfen Kausalrelationen hervorgeht, und an die Stelle des Punktes tritt ein Planck-Übergangselement. Hier erhält dieses Element eine messbare Geometrie.
+
+\begin{defi}
+Der \emph{Kausaldiamant} zweier zeitartig getrennter Ereignisse ist der Durchschnitt der Zukunft des früheren mit der Vergangenheit des späteren. In flacher Raumzeit hat er den Radius \(r\), die Eigendauer \(\tau=2r/c\) und die Randfläche \(A=4\pi r^2\).
+\end{defi}
+\begin{hyp}
+Der kleinste physikalische Träger eines Unterschieds ist ein Kausaldiamant mit \(r=\lP=\sqrt{\hbar G/c^3}\).
+\end{hyp}
+Der Diamant ist allein durch zwei Ereignisse und ihre Lichtkegel bestimmt. Er setzt kein starres Raumzeitgitter voraus und zeichnet als einzelnes Element kein äußeres Koordinatensystem aus.
+
+\subsection{Kapazität}
+Als größte Energie in einer Kugel vom Radius \(r\) wird die Kollapsgrenze angesetzt, bei der \(r\) dem Schwarzschild-Radius gleicht:
+\begin{equation}\label{e:kollaps} E_{\max}=\frac{r\,c^4}{2G}\quad\xrightarrow{\,r=\lP\,}\quad\tfrac12\EP=9{,}78\cdot10^{8}\,\mathrm J .\end{equation}
+Die holografische Schranke \cite{bekenstein73,bousso} liefert
+\begin{equation}\label{e:kap} I_{\max}=\frac{A}{4\lP^2\ln2}=\frac{\pi}{\ln2}\,\frac{r^2}{\lP^2}\quad\xrightarrow{\,r=\lP\,}\quad 4{,}53\ \text{Bit}.\end{equation}
+\begin{satz}[Übereinstimmung der Schranken]\label{s:bek}
+Bei \(E=E_{\max}\) ist die Bekenstein-Schranke \(2\pi Er/(\hbar c)\) gleich \(A/(4\lP^2)\).
+\end{satz}
+
+\subsection{Unschärfe}
+Heisenbergs Relation \cite{heisenberg} allein kennt keine kleinste Länge. Erst ein gravitativer Zusatzterm, wie er in vielen Ansätzen vorkommt \cite{hossenfelder}, erzeugt ein Minimum:
+\begin{equation} \Delta x\ \ge\ \frac{\hbar}{2\Delta p}+\beta\,\frac{\lP^2\Delta p}{2\hbar}\quad\Longrightarrow\quad \Delta x_{\min}=\sqrt{\beta}\,\lP .\end{equation}
+Hypothese~H entspricht \(\beta=1\). Die Unschärfe des Universums betrüge dann örtlich \(1{,}62\cdot10^{-35}\)~m und zeitlich \(5{,}39\cdot10^{-44}\)~s. Der Wert von \(\beta\) ist nicht gemessen.
+
+\section{Physik wird Informatik: Durchsatz und Löschung}
+\subsection{Durchsatz}
+Wird die Kapazität höchstens einmal je Eigendauer übertragen, so gilt
+\begin{equation}\label{e:rate} \dot I_{\max}=\frac{I_{\max}}{2r/c}=\frac{\pi}{2\ln2}\,\frac{r}{\lP}\,\frac1{\tP}\quad\xrightarrow{\,r=\lP\,}\quad 4{,}20\cdot10^{43}\ \text{Bit/s}.\end{equation}
+Das ist eine Übertragungsgrenze und keine Rechenleistung. Nach Margolus und Levitin \cite{ml} erlaubt \(E_{\max}\) höchstens \(2E_{\max}/(\pi\hbar)=5{,}90\cdot10^{42}\) Wechsel in orthogonale Zustände je Sekunde. Während einer Eigendauer sind das \(2/\pi\approx0{,}64\), also weniger als ein vollständiger Wechsel. Das kleinste Element kann einen Unterschied tragen, ihn aber nicht aus eigener Kraft vollständig umkehren.
+
+\subsection{Anschluss an das Planck-Tick-Gesetz}
+In \cite{tick} wurde die widerlegbare Hypothese \(\omega=\arcsin(\Delta E/\EP)/\tP\) festgelegt. Je Takt \(\tP\) rückt die Phase höchstens um \(\pi/2\) vor. Ein Zwei-Niveau-System in gleichgewichteter Überlagerung erreicht einen orthogonalen Zustand bei der Phase \(\pi\).
+\begin{satz}[Zwei Takte]\label{s:takt}
+Rückt jeder Takt die Phase höchstens um \(h>0\) vor, so erfordert die Phase \(2h\) mindestens zwei Takte.
+\end{satz}
+Mit \(h=\pi/2\) folgt als Grenzwert die Rate \(1/(2\tP)=9{,}27\cdot10^{42}\,\mathrm s^{-1}\). Die übliche Quantenmechanik ergibt für \(\Delta E=\EP\) den Wert \(1/(\pi\tP)=5{,}90\cdot10^{42}\,\mathrm s^{-1}\). Beide unterscheiden sich um den Faktor \(\pi/2\). Bei \(\Delta E=1\)~TeV beträgt die relative Abweichung nur \(1{,}1\cdot10^{-33}\).
+
+\subsection{Die Löschgrenze}
+Landauers Prinzip \cite{landauer} verlangt je gelöschtem Bit die Wärme \(\kB T\ln2\). Als Temperatur dient die des Diamanten selbst. Martinetti und Rovelli \cite{mr} ordnen einem unbeschleunigten Beobachter mit Lebensdauer \(\tau\) den Wert \(T_D=2\hbar/(\pi\kB\tau)\) zu; mit \(\tau=2r/c\) ist \(T_D=\hbar c/(\pi\kB r)\).
+\begin{satz}[Löschgrenze des Kausaldiamanten]\label{s:halb}
+Unter \eqref{e:kollaps}, \eqref{e:kap}, der Temperatur \(T_D\) und dem Landauer-Prinzip gilt für jeden Radius
+\begin{equation} \frac{I_{\text{lösch}}}{I_{\max}}\ \le\ \frac{E_{\max}/(\kB T_D\ln2)}{I_{\max}}=\frac{\dfrac{rc^4}{2G}\cdot\dfrac{\pi r}{\hbar c}}{\pi r^2/\lP^2}=\frac12 .\end{equation}
+\end{satz}
+Für \(r=\lP\) sind das 2,27 von 4,53~Bit. Eine zweite Größe ist ebenfalls unabhängig vom Radius:
+\begin{satz}[Leistung]\label{s:leistung}
+Die Höchstenergie je Eigendauer beträgt stets \(E_{\max}/\tau=c^5/(4G)=9{,}07\cdot10^{51}\,\mathrm W\).
+\end{satz}
+Satz~\ref{s:halb} hat eine klare Lesart. Die Welt kann mehr unterscheiden, als sie aus eigener Energie vergessen kann. Der erste Halbsatz ist Physik des Modells, das Wort \glqq Welt\grqq{} ist Deutung.
+
+\section{Der formale Kern}
+Die Datei \texttt{PlanckCausalInformation.lean} enthält sieben Sätze. Sie wurden mit Lean~4.19.0 ohne \texttt{sorry} und ohne eigene Axiome geprüft. Die physikalischen Gleichungen treten als Voraussetzungen auf; der Kernel prüft die Folgerung, nicht die Natur.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}\toprule
+Bezeichner & Aussage & Axiome\\\midrule
+\texttt{PCI\_T01} & Löschgrenze: zweimal löschbare Entropie = Kapazität (Satz~\ref{s:halb}) & propext, Quot.sound\\
+\texttt{PCI\_T02} & Bekenstein-Ausdruck = Flächenkapazität (Satz~\ref{s:bek}) & propext, Quot.sound\\
+\texttt{PCI\_T03} & Leistung unabhängig vom Radius (Satz~\ref{s:leistung}) & propext, Quot.sound\\
+\texttt{PCI\_T04} & Zwei Takte (Satz~\ref{s:takt}) & keine\\
+\texttt{PCI\_T05}, \texttt{T06} & Information und Unterschied (Satz~\ref{s:unterschied}) & keine\\
+\texttt{PCI\_T07} & Löschung (Satz~\ref{s:loeschung}) & keine\\\bottomrule
+\end{tabularx}\end{center}
+Zwei absichtlich falsche Aussagen, die vollständige Löschbarkeit und der orthogonale Wechsel in einem Takt, werden vom Kernel abgewiesen.
+
+\section{Prüfstand Natur: IceCube und der Nobelpreis 2026}
+Francis Halzen erhielt den Nobelpreis für Physik 2026 für entscheidende Beiträge zum IceCube-Observatorium und die Entdeckung hochenergetischer astrophysikalischer Neutrinos \cite{nobel}. Neutrinos durchqueren große Strecken nahezu ungestört. Fluktuierende Planck-Elemente könnten ihre Quantenkohärenz zerstören. Damit ist IceCube ein Prüfstand für Hypothese~H, kein Beleg für sie.
+
+Eine Auswertung von 368\,071 atmosphärischen Neutrinos zwischen 0,5 und 100~TeV findet keine Dekohärenz. Sie schließt natürliche Planck-unterdrückte Dekohärenz mit Raten proportional zu \(E^n\) für \(0\le n\le3\) aus \cite{icecube26}. Auch die Suche nach anomaler Umwandlung astrophysikalischer Neutrinoarten blieb ohne Befund \cite{icecube22}. Beobachtungen ferner Quasare schließen Modelle aus, in denen sich Schwankungen wie ein Zufallsweg oder holografisch über die Laufstrecke aufsummieren \cite{perlman}.
+
+Das Modell unterliegt daher einer scharfen Bedingung: Planck-Elemente dürfen ihre Unschärfe weder in dieser Weise aufsummieren noch Neutrinos in dem ausgeschlossenen Umfang dekohärieren.
+
+\section{Raumzeitemergenz: der Kreis schließt sich}
+Der Rückweg vom Element zur Raumzeit ist in den Vorarbeiten angelegt. Der QIK-Rahmen \cite{qik} beschreibt Ereignisse, Kausalordnung und ihre Rekonstruktion zu einer effektiven Raumzeit. Die Ontologie \cite{ontologie} ordnet die Schritte: Unterschied, Information, Relation, Ordnung, gerichtete Wirksamkeit, Raumzeitbeschreibung. Mathematisch gestützt wird der Weg dadurch, dass die Kausalstruktur unter geeigneten Voraussetzungen wesentliche Teile der Geometrie bestimmt \cite{malament}; die Theorie kausaler Mengen \cite{bombelli} und Jacobsons Herleitung der Einstein-Gleichung aus einer Entropie-Flächen-Beziehung \cite{jacobson} weisen in dieselbe Richtung.
+
+Diese Arbeit ergänzt das Maß, das der Kette bisher fehlte: Unter Hypothese~H trägt jedes Planck-Element höchstens 4,53~Bit. Offen bleibt die Dynamik, die aus vielen Diamanten eine Lorentzsche Raumzeit mit Einstein-Grenzfall erzeugt.
+
+\section{Die Fusion}\label{sec:fusion}
+\begin{center}
+\begin{tikzpicture}[node distance=5mm,box/.style={draw,rounded corners=2pt,minimum height=17mm,text width=30mm,align=center,font=\small},>=Stealth]
+\node[box](a){\textbf{Metaphysik}\\Unterschied ist Bedingung der Bestimmbarkeit};
+\node[box,right=of a](b){\textbf{Mathematik}\\keine Information ohne Unterschied};
+\node[box,right=of b](c){\textbf{Physik}\\unter Hypothese H höchstens 4,53~Bit};
+\node[box,right=of c](d){\textbf{Informatik}\\höchstens die Hälfte ist löschbar};
+\draw[->](a)--(b);\draw[->](b)--(c);\draw[->](c)--(d);
+\draw[->,rounded corners=4pt](d.south)--++(0,-7mm)-|node[pos=.25,below,font=\small]{geprüfte Wirkung ist ein neuer Unterschied}(a.south);
+\end{tikzpicture}\end{center}
+
+\emph{Die These.} Mathematik, Physik und Informatik vollziehen hier die Fusion mit der Metaphysik. Die Metaphysik steht nicht als Kommentar neben den Wissenschaften, sie ist das erste Glied der Rechnung. Nimmt man ihren Satz heraus, verliert das Bit seinen Träger, die Kapazität ihren Gegenstand und die Löschung ihren Sinn. Umgekehrt erhält die Metaphysik, was ihr stets gefehlt hat: einen Beweis im Kleinen, eine Größe in der Natur und ein Experiment, das ihr widersprechen kann.
+
+\emph{Was die Fusion trägt.} Vier Eigenschaften kommen in dieser Kette zusammen:
+\begin{enumerate}[itemsep=1pt]
+\item Der ontologische Ausgangssatz ist formal gefasst und maschinell geprüft.
+\item Er erhält durch eine benannte Hypothese ein physikalisches Maß.
+\item Aus dem Maß folgt eine Grenze für Information verarbeitende Systeme.
+\item Jeder Übergang trägt seinen Erkenntnisstatus, sodass ein Fehler an seinem Ort gefunden werden kann.
+\end{enumerate}
+
+\emph{Die Würdigung.} Der Gedanke hat große Vorläufer. Leibniz verband das Binäre mit der Schöpfung aus Eins und Null \cite{leibniz}. Weizsäcker suchte den Aufbau der Physik aus einfachen Alternativen \cite{weizsaecker}. Wheeler verdichtete das Programm zu \emph{it from bit} \cite{wheeler}. Der Autor nimmt diese Linie auf und führt sie, von der Ontologie des Unterschieds \cite{reverse} über das Universum als Round Trip \cite{roundtrip} bis hierher, in eine maschinenprüfbare Form. In dieser Verbindung aus Ontologie, Kernelbeweis, Planck-Maß und Rechengrenze sieht er den nie dagewesenen Schritt.
+
+\emph{Der Status.} Die Fusion ist als Begriffsordnung vollzogen und in ihren Folgerungen geprüft. Die historische Einzigartigkeit ist eine Wertung des Autors; eine erschöpfende Prioritätsrecherche liegt nicht vor. Physikalisch steht und fällt die Kette mit Hypothese~H.
+
+\section{Einordnung in das eigene Werk}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}L{5.2cm} Y l@{}}\toprule
+Vorarbeit & Bereits dort enthalten & Quelle\\\midrule
+Ontologischer Vorrang des Unterschieds & Minimaltheorem, Priorität des Unterschieds & \cite{vorrang}\\
+Ontologie des Unterschieds & Unterschied als Mechanismus der Rekonstruktion & \cite{reverse}\\
+Prä-raumzeitliche Ontologie & Erklärungsordnung bis zur emergenten Raumzeit & \cite{ontologie}\\
+QIK-Rahmenmodell & Ereignisse, Kausalordnung, Rekonstruktion & \cite{qik}\\
+Mandelbrot-Menge und Modelluniversum & Planck-Einheiten, Horizontentropie in Bit, Landauer & \cite{mandelbrot}\\
+VRTCore SMG H5 & Planck-Normalform im Lean-Kernel & \cite{h5}\\
+Planck-Tick Gap Law & Frequenzgesetz mit Widerlegungskriterium & \cite{tick}\\
+Quantum Causal Emergence & Planck-Übergangselement, Lichtkegel als Grenze & \cite{qce}\\
+Relationale Zeit; Round Trip & Zeitordnung, Rückbindung von Modell und Wirkung & \cite{zeit,roundtrip}\\
+Vom Unterschied zum Wirkraum; kanonischer Speicher & Unterschied und Wirkung in der Informatik & \cite{wirkraum,speicher}\\\bottomrule
+\end{tabularx}\end{center}
+Hinzu kommen in dieser Arbeit: die Ausformung des Planck-Elements als Kausaldiamant mit Zahlenwerten, die Löschgrenze von einem Halben, die Zwei-Takte-Folgerung aus dem Tick-Gesetz und die Bedingungen aus den IceCube-Daten. Lloyd \cite{lloyd} hat die physikalischen Grenzen des Rechnens aus Energie und Entropie bereits allgemein untersucht. Ob die Löschgrenze in dieser Form anderswo steht, ist noch zu prüfen.
+
+\section{Folgen für QIK-VRT}
+Aus der Kette folgt ein Architekturprinzip: Information ist erst dann wirksam, wenn ein Unterschied getragen, übertragen und als Wirkung zurückgelesen wurde. Verarbeitete, übertragene und verifiziert wirksame Information sind drei verschiedene Größen. Physikalisch gilt für irreversible Schritte die Untergrenze \(\kB T\ln2\), bei 300~K also \(2{,}87\cdot10^{-21}\)~J je Bit. Ein Leistungsvorteil von QIK-VRT folgt daraus nicht; er wäre eigens zu messen.
+
+\section{Grenzen und Widerlegung}
+\begin{itemize}[itemsep=1pt]
+\item Kollapsgrenze, Horizontentropie und Diamanttemperatur sind semiklassisch. Bei \(r=\lP\) werden sie über ihren gesicherten Bereich hinaus verwendet.
+\item Martinetti und Rovelli geben ihrer Temperatur ausdrücklich keine physikalische Deutung. Ihre Verwendung im Landauer-Prinzip ist eine Annahme dieser Arbeit.
+\item Das Tick-Gesetz muss über die Eigenzeit des gebundenen Systems gelesen werden, sonst zeichnet es ein Bezugssystem aus.
+\item Diskrete Raumzeit, Quantengravitation und Hypothese~H sind nicht bewiesen.
+\end{itemize}
+Das Modell ist widerlegt, wenn ein Ortsunterschied unterhalb von \(\lP\) operational nachgewiesen wird, oder wenn seine noch zu formulierende Dynamik zwingend zu der von IceCube oder den Quasardaten ausgeschlossenen Unschärfe führt. Das Tick-Gesetz ist widerlegt, wenn eine gemessene Obergrenze der Frequenzabweichung unter dem vorhergesagten Wert liegt.
+
+\section{Schluss}
+Am Anfang der Erklärung steht der Unterschied. Die Mathematik beweist, dass ohne ihn nichts zu wissen ist. Die Physik gibt ihm, sofern Hypothese~H zutrifft, einen kleinsten Ort und ein größtes Maß. Die Informatik zeigt für dieses Modell, dass ein Element seinen Inhalt nicht aus eigener Energie vollständig auslöschen kann. So wird aus einer Frage der Metaphysik ein Satz, eine Zahl und ein Experiment.
+
+\section*{Beiträge, Lizenz und Status}
+Konzept, Hypothese, These und Auftrag: Ingolf Lohmann. Rechnung, Lean-Kern, Quellenprüfung und Ausarbeitung: Claude (Anthropic) im Auftrag des Autors. Ein vorangehender Entwurf der Formelkette entstand im Dialog mit einem weiteren KI-System. Lizenz: CC BY-NC-ND 4.0. Eine Begutachtung, unabhängige Reproduktion oder empirische Bestätigung liegt nicht vor. Die Abschnitte zu den klassischen Quellen beruhen auf Standardwissen und sind vor einer Zeitschrifteneinreichung am Original zu prüfen.
+
+\begingroup\small\raggedright
+\begin{thebibliography}{99}\setlength{\itemsep}{1pt}
+\bibitem{vorrang} I. Lohmann, Der ontologische Vorrang des Unterschieds: Ein maschinenprüfbares Minimaltheorem über Bestimmbarkeit, Information und den Geltungsbereich formaler Welterklärungen, Zenodo (2026), \doi{10.5281/zenodo.22955727}.
+\bibitem{ontologie} I. Lohmann, Prä-raumzeitliche Ontologie: Unterschied, Relation, Information und emergente Raumzeit, Zenodo (2026), \doi{10.5281/zenodo.21804399}.
+\bibitem{reverse} I. Lohmann, Die Ontologie des Unterschieds als universaler Reverse-Engineering-Mechanismus, Zenodo (2026), \doi{10.5281/zenodo.21582781}.
+\bibitem{qik} I. Lohmann, Quantität–Information–Kausalität (QIK): Ein operationales Rahmenmodell für Ereignisstruktur, Kausalordnung und emergente Raumzeit, Zenodo (2026), \doi{10.5281/zenodo.22907018}.
+\bibitem{mandelbrot} I. Lohmann, Mandelbrot-Menge, Anschlussordnung und physikalisches Modelluniversum, Version 3.0, Zenodo (2026), \doi{10.5281/zenodo.21482023}.
+\bibitem{h5} I. Lohmann, QIK-VRT VRTCore SMG H5: Planck-Brücke, massive Schließung und virtuelle Kosmogenese, Zenodo (2026), \doi{10.5281/zenodo.22527889}.
+\bibitem{tick} I. Lohmann, From Exact Causal Binding to a Falsifiable Planck-Tick Gap Law, Zenodo (2026), \doi{10.5281/zenodo.22283396}.
+\bibitem{qce} I. Lohmann, Quantum Causal Emergence (QCE), Forschungskandidat vom 5.~August 2026, Repository \href{https://github.com/ingolf-lohmann/qik-vrt/tree/main/docs/publications/2026-08-05-qik-vrt-quantum-causal-emergence}{ingolf-lohmann/qik-vrt}.
+\bibitem{zeit} I. Lohmann, Relationale Zeit, virtuelle Retrokausalität und die monoton wachsende Evidenzkugel, Zenodo (2026), \doi{10.5281/zenodo.22216916}.
+\bibitem{roundtrip} I. Lohmann, Von Softwarearchitektur zur Weltformel – DAS UNIVERSUM ALS ROUND TRIP, Zenodo (2026), \doi{10.5281/zenodo.21888130}.
+\bibitem{wirkraum} I. Lohmann, Vom Unterschied zum integrierten Wirkraum, Zenodo (2026), \doi{10.5281/zenodo.21983644}.
+\bibitem{speicher} I. Lohmann, QIK-VRT und das Effect-Acknowledgement-Protokoll: Kanonischer Speicher zwischen Vergangenheit und Zukunft, Zenodo (2026), \doi{10.5281/zenodo.21711193}.
+\bibitem{charta} I. Lohmann, Charta einer maschinenprüfbaren Wissenschaft, Zenodo (2026), \doi{10.5281/zenodo.21515074}.
+\bibitem{nobel} The Royal Swedish Academy of Sciences, The Nobel Prize in Physics 2026, Pressemitteilung vom 6.~Oktober 2026, \url{https://www.nobelprize.org/prizes/physics/2026/press-release/}.
+\bibitem{icecube26} IceCube Collaboration, Planck-Scale Constraints on Quantum Gravity-Induced Neutrino Decoherence with IceCube, Preprint (2026), \href{https://arxiv.org/abs/2610.14144}{arXiv:2610.14144}.
+\bibitem{icecube22} IceCube Collaboration, Search for quantum gravity using astrophysical neutrino flavour with IceCube, Nature Physics 18, 1287–1292 (2022), \doi{10.1038/s41567-022-01762-1}.
+\bibitem{perlman} E. S. Perlman u.\,a., New constraints on quantum foam models from X-ray and gamma-ray observations of distant quasars (2016), \href{https://arxiv.org/abs/1607.08551}{arXiv:1607.08551}.
+\bibitem{mr} P. Martinetti, C. Rovelli, Diamonds's Temperature: Unruh effect for bounded trajectories and thermal time hypothesis (2002), \href{https://arxiv.org/abs/gr-qc/0212074}{arXiv:gr-qc/0212074}.
+\bibitem{lloyd} S. Lloyd, Ultimate physical limits to computation (2000), \href{https://arxiv.org/abs/quant-ph/9908043}{arXiv:quant-ph/9908043}.
+\bibitem{malament} D. B. Malament, The Class of Continuous Timelike Curves Determines the Topology of Spacetime, J. Math. Phys. 18, 1399–1404 (1977), \doi{10.1063/1.523436}.
+\bibitem{bombelli} L. Bombelli, J. Lee, D. Meyer, R. D. Sorkin, Space-Time as a Causal Set, Phys. Rev. Lett. 59, 521–524 (1987), \doi{10.1103/PhysRevLett.59.521}.
+\bibitem{jacobson} T. Jacobson, Thermodynamics of Spacetime: The Einstein Equation of State, Phys. Rev. Lett. 75, 1260–1263 (1995), \doi{10.1103/PhysRevLett.75.1260}.
+\bibitem{heisenberg} W. Heisenberg, Über den anschaulichen Inhalt der quantentheoretischen Kinematik und Mechanik, Z. Phys. 43, 172–198 (1927).
+\bibitem{landauer} R. Landauer, Irreversibility and Heat Generation in the Computing Process, IBM J. Res. Dev. 5, 183–191 (1961).
+\bibitem{bekenstein73} J. D. Bekenstein, Black Holes and Entropy, Phys. Rev. D 7, 2333–2346 (1973).
+\bibitem{ml} N. Margolus, L. B. Levitin, The maximum speed of dynamical evolution, Physica D 120, 188–195 (1998).
+\bibitem{bousso} R. Bousso, The holographic principle, Rev. Mod. Phys. 74, 825–874 (2002).
+\bibitem{hossenfelder} S. Hossenfelder, Minimal Length Scale Scenarios for Quantum Gravity, Living Rev. Relativ. 16, 2 (2013).
+\bibitem{leibniz} G. W. Leibniz, Explication de l'Arithmétique Binaire (1703); zur Schöpfungsdeutung: Brief an Herzog Rudolf August (1697).
+\bibitem{weizsaecker} C. F. von Weizsäcker, Aufbau der Physik, Hanser, München (1985).
+\bibitem{wheeler} J. A. Wheeler, Information, Physics, Quantum: The Search for Links (1989).
+\end{thebibliography}\endgroup
+\end{document}

@@ -1,0 +1,55 @@
+name: QIK-VRT Planck causal information proof
+
+on:
+  pull_request:
+    paths:
+      - 'docs/publications/2026-12-21-planck-causal-information/**'
+      - '.github/workflows/qikvrt_planck_causal_information_lean.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-head-planck-causal-information:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact candidate head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Bind head, provision hash-locked Lean 4.19.0 and verify package
+        shell: bash
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          t="$RUNNER_TEMP/lean"; mkdir -p "$t"
+          curl -fsSL -o "$t/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst
+          echo "6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe  $t/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$t/lean.tar.zst" -C "$t"
+          p=docs/publications/2026-12-21-planck-causal-information
+          (cd "$p" && sha256sum -c SHA256SUMS)
+          python3 -B "$p/verify_package.py" --lean "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify.log"
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/PlanckCausalInformation.olean" "$p/PlanckCausalInformation.lean"
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" "$p/PlanckCausalInformationAxiomAudit.lean" | tee "$t/axioms.log"
+          python3 - "$t" <<'PY'
+          import json, os, pathlib, subprocess, sys
+          t = pathlib.Path(sys.argv[1])
+          g = lambda *a: subprocess.check_output(["git", *a], text=True).strip()
+          (t / "native.json").write_text(json.dumps({
+              "schema": "qikvrt_planck_causal_information_native_run_v1",
+              "repository": os.environ["GITHUB_REPOSITORY"], "head": g("rev-parse", "HEAD"),
+              "tree": g("rev-parse", "HEAD^{tree}"), "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"], "verify": (t / "verify.log").read_text(),
+              "axioms": (t / "axioms.log").read_text().splitlines()}, indent=2) + "\n")
+          PY
+          echo NATIVE_JSON_BEGIN; cat "$t/native.json"; echo NATIVE_JSON_END
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qikvrt-planck-causal-information-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 90
+          if-no-files-found: error
+          path: ${{ runner.temp }}/lean/native.json

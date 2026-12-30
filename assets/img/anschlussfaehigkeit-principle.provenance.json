@@ -1,0 +1,43 @@
+{
+  "schema": "qikvrt_image_provenance_v1",
+  "subject": "Bild zum Leitsatz der überprüfbaren Anschlussfähigkeit",
+  "objects": {
+    "owner_original": {
+      "filename": "IMG_2725.webp",
+      "sha256": "8473bc1859f6f7379d80a7ed42712c2ebbdd44b996d5a7d4ea1447e0ea9b5a3a",
+      "status": "OWNER_ASSERTED. Die Datei liegt keinem Knoten des Repositorys vor; die Prüfsumme ist nicht nachgerechnet."
+    },
+    "received_in_session": {
+      "filename": "IMG_2725.png",
+      "encoding": "PNG, 1080 x 1350, RGB, 8 Bit",
+      "bytes": 2032457,
+      "sha256": "e705d53d391c82bf4bb08e4dc5726168e7bfaf0af288098158fb2d399a66fa91",
+      "received": "vom Owner in einer Claude-Sitzung gesendet, 28.12.2026, 13:44 MEZ",
+      "note": "So kam die Datei in der Sitzung an. Ob die App sie beim Senden umkodiert hat, ist nicht bekannt. Sie ist nicht im Repository abgelegt."
+    },
+    "archived": {
+      "path": "assets/img/anschlussfaehigkeit-principle.png",
+      "encoding": "PNG, 1080 x 1350, RGB, 8 Bit",
+      "bytes": 2026687,
+      "sha256": "ca1ccf8da2fe6ecab95d38106279c0c52ddab4d19ad79179dd5d2a200c9ab7dd",
+      "committed": "6ce35f93c532faad42ec272213644c14e6df4cd7, Git-Autor 'Claude Mirror'"
+    }
+  },
+  "comparison": {
+    "archived_vs_received_in_session": {
+      "file_bytes": "DIFFERENT",
+      "decoded_pixels": "IDENTICAL",
+      "pixel_sha256": "a8228b38a765ac357b6bf3d2c3e239b938b291dafed2a6fb5bb19183815068cc",
+      "method": "Beide Dateien mit Pillow 13.0.0 nach RGBA dekodiert, SHA-256 über die rohen Pixel; zusätzlich Differenzbild ohne abweichenden Bildpunkt.",
+      "verifier": "Claude-Sitzung, 28.12.2026, 14:05 MEZ"
+    },
+    "archived_vs_owner_original": "NOT_COMPARED. Ohne die WebP-Datei ist weder Byte- noch Pixelgleichheit prüfbar."
+  },
+  "image_text": {
+    "header": "DAS GRUNDPRINZIP ÜBERLEBENSFÄHIGER DIGITALER ARBEIT",
+    "quote": "Zweiter und dritter Satz des Leitsatzes, darunter 'q.e.d. Ingolf Lohmann'.",
+    "differs_from_the_signed_text": "Der erste Satz fehlt im Bild. Die Überschrift sagt 'digitaler Arbeit', der gezeichnete Text 'digitalen Arbeitswelt'. Maßgeblich ist der Text in policy/QIKVRT_SURVIVABILITY_CONNECTABILITY_PRINCIPLE_V1.json."
+  },
+  "authorship_of_the_image": "Nicht belegt. Ein früherer Eintrag nannte das archivierte PNG 'Rendered by the Mirror node'. Geprüft ist nur: Es ist pixelgleich mit dem Bild, das der Owner gesendet hat.",
+  "claim_boundary": "Die Vergleiche gelten für die genannten Dateien und Prüfsummen."
+}

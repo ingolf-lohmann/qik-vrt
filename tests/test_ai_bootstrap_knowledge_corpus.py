@@ -59,7 +59,7 @@ class TestAIBootstrapKnowledgeCorpus(unittest.TestCase):
         self.assertIn("docs/AI_BOOTSTRAP_KNOWLEDGE_CORPUS.md", required)
         self.assertIn("policy/AI_BOOTSTRAP_KNOWLEDGE_CORPUS_V1.json", required)
         self.assertIn("SUPPLIED KNOWLEDGE CORPUS", self.ai)
-        self.assertIn("UNTRANSCRIBED", self.ai)
+        self.assertIn("All six recordings are `BOUND_PENDING_ASR`. Their filenames are not transcripts.", self.ai)
 
     def test_bootloader_validates_corpus(self):
         self.assertIn("load_bootstrap_corpus", self.bootloader)

@@ -31,12 +31,34 @@ EXCLUDED_PARTS = {
 # immutable Alpha-2 release and are therefore not part of its closed historical
 # input set. They remain compiled and tested in the current repository.
 POST_ALPHA2_EXCLUSIONS = {
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/EvidenceRecovery.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/EvidenceRecoveryAxiomAudit.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/SeedArchitecture.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/SeedArchitectureAxiomAudit.lean",
+    "formalization/QIKVRT_Formalization_v2.0/delivery-reporting/lakefile.toml",
+    "formalization/QIKVRT_Formalization_v2.0/delivery-reporting/lean-toolchain",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/DeliveryReporting.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/DeliveryReportingAxiomAudit.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/DeliveryReportingVectors.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/DeliveryReportingReplay.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/StorageIntegrity.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/StorageIntegrityAxiomAudit.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/CausalDistance.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/CausalDistanceTemporalBridge.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/CausalDistanceBoundaryChecks.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/CausalDistanceAxiomAudit.lean",
+    "formalization/QIKVRT_Formalization_v2.0/tests/test_measurement_transfer_audit.py",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Physics/MeasurementTransfer.lean",
     "formalization/QIKVRT_Formalization_v2.0/GLOBAL_COMPLETION_STATUS.json",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/QuantumClassicalRuntime.lean",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/CanonicalTemporalMemory.lean",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Process/ConnectabilitySimulation.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Process/ConnectabilityMaximality.lean",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Process/OperationalContinuation.lean",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Process/WeightedConnectability.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Retrocausality/BacksignalingBoundary.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Retrocausality/ThreeObserverProtocol.lean",
+    "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Retrocausality/ObserverRelative.lean",
     "formalization/QIKVRT_Formalization_v2.0/tests/test_quantum_classical_runtime_article.py",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Decision/ObservationSufficiency.lean",
     "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Hardware/AuthorityMirrorWitness.lean",
@@ -185,6 +207,10 @@ def release_inputs(root: pathlib.Path) -> list[pathlib.Path]:
     inputs: set[pathlib.Path] = set()
     for path in formalization.rglob("*"):
         relative = path.relative_to(formalization)
+        # This isolated proof project did not exist in the immutable Alpha-2
+        # fileset, including its generated Lake manifest and build metadata.
+        if relative.parts and relative.parts[0] == "delivery-reporting":
+            continue
         if any(part in EXCLUDED_PARTS for part in relative.parts):
             continue
         repository_relative = path.relative_to(root).as_posix()
@@ -206,7 +232,18 @@ def _payload_bytes(root: pathlib.Path, path: pathlib.Path) -> bytes:
     return frozen.read_bytes()
 
 
-def build_archive(root: pathlib.Path, output: pathlib.Path) -> str:
+def build_archive(root: pathlib.Path, output: pathlib.Path, store: bool = False) -> str:
+    """Build the release archive.
+
+    store=False (default) keeps the historical ZIP_DEFLATED packaging so frozen,
+    EFFECT_ACK_DONE releases rebuild byte-identically within a fixed zlib. Those
+    archives are historical and are not rewritten.
+
+    store=True uses ZIP_STORED (no compression): the archive bytes then depend only
+    on content, names, order and the pinned timestamp — not on the zlib/DEFLATE
+    version. This makes a release byte-reproducible across environments ("judge by
+    content, not by the compressed cover"). Use it for new releases.
+    """
     files = release_inputs(root)
     payloads = [
         (path.relative_to(root).as_posix(), _payload_bytes(root, path))
@@ -236,19 +273,21 @@ def build_archive(root: pathlib.Path, output: pathlib.Path) -> str:
     ).encode("utf-8")
     payloads.append(("ARCHIVE_PROVENANCE.json", provenance_bytes))
     output.parent.mkdir(parents=True, exist_ok=True)
+    compression = zipfile.ZIP_STORED if store else zipfile.ZIP_DEFLATED
+    compresslevel = None if store else 9
     with zipfile.ZipFile(
         output,
         "w",
-        compression=zipfile.ZIP_DEFLATED,
-        compresslevel=9,
+        compression=compression,
+        compresslevel=compresslevel,
         strict_timestamps=True,
     ) as archive:
         for relative, data in sorted(payloads):
             info = zipfile.ZipInfo(ARCHIVE_PREFIX + relative, ZIP_TIMESTAMP)
             info.create_system = 3
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = compression
             info.external_attr = 0o100644 << 16
-            archive.writestr(info, data, compresslevel=9)
+            archive.writestr(info, data, compresslevel=compresslevel)
     return hashlib.sha256(output.read_bytes()).hexdigest()
 
 
@@ -299,6 +338,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--checksum", type=pathlib.Path)
     parser.add_argument("--zenodo-checksums", type=pathlib.Path)
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Use ZIP_STORED (no compression) for zlib-independent, "
+             "content-byte-reproducible archives. For new releases only; "
+             "historical releases keep their ZIP_DEFLATED packaging.",
+    )
     return parser
 
 
@@ -311,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.checksum is not None
         else pathlib.Path(str(output) + ".sha256")
     )
-    digest = build_archive(root, output)
+    digest = build_archive(root, output, store=args.store)
     checksum.parent.mkdir(parents=True, exist_ok=True)
     checksum.write_text(
         f"{digest}  {OUTPUT_NAME}\n",

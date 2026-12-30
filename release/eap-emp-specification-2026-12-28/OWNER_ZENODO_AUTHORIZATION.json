@@ -1,0 +1,169 @@
+{
+  "_license": {
+    "classification": "owner_effect_authorization",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_owner_authorization_v1",
+  "authorization_id": "eap-emp-specification-20261228-01",
+  "nonce": "81f1f585579ff867f0c96fd2af985d3f5edcfadf33929b93f33e88be60f58081",
+  "single_use": true,
+  "single_use_scope": "AUTHORITY_REPOSITORY_GLOBAL_FAIL_CLOSED",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "e5f709e6e0dfc2183b5242d29495706183686be6",
+  "candidate_return_receipt": {
+    "path": "release/eap-emp-specification-2026-12-28/PREPUBLICATION_RETURN_RECEIPT.json",
+    "bytes": 2346,
+    "sha256": "ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991",
+    "git_blob_sha": "fe620d12117b367b9f410aca077b038fc5bc7aab"
+  },
+  "canonical_metadata_sha256": "6a93580e7c097f5e5a83ebd9a53d7bc7ed1c7e358b49c27e23f3edfd9591b2df",
+  "uploads": [
+    {
+      "path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "name": "QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "bytes": 8874,
+      "sha256": "e34bf72e2113635b49d948b3429a129ab7781b378f0d33f678e67eac6798d419",
+      "git_blob_sha": "7053e89857a255b00d6a25dfe9a28748df900a7d"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "name": "draft-lohmann-qikvrt-effect-ack-03.txt",
+      "bytes": 55792,
+      "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+      "git_blob_sha": "031d5dbfc94037dffee8a1fae9a64a230e8589bc"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+      "name": "draft-lohmann-qikvrt-effect-ack-03.xml",
+      "bytes": 51131,
+      "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+      "git_blob_sha": "8ac8d45be9fab1367629698ef6b1319710c6d2a7"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+      "name": "draft-lohmann-qikvrt-effect-management-00.txt",
+      "bytes": 32863,
+      "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
+      "git_blob_sha": "1c25b983bac2921407604a864eabc88eb6913f70"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+      "name": "draft-lohmann-qikvrt-effect-management-00.xml",
+      "bytes": 32798,
+      "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+      "git_blob_sha": "f50afb1975d420341c5d3d55fd2ce7cd7f337685"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 4690,
+      "sha256": "5c463cecbe4eb5c8f3e46ee5e79b35028c44c92363b5d273b7fbb0ae31f06e43",
+      "git_blob_sha": "cab5f0f287805691a414774184d01daa194d196a"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 5668,
+      "sha256": "5873e3108cea03a7d5d1dd303b121119fe8e6026646e68404f229c7fb9dbe0cd",
+      "git_blob_sha": "8e394edd26090eae0ed2f1fcebc1706cbfd74f5d"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 1533,
+      "sha256": "bccb18778cb9750a82f7456c755cd474fa930aed51a3e02c941b20c5f92793a2",
+      "git_blob_sha": "29390f68afd6734329a41d5b7c7121780e644e23"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1265,
+      "sha256": "d751b85e4296f5fe978e23eba0448502aba37e797b3d3cd87dae62e9fddc7ac8",
+      "git_blob_sha": "9f03f985e4b1a0b16daf2749eafbb59ec7170e9c"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "bytes": 2346,
+      "sha256": "ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991",
+      "git_blob_sha": "fe620d12117b367b9f410aca077b038fc5bc7aab"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "bytes": 3083,
+      "sha256": "7a83de3fd2dbeca013bf49cf1eeea41dfc7ea9a10ce3516a04350ee51e92a6f9",
+      "git_blob_sha": "e545d4bf34b74dfabf08585b76031b4e6454213b"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SPECIFICATION_MANIFEST.json",
+      "name": "SPECIFICATION_MANIFEST.json",
+      "bytes": 7381,
+      "sha256": "c4ccb77b3e8cdf55b1119489b49a11b73f9aef248cf884953e322becb6552728",
+      "git_blob_sha": "b2a3fa0032a95dff3531d5d38ead2c9fb4b7fa5e"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 912,
+      "sha256": "fba6612f81060e18a5e20009b9641d8886fabcb25e7acf2c1a18199c5b624626",
+      "git_blob_sha": "be14a921b2365b0f65a5c0224bb248e92c16e3c8"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/verify_package.py",
+      "name": "verify_package.py",
+      "bytes": 1272,
+      "sha256": "6bad354354b5d1715caccd1e7e5dcc34f043a095e9f5a34cd3faa65e41d5a902",
+      "git_blob_sha": "e1160acb8c6068db4f8c4753eb8a28f24554d805"
+    },
+    {
+      "path": "LICENSES/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "bytes": 12105,
+      "sha256": "f93dd33abde5fb4f0ee606eae2415c7d395d29bb42004ad269fc0c5835c39e11",
+      "git_blob_sha": "28f72c38bec41c4c0d398b1e066bc1e37ad661f1"
+    }
+  ],
+  "machine_proof": {
+    "path": "release/eap-emp-specification-2026-12-28/MACHINE_PROOF_BUNDLE.json",
+    "bytes": 12105,
+    "sha256": "f93dd33abde5fb4f0ee606eae2415c7d395d29bb42004ad269fc0c5835c39e11",
+    "git_blob_sha": "28f72c38bec41c4c0d398b1e066bc1e37ad661f1"
+  },
+  "authorized_effects": [
+    "ACQUIRE_REPOSITORY_REMOTE_CONSUMPTION_LOCK",
+    "CREATE_PRODUCTION_ZENODO_RECORD",
+    "UPLOAD_EXACT_AUTHORIZED_FILES",
+    "PUBLISH_PRODUCTION_ZENODO_RECORD",
+    "VERIFY_PUBLIC_BYTE_EXACT_REDOWNLOAD",
+    "PERSIST_PUBLICATION_EVIDENCE"
+  ],
+  "publication_evidence_path": "release/eap-emp-specification-2026-12-28/zenodo-publication.json",
+  "authorization_event": {
+    "channel": "CHAT_OWNER_ACK_NORMALIZED;OWNER_DECISION_PROVENANCE.json#sha256=df8be0f26427463b754415d2d51f9a02c5832ecb6101e5fd2fd46aff26c694df",
+    "authorized_at": "2026-12-28T14:09:00+00:00",
+    "decision": "AUTHORIZE_EXACT_UPLOAD",
+    "exact_statement": "AUTHORIZE_EXACT_UPLOAD authorization_id=eap-emp-specification-20261228-01 publication_id=qikvrt-eap-emp-specification-20261228-v1 return_sha256=ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991 metadata_sha256=6a93580e7c097f5e5a83ebd9a53d7bc7ed1c7e358b49c27e23f3edfd9591b2df machine_proof_sha256=f93dd33abde5fb4f0ee606eae2415c7d395d29bb42004ad269fc0c5835c39e11",
+    "statement_sha256": "89d787285ad012977351829a25fbb8f3af43fec7c437d07dcaf58a48eddc7880",
+    "principal": {
+      "name": "Ingolf Lohmann",
+      "type": "NATURAL_PERSON"
+    },
+    "candidate_return_receipt_sha256": "ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991"
+  }
+}

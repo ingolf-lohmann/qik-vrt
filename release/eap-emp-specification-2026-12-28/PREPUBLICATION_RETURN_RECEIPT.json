@@ -1,0 +1,56 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "bytes": 8874,
+      "sha256": "e34bf72e2113635b49d948b3429a129ab7781b378f0d33f678e67eac6798d419",
+      "git_blob_sha1": "7053e89857a255b00d6a25dfe9a28748df900a7d"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "bytes": 55792,
+      "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+      "git_blob_sha1": "031d5dbfc94037dffee8a1fae9a64a230e8589bc"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+      "bytes": 51131,
+      "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+      "git_blob_sha1": "8ac8d45be9fab1367629698ef6b1319710c6d2a7"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+      "bytes": 32863,
+      "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
+      "git_blob_sha1": "1c25b983bac2921407604a864eabc88eb6913f70"
+    },
+    {
+      "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+      "bytes": 32798,
+      "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+      "git_blob_sha1": "f50afb1975d420341c5d3d55fd2ce7cd7f337685"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate files delivered as file cards (draft-lohmann-qikvrt-effect-management-00.txt, QIKVRT_EAP_EMP_ROUNDTRIP.md, QIKVRT_EAP_EMP_Kandidat_20261228.zip with all five candidate files)",
+    "returned_at": "2026-12-28T14:06:38+00:00",
+    "visible_change_notice_returned": false
+  }
+}
