@@ -1338,7 +1338,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "G5.1", "WS1", "R3.C", "S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "GATE1.1", "GATE2.1", "G5.1", "WS1", "WS1.1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])

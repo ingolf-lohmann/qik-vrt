@@ -718,6 +718,101 @@
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE1.1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "correct pull request 1073 (work unit GATE1) for the findings of the independent review that the bound answer to work unit GATE2 reports (control state, receipt GATE2, review_url; https://github.com/ingolf-lohmann/qik-vrt/pull/1073#issuecomment-8217844470): (1) for a pull request of the principal account without a decisive review of the delegate at the exact head, the gate keeps reporting the blocker on which .github/workflows/qikvrt_required_review_gate.yml asks the Owner's standing merge rule, so that the repository keeps merging such pull requests itself as it does on main; a test binds the gate and that workflow condition together; (2) the Owner's own recorded approval at the exact head and base keeps satisfying the gate for a pull request of the principal account as it does on main (Owner record, instruction of 18.10.2026; delegation obligation owner_final_authority_retained), unless the Owner has explicitly decided otherwise, and the test that pinned this on main is restored; (3) the cases of the order GATE1 stay fulfilled: the delegate's authenticated native APPROVED at the exact head suffices; the author's own native approval, a bot's approval and a COMMENTED review of the delegate do not; report the pull request, its new head and its tree; nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE1.1",
+    "request_id": "GATE1.1-20261230-01",
+    "nonce": "1e993e4e54b0dc27407523ec58c1971e"
+   },
+   "query_sha256": "f08bb2a656647926a4ff8b1f315cac18992e343809ebc9db79bff189f4c9ecd8"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE2.1",
+   "binding": "independent-review-report-on-765",
+   "peer": "claude",
+   "operation": "read the pull request that the bound answer to work unit GATE1.1 names (control state, receipt GATE1.1), at exactly the head and tree named there; review it independently: the diff, its tests, the three points of the order GATE1.1 (the standing merge rule stays reachable for a pull request of the principal account; the Owner's recorded approval counts as on main unless the Owner decided otherwise; the cases of the order GATE1 hold) and anything else the head changes; document the findings on the pull request and report the pull request, head, tree, the technical decision (NO_BLOCKING_FINDINGS or CHANGES_REQUIRED) and the URL of the review comment; no approval under the Owner's identity, nothing is to be merged or changed",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "decision",
+    "review_url"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE2.1",
+    "request_id": "GATE2.1-20261230-01",
+    "nonce": "4345eb5ce209abc5df7e2b4d034847ea"
+   },
+   "expected_result": {
+    "decision": "NO_BLOCKING_FINDINGS"
+   },
+   "query_sha256": "99dc9a233b6b0ff20c8006609f73b826430e30012a6fa9fce438d3c6737f91a3"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
    "id": "G5.1",
    "binding": "github-readback-report-on-765",
    "peer": "claude",
@@ -823,6 +918,51 @@
     "nonce": "a1142709c0a608344c4b0158eab8d882"
    },
    "query_sha256": "39e9d9da4813396d35dc2a9b93e482b2b7939f7632bd241a7b21b798344a90ab"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "WS1.1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "correct pull request 1074 (work unit WS1) for the blocking finding of the independent review (https://github.com/ingolf-lohmann/qik-vrt/pull/1074#issuecomment-8218110284): every resumed intake attempt ends in a successor checkpoint, so that a retry that fails for another reason than a quota block with a numeric reset time (workspace not reachable, main moved between plan and intake, a quota block without a reset time, the reservation not yet visible) does not leave workspace_plan at ALREADY_CLAIMED for every later push, dispatch and workflow completion; a later event attempts again without anyone's hand, and no request is sent twice for one reservation; a test binds this; the reuse of the common storm guard, the single retry per reported reset and the pinned task version 2 stay as they are; report the pull request, its new head and its tree; nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "WS1.1",
+    "request_id": "WS1.1-20261230-01",
+    "nonce": "e3b4d32182854518ab7bc07587919fd3"
+   },
+   "query_sha256": "217066ea5cbab2b42b4f3676a9c2a25c2708561096f5bec0875afce6e156005b"
   },
   {
    "schema": "qikvrt_peer_operation_request_v1",

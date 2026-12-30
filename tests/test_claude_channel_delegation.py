@@ -321,7 +321,7 @@ class Repository(unittest.TestCase):
         self.assertFalse([q for q in B.capability_queries(self.registry) if q["peer"] == "claude"])   # nothing is assumed of it
 
     def test_every_order_is_published_as_awaited_and_refused_by_nothing(self):
-        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2", "G5.1", "WS1"])
+        self.assertEqual([i["id"] for i in self.orders], ["CL1", "GATE1", "GATE2", "GATE1.1", "GATE2.1", "G5.1", "WS1", "WS1.1"])
         published = {r["id"]: r for r in B.operation_requests(self.items)}
         for it in self.orders:
             a = it["runner_args"]
@@ -376,7 +376,7 @@ class Repository(unittest.TestCase):
         # Owner 29.12.2026: the exception of #1053 and #1030 must not become the regular procedure. Codex writes the
         # correction, a Claude session reviews it, the Owner approves; no step is answered by the peer of the step before.
         chain = [next(i for i in self.items if i["id"] == n) for n in ("GATE1", "GATE2", "GATE3")]
-        self.assertEqual([i.get("blocked_by") for i in chain], [[], ["GATE1"], ["GATE2"]])
+        self.assertEqual([i.get("blocked_by") for i in chain], [[], ["GATE1"], ["GATE2.1"]])   # since 30.12.: only a review without blocking findings
         self.assertEqual([(i.get("runner_args") or {}).get("peer") for i in chain], ["codex", "claude", None])
         self.assertEqual(chain[2]["capability"], "in_session")              # the approval is the Owner's; a session records it
         for order in chain[:2]:
@@ -390,6 +390,45 @@ class Repository(unittest.TestCase):
         done = {"GATE1": {"schema": B.RECEIPT_SCHEMA, "item_id": "GATE1", "item_digest": B.item_digest(chain[0]), "state": "DONE",
                           "cause": "PEER_REPORTED_RESULT", "attempts": 1, "observed_at": M.iso(NOW), "findings": {}}}
         self.assertIn("GATE2", [i["id"] for i in M.ready_items(self.items, done, NOW, limit=None)])
+
+    def test_a_review_with_blocking_findings_opens_a_correction_round_and_never_the_approval(self):
+        """30.12.2026: GATE2 was answered with the decision CHANGES_REQUIRED and counted as done, which alone would have
+        freed GATE3 (the Owner's approval) for a head nobody can approve. The round is bound as orders: the author
+        corrects (GATE1.1), another cognition reviews again (GATE2.1), and only a review without blocking findings
+        fulfils that order. The same for the workspace intake (WS1.1), whose review is a session's (WS2)."""
+        by = {i["id"]: i for i in self.items}
+        self.assertEqual([by[n]["blocked_by"] for n in ("GATE1.1", "GATE2.1", "GATE3")], [["GATE2"], ["GATE1.1"], ["GATE2.1"]])
+        self.assertEqual([by[n]["runner_args"]["peer"] for n in ("GATE1", "GATE2", "GATE1.1", "GATE2.1")], ["codex", "claude", "codex", "claude"])
+        self.assertEqual((by["WS1.1"]["runner_args"]["peer"], by["WS1.1"]["blocked_by"], by["WS2"]["blocked_by"]), ("codex", [], ["WS1", "WS1.1"]))
+        self.assertEqual(by["WS2"]["capability"], "in_session")
+        done = lambda n: {"schema": B.RECEIPT_SCHEMA, "item_id": n, "item_digest": B.item_digest(by[n]), "state": "DONE",
+                          "cause": "PEER_REPORTED_RESULT", "attempts": 1, "observed_at": M.iso(NOW), "findings": {}}
+        ready = lambda *names: [i["id"] for i in M.ready_items(self.items, {n: done(n) for n in names}, NOW, limit=None)]
+        self.assertIn("GATE1.1", ready("GATE1", "GATE2"))                   # the answered review makes the correction executable
+        self.assertNotIn("GATE2.1", ready("GATE1", "GATE2"))
+        self.assertIn("GATE2.1", ready("GATE1", "GATE2", "GATE1.1"))
+        review = by["GATE2.1"]["runner_args"]
+        self.assertEqual(review["expected_result"], {"decision": "NO_BLOCKING_FINDINGS"})
+        for order in (by["GATE1.1"], by["GATE2.1"], by["WS1.1"]):
+            self.assertIn("nothing is to be merged", order["runner_args"]["operation"])
+            self.assertIsNone(B._order_refused(order["runner_args"], {"registry": self.registry}))
+        self.assertIn("no approval under the Owner's identity", review["operation"])
+        for text in ("standing merge rule", "unless the Owner has explicitly decided otherwise", "owner_final_authority_retained"):
+            self.assertIn(text, by["GATE1.1"]["runner_args"]["operation"])  # nothing the Owner did not order is taken from him
+        for text in ("successor checkpoint", "ALREADY_CLAIMED", "pinned task version 2"):
+            self.assertIn(text, by["WS1.1"]["runner_args"]["operation"])
+
+        def answered(decision):
+            reply = {"schema": B.REPLY_SCHEMA, "binding": review["binding"], "peer": "claude", "query_sha256": review["query_sha256"],
+                     "holds": True, "can_execute_in_place": True, "evidence": "e", **review["order"],
+                     "result": {"pull_request": 1073, "head": "a" * 40, "tree": "b" * 40, "decision": decision, "review_url": "u"}}
+            comment = {"id": 9, "html_url": "u", "created_at": "2026-12-31T00:00:00Z", "user": {"id": review["comment_channel"]["user_id"]},
+                       "performed_via_github_app": {"slug": "claude", "id": review["comment_channel"]["app_id"]},
+                       "body": "```json\n" + json.dumps(reply) + "\n```"}
+            return B.handle_peer_binding_readback(by["GATE2.1"], {"repository": "o/r", "peer_comments": lambda _: [comment],
+                                                                  "api": lambda path: {"id": 9, "performed_via_github_app": {"slug": "claude", "id": 1236702}}})
+        self.assertEqual(answered("NO_BLOCKING_FINDINGS")["state"], "DONE")
+        self.assertNotEqual(answered("CHANGES_REQUIRED")["state"], "DONE")  # a finding is reported on the pull request and fulfils nothing
 
     def test_continuation_the_bound_answer_alone_makes_the_readback_executable(self):
         cl1 = next(i for i in self.items if i["id"] == "CL1")
