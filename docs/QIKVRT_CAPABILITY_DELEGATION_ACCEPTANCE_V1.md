@@ -124,6 +124,33 @@ Urheberschaft, Prüfung und Freigabe liegen in der Kette bei drei verschiedenen 
 
 **`R3.4` über Microsoft 365, fortgesetzt vom Stand 28.12.:** Die Vertragsbestätigung des Anbieters vom 17.10.2026 (Hash des Texts `62a9c3b6829ee063bf918a890810b6fadfabc7aceb50952350e460bc1819360e`) nennt Vertrag und Produkt, aber keine IPv4-Adresse. Die Suche nach Nachrichten des Anbieters mit der Adresse oder dem Wort IP-Adresse fand nur diese und eine Anmeldebenachrichtigung von 2023. Über das Postfach ist damit nicht belegbar, welche Ressource 217.160.163.62 trägt. `R3.4` bleibt offen und verlangt einen authentifizierten Zugang beim Anbieter.
 
+## Empfang eines Auftrags (30.12.2026)
+
+Veröffentlicht ist nicht zugestellt. Bis zum Ergebnis war bisher nicht zu sehen, ob ein Auftrag seinen Träger erreicht hat. Ein Empfangsbeleg `qikvrt_order_receipt_v1` schließt diese Lücke. Die Form steht in `state/autonomy/CAPABILITY_QUERIES_V1.json#/order_receipt`, neben den Aufträgen, damit deren Digests gleich bleiben.
+
+- **Bindung:** wie die Antwort an Konto, App, Digest, Request-ID und Nonce; dazu `accepts`.
+- **Wirkung:** Der Executor hält ihn als `ORDER_RECEIVED_RESULT_OPEN` fest. Der Auftrag bleibt offen und zählt weiter als unbeantwortet, bis das gebundene Ergebnis vorliegt.
+- **Auslöser:** Ein Kommentar von Codex auf #765 startet den Executor. Für Claude weckt weiter nur eine Antwort mit `qikvrt_capability_reply_v1`.
+
+**Startweg von Codex, gemessen bis 30.12.2026:** `@codex` startet in Issues keine Aufgaben und in Pull Requests nur Reviews. Der Owner lässt deshalb als Übergang zu, dass die bestehende QIK-VRT-Integrationsautomation in ChatGPT Aufträge an `codex` liest und beantwortet; die reine CI-Beobachtung bleibt unverändert lesend. Eingerichtet wird das in ChatGPT. Ob es geschehen ist und ob die Automation Codex überhaupt starten kann, ist hier nicht belegt. Ein Beleg, der so entsteht, weist die Zustellung nach, nicht die intrinsische Fortsetzung (`G7`). Die Verpflichtung bleibt: Ein offener Auftrag muss auch ohne ChatGPT zur geprüften Wirkung kommen.
+
+**Zustände eines Auftrags** (Projektion, `orders`): `ORDER_PERSISTED`, `DISPATCHED`, `HOLDER_ACK_VERIFIED`, `EXECUTION_STARTED`, `RESULT_RECEIVED`, `INDEPENDENTLY_VERIFIED`, `EFFECT_VERIFIED`. Jeder steht auf eigener Evidenz und ist sonst `NOT_VERIFIED`. Für Übergabe, Ausführungsbeginn und Wirkung gibt es bisher keine Quelle: Das Repository startet keinen Peer, ein Peer meldet keinen Beginn, und ein gemeldetes Ergebnis ist keine Wirkung.
+
+**Was hat Codex am 27.12.2026 gestartet? (rekonstruiert aus GitHub, Zeiten in UTC)**
+
+| Zeit | Ereignis |
+| --- | --- |
+| 02:37:32 | #988 mit dem Auftrag `S1` gemergt |
+| 02:43:35 | eine Claude-Sitzung nennt den Auftrag in #765 (8110078900), ohne `@codex` |
+| 02:47:37 | Codex antwortet gebunden auf `S1` (8110147516) |
+| 02:51:59 | #989 mit dem Auftrag `S3.1` eröffnet |
+| 03:01:07 | Codex antwortet auf `S3.1` am Head von #989 (8110374678) |
+| 03:11:01 | #989 gemergt |
+
+- **Ein Merge oder ein Lauf auf `main` war nicht der Auslöser für `S3.1`:** Die Antwort kam zehn Minuten vor dem Merge und nennt den offenen Pull Request.
+- **Ein fester Takt ist nicht zu sehen:** Die Kommentare von Codex kommen in Gruppen mit Abständen von wenigen Minuten, dazwischen liegen Stunden.
+- **Schluss, plausibel und nicht bewiesen:** Codex lief in einer bereits gestarteten Sitzung und las das Repository mit. Wer sie gestartet hat, steht nicht auf GitHub; das kann nur das ChatGPT-Protokoll belegen. Einen Startweg, der sich wiederverwenden ließe, zeigt der Fall nicht.
+
 ## Grenze dieser Aufstellung
 
 Gemessen wurde von einer Sitzung aus. Was sie nicht erreicht, ist damit nicht für das ganze System ausgeschlossen. Für die Suche wurde das Postfach des Owners dreimal durchsucht und eine Nachricht geöffnet; andere Inhalte sind nicht festgehalten. Am 29.12. kamen drei Suchen und eine geöffnete Nachricht des Anbieters dazu. Eine der Suchen lieferte Nachrichten ohne Bezug zum Anbieter; sie wurden nicht geöffnet und sind nicht festgehalten.

@@ -7,6 +7,7 @@ identity, order, evidence, replay, limits, independence, continuation."""
 import datetime as dt
 import json
 import unittest
+import unittest.mock
 
 import yaml
 
@@ -175,6 +176,101 @@ class Conditions(unittest.TestCase):
         path = Path(folder.name) / "registry.json"
         path.write_text(json.dumps(registry()), encoding="utf-8")
         return path
+
+
+class OrderReceipt(unittest.TestCase):
+    """30.12.2026: an order without its result did not show whether it had ever reached its peer."""
+
+    def receipt(self, it, **change):
+        a = it["runner_args"]
+        return {"schema": B.ORDER_RECEIPT_SCHEMA, "binding": "b", "peer": "claude", "query_sha256": a["query_sha256"],
+                **a["order"], "accepts": True, **change}
+
+    def read(self, it, *comments):
+        return B.handle_peer_binding_readback(it, {"repository": "o/r", "registry": registry(), "api": github(),
+                                                   "peer_comments": lambda _: list(comments)})
+
+    def test_a_receipt_shows_delivery_and_fulfils_nothing(self):
+        it = order()
+        out = self.read(it, comment(self.receipt(it), number=5))
+        self.assertEqual((out["state"], out["cause"]), ("ATTEMPTED", "ORDER_RECEIVED_RESULT_OPEN"))
+        self.assertEqual((out["findings"]["order_receipt"]["comment_id"], out["findings"]["order_receipt"]["accepts"]), (5, True))
+        refused = self.read(it, comment(self.receipt(it)), comment(self.receipt(it, accepts=False), number=2))
+        self.assertEqual((refused["cause"], refused["findings"]["order_receipt"]["accepts"]), ("ORDER_RECEIVED_RESULT_OPEN", False))
+
+    def test_the_result_counts_whether_or_not_a_receipt_came_first(self):
+        it = order()
+        for written in ([comment(answer(it))], [comment(self.receipt(it)), comment(answer(it), number=2)]):
+            self.assertEqual(self.read(it, *written)["state"], "DONE")
+
+    def test_a_foreign_stale_or_shapeless_receipt_shows_nothing(self):
+        it = order()
+        for change in ({"nonce": "2" * 32}, {"request_id": "R0"}, {"query_sha256": "0" * 64}, {"peer": "codex"},
+                       {"accepts": "yes"}, {"schema": B.REPLY_SCHEMA}):
+            self.assertEqual(self.read(it, comment(self.receipt(it, **change)))["cause"], "HOLDER_ACTIVE_NO_BOUND_REPLY", change)
+        for wrong in ({"user": 8}, {"app": None}, {"app_id": 100}):
+            self.assertEqual(self.read(it, comment(self.receipt(it), **wrong))["cause"], "NO_BOUND_REPLY_ON_CHANNEL", wrong)
+
+    def test_it_wakes_the_executor_once_and_the_result_wakes_it_again(self):
+        it = order()
+
+        class Api:
+            def __init__(self, *comments): self.comments = list(comments)
+
+            def call(self, method, path, body=None):
+                return self.comments if path.startswith("issues/") else github()("repos/o/r/" + path)
+        held = lambda cause: {it["id"]: {"schema": B.RECEIPT_SCHEMA, "item_id": it["id"], "state": "ATTEMPTED", "cause": cause,
+                                         "item_digest": B.item_digest(it), "attempts": 1, "observed_at": "2026-12-28T16:00:00Z", "findings": {}}}
+        with unittest.mock.patch.object(B, "_order_refused", return_value=None):
+            got, result = comment(self.receipt(it)), comment(answer(it), number=2)
+            self.assertEqual(M.woken(Api(got), [it], held("HOLDER_ACTIVE_NO_BOUND_REPLY"), NOW), {"W"})
+            self.assertEqual(M.woken(Api(got), [it], held(B.ORDER_RECEIVED), NOW), set())
+            self.assertEqual(M.woken(Api(got, result), [it], held(B.ORDER_RECEIVED), NOW), {"W"})
+
+    def states(self, items, receipts):
+        counted = B.valid_done(items, list(receipts.values()))
+        return {k: [n for n in M.ORDER_STATES if v["states"][n]["state"] == "VERIFIED"] for k, v in M.orders(items, receipts, counted).items()}
+
+    def test_every_state_of_an_order_stands_on_its_own_evidence(self):
+        it = order()
+        check = {"id": "V", "blocked_by": ["W"], "runner_handler": "independent_github_readback", "runner_args": {}}
+        kept = lambda i, **more: {"schema": B.RECEIPT_SCHEMA, "item_id": i["id"], "item_digest": B.item_digest(i), "run_id": 1, **more}
+        waiting = kept(it, state="ATTEMPTED", cause="HOLDER_ACTIVE_NO_BOUND_REPLY", findings={})
+        got = kept(it, state="ATTEMPTED", cause=B.ORDER_RECEIVED, findings={"order_receipt": {"comment_id": 5, "accepts": True}})
+        done, verified = kept(it, state="DONE", cause="PEER_REPORTED_RESULT", findings={}), kept(check, state="DONE", cause="x", findings={})
+        first = ["ORDER_PERSISTED"]
+        self.assertEqual(self.states([it, check], {}), {"W": first})
+        self.assertEqual(self.states([it, check], {"W": waiting}), {"W": first})
+        self.assertEqual(self.states([it, check], {"W": got}), {"W": first + ["HOLDER_ACK_VERIFIED"]})
+        self.assertEqual(self.states([it, check], {"W": {**got, "item_digest": "earlier"}}), {"W": first})
+        self.assertEqual(self.states([it, check], {"W": done}), {"W": first + ["HOLDER_ACK_VERIFIED", "RESULT_RECEIVED"]})
+        self.assertEqual(self.states([it, check], {"W": done, "V": verified}),
+                         {"W": first + ["HOLDER_ACK_VERIFIED", "RESULT_RECEIVED", "INDEPENDENTLY_VERIFIED"]})
+        same = dict(check, runner_args={"peer": "claude"})              # the answering peer verifies nothing of its own
+        self.assertNotIn("INDEPENDENTLY_VERIFIED", self.states([it, same], {"W": done, "V": kept(same, state="DONE")})["W"])
+
+    def test_handing_over_starting_and_the_effect_are_never_inferred(self):
+        it = order()
+        states = M.orders([it], {}, {"W"})["W"]["states"]
+        for name in ("DISPATCHED", "EXECUTION_STARTED", "EFFECT_VERIFIED"):
+            self.assertEqual(states[name], {"state": "NOT_VERIFIED", "basis": "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION"})
+
+    def test_a_received_order_still_counts_as_unanswered_and_its_form_is_published_beside_the_orders(self):
+        self.assertIn(B.ORDER_RECEIVED, M.NO_REPLY_CAUSES)
+        published = json.loads((M.ROOT / "state/autonomy/CAPABILITY_QUERIES_V1.json").read_text(encoding="utf-8"))
+        self.assertEqual(published["order_receipt"], B.order_receipt_form())
+        self.assertEqual(set(self.receipt(order())), set(published["order_receipt"]["fields"]))
+        self.assertTrue(all("order_receipt" not in o for o in published["operations"]))
+
+    def test_the_owners_exception_is_narrow_and_claims_no_intrinsic_continuation(self):
+        rule = json.loads((M.ROOT / "state/autonomy/AUTONOMOUS_SELF_HEALING_CONTRACT_V1.json").read_text(encoding="utf-8"))["repository_continuation"]
+        exception = rule["chatgpt_bound_order_exception"]
+        self.assertEqual((rule["chatgpt_role"], rule["repository_timers_allowed"]), ("READ_ONLY_STATUS_ONLY", False))
+        self.assertIs(exception["proves_intrinsic_continuation"], False)
+        self.assertTrue(exception["adoption_by_the_task"].startswith("NOT_VERIFIED"))
+        self.assertIn("G7", exception["remaining_obligation"])
+        self.assertIn("stays read-only", exception["exception"])
+        self.assertTrue(any("no merge, no approval" in limit for limit in exception["limits"]))
 
 
 class Repository(unittest.TestCase):
