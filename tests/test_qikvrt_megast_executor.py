@@ -178,6 +178,32 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.control.ref, "b" * 40)
         self.assertFalse(self.control.load(plan["control"])["receipts"])
 
+    def test_write_rejects_forged_predecessor_before_store(self):
+        plan = self.claim()
+        before = plan["control"]
+        actual = self.control.load(before)
+        forged = copy.deepcopy(actual)
+        forged["epoch"] += 1
+        successor = copy.deepcopy(forged)
+        successor["epoch"] += 1
+        count = len(self.control.commits)
+        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_MISMATCH"):
+            M.write(self.control, before, successor, forged)
+        self.assertEqual(len(self.control.commits), count)
+        self.assertEqual(self.control.head(), before)
+
+    def test_write_rejects_missing_predecessor_and_false_bootstrap(self):
+        plan = self.claim()
+        before = plan["control"]
+        actual = self.control.load(before)
+        count = len(self.control.commits)
+        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_MISMATCH"):
+            M.write(self.control, before, actual, None)
+        with self.assertRaisesRegex(M.Hold, "BOOTSTRAP_REF_EXISTS"):
+            M.write(self.control, None, actual, None)
+        self.assertEqual(len(self.control.commits), count)
+        self.assertEqual(self.control.head(), before)
+
     def test_only_one_owner_while_the_lease_is_active(self):
         self.claim(run=1)
         self.assertEqual(self.claim(run=2)["reason"], "ACTIVE_LEASE")
