@@ -218,7 +218,36 @@ def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
     return (None, None) if commit is None else (commit, valid_state(control.load(commit)))
 
 
-def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
+def succession(before: Mapping[str, Any] | None, after: Mapping[str, Any]) -> list[str]:
+    """What a successor state would take back from its predecessor; empty when it may follow.
+
+    The EMP ledger judges the same afterwards, from the history (fold: EPOCH_NOT_SUCCESSIVE, EPOCH_WENT_BACK,
+    FULFILMENT_WITHDRAWN). Here it is the condition of the write itself (Owner 30.12.2026: a later epoch is
+    admitted only if it keeps what its predecessors verified, and an interruption removes no open obligation).
+    A claim raises the epoch by one; a release keeps it; a returned lease may raise it by one. An edited
+    obligation is a new one: a receipt for another digest withdraws nothing."""
+    if before is None:
+        return [] if after["epoch"] == 1 else ["EPOCH_NOT_SUCCESSIVE"]
+    step = after["epoch"] - before["epoch"]
+    faults = (["EPOCH_WENT_BACK"] if step < 0
+              else ["EPOCH_NOT_SUCCESSIVE"] if step > 1 or (after["phase"] == "CLAIMED" and step != 1) else [])
+    for name, kept in before["receipts"].items():
+        now = after["receipts"].get(name)
+        fulfilled = kept.get("state") == "DONE"
+        if now is None:
+            faults.append(("FULFILMENT_WITHDRAWN " if fulfilled else "RECEIPT_REMOVED ") + name)
+        elif fulfilled and now.get("item_digest") == kept.get("item_digest") and now.get("state") != "DONE":
+            faults.append("FULFILMENT_WITHDRAWN " + name)
+    return faults
+
+
+def write(control: Any, before: str | None, state: Mapping[str, Any], previous: Mapping[str, Any] | None) -> str:
+    """Store the successor of exactly `before`. `previous` is the state read at `before`; the swap below
+    replaces that commit and no other, so the succession judged here is the one that happens."""
+    faults = (["PREDECESSOR_NOT_READ"] if before and previous is None
+              else succession(previous if before else None, valid_state(dict(state))))
+    if faults:
+        raise Hold("SUCCESSION_REFUSED: " + ", ".join(faults))  # nothing stored, the predecessor stands
     commit = control.store(valid_state(dict(state)), before)
     for wait in (*PATIENCE[:2], None):
         control.swap(before, commit)
@@ -1014,7 +1043,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
                                "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
                                "resumed": True})
-        commit = write(control, before, following)
+        commit = write(control, before, following, state)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     if interrupted:
@@ -1046,7 +1075,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
         following["phase"] = resting_phase(items, state["receipts"])
-    commit = write(control, before, following)
+    commit = write(control, before, following, state)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
             "holder": following.get("holder"), **following.get("unit", {})}
@@ -1741,7 +1770,7 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                         and receipts[k]["attempts"] >= MAX_DIRECT_SUCCESSORS) for k in following_ids)
     if not verify_discovery(following, head, state["unit"]["main_head"]):
         raise Hold("DISCOVERY_INCOMPLETE")
-    commit = write(control, head, following)
+    commit = write(control, head, following, state)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
             "successor": (more or state.get("probes_owed") is True) and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
