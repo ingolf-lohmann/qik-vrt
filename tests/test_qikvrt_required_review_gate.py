@@ -424,7 +424,7 @@ class PrincipalReviewGateTests(unittest.TestCase):
         return json.loads((ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text())
 
     def pr(self):
-        return {"number": 523, "head": {"sha": self.head}, "user": {"login": "ingolf-lohmann"},
+        return {"number": 523, "head": {"sha": self.head}, "user": {"login": "contributor"},
                 "state": "open", "base": {"ref": "main", "sha": self.base, "repo": {"full_name": self.repository}}}
 
     def review(self, *, decision="APPROVE", payload_changes=None, **changes):
@@ -443,7 +443,41 @@ class PrincipalReviewGateTests(unittest.TestCase):
     def evaluate(self, reviews, pr=None):
         return MODULE.evaluate_required_review(pr or self.pr(), [], reviews, required_code_owner="Goldkelch")
 
-    def test_considered_principal_approval_is_review_for_own_pr_without_independent_rule(self):
+    def delegated(self, reviews, rules=()):
+        pr = self.pr()
+        pr["user"] = {"login": "ingolf-lohmann", "id": 294949349}
+        return MODULE.evaluate_required_review(pr, rules, reviews)
+
+    def approval(self, **changes):
+        return self.review(state="APPROVED", body="", user={
+            "login": "RaumzeitTerminal", "type": "User", "id": 371222110}) | changes
+
+    def test_delegation_works_without_a_native_ruleset_and_reports_actual_enforcement(self):
+        for reviews in ([self.approval()], [self.review(), self.approval()]):
+            result = self.delegated(reviews)
+            self.assertEqual(result["gate_state"], "success")
+            self.assertEqual(result["review_basis"], "INDEPENDENT_NATIVE_APPROVAL")
+            self.assertFalse(result["native_code_owner_rule_enforced"])
+            self.assertEqual(result["required_code_owner"], "RaumzeitTerminal")
+
+    def test_delegation_rejects_substitutes_and_unbound_reviews(self):
+        for review in (self.review(), self.review(state="APPROVED"), self.approval(state="COMMENTED"),
+                       self.approval(commit_id=self.base), self.approval(id=None),
+                       self.approval(user={"login": "RaumzeitTerminal", "type": "Bot", "id": 1}),
+                       self.approval(user={"login": "RaumzeitTerminal", "type": "User", "id": 294949349}),
+                       self.approval(user={"login": "RaumzeitTerminal", "type": "User", "id": 1}),
+                       self.approval(user={"login": "other", "type": "User", "id": 1})):
+            with self.subTest(review=review):
+                result = self.delegated([review])
+                self.assertNotEqual(result["gate_state"], "success")
+                self.assertFalse(result["first_blocker"].startswith("OWNER_PRINCIPAL_"))
+
+    def test_delegated_review_cannot_survive_dismissal_or_changes_requested(self):
+        for state in ("CHANGES_REQUESTED", "DISMISSED"):
+            later = self.approval(id=9, state=state)
+            self.assertNotEqual(self.delegated([later, self.approval()])["gate_state"], "success")
+
+    def test_considered_principal_approval_is_review_for_another_author_without_independent_rule(self):
         value = self.evaluate([self.review()])
         self.assertEqual((value["gate_state"], value["review_basis"]), ("success", "OWNER_PRINCIPAL_REVIEW"))
         self.assertEqual(value["required_code_owner"], "ingolf-lohmann")
