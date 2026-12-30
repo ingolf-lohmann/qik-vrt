@@ -835,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", nargs="?", default="serve", choices=("serve", "durable-prepare", "durable-commit", "durable-readback", "personal-auth-readback"))
+    parser.add_argument("operation", nargs="?", default="serve", choices=("serve", "durable-prepare", "durable-commit", "durable-readback", "personal-auth-readback", "zenodo-grant-exec"))
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--state-dir", default="/var/lib/qikvrt/state")
@@ -855,7 +855,44 @@ def main() -> int:
     parser.add_argument("--personal-auth-config", type=Path, help="Private registered OIDC public-client configuration; enables OS Secret Service mode")
     parser.add_argument("--personal-legacy-memory-pairing", action="store_true", help="Explicit legacy test/development mode; no durable SSO or release acceptance")
     parser.add_argument("--personal-store-model-credential", action="store_true", help="Provision the selected model key to OS Secret Service from a terminal prompt, then exit")
-    args = parser.parse_args()
+    parser.add_argument("--zenodo-grant-config", type=Path, help="Private registered Zenodo application configuration; enables the Owner's one-time grant beside the OIDC sign-in")
+    parser.add_argument("--zenodo-grant-store-client-secret", action="store_true", help="Provision the registered Zenodo application's secret to OS Secret Service from a terminal prompt, then exit")
+    raw = sys.argv[1:]
+    cut = raw.index("--") if "--" in raw else len(raw)
+    args, command = parser.parse_args(raw[:cut]), raw[cut + 1:]
+    if command and args.operation != "zenodo-grant-exec":
+        raise SystemExit("BLOCK: a command after -- belongs to zenodo-grant-exec only")
+    if args.operation == "zenodo-grant-exec" or args.zenodo_grant_store_client_secret:
+        # The Owner's grant on this host: provision the application's secret once, or run one command
+        # (the publisher) with the bearer in its environment. Neither prints, logs or returns a secret.
+        from qikvrt_personal_auth import AuthBlock, OSSecretStore
+        from qikvrt_delegated_grant import ZENODO_PROFILE, DelegatedGrant, load_config as load_grant
+        try:
+            if not args.personal_state_dir or not args.zenodo_grant_config or args.host != "127.0.0.1":
+                raise AuthBlock("EXPLICIT_PROTECTED_GRANT_PROFILE_REQUIRED")
+            store = OSSecretStore(args.personal_state_dir, ZENODO_PROFILE)
+            with store.provision_lock(args.personal_state_dir):
+                grant = DelegatedGrant(store, load_grant(args.zenodo_grant_config, f"http://127.0.0.1:{args.port}"))
+                if args.zenodo_grant_store_client_secret:
+                    import getpass
+                    import io
+                    import warnings
+                    if args.operation != "serve" or not sys.stdin.isatty():
+                        raise AuthBlock("SECURE_INTERACTIVE_TERMINAL_REQUIRED")
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("error", getpass.GetPassWarning)
+                        grant.provision_client_secret(io.StringIO(getpass.getpass("Zenodo application secret (OS protected store): ") + "\n"))
+                    print(json.dumps(grant.status(), sort_keys=True))
+                    return 0
+                # Only the bearer is read under the lock; the command runs after it is released.
+                argv, environment = grant.run(command, variable="ZENODO_ACCESS_TOKEN", environment=dict(os.environ),
+                                              runner=lambda argv, env: (argv, env))
+            import subprocess
+            return subprocess.run(argv, env=environment, check=False).returncode
+        except (ValueError, OSError, Warning) as exc:
+            print(json.dumps({"state": "HOLD", "reason": str(exc) if isinstance(exc, AuthBlock) else "DELEGATED_GRANT_UNAVAILABLE",
+                              "effect_ack_done": False}, sort_keys=True))
+            return 2
     if args.operation == "personal-auth-readback":
         from qikvrt_personal_auth import AuthBlock, verify_existing_session
         try:
@@ -935,7 +972,7 @@ def main() -> int:
                 if args.personal_legacy_memory_pairing:
                     raise ValueError("PERSONAL_AUTH_MODES_ARE_MUTUALLY_EXCLUSIVE")
                 runtime = PersonalRuntime.from_secret_store(args.personal_state_dir, args.personal_model, args.personal_provider,
-                    args.personal_auth_config, f"http://127.0.0.1:{args.port}")
+                    args.personal_auth_config, f"http://127.0.0.1:{args.port}", args.zenodo_grant_config)
             elif args.personal_legacy_memory_pairing:
                 runtime = PersonalRuntime.from_environment(args.personal_state_dir, args.personal_model, args.personal_provider)
             else:
