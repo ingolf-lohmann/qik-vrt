@@ -162,6 +162,24 @@ Der Kern kann Aufgaben des Arbeitsraums mit seiner eigenen GitHub-Identität ann
 
 Wie bei `GATE1` gilt: Veröffentlicht ist nicht zugestellt.
 
+## Prüfung mit Befund: die Berichtigungsrunde als Auftrag (30.12.2026)
+
+**Anlass:** `GATE2` wurde am 30.12. um 10:25:53Z von einer Claude-Sitzung gebunden beantwortet (Epoche 136, Lauf 52730549090), mit der Entscheidung `CHANGES_REQUIRED` für #1073 am Head `af30b3313fc2c38da336778e1567be46c8300854`. Der Kern führte die Prüfung damit als erledigt. `GATE3`, die Freigabe des Owners, hing nur an `GATE2` und wäre frei geworden, ohne dass ein freigabefähiger Stand vorliegt. Für Codex stand der Befund nur als Kommentar am Pull Request, nicht als Auftrag.
+
+| Verpflichtung | Träger | Erfüllt durch |
+| --- | --- | --- |
+| `GATE1.1` #1073 nach dem Befund berichtigen | Auftrag des Kerns an Codex, ausführbar durch die Antwort auf `GATE2` | gebundene Antwort mit neuem Head und Tree |
+| `GATE2.1` den berichtigten Stand prüfen | Auftrag des Kerns an eine Claude-Sitzung, ausführbar durch die Antwort auf `GATE1.1` | nur eine Antwort mit der Entscheidung `NO_BLOCKING_FINDINGS` (`expected_result`) |
+| `GATE3` Freigabe, Merge, Rücklesung | Sitzung, auf die ausdrückliche Freigabe des Owners | hängt jetzt an `GATE2.1` |
+| `WS1.1` #1074 nach dem Befund berichtigen | Auftrag des Kerns an Codex | gebundene Antwort mit neuem Head und Tree |
+| `WS2` Prüfung und Messung am echten Lauf | Sitzung | hängt an `WS1` und `WS1.1` |
+
+**Befund zu #1073 (`GATE2`):** Der bestellte Fall ist erfüllt: Das native `APPROVED` des Delegierten am exakten Head genügt; Bot, fremde Konto-ID, `COMMENTED`, alter Head und das Autorenkonto zählen nicht. Der Head meldet aber für jeden Pull Request des Kontos `ingolf-lohmann` ohne Review `CODE_OWNER_REVIEW_MISSING`. Der Tor-Workflow fragt die stehende Merge-Regel des Owners nur auf `OWNER_PRINCIPAL_REVIEW_MISSING` oder `OWNER_PRINCIPAL_REVIEW_STALE`. Jeder Pull Request einer Claude-Sitzung wartete dann auf ein natives `APPROVED` von Codex. Außerdem zählt die festgehaltene Freigabe des Owners unter seinem Konto an diesem Head nicht mehr. Das ändert, was der Owner-Record als Anweisung vom 18.10.2026 festhält; bis der Owner anders entscheidet, verlangt `GATE1.1` den Stand von `main`.
+
+**Befund zu #1074 (`WS2`, erster Teil, Head `2252a4f3415e4363901935b2a0a5c27d8350768b`):** Der gemeinsame Sturmschutz ist wiederverwendet, die CI ist grün. Scheitert der eine Wiederholungsversuch nach einer Kontingentsperre aus einem anderen Grund als einer neuen Sperre mit Reset-Zeit, bleibt die Reservierung verbraucht, und jeder spätere Lauf endet mit `ALREADY_CLAIMED`, ohne Versuch. Nachgespielt mit den Funktionen des Heads; nichts löst den Zustand auf.
+
+**Was das nicht leistet:** Mehr als eine Runde trägt die Kette nicht von selbst. Prüft `GATE2.1` wieder mit Befund, bleibt `GATE3` gesperrt, und die nächste Berichtigung braucht einen neuen Auftrag. Die Folgeaufträge hat eine Claude-Sitzung nach ihrem eigenen Befund ausgestellt, innerhalb der Aufträge des Owners vom 29.12. und 30.12.; ein neuer Auftrag des Owners sind sie nicht. Veröffentlicht ist nicht zugestellt. Die Prüfung selbst lief in einer Sitzung, die eine Nachricht des Owners gestartet hat; `CN1` und `G7` bleiben offen.
+
 ## `G5.1` und `G5.2`: Ergebnis (30.12.2026)
 
 Der Executor hat `G5.1` in Epoche 128 gestellt. Beantwortet hat ihn am 30.12.2026 um 01:02:27Z eine Claude-Sitzung, die die Aufgabe „QIK-VRT Beobachtung“ per Zeitplan gestartet hat (Kommentar 8205548744 auf #765). Der Executor lief drei Sekunden später durch das Ereignis `issue_comment` an (Lauf 52651043305) und schloss `G5.1` in Epoche 131 mit `PEER_REPORTED_RESULT` und EFFECT_ACK_DONE.
