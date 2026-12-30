@@ -342,6 +342,7 @@
   },
   "workspace_task_intake": {
     "allowed_events": [
+      "workflow_run",
       "push",
       "workflow_dispatch",
       "schedule"
