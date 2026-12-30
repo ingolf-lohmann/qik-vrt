@@ -338,12 +338,30 @@ class _Once:
         return self.seen[path]
 
 
-def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+def origin_links(items, receipts):
+    """Reconstruct only the contiguous, independently observed and released prefix."""
+    catalog = {it["id"]: it for it in items}
+    out, prior = {}, []
+    for stage in backlog.ORIGIN_STAGES:
+        r = receipts.get(stage)
+        if (not r or stage not in catalog or r.get("item_id") != stage or not stored_completion(r)
+                or r.get("item_digest") != backlog.item_digest(catalog[stage])):
+            break
+        seen = r["evidence"]["effect"].get("observed", {})
+        chain = (r.get("findings") or {}).get("chain")
+        if (seen.get("findings") != r.get("findings") or seen.get("cause") != "ORIGIN_STAGE_VERIFIED"
+                or not isinstance(chain, list) or len(chain) != len(prior)+1 or chain[:-1] != prior):
+            break
+        out[stage] = prior = chain
+    return out
+
+
+def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any], *, links=None) -> bool:
     """The read-only handler itself as the probe: would it end differently now?"""
     prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
     now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
         "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT,
-        "public_json": lambda url: backlog._public_json(url, 5.0)}), PROBE_LIMIT)
+        "origin_links": links or {}, "public_json": lambda url: backlog._public_json(url, 5.0)}), PROBE_LIMIT)
     if len(json.dumps(now["findings"], sort_keys=True).encode()) > FINDINGS_LIMIT:     # judged as `inside` judges it
         now = {"state": "ATTEMPTED", "cause": "FINDINGS_TOO_LARGE"}
     return now["state"] == "DONE" or now["cause"] != receipt["cause"]
@@ -378,7 +396,12 @@ def woken(control: Any, items: Sequence[Mapping[str, Any]], receipts: Mapping[st
                 or due(receipt, backlog.item_digest(it)) or receipt["state"] == "DONE"):
             continue
         try:
-            if WAKE_PROBES.get(it["runner_handler"], _another_outcome)(once, it, receipt):
+            if backlog.origin_reader(it):
+                changed = (it["id"] == "R3.4" and inventory_scope(os.environ) is not None
+                           and inventory_scope(os.environ) != receipt.get("inventory_scope"))
+                if changed or _another_outcome(once, it, receipt, links=origin_links(items, receipts)):
+                    out.add(it["id"])
+            elif WAKE_PROBES.get(it["runner_handler"], _another_outcome)(once, it, receipt):
                 out.add(it["id"])
         except Exception:   # quota, transport, 404: no evidence of a change
             continue
@@ -670,7 +693,8 @@ def classify_idle(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any
             return "authorization:" + str(it.get("authorization"))
         if deps:                       # an open dependency comes first: follow the chain
             return "blocked_by:" + ",".join(deps)
-        if not executable(it, made):
+        if backlog.origin_reader(it) or not executable(it, made):
+            # The runner can inspect a proof without possessing its producer's credentials.
             return "capability:" + str(it.get("capability"))
         return None
 
@@ -1016,7 +1040,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                                "resumed": True})
         commit = write(control, before, following)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
-                "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
+                "lease_expires_at": following["lease_expires_at"], "holder": following["holder"],
+                "origin_links": origin_links(items, state["receipts"]), **following["unit"]}
     if interrupted:
         following["unresolved"] = with_strikes(state, interrupted["items"], ())
     ready = ready_items(items, state["receipts"], now, clock=clock, limit=None, mechanism=MECHANISM)
@@ -1049,7 +1074,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
     commit = write(control, before, following)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
-            "holder": following.get("holder"), **following.get("unit", {})}
+            "holder": following.get("holder"), "origin_links": origin_links(items, state["receipts"]),
+            **following.get("unit", {})}
 
 
 # ------------------------------------------------------------ admission decision
@@ -1057,7 +1083,8 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
 def admission_inputs(item: Mapping[str, Any], *, identity: bool, lease: bool, presented: int, current: int) -> list[int]:
     return [int(item.get("status") == "open"), int(item.get("authorization") == "granted"),
             int(item.get("gate", "none") == "none"),
-            int(item.get("capability") in backlog.RUNNER_CAPABILITIES and item.get("runner_handler") in backlog.HANDLERS),
+            int((backlog.origin_reader(item) if item.get("runner_handler") == "origin_readback"
+                 else item.get("capability") in backlog.RUNNER_CAPABILITIES) and item.get("runner_handler") in backlog.HANDLERS),
             int(identity), int(lease), presented, current]
 
 
@@ -1097,7 +1124,8 @@ def inside(plan: Mapping[str, Any], root: Path, output: Path) -> dict[str, Any]:
     if not identity["ok"]:
         raise Hold("MEGAST_IDENTITY_REJECTED: " + json.dumps(identity, sort_keys=True))
     items = {it["id"]: it for it in all_items(root)}
-    context = {"repository": plan["repository"], "api": public_api, "root": root, "main_head": plan["main_head"]}
+    context = {"repository": plan["repository"], "api": public_api, "root": root, "main_head": plan["main_head"],
+               "origin_links": plan.get("origin_links", {})}
     with tempfile.TemporaryDirectory() as folder:
         program = build(root / KERNEL, Path(folder) / "admission", ["m68k-linux-gnu-gcc", "-m68000", "-static"])
         result["admission_program_sha256"] = sha256(program.read_bytes())
@@ -1248,7 +1276,8 @@ def verify(control: Any, plan: Mapping[str, Any], execution: Mapping[str, Any], 
     origin = image["commit"] in state["unit"]["images"] and digest_of(image["commit"]) == image["digest"]
     items = {it["id"]: it for it in all_items(root)}
     context = {"repository": plan["repository"], "api": public_api, "root": root,
-               "main_head": state["unit"]["main_head"], **(context or {})}
+               "main_head": state["unit"]["main_head"], **(context or {}),
+               "origin_links": origin_links(list(items.values()), state["receipts"])}
     executed = {r["item_id"]: r for r in execution["receipts"]}
     if len(executed) != len(execution["receipts"]) or not set(executed) <= set(state["unit"]["items"]):
         raise Hold("EXECUTION_RECEIPT_IDENTITY_MISMATCH")
@@ -1708,6 +1737,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               # an outcome that the independent look did not confirm is no observation either
                               "observed": result["receipt"]["cause"] not in UNOBSERVED
                               and (result["receipt"]["state"] != "DONE" or result["state"] == "DONE")}
+            if name == "R3.4" and result["state"] == "ATTEMPTED":
+                receipts[name]["inventory_scope"] = inventory_scope(os.environ)
             # who made the effect stays bound to the obligation until its readback fulfils it
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
@@ -1784,6 +1815,45 @@ def hand_over(folder: Path, name: str, value: Any, **more: str) -> None:
             print(f"{key}={text}", file=stream)
 
 
+def inventory_scope(env):
+    name, pin = env.get("IONOS_BINDING_SECRET_NAME", ""), env.get("IONOS_BINDING_SHA256", "")
+    if (re.fullmatch(r"IONOS_[A-Z0-9_]*BINDING[A-Z0-9_]*", name)
+            and re.fullmatch("[0-9a-f]{64}", pin) and pin != "0"*64):
+        return sha256(canonical([name, pin]))
+    return None
+
+
+def request_inventory(control, plan, released, env):
+    """Dispatch only the existing read-only job once for a newly persisted R3.4 demand.
+
+    The release runner receives two public references, never the binding or token.
+    No retry on an ambiguous POST. The verified response, not dispatch, wakes R3.4.
+    """
+    if "R3.4" not in plan.get("items", {}) or plan.get("repository") != "ingolf-lohmann/qik-vrt":
+        return "NOT_SELECTED"
+    if released.get("state") != "RELEASED" or control.head() != released["control"]:
+        return "STALE_RELEASE"
+    state = control.load(released["control"])
+    r = state["receipts"].get("R3.4", {})
+    if (r.get("epoch") != state["epoch"] or state["epoch"] != plan["epoch"]
+            or r.get("state") != "ATTEMPTED" or r.get("cause") != "ORIGIN_AUTHENTICATED_INVENTORY_REQUIRED"
+            or r.get("item_digest") != plan["items"]["R3.4"] or r.get("main_head") != plan["main_head"]
+            or r.get("run_id") != plan["holder"]["run_id"] or plan["holder"]["run_attempt"] != 1):
+        return "NO_NEW_INVENTORY_DEMAND"
+    name, pin = env.get("IONOS_BINDING_SECRET_NAME", ""), env.get("IONOS_BINDING_SHA256", "")
+    if inventory_scope(env) is None or r.get("inventory_scope") != inventory_scope(env):
+        return "HOLD_IONOS_BINDING_REFERENCES"
+    head = plan["main_head"]
+    tree = control.call("GET", "git/commits/" + head)["tree"]["sha"]
+    if (not re.fullmatch("[0-9a-f]{40}", tree) or control.call("GET", "git/ref/heads/main")["object"]["sha"] != head
+            or control.head() != released["control"]):
+        return "STALE_MAIN_OR_RELEASE"
+    control.api.call("POST", "actions/workflows/qikvrt_workflow_executor.yml/dispatches", {
+        "ref": "main", "inputs": {"task_mode": "ionos-inventory-classify", "expected_main_head": head,
+        "expected_main_tree": tree, "ionos_binding_secret": name, "ionos_binding_sha256": pin}})
+    return "REQUESTED_NOT_VERIFIED"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("step", choices=("claim", "execute", "inside", "verify", "release", "queries", "project", "publish"))
@@ -1844,6 +1914,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print(json.dumps({"effect": "NOT_CONFIRMED", "reason": f"{type(exc).__name__}: {exc}"[:300]}), file=sys.stderr)
                 result = release(control, plan, verification, items, now_utc())
                 hand_over(folder, "released", result, successor=str(result["successor"]).lower())
+                if "R3.4" in plan.get("items", {}):
+                    try:
+                        result["inventory_request"] = request_inventory(control, plan, result, os.environ)
+                    except Exception:
+                        result["inventory_request"] = "HOLD_INVENTORY_DISPATCH_UNCONFIRMED"
     except Hold as exc:
         print(json.dumps({"state": "HOLD", "step": args.step, "reason": str(exc)}), file=sys.stderr)
         return 1

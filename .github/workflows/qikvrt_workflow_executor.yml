@@ -376,6 +376,8 @@ jobs:
           retention-days: 90
 
   ionos-readonly:
+    outputs:
+      origin: ${{ steps.inventory.outputs.origin }}
     if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.task_mode == 'ionos-inventory-classify'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -437,6 +439,7 @@ jobs:
               raise SystemExit('HOLD_IONOS_EXACT_MAIN_BINDING_REQUIRED') from None
           PY
       - name: Existing IONOS GET inventory and classify with private fresh readback
+        id: inventory
         env:
           IONOS_TOKEN: ${{ secrets.IONOS_TOKEN }}
           IONOS_BINDING_SECRET_NAME: ${{ inputs.ionos_binding_secret }}
@@ -452,13 +455,34 @@ jobs:
           receipt = provider.repository_readonly(directory, subject)
           print('IONOS_READONLY_STATE=' + receipt['state'])
           print('IONOS_READONLY_BOUNDARY=' + (receipt['first_boundary'] or 'NONE'))
+          chain = receipt.get('origin_chain', {})
+          if receipt['fresh_private_readback_verified'] and chain.get('verified'):
+              hashes = [chain[k] for k in ('resource_sha256', 'host_key_sha256', 'readback_sha256') if k in chain]
+              assert len(hashes) == len(chain['verified'])
+              assert all(len(h) == 64 and not set(h) - set('0123456789abcdef') for h in hashes)
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  print('origin=' + '-'.join(hashes), file=out)
           raise SystemExit(2 if receipt['state'] == 'HOLD' else 0)
           PY
       - name: Persist only bounded IONOS receipt metadata
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: qikvrt-ionos-readonly-${{ github.run_id }}-${{ github.run_attempt }}
+          name: qikvrt-ionos-readonly-${{ github.run_id }}-${{ github.run_attempt }}${{ steps.inventory.outputs.origin && format('-{0}', steps.inventory.outputs.origin) || '' }}
           path: ${{ runner.temp }}/qikvrt-ionos-readonly/receipt.json
           if-no-files-found: error
           retention-days: 7
+
+  wake-origin-readback:
+    needs: ionos-readonly
+    if: needs.ionos-readonly.result == 'success' && needs.ionos-readonly.outputs.origin != '' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Wake the existing fenced executor after publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/qikvrt_backlog_executor.yml/dispatches" \
+            -f ref=main -f "inputs[origin]=${GITHUB_RUN_ID}"

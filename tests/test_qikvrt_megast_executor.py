@@ -448,6 +448,112 @@ class DecisionAndVerification(unittest.TestCase):
             M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST)
 
 
+class OriginChain(unittest.TestCase):
+    repo = "ingolf-lohmann/qik-vrt"
+    stages = [next(it for it in ITEMS if it["id"] == name) for name in B.ORIGIN_STAGES]
+
+    def setUp(self):
+        self.chain = [c*64 for c in "123"]
+        self.run = {"id": 71, "head_branch": "main", "head_sha": MAIN, "run_attempt": 1,
+                    "path": ".github/workflows/qikvrt_workflow_executor.yml", "event": "workflow_dispatch",
+                    "head_repository": {"full_name": self.repo}}
+        self.job = {"id": 72, "name": "ionos-readonly", "conclusion": "success",
+                    "steps": [{"name": s, "conclusion": "success"} for s in (
+                        "Verify coverage and fresh exact main before any provider credential delivery",
+                        "Existing IONOS GET inventory and classify with private fresh readback",
+                        "Persist only bounded IONOS receipt metadata")]}
+        self.artifact = {"id": 73, "digest": DIGEST, "expired": False, "workflow_run": {"id": 71, "head_sha": MAIN}}
+
+    def api(self, path):
+        self.assertTrue(path.startswith("repos/" + self.repo + "/"))
+        if path.endswith("git/ref/heads/main"):
+            return {"object": {"sha": MAIN}}
+        if "workflows/qikvrt_workflow_executor.yml/runs?" in path:
+            return {"workflow_runs": [self.run]}
+        if "runs/71/jobs?" in path:
+            return {"jobs": [self.job]}
+        self.assertIn("runs/71/artifacts?", path)
+        name = "qikvrt-ionos-readonly-71-1-" + "-".join(self.chain)
+        return {"total_count": 1, "artifacts": [dict(self.artifact, name=name)]}
+
+    def read(self, i=0, **changes):
+        return B.handle_origin_readback(self.stages[i], dict(repository=self.repo, api=self.api, **changes))
+
+    def test_strict_stage_subject_and_direct_reobservation(self):
+        self.assertEqual(self.read(1)["state"], "ATTEMPTED")
+        self.assertEqual(self.read(1, origin_links={"R3.4": ["9"*64]})["cause"], "ORIGIN_PREDECESSOR_MISMATCH")
+        self.assertEqual(self.read(0, main_head="b"*40)["state"], "ATTEMPTED")
+        self.assertFalse(B.runner_executable(dict(self.stages[0], id="other")))
+        self.assertFalse(B.runner_executable(dict(self.stages[1], blocked_by=[])))
+        self.assertFalse(B.runner_executable(dict(self.stages[0], gate="review")))
+        receipt = self.read()
+        self.artifact["digest"] = "sha256:" + "e"*64
+        self.assertFalse(B.reobserve(self.stages[0], receipt, {"api": self.api, "repository": self.repo})["same"])
+        self.artifact["expired"] = True
+        self.assertEqual(self.read()["state"], "ATTEMPTED")
+
+    def test_green_job_alone_foreign_runs_and_missing_steps_are_never_proof(self):
+        for obj, change in [(self.run, {"run_attempt": 2}), (self.run, {"head_branch": "other"}),
+                            (self.run, {"head_repository": {"full_name": "other/repo"}}),
+                            (self.job["steps"][1], {"conclusion": "skipped"}),
+                            (self.artifact, {"workflow_run": {"id": 70, "head_sha": MAIN}})]:
+            with self.subTest(change=change), patch.dict(obj, change):
+                self.assertEqual(self.read()["state"], "ATTEMPTED")
+        self.chain.clear()
+        self.assertEqual(self.read()["state"], "ATTEMPTED")
+
+    def test_release_activates_only_the_next_stage_with_a_verified_prefix(self):
+        control = Memory()
+        for i, stage in enumerate(self.stages):
+            name = stage["id"]
+            plan = M.claim(control, self.stages, run_id=100+i, attempt=1, main_head=MAIN, now=T0)
+            self.assertEqual(list(plan["items"]), [name])
+            plan["repository"] = self.repo
+            result = self.read(i, origin_links=plan["origin_links"])
+            self.assertEqual(result["state"], "DONE")
+            inputs = M.admission_inputs(stage, identity=True, lease=True, presented=plan["epoch"], current=plan["epoch"])
+            execution = {"epoch": plan["epoch"], "image": {"commit": IMAGES[0], "digest": DIGEST},
+                         "receipts": [dict(result, item_id=name, item_digest=B.item_digest(stage), inputs=inputs,
+                                           decision={"arch":"MC68000_FAMILY","D0":0,"D4":1}, observed_at=M.iso(T0))]}
+            evidence = M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: DIGEST, context={"api": self.api})
+            released = M.release(control, plan, evidence, self.stages, T0)
+            state = control.load(released["control"])
+            self.assertTrue(M.verify_discovery(state, plan["control"], MAIN))
+            self.assertTrue(M.stored_completion(state["receipts"][name]))
+            self.assertEqual(released["successor"], i < 2)
+            self.assertEqual(M.origin_links(self.stages, state["receipts"])[name], self.chain[:i+1])
+            state["receipts"][name]["findings"] = {"chain": ["f"*64]}
+            self.assertNotIn(name, M.origin_links(self.stages, state["receipts"]))
+
+    def test_inventory_dispatch_requires_released_demand_exact_head_and_pinned_references(self):
+        from unittest.mock import Mock
+        env = {"IONOS_BINDING_SECRET_NAME": "IONOS_PROVIDER_BINDING", "IONOS_BINDING_SHA256": "9"*64,
+               "IONOS_TOKEN": "never-transmit"}
+        digest = B.item_digest(self.stages[0])
+        r = {"epoch": 5, "state": "ATTEMPTED", "item_digest": digest, "run_id": 45, "main_head": MAIN,
+             "cause": "ORIGIN_AUTHENTICATED_INVENTORY_REQUIRED", "inventory_scope": M.inventory_scope(env)}
+        plan = {"repository": self.repo, "epoch": 5, "items": {"R3.4": digest}, "main_head": MAIN,
+                "holder": {"run_id": 45, "run_attempt": 1}}
+        released = {"state": "RELEASED", "control": "c"*40}
+        control = Mock()
+        control.head.return_value = released["control"]
+        control.load.return_value = {"epoch": 5, "receipts": {"R3.4": r}}
+        for missing in ({}, dict(env, IONOS_BINDING_SECRET_NAME="IONOS_TOKEN"),
+                        dict(env, IONOS_BINDING_SHA256="0"*64), dict(env, IONOS_BINDING_SHA256="1"*64)):
+            self.assertEqual(M.request_inventory(control, plan, released, missing), "HOLD_IONOS_BINDING_REFERENCES")
+        with patch.dict(r, epoch=4):
+            self.assertEqual(M.request_inventory(control, plan, released, env), "NO_NEW_INVENTORY_DEMAND")
+        tree = {"tree": {"sha": "d"*40}}
+        control.call.side_effect = [tree, {"object":{"sha":"e"*40}}, tree, {"object":{"sha":MAIN}}]
+        self.assertEqual(M.request_inventory(control, plan, released, env), "STALE_MAIN_OR_RELEASE")
+        control.api.call.assert_not_called()
+        self.assertEqual(M.request_inventory(control, plan, released, env), "REQUESTED_NOT_VERIFIED")
+        control.api.call.assert_called_once_with("POST", "actions/workflows/qikvrt_workflow_executor.yml/dispatches",
+            {"ref":"main", "inputs":{"expected_main_head": MAIN, "expected_main_tree":"d"*40,
+             "task_mode":"ionos-inventory-classify", "ionos_binding_secret":"IONOS_PROVIDER_BINDING",
+             "ionos_binding_sha256":"9"*64}})
+
+
 class IdleClassification(unittest.TestCase):
     """Owner reviews 25.12.2026 19:09 and 19:15: acceptance and falsification regressions."""
     NOW = dt.datetime(2026, 12, 25, 18, 0, tzinfo=dt.timezone.utc)

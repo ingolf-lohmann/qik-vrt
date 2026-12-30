@@ -104,9 +104,21 @@ def overlay(items: Sequence[Mapping[str, Any]], receipts: Sequence[Mapping[str, 
     return [dict(it, status="done") if it["id"] in done else dict(it) for it in items]
 
 
+ORIGIN_STAGES = ("R3.4", "R3.5", "R3.6")
+
+
+def origin_reader(item):
+    """Only public receipt readback. This grants no provider or SSH capability."""
+    i = item.get("id")
+    return (i in ORIGIN_STAGES and item.get("runner_handler") == "origin_readback"
+            and item.get("capability") == "needs_authenticated_provider_access"
+            and item.get("blocked_by") == ([] if i == "R3.4" else [ORIGIN_STAGES[ORIGIN_STAGES.index(i)-1]]))
+
+
 def runner_executable(item: Mapping[str, Any]) -> bool:
     return (item.get("authorization") == "granted" and item.get("gate", "none") == "none"
-            and item.get("capability") in RUNNER_CAPABILITIES
+            and (origin_reader(item) if item.get("runner_handler") == "origin_readback"
+                 else item.get("capability") in RUNNER_CAPABILITIES)
             and item.get("runner_handler") in HANDLERS)
 
 
@@ -568,6 +580,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
         keys = (*keys, "arrived")       # the second observation must find the same pull request and the same commits
     same = (again["state"] == receipt["state"] == "DONE" and again["cause"] == receipt["cause"]
             and all(again["findings"].get(k) == receipt["findings"].get(k) is not None for k in keys))
+    if name == "origin_readback":
+        same = same and again["findings"] == receipt.get("findings")
     return {"same": same, "observed": {"state": again["state"], "cause": again["cause"], "findings": again["findings"]}}
 
 
@@ -1260,7 +1274,67 @@ except Exception:  # pragma: no cover - minimal node layout
         sys.path.insert(0, _here)
     from qikvrt_reviewer_mediation import handle_reviewer_mediation
 
+def handle_origin_readback(item, ctx):
+    """A trusted exact-main inventory job attests a prefix of one resource / key / readback chain."""
+    def hold(cause):
+        return {"state": "ATTEMPTED", "cause": cause, "findings": {}}
+    repo = "ingolf-lohmann/qik-vrt"
+    if ctx.get("repository") != repo or not origin_reader(item) or not runner_executable(item):
+        return hold("ORIGIN_READER_NOT_ADMITTED")
+    get = lambda path: ctx["api"](f"repos/{repo}/{path}")
+    head = get("git/ref/heads/main")["object"]["sha"]
+    if head != ctx.get("main_head", head) or not re.fullmatch("[0-9a-f]{40}", head):
+        return hold("ORIGIN_MAIN_CHANGED")
+    depth = ORIGIN_STAGES.index(item["id"]) + 1
+    before = ctx.get("origin_links", {}).get(ORIGIN_STAGES[depth-2]) if depth > 1 else []
+    if not isinstance(before, list) or len(before) != depth-1:
+        return hold("ORIGIN_VERIFIED_PREDECESSOR_REQUIRED")
+    workflow = "qikvrt_workflow_executor.yml"
+    runs = get(f"actions/workflows/{workflow}/runs?branch=main&event=workflow_dispatch&head_sha={head}&per_page=20")
+    for run in runs["workflow_runs"]:
+        if (run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
+                or run.get("path") != ".github/workflows/" + workflow or run.get("head_sha") != head
+                or (run.get("head_repository") or {}).get("full_name") != repo):
+            continue
+        rid = run["id"]
+        jobs = [job for job in get(f"actions/runs/{rid}/jobs?per_page=100")["jobs"]
+                if job["name"] == "ionos-readonly" and job["conclusion"] != "skipped"]
+        if not jobs:
+            continue
+        # A newer failed inventory supersedes old evidence, even on the same HEAD.
+        if len(jobs) != 1 or run["run_attempt"] != 1 or jobs[0]["conclusion"] != "success":
+            return hold("ORIGIN_JOB_UNVERIFIED")
+        job = jobs[0]
+        required = {"Verify coverage and fresh exact main before any provider credential delivery",
+                    "Existing IONOS GET inventory and classify with private fresh readback",
+                    "Persist only bounded IONOS receipt metadata"}
+        if not required <= {s["name"] for s in job["steps"] if s["conclusion"] == "success"}:
+            return hold("ORIGIN_STEPS_UNVERIFIED")
+        data = get(f"actions/runs/{rid}/artifacts?per_page=100")
+        prefix = f"qikvrt-ionos-readonly-{rid}-1-"
+        matches = [a for a in data["artifacts"] if a["name"].startswith(prefix)]
+        if len(matches) != 1 or data["total_count"] != len(data["artifacts"]):
+            return hold("ORIGIN_RECEIPT_REQUIRED")
+        artifact = matches[0]
+        chain = artifact["name"][len(prefix):].split("-")
+        if (artifact["expired"] is not False or artifact["workflow_run"]["head_sha"] != head
+                or artifact["workflow_run"]["id"] != rid or not re.fullmatch("sha256:[0-9a-f]{64}", artifact.get("digest") or "")
+                or len(chain) > 3 or not all(re.fullmatch("[0-9a-f]{64}", h) and h != "0"*64 for h in chain)):
+            return hold("ORIGIN_RECEIPT_INVALID")
+        if chain[:depth-1] != before:
+            return hold("ORIGIN_PREDECESSOR_MISMATCH")
+        if len(chain) < depth:
+            return hold("ORIGIN_QUALIFIED_PREFIX_ONLY")
+        if get("git/ref/heads/main")["object"]["sha"] != head:
+            return hold("ORIGIN_MAIN_CHANGED")
+        return {"state": "DONE", "cause": "ORIGIN_STAGE_VERIFIED",
+                "findings": {"chain": chain[:depth], "head": head, "run": rid, "job": job["id"],
+                             "artifact": artifact["id"], "digest": artifact["digest"]}}
+    return hold("ORIGIN_AUTHENTICATED_INVENTORY_REQUIRED")
+
+
 HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]] = {
+    "origin_readback": handle_origin_readback,
     "reviewer_mediation": handle_reviewer_mediation,
     "source_candidate": handle_source_candidate,
     "source_candidate_readback": handle_source_candidate_readback,
