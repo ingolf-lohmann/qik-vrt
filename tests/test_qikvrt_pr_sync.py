@@ -127,6 +127,30 @@ class Pure(unittest.TestCase):
         self.assertIn(("POST", "actions/workflows/qikvrt_ci.yml/dispatches"), api.calls)
         self.assertNotIn("1", result["seen"])                       # one pull request per run
 
+        api.calls.clear()
+        with mock.patch.dict(S.os.environ, QIKVRT_SYNC_APP="true"):
+            result = S.step(api, "o/r", ROOT, sync=lambda root, a, pr, main, regen: dict(outcomes[pr["number"]]),
+                            facts=lambda root, pr: {"synced": False, "age": 0, "files": []})
+        self.assertEqual(result["trigger"], "APP_SYNCHRONIZE")
+        self.assertFalse(any(method == "POST" for method, _ in api.calls))
+
+    def test_regeneration_uses_the_preloaded_main_generator(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(S.integrity, "generate") as generate:
+            root = Path(folder)
+            (root / "tools").mkdir()
+            (root / "tools/qikvrt_integrity.py").write_text("raise SystemExit(1)")
+            S.regenerate_integrity(root)
+            generate.assert_called_once_with(root)
+
+    def test_scoped_app_token_binds_checkout_and_update_branch(self):
+        workflow = (ROOT / ".github/workflows/qikvrt_pr_sync.yml").read_text()
+        self.assertIn("permission-contents: write", workflow)
+        self.assertIn("permission-pull-requests: write", workflow)
+        self.assertIn("repositories: qik-vrt", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        for key in ("token", "GH_TOKEN"):
+            self.assertIn(key + ": ${{ steps.publisher.outputs.token || github.token }}", workflow)
+
     def test_workflow_is_serialized_and_pushes_without_force(self):
         text = (ROOT / ".github/workflows/qikvrt_pr_sync.yml").read_text(encoding="utf-8")
         self.assertIn("group: qikvrt-pr-sync", text)
