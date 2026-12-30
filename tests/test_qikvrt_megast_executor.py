@@ -237,19 +237,39 @@ class Lifecycle(unittest.TestCase):
             successors.append(M.release(self.control, plan, None, [item()], T0)["successor"])
         self.assertEqual(successors, [True, True, False, False, False])
 
-    def test_an_unverified_attempt_waits_longer_each_time_but_is_never_abandoned(self):
-        now, gaps = T0, []
-        for run in range(1, 18):
-            plan = self.claim(run=run, now=now)
-            self.assertTrue(plan["work"])
-            M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], now)
-            receipt = M.read(self.control)[1]["receipts"]["E1"]
-            gap = dt.timedelta(minutes=1)
-            while not M.due(receipt, receipt["item_digest"], now + gap):
-                gap += dt.timedelta(minutes=1)
-            gaps.append(gap / dt.timedelta(minutes=1))
-            now += gap
-        self.assertEqual(gaps, [2 ** n for n in range(14)] + [7 * 24 * 60] * 3)
+    def test_an_unverified_attempt_is_not_repeated_because_time_passed_and_never_abandoned(self):
+        plan = self.claim()
+        M.release(self.control, plan, self.verification(plan, "ATTEMPTED"), [item()], T0)
+        for days in (0, 1, 8, 400):
+            idle = self.claim(run=2 + days, now=T0 + dt.timedelta(days=days))
+            self.assertEqual((idle["work"], idle["reason"]), (False, "NOTHING_EXECUTABLE"))
+        self.assertEqual(M.read(self.control)[1]["phase"], "OPEN")
+        with patch.object(M, "woken", return_value={"E1"}):             # its premise has changed
+            self.assertTrue(self.claim(run=9)["work"])
+
+    def test_partial_progress_cannot_spend_global_failure_budget(self):
+        items = [item("A"), item("B"), item("C", blocked_by=["A"]), item("D", blocked_by=["B"])]
+        # Shared carrier had already exhausted the no-progress budget.
+        initial = self.control.store({"schema": M.SCHEMA, "epoch": 5, "phase": "OPEN",
+                                      "failures": M.MAX_DIRECT_SUCCESSORS, "receipts": {}}, None)
+        self.control.ref = initial
+        plan = self.claim(items=items)
+        verification = self.verification(plan)
+        del verification["results"]["A"]  # container interrupted; B has an independently verified receipt
+        verification["interrupted"] = {"commit": IMAGES[0], "reason": "INTERRUPTED"}
+        released = M.release(self.control, plan, verification, items, T0)
+        self.assertEqual(released["failures"], 0)
+        self.assertTrue(released["successor"])
+        state = self.control.load(released["control"])
+        self.assertEqual(state["receipts"]["B"]["state"], "DONE")
+        self.assertNotIn("A", state["receipts"])
+        self.assertEqual(state["execution_interruption"]["missing_receipts"], ["A"])
+        self.assertEqual(state["execution_interruption"]["received"], ["B"])
+        self.assertEqual(state["discovery"]["causes"]["B"]["enabled"], ["D"])
+        plan = self.claim(run=2, items=items)
+        self.assertEqual(set(plan["items"]), {"D"})     # A left no result: it follows alone, after all others
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        self.assertEqual(set(self.claim(run=3, items=items)["items"]), {"A"})
 
     def test_editing_an_obligation_makes_it_due_again(self):
         plan = self.claim()
@@ -382,6 +402,14 @@ class DecisionAndVerification(unittest.TestCase):
         result = M.verify(control, plan, execution, M.ROOT, digest_of=lambda _: digest)["results"]["E1"]
         self.assertEqual(result["state"] == "DONE", result["effect_ack"]["state"] == "EFFECT_ACK_DONE")
         return result["state"]
+
+    def test_foreign_or_duplicate_execution_receipts_stop_the_verification(self):
+        control, plan, execution = self.executed()
+        own = execution["receipts"][0]
+        for receipts in ([own, own], [own, dict(own, item_id="NOT_IN_THIS_UNIT")]):
+            with self.assertRaisesRegex(M.Hold, "EXECUTION_RECEIPT_IDENTITY_MISMATCH"):
+                M.verify(control, plan, dict(execution, receipts=receipts), M.ROOT, digest_of=lambda _: DIGEST)
+        self.assertEqual(self.verdict(control, plan, execution), "DONE")    # the unit's own receipt still counts
 
     def test_a_reobserved_effect_is_done_and_a_general_done_is_never_claimed(self):
         control, plan, execution = self.executed()
@@ -536,14 +564,17 @@ class IdleClassification(unittest.TestCase):
         self.assertEqual(self.ids([o2, n1], nodes=[node]), ["N1"])              # flag ignored: observe first
         self.assertEqual(self.ids([o2, n1], self.done(n1), nodes=[node]), ["O2"])  # observed reachable: continue
 
-    def test_an_unchanged_diagnosis_is_not_repeated_before_its_backoff(self):
+    def test_an_unchanged_diagnosis_is_not_repeated(self):
         n1 = self.it("N1", capability="needs_unproxied_vantage", runner_handler=self.H)
         attempt = {"N1": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "N1", "state": "ATTEMPTED",
-                          "item_digest": M.backlog.item_digest(n1), "attempts": 3,
-                          "observed_at": M.iso(self.NOW - dt.timedelta(minutes=3))}}
-        self.assertEqual(self.ids([n1], attempt), [])                           # within 4 min of the 3rd attempt
-        later = M.ready_items([n1], attempt, self.NOW + dt.timedelta(minutes=1), nodes=[])
-        self.assertEqual([r["id"] for r in later], ["N1"])                      # tried again, then
+                          "item_digest": M.backlog.item_digest(n1), "attempts": 3, "mechanism": "m",
+                          "observed_at": M.iso(self.NOW - dt.timedelta(days=30))}}
+        self.assertEqual(self.ids([n1], attempt), [])                           # thirty days are no reason
+        self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], woken=["N1"])], ["N1"])
+        # an edited kernel is no changed outside; it counts only for what the claim cannot read itself
+        self.assertEqual(M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another"), [])
+        with patch.object(M, "MACHINE_BOUND", frozenset({self.H})):
+            self.assertEqual([r["id"] for r in M.ready_items([n1], attempt, self.NOW, nodes=[], mechanism="another")], ["N1"])
 
     def test_real_backlog_routes_the_host_obligations_to_their_recovery(self):
         items = M.backlog.selector.load(str(Path(__file__).resolve().parents[1] / "docs/QIKVRT_BACKLOG.json"))
@@ -767,7 +798,7 @@ class RecursiveBindingRecovery(unittest.TestCase):
         return {"id": name, "title": name, "priority": 1, "status": "open", "authorization": "granted",
                 "capability": "needs_megast", "gate": "none", "blocked_by": [], "runner_handler": "node_readback", **more}
 
-    def test_projection_places_every_open_item_once_and_dates_the_next_attempt(self):
+    def test_projection_places_every_open_item_once_and_names_what_it_waits_for(self):
         items = [self.view_item(f"A{n:02}") for n in range(12)]                       # more than one run takes
         items += [self.view_item("W"), self.view_item("C", activation="clock"),
                   self.view_item("B", gate="human_production"), self.view_item("D", status="done")]
@@ -776,13 +807,122 @@ class RecursiveBindingRecovery(unittest.TestCase):
         state = {"schema": M.SCHEMA, "epoch": 3, "phase": "IDLE", "failures": 0, "receipts": {"W": receipt}}
         seen = M.projection(items, state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
         waiting = {w["id"]: w for w in seen["waiting"]}
-        self.assertEqual(waiting["W"]["not_before"], M.iso(self.NOW + 2 * M.RETRY))
+        self.assertEqual((waiting["W"]["not_before"], waiting["W"]["waits_for"]), (None, "CHANGED_PREMISE"))
         self.assertEqual((waiting["C"]["clock_only"], waiting["C"]["not_before"]), (True, None))
-        self.assertFalse(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt) - dt.timedelta(seconds=1)))
-        self.assertTrue(M.due(receipt, receipt["item_digest"], M.next_attempt(receipt)))
         placed = seen["ready"] + list(waiting) + [o["id"] for o in seen["open"]["obligations"]]
         self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
         self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
+
+    def test_acceptance_is_never_met_by_missing_evidence_and_liveness_names_the_stall(self):
+        # Owner, 29 December 2026: open work, nothing executable and no proven need for a human is a case
+        # for the liveness of the system; the view shows it and decides nothing.
+        ack = lambda state: {"state": state, "responsibility_protocol": {
+            "protocol_hash": "sha256:" + "1" * 64, "input_hash": "sha256:" + "2" * 64, "evidence_refs": ["sha256:" + "3" * 64, 7]}}
+        done = self.view_item("D", status="done")
+        asked = self.view_item("Q:binding:silent-node")
+        blocked = self.view_item("B", gate="human_production")
+        receipts = {"D": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "D",
+                          "item_digest": M.backlog.item_digest(done), "state": "DONE", "attempts": 1, "epoch": 5,
+                          "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1, "main_head": "m" * 40,
+                          "mechanism": "sha256:" + "4" * 64, "effect_ack": ack("EFFECT_ACK_DONE")},
+                    "Q:binding:silent-node": {"item_digest": M.backlog.item_digest(asked), "state": "ATTEMPTED", "attempts": 9,
+                                              "observed_at": M.iso(self.NOW), "cause": "NO_BOUND_REPLY_ON_CHANNEL", "run_id": 2}}
+        state = {"schema": M.SCHEMA, "epoch": 6, "phase": "IDLE", "failures": 0, "receipts": receipts}
+        before = json.dumps(state)
+        seen = M.projection([done, asked, blocked], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(json.dumps(state), before)
+        live = seen["liveness"]
+        self.assertEqual(live["state"], "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN")
+        self.assertTrue(live["unresolved_liveness_case"] and live["continuation_required"])
+        self.assertEqual((live["executable"], live["proven_human_interventions"]), (0, 0))
+        self.assertEqual(live["asked_nodes_without_any_answer"], {"silent-node": {"questions": 1, "attempts": 9}})
+        accepted = seen["acceptance"]
+        self.assertFalse(accepted["done"])
+        self.assertEqual(set(accepted["conditions"]), set(M.ACCEPTANCE))
+        self.assertTrue(all(c["state"] == "NOT_VERIFIED" for c in accepted["conditions"].values()))
+        self.assertEqual(seen["receipts"]["D"]["evidence"], {
+            "item_digest": M.backlog.item_digest(done), "main_head": "m" * 40, "mechanism": "sha256:" + "4" * 64, "epoch": 5,
+            "eap_state": "EFFECT_ACK_DONE", "eap_protocol_hash": "sha256:" + "1" * 64,
+            "eap_input_hash": "sha256:" + "2" * 64, "eap_evidence_refs": ["sha256:" + "3" * 64], "eap_evidence_refs_total": 1})
+        many = {**receipts["D"], "effect_ack": {"state": "EFFECT_ACK_DONE", "responsibility_protocol": {
+            "evidence_refs": [f"sha256:{i:064x}" for i in range(20)]}}}
+        cut = M.projection([done], {**state, "receipts": {"D": many}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+                           bindings=[])["receipts"]["D"]["evidence"]
+        self.assertEqual((len(cut["eap_evidence_refs"]), cut["eap_evidence_refs_total"]), (16, 20), "a cut list says so")
+        self.assertEqual(live["requests_without_reply_by_cause"], {"NO_BOUND_REPLY_ON_CHANNEL": 1})
+        # A node that answered one question is not "without any answer"; its open question is still counted.
+        other, gate = self.view_item("Q:other:silent-node"), self.view_item("G")
+        mixed = {**receipts,
+                 "Q:other:silent-node": {"item_digest": M.backlog.item_digest(other), "state": "DONE", "attempts": 1,
+                                         "observed_at": M.iso(self.NOW), "cause": "PEER_HOLDS_BINDING", "run_id": 3},
+                 "G": {"item_digest": M.backlog.item_digest(gate), "state": "ATTEMPTED", "attempts": 2,
+                       "observed_at": M.iso(self.NOW), "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "run_id": 4}}
+        told = M.projection([done, asked, other, gate, blocked], {**state, "receipts": mixed}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])["liveness"]
+        self.assertEqual(told["asked_nodes_without_any_answer"], {})
+        self.assertEqual(told["requests_without_reply_by_cause"], {"HOLDER_ACTIVE_NO_BOUND_REPLY": 1, "NO_BOUND_REPLY_ON_CHANNEL": 1})
+        self.assertIsNone(seen["receipts"]["Q:binding:silent-node"]["evidence"]["eap_state"])
+        self.assertEqual((seen["control"]["admission"], seen["control"]["lease"]), ("COMPARE_AND_SWAP_ON_CONTROL_COMMIT", None))
+
+        # Everything done and every effect bound: the two conditions this view can carry become VERIFIED,
+        # and the predicate as a whole still does not, because three have no evidence source here.
+        # The receipt is one as `manage` stores it: the engine's own protocol for this obligation and evidence.
+        proof = {"verified": True, "origin": True, "context": True, "decision": True, "effect": {"same": True}}
+        handoff = {"item_id": "D", "item_digest": M.backlog.item_digest(done), "state": "DONE", "cause": "X", "decision": {}, "findings": {}}
+        real = {**receipts["D"], "evidence": proof, "effect_ack": M.effect_protocol(handoff, proof, "megast:owner/repository:5")}
+        self.assertTrue(M.stored_completion(real))
+        full = M.projection([done], {**state, "receipts": {"D": real}}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])
+        verified = {name for name, c in full["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(verified, {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertFalse(full["acceptance"]["done"])
+        self.assertEqual((full["liveness"]["state"], full["liveness"]["unresolved_liveness_case"]), ("NOTHING_OPEN", False))
+        # Done in the backlog is not proven (two independent reviews of pull request 1061, 29 December 2026). No
+        # condition is verified by an entry of an author, by a receipt for an earlier wording, or by one that is
+        # no receipt of the executor; and none by a receipt that only says EFFECT_ACK_DONE.
+        proven = lambda receipt: {name for name, c in M.projection(
+            [done], {**state, "receipts": {"D": receipt} if receipt else {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+            bindings=[])["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(proven(real), {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertEqual(proven(None), set(), "entered as done by an author, no receipt")
+        self.assertEqual(proven({**real, "item_digest": "0" * 64}), set(), "the receipt is for an earlier wording")
+        self.assertEqual(proven({k: v for k, v in real.items() if k != "schema"}), set(), "not a receipt of the executor")
+        fulfilled_only = {"ALL_OBLIGATIONS_FULFILLED"}
+        protocol = real["effect_ack"]["responsibility_protocol"]
+        other = M.effect_protocol({**handoff, "item_id": "E"}, proof, "megast:owner/repository:5")
+        earlier = M.effect_protocol(handoff, proof, "megast:owner/repository:4")
+        unverified = M.effect_protocol(handoff, {**proof, "verified": False}, "megast:owner/repository:5")
+        for why, receipt in {
+                "the fitting digest and the word EFFECT_ACK_DONE, no protocol": {**real, "effect_ack": {"state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no effect record": {**real, "effect_ack": None},
+                "a protocol changed after it was sealed": {**real, "effect_ack": {**real["effect_ack"], "responsibility_protocol": {**protocol, "input_id": protocol["input_id"] + "x"}}},
+                "a protocol of another obligation": {**real, "effect_ack": other},
+                "a protocol of another epoch": {**real, "effect_ack": earlier},
+                "evidence changed after the protocol named it": {**real, "evidence": {**proof, "effect": {"same": True, "extra": 1}}},
+                "evidence that does not say verified": {**real, "evidence": {**proof, "verified": False}},
+                "a protocol that says CONTINUE under a receipt that says DONE": {**real, "effect_ack": {**unverified, "state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no ordinary release": {**real, "effect_ack": {**real["effect_ack"], "ordinary_release": False}},
+                "no evidence": {k: v for k, v in real.items() if k != "evidence"}}.items():
+            with self.subTest(why=why):
+                self.assertFalse(M.stored_completion(receipt))
+                self.assertEqual(proven(receipt), fulfilled_only)
+        self.assertFalse(M.stored_completion({**real, "state": "ATTEMPTED"}))
+        entered = M.projection([done], {**state, "receipts": {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(entered["fulfilled"]["by_commit"], 1)
+        self.assertIn("1 of 1 done; 1 of them entered as done without a receipt",
+                      entered["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["basis"])
+        empty = M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])
+        self.assertFalse(empty["acceptance"]["done"])
+        self.assertEqual(empty["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["state"], "NOT_VERIFIED")
+
+    def test_a_held_lease_is_shown_with_its_holder_and_end(self):
+        item = self.view_item("Z")
+        later = M.iso(self.NOW + dt.timedelta(minutes=5))
+        state = {"schema": M.SCHEMA, "epoch": 7, "phase": "CLAIMED", "failures": 0, "receipts": {},
+                 "lease_expires_at": later, "holder": {"run_id": 42, "run_attempt": 1}, "unit": {"id": "Z"}}
+        seen = M.projection([item], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(seen["control"]["lease"], {"holder_run_id": 42, "holder_run_attempt": 1, "expires_at": later, "unit": "Z"})
+        self.assertEqual((seen["liveness"]["state"], seen["liveness"]["unresolved_liveness_case"]), ("EXECUTING", False))
 
     def test_page_for_humans_only_shows_the_projection(self):
         hostile = self.view_item("X", title="</script><script>alert(1)</script>")
@@ -971,7 +1111,8 @@ class HolderChannelRecovery(unittest.TestCase):
         registry = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
         holders = [h for b in registry["bindings"] for h in b["holders"] if h["node"] == "codex"]
         self.assertTrue(holders)
-        self.assertTrue(all(h.get("comment_channel") == self.CHANNEL for h in holders))
+        # questions keep the channel their digests were bound to; an order names the app's number as well
+        self.assertTrue(all(h.get("comment_channel") in (self.CHANNEL, {**self.CHANNEL, "app_id": 1144995}) for h in holders))
         self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
 
 
@@ -1009,7 +1150,7 @@ class SiteRouteBranch(unittest.TestCase):
         rows = {o["id"]: o for o in idle["obligations"]}
         self.assertNotIn("S1", rows)       # runner work now: the request is published, its bound result is read
         self.assertIn("S1", [r["id"] for r in M.ready_items(items, done, self.NOW, limit=None)])
-        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1")          # a report alone proves no connection
+        self.assertEqual(rows["S3"]["missing"], "blocked_by:S1,S3.1,V1")       # a report alone proves no connection
         self.assertEqual(rows["S5"]["carrier_class"], "POLICY_GATE")          # no DNS mutation admitted
         self.assertIn("Q:ionos-dns-api-key:codex", [p["id"] for p in idle["proposed_recovery"]])
         self.assertIn("R3.4", rows)                                            # the VPS obligation remains
@@ -1069,9 +1210,9 @@ class ExternalChangeWake(unittest.TestCase):
         done = self.receipt(it); done["REL1"]["state"] = "DONE"
         stale = self.receipt(it); stale["REL1"]["item_digest"] = "0" * 64
         seen_published = self.receipt(it, published=True)
-        late = self.NOW + dt.timedelta(hours=1)                                              # 09:50 > 09:49:29
-        for receipts, now in ((done, self.NOW), (stale, self.NOW), (seen_published, self.NOW), (self.receipt(it), late)):
-            self.assertEqual(M.woken(api, [it], receipts, now), set())
+        blind = self.receipt(it); blind["REL1"]["observed"] = False                          # due anyway
+        for receipts in (done, stale, seen_published, blind):
+            self.assertEqual(M.woken(api, [it], receipts, self.NOW), set())
         self.assertEqual(api.paths, [])
         other = item("E1")
         self.assertEqual(M.woken(api, [other], {"E1": dict(self.receipt(it)["REL1"], item_id="E1",
@@ -1085,7 +1226,7 @@ class ExternalChangeWake(unittest.TestCase):
             self.assertEqual(M.woken(self.Api({"draft": False, "body": body}), [it], {"REL3": receipt}, self.NOW), wake)
 
     def test_the_wake_never_bypasses_done(self):
-        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", self.NOW, woken=True))
+        self.assertFalse(M.due({"item_digest": "d", "state": "DONE"}, "d", woken=True, mechanism="another"))
 
     def test_the_release_event_wakes_the_executor(self):
         wf = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_backlog_executor.yml").read_text()
@@ -1162,11 +1303,18 @@ class PeerAnswerWake(unittest.TestCase):
         channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
                     json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
                     for h in b["holders"] if h.get("comment_channel")}
-        self.assertEqual(len(channels), 1)      # a second channel needs its own condition in the workflow
-        channel = json.loads(channels.pop())
-        condition = (f"github.event.issue.number == {channel['issue']} && github.event.comment.user.id == "
-                     f"{channel['user_id']} && contains(github.event.comment.body, '{M.backlog.REPLY_SCHEMA}')")
-        self.assertEqual(wf.count(condition), 2)    # the job, and the queue that others must not occupy
+        accounts: dict[int, list[dict]] = {}
+        for channel in map(json.loads, sorted(channels)):
+            self.assertEqual(channel["issue"], 765)
+            accounts.setdefault(channel["user_id"], []).append(channel)
+        self.assertEqual(len(accounts), 2)      # every account needs its own condition in the workflow
+        for user_id, declared in accounts.items():
+            condition = f"github.event.comment.user.id == {user_id}"
+            if all("app_id" in c for c in declared):   # a session of the Owner's account is told apart by the app GitHub records
+                self.assertEqual(len({c["app_id"] for c in declared}), 1)
+                condition += f" && github.event.comment.performed_via_github_app.id == {declared[0]['app_id']}"
+            self.assertEqual(wf.count(condition), 2, declared)   # the job, and the queue that others must not occupy
+        self.assertEqual(wf.count("(github.event.issue.number == 765 && ("), 2)
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
 
@@ -1190,7 +1338,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "G5.1", "WS1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])
@@ -1205,6 +1353,44 @@ class PeerOperation(unittest.TestCase):
         for wrong in ({"result": None}, {"result": short}, {"holds": False}, {"can_execute_in_place": False},
                       {"query_sha256": "0" * 64}, {"result": {f: "x" * 4000 for f in self.args["fields"]}}):
             self.assertEqual(self.read(**wrong)["state"], "ATTEMPTED", wrong)
+
+    def test_exact_checkpoint_reply_requires_values_not_just_fields(self):
+        item = next(i for i in self.items if i["id"] == "R3.C")
+        a = item["runner_args"]
+        good = {"schema": B.REPLY_SCHEMA, "binding": a["binding"], "peer": a["peer"],
+                "query_sha256": a["query_sha256"], "holds": True, "can_execute_in_place": True,
+                "result": dict(a["expected_result"])}
+        def read(reply, *, peer=371222110, tested=item):
+            comment = {"id": 5, "user": {"id": peer}, "performed_via_github_app": {"slug": "chatgpt-codex-connector"},
+                       "body": "```json\n" + json.dumps(reply) + "\n```"}
+            return B.handle_peer_binding_readback(tested, {"repository": "o/r",
+                "peer_refs": lambda _: [], "peer_comments": lambda _: [comment]})
+        self.assertEqual(read(good)["state"], "DONE")
+        for field in a["fields"]:
+            with self.subTest(field=field):
+                missing = dict(good["result"])
+                del missing[field]
+                self.assertEqual(read(dict(good, result=missing))["state"], "ATTEMPTED")
+                self.assertEqual(read(dict(good, result=dict(good["result"], **{field: "wrong"})))["state"], "ATTEMPTED")
+        for invalid in (dict(good, result=dict(good["result"], checkpoint_readback_verified=False)),
+                        dict(good, result=dict(good["result"], checkpoint_readback_verified=1)),
+                        dict(good, result=dict(good["result"], mismatches=False)),
+                        dict(good, holds=False), dict(good, can_execute_in_place=False),
+                        dict(good, query_sha256="0" * 64)):
+            self.assertEqual(read(invalid)["state"], "ATTEMPTED")
+        self.assertEqual(read(good, peer=123)["state"], "ATTEMPTED")
+        # A delivery marker or malformed pin contract cannot replace the readback.
+        for invalid in ({}, None, {"not_a_field": True}):
+            modified = dict(item, runner_args=dict(a, expected_result=invalid, delivery={"workflow": "x"}))
+            self.assertEqual(read(good, tested=modified)["state"], "ATTEMPTED")
+            with self.assertRaises(ValueError):
+                B.operation_requests([modified])
+        # Changed expected evidence invalidates the question AND prior receipt.
+        changed = dict(item, runner_args=dict(a, expected_result=dict(a["expected_result"], files_verified=254)))
+        self.assertNotEqual(B.operation_requests([changed])[0]["query_sha256"], a["query_sha256"])
+        self.assertNotEqual(B.item_digest(changed), B.item_digest(item))
+        self.assertTrue(B.runner_executable(item))
+        self.assertTrue(B.selector.is_actionable(item, B.selector._by_id(self.items)))
 
     def test_an_answer_of_one_executor_does_not_exhaust_the_original_session(self):
         # Owner 27.12.2026: codex answering no leaves the original Linux session as a holder.
@@ -1235,16 +1421,17 @@ class ProgressInvariant(unittest.TestCase):
     @staticmethod
     def attempted(it, at, attempts=1):
         return {"item_id": it["id"], "item_digest": B.item_digest(it), "state": "ATTEMPTED", "cause": "HOLD",
-                "attempts": attempts, "observed_at": M.iso(at), "findings": {}}
+                "attempts": attempts, "observed_at": M.iso(at), "findings": {}, "mechanism": M.MECHANISM}
 
-    def claim(self, items, now):
-        with patch.object(M, "woken", return_value=set()):
+    def claim(self, items, now, changed=()):
+        with patch.object(M, "woken", return_value=set(changed)):
             return M.claim(self.control, items, run_id=9, attempt=1, main_head=MAIN, now=now)
 
     def test_due_retries_above_the_limit_cannot_starve_an_untried_item(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 3)]
         fresh = item("Z", priority=999)
         self.state({it["id"]: self.attempted(it, T0 - dt.timedelta(days=30)) for it in blocked})
+        self.state({it["id"]: dict(self.attempted(it, T0), mechanism="another") for it in blocked})
         plan = self.claim(blocked + [fresh], T0)
         self.assertTrue(plan["work"])
         self.assertIn("Z", plan["items"])
@@ -1257,16 +1444,37 @@ class ProgressInvariant(unittest.TestCase):
         # the low-priority ones waited longest: they come first now
         receipts["A12"]["observed_at"] = receipts["A11"]["observed_at"] = M.iso(old - dt.timedelta(days=1))
         self.state(receipts)
-        plan = self.claim(blocked, T0)
+        plan = M.ready_items(blocked, receipts, T0, mechanism="another")
+        plan = {"items": [it["id"] for it in plan]}
         self.assertIn("A12", plan["items"]); self.assertIn("A11", plan["items"])
         self.assertNotIn("A10", plan["items"])  # the most recently tried one waits for the next window
 
-    def test_a_retry_not_yet_due_stays_held_and_never_counts_as_done(self):
+    def test_an_unchanged_premise_holds_its_obligation_and_never_counts_as_done(self):
         held = item("H")
         self.state({"H": self.attempted(held, T0)})
         plan = self.claim([held, item("W", priority=5)], T0)
         self.assertEqual(list(plan["items"]), ["W"])
         self.assertEqual(self.control.load(self.control.ref)["receipts"]["H"]["state"], "ATTEMPTED")
+
+    def test_the_executor_loads_by_path_without_being_registered(self):
+        # The selector's tests load this file by path, outside sys.modules. A @dataclass under
+        # postponed annotations cannot be built there: 11 routing tests failed (#1015 review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("megast_by_path", M.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        adapter = module.EFFECT_ADAPTERS["release_description"]
+        self.assertEqual(adapter.readback_cause, "RELEASE_DESCRIPTION_PUBLICLY_VISIBLE")
+        with self.assertRaises(AttributeError):
+            adapter.apply = None    # an admitted adapter stays immutable
+
+    def test_fresh_independent_work_does_not_wait_for_optional_external_wake_probe(self):
+        blocked = item("A")
+        self.state({"A": self.attempted(blocked, T0)})
+        with patch.object(M, "woken", side_effect=AssertionError("independent work waited on external probe")):
+            plan = M.claim(self.control, [blocked, item("B")], run_id=9, attempt=1, main_head=MAIN, now=T0)
+        self.assertEqual(list(plan["items"]), ["B"])
+        self.assertTrue(self.control.load(self.control.ref)["probes_owed"])     # but the event is not lost
 
     def test_a_woken_retry_goes_ahead_of_due_retries_at_the_same_digest(self):
         blocked = [item(f"A{i:02d}", priority=i) for i in range(B.MAX_ITEMS_PER_RUN + 1)]
@@ -1280,7 +1488,7 @@ class ProgressInvariant(unittest.TestCase):
     def test_dependents_of_a_blocked_item_stay_blocked_in_the_claim(self):
         a, c = item("A"), item("C", priority=0, blocked_by=["A"])
         self.state({"A": self.attempted(a, T0 - dt.timedelta(days=30))})
-        plan = self.claim([a, c], T0)
+        plan = self.claim([a, c], T0, {"A"})
         self.assertEqual(list(plan["items"]), ["A"])
 
     def test_the_lease_still_admits_one_owner(self):

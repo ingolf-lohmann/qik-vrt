@@ -23,7 +23,7 @@ jobs:
       !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
       !(github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 100 # may wait for GitHub's hourly allowance
+    timeout-minutes: 105 # may wait for GitHub's hourly allowance
     permissions:
       actions: write # asks the gate for its status, wakes the self-development chain
       checks: read
@@ -31,30 +31,81 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # A hanging checkout held this workflow's single slot for 36 minutes and no pull request was merged
+        # (28.12.2026, run 52280218496). Every step has a limit of its own and together they stay below the
+        # job's: a step over its limit fails, and a failed run is read and named. The job's limit cancels.
+        timeout-minutes: 5
         with:
           ref: main
       - name: Merge the oldest pull request the standing rule covers
         id: merge
+        timeout-minutes: 75 # may wait once for GitHub's hourly allowance
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/qikvrt_auto_merge.py execute
       - name: Let the repository continue on the new main
-        if: steps.merge.outputs.merged == 'true'
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_self_development.yml/dispatches" -f ref=main
       - name: Let the existing executor take up obligations of the new main
+        id: wake
+        timeout-minutes: 5
         # A merge with GITHUB_TOKEN starts no push workflow, so new obligations waited for GitHub's
         # rare clock ticks (26.12.2026: #950 merged 05:26 UTC, last tick 01:51). The executor's own
         # claim admits one owner and selects; this only wakes it (Owner 26.12.2026 06:48).
-        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        # owed_executor: a merge made with the repository's token whose wake did not happen (its run ended
+        # before), read from the repository by the merge step, at most once per main. A premise has
+        # changed; no clock decides. When only the test is owed, the wake was given before, to the main
+        # the merge step read (owed_main). The step then wakes only if main is no longer that commit: it
+        # moved while this run worked, and the test below would otherwise count for a main nobody woke.
+        # The same main is never woken again, however often its test request fails.
+        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true' || steps.merge.outputs.owed_ci == 'true') }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
+          MERGED: ${{ steps.merge.outputs.merged }}
+          OWED_EXECUTOR: ${{ steps.merge.outputs.owed_executor }}
+          OWED_MAIN: ${{ steps.merge.outputs.owed_main }}
+        run: |
+          if [ "$MERGED" != true ] && [ "$OWED_EXECUTOR" != true ]; then
+            now=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [ "$now" = "$OWED_MAIN" ]; then echo "main is still $now: it was woken before, only its test is owed"; exit 0; fi
+            echo "main moved from $OWED_MAIN to $now while this run worked"
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_backlog_executor.yml/dispatches" -f ref=main -f "inputs[origin]=$GITHUB_RUN_ID"
+      - name: Let the workspace intake read what the merge changed for it
+        timeout-minutes: 5
+        # The same missing push: #1065 bound a workspace task on 30.12.2026 and the workflow that reads it did not
+        # run, although its own push paths name the changed contract. Asked here is only what that push would have
+        # asked: does the new main touch one of those paths. The list stays in that workflow; no second one exists.
+        # The test below does not wait for this step: a failed one is read and named, it holds nothing up.
+        if: ${{ !cancelled() && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_executor == 'true') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          paths=$(sed -n '/^  push:/,/^[a-z]/s/^ *- "\(.*\)"$/\1/p' .github/workflows/qikvrt_workflow_executor.yml)
+          [ -n "$paths" ] || { echo "the push paths of the workflow executor were not read"; exit 1; }
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$main?per_page=100" --jq '.files[].filename')
+          while IFS= read -r file; do
+            while IFS= read -r path; do
+              # unquoted on purpose: ** in the list matches as it does for GitHub
+              if [[ "$file" == $path ]]; then
+                echo "$main changes $file"
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_workflow_executor.yml/dispatches" -f ref=main -f "inputs[task_mode]=executor"
+                exit 0
+              fi
+            done <<< "$paths"
+          done <<< "$changed"
+          echo "$main changes nothing the workflow executor reads"
       - name: Test the new main itself
+        timeout-minutes: 5
         # The same missing push: heads merged here had no run of their own (27.12.2026: 92451e73, 0b8988d1,
         # 1a1a7b84, e0b44ac7). Their trees were tested on the pull request; this gives the commit its evidence.
-        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        # It is started last and not after a failed wake: a main with its test run was given the wake too,
+        # and a main without it is found by the next run (owed_ci).
+        if: ${{ !cancelled() && steps.wake.outcome != 'failure' && (steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_ci == 'true') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/qikvrt_ci.yml/dispatches" -f ref=main

@@ -3,7 +3,87 @@
  "owner": "Ingolf Lohmann",
  "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
  "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+ "order_receipt": {
+  "schema": "qikvrt_order_receipt_v1",
+  "where": "a fenced json block in a comment on the issue the order names, by the author it names",
+  "fields": [
+   "schema",
+   "binding",
+   "peer",
+   "query_sha256",
+   "work_unit",
+   "request_id",
+   "nonce",
+   "accepts"
+  ],
+  "accepts": "true: taken on, the result follows; false: read and not taken on",
+  "proves": "delivery only; the order stays open until its bound result"
+ },
  "queries": [
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:claude-node-model-credential:codex",
+   "binding": "claude-node-model-credential",
+   "establishes": "needs_model_credential",
+   "operation": "run the repository's Claude node (.github/workflows/claude.yml) with model access, so that it answers orders of the kernel without a session",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/claude-node-model-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "59e53c6265cb5a1f0170bddadac92339ddb929f9b13ef24d92c105c93f87887d",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:claude-node-model-credential:original-linux-user-session",
+   "binding": "claude-node-model-credential",
+   "establishes": "needs_model_credential",
+   "operation": "run the repository's Claude node (.github/workflows/claude.yml) with model access, so that it answers orders of the kernel without a session",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/claude-node-model-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "95a0bce56305eaeb59c4eaa474745efc5cdb78676619b288339aac272ca35456"
+  },
   {
    "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-dns-api-key:codex",
@@ -107,6 +187,33 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-provider-binding:original-linux-user-session",
+   "binding": "ionos-provider-binding",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "IONOS read-only resource inventory: which resource carries 217.160.163.62 (R3.4)",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-provider-binding.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "940cddd4af81d5d9a01749f877c93cba6ebf1c08829f977b5cd7ee77717a6956"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:ionos-sso-session:codex",
    "binding": "ionos-sso-session",
    "establishes": "needs_authenticated_provider_access",
@@ -141,6 +248,33 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:ionos-sso-session:original-linux-user-session",
+   "binding": "ionos-sso-session",
+   "establishes": "needs_authenticated_provider_access",
+   "operation": "read the server list of the existing IONOS session (profile 'QIK-VRT IONOS Domainverwaltung'), read-only",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/ionos-sso-session.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "52748447002cd04aabbd9f7f87c80513bf049b74f29da8ab1f62eb045ca6614d"
   },
   {
    "schema": "qikvrt_capability_query_v1",
@@ -208,6 +342,134 @@
   },
   {
    "schema": "qikvrt_capability_query_v1",
+   "id": "Q:mozilla-amo-signing-credential:codex",
+   "binding": "mozilla-amo-signing-credential",
+   "establishes": "needs_extension_signing",
+   "operation": "have Mozilla sign the Standard Firefox extension of this repository (browser/firefox/qikvrt-terminal) from one exact reviewed head through the existing job amo_unlisted of .github/workflows/qikvrt_ci.yml (inputs amo_sign_unlisted, amo_expected_head, amo_expected_tree), with the node's own, already authorized addons.mozilla.org API credential bound as the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, and report run id, version and SHA-256 of the signed XPI",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/mozilla-amo-signing-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "ba06174f44385556765abcfb9dbcfdd4be2a967a41ae0f1ef79b43865ed89fb2",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:mozilla-amo-signing-credential:original-linux-user-session",
+   "binding": "mozilla-amo-signing-credential",
+   "establishes": "needs_extension_signing",
+   "operation": "have Mozilla sign the Standard Firefox extension of this repository (browser/firefox/qikvrt-terminal) from one exact reviewed head through the existing job amo_unlisted of .github/workflows/qikvrt_ci.yml (inputs amo_sign_unlisted, amo_expected_head, amo_expected_tree), with the node's own, already authorized addons.mozilla.org API credential bound as the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, and report run id, version and SHA-256 of the signed XPI",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/mozilla-amo-signing-credential.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "0fe021585a397f1c5eb453c829b3fde9409352438eb3ac99ffc9100967a7bcaf"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:oidc-registered-public-client:codex",
+   "binding": "oidc-registered-public-client",
+   "establishes": "needs_registered_oidc_client",
+   "operation": "provide the existing registered OIDC public client for the Personal sign-on path of src/qikvrt_personal_auth.py (issuer with its concrete tenant, client id, registered loopback redirect and the application-specific Owner subject) as the private configuration the terminal reads with --personal-auth-config on the admitted desktop host, and report the SHA-256 of that configuration and the result of personal-auth-readback; no token, no subject value and no secret is reported",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/oidc-registered-public-client.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "11dc5a3e9518db848a4aa145ebf2ed2b134284e82993eb0f4ab160e0ff8c165d",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:oidc-registered-public-client:original-linux-user-session",
+   "binding": "oidc-registered-public-client",
+   "establishes": "needs_registered_oidc_client",
+   "operation": "provide the existing registered OIDC public client for the Personal sign-on path of src/qikvrt_personal_auth.py (issuer with its concrete tenant, client id, registered loopback redirect and the application-specific Owner subject) as the private configuration the terminal reads with --personal-auth-config on the admitted desktop host, and report the SHA-256 of that configuration and the result of personal-auth-readback; no token, no subject value and no secret is reported",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/oidc-registered-public-client.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "fb2a826a1f759d84d420319be989c221ea1e8921d574e1f282b2cbe2adf68f2f"
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
    "id": "Q:openai-site-project:codex",
    "binding": "openai-site-project",
    "establishes": "needs_site_provider_access",
@@ -242,9 +504,371 @@
     "user_id": 371222110,
     "app": "chatgpt-codex-connector"
    }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:zenodo-deposit-publication:codex",
+   "binding": "zenodo-deposit-publication",
+   "establishes": "needs_zenodo_deposit_access",
+   "operation": "create, upload and publish one Zenodo record from an exact publish-request of this repository (first: release/eap-emp-specification-2026-12-28/publish-request.json, SHA-256 6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e) with the node's own, already authorized Zenodo access, and report record id, DOI and the SHA-256 of every published file",
+   "peer": "codex",
+   "channel": "communication/codex",
+   "reply": {
+    "where": "a branch under communication/codex/ carrying capability-replies/zenodo-deposit-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "reply_comment": {
+    "where": "a fenced json block in a comment on issue #765",
+    "author_user_id": 371222110,
+    "via_app": "chatgpt-codex-connector"
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "c984328aa7403482cf4863dfd615fa453891cbbdc564071b78ab7eff8c4e2282",
+   "comment_channel": {
+    "issue": 765,
+    "user_id": 371222110,
+    "app": "chatgpt-codex-connector"
+   }
+  },
+  {
+   "schema": "qikvrt_capability_query_v1",
+   "id": "Q:zenodo-deposit-publication:original-linux-user-session",
+   "binding": "zenodo-deposit-publication",
+   "establishes": "needs_zenodo_deposit_access",
+   "operation": "create, upload and publish one Zenodo record from an exact publish-request of this repository (first: release/eap-emp-specification-2026-12-28/publish-request.json, SHA-256 6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e) with the node's own, already authorized Zenodo access, and report record id, DOI and the SHA-256 of every published file",
+   "peer": "original-linux-user-session",
+   "channel": "communication/original-linux-session",
+   "reply": {
+    "where": "a branch under communication/original-linux-session/ carrying capability-replies/zenodo-deposit-publication.json",
+    "schema": "qikvrt_capability_reply_v1",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "copying the binding to another node"
+   ],
+   "query_sha256": "a1054e072c8e0d6b9610285cf30a9d28ad443676985e279b173f2a5af66ffb13"
   }
  ],
  "operations": [
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "CL1",
+   "binding": "github-readback-report-on-765",
+   "peer": "claude",
+   "operation": "read back the merge of pull request #1037 on main through the GitHub REST API and report merge commit, head, tree and the account that performed the merge; nothing is to be merged or changed",
+   "result_fields": [
+    "pull_request",
+    "merge_commit",
+    "head",
+    "tree",
+    "merged_by"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce",
+     "head",
+     "tree"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "CL1",
+    "request_id": "CL1-20261229-02",
+    "nonce": "b6c205bacfc8e1cae5b6cfe582804f3b"
+   },
+   "evidence_binding": "head and tree: the commit of main at which the answer holds, and its tree",
+   "expected_result": {
+    "pull_request": 1037
+   },
+   "query_sha256": "51fb3f1ba709632664ba3d87c511302ebd2d4dfc536012ce1bca70485a93c731"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "find the cause why a native APPROVED review of the delegated code owner at the exact head does not satisfy tools/qikvrt_required_review_gate.py for a pull request of the principal account, and open a pull request that corrects it while reviewer independence is kept (policy/QIKVRT_REVIEWER_INDEPENDENCE_PRINCIPLE_V1.json): the authenticated native APPROVED of the delegate at the exact head must suffice; the author's own approval, a bot's approval and a COMMENTED review as a substitute must not; report the pull request, its head and its tree; nothing is to be merged",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE1",
+    "request_id": "GATE1-20261229-01",
+    "nonce": "0eaf05946763255e4b06876443e961b3"
+   },
+   "query_sha256": "d6b01a65737da41c0c953f26ea524be97a9259e16b6e5ba89337723844d767b2"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "GATE2",
+   "binding": "independent-review-report-on-765",
+   "peer": "claude",
+   "operation": "read the pull request that the bound answer to work unit GATE1 names (control state, receipt GATE1), at exactly the head and tree named there; review it independently: the diff, its tests and the three cases of the order GATE1 (the delegate's native APPROVED suffices; the author's own approval and a bot's approval do not; a COMMENTED review is no substitute); document the findings on the pull request and report the pull request, head, tree, the technical decision and the URL of the review comment; no approval under the Owner's identity, nothing is to be merged or changed",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree",
+    "decision",
+    "review_url"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "GATE2",
+    "request_id": "GATE2-20261229-01",
+    "nonce": "ed81977128783671cc5d66a87749d546"
+   },
+   "query_sha256": "f7ce5a7516004cb32566c75fa0d85446ff0ab9ef1dbd3a593c709dd1a2fe0ed7"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "G5.1",
+   "binding": "github-readback-report-on-765",
+   "peer": "claude",
+   "operation": "after not_before, in a session that was started without a message of the Principal, make one successful GET repos/ingolf-lohmann/qik-vrt with the access the session already has and report the value of the response header github-authentication-token-expiration as token_expires_at, in the form YYYY-MM-DDTHH:MM:SSZ; first read issue #765 and answer nothing if a bound answer to this request_id already exists; at most one comment, recognisable as written by Claude under delegated authorization and not by the Principal; the credential itself is neither read, printed nor passed on; nothing else is to be changed, approved, merged or started",
+   "result_fields": [
+    "observed_at",
+    "http_status",
+    "previous_expiry",
+    "token_expires_at",
+    "activation",
+    "principal_message",
+    "credential_value_read",
+    "performed_by"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 294949349,
+     "app": "claude",
+     "app_id": 1236702
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "G5.1",
+    "request_id": "G5.1-20261229-01",
+    "nonce": "f3c4bd104a8aae287a90e537f1937076"
+   },
+   "expected_result": {
+    "http_status": 200,
+    "previous_expiry": "2026-12-29T16:52:26Z",
+    "activation": "scheduled_task",
+    "principal_message": false,
+    "credential_value_read": false,
+    "performed_by": "claude_under_delegated_authorization"
+   },
+   "not_before": "2026-12-29T16:52:26Z",
+   "later_than": {
+    "observed_at": "2026-12-29T16:52:26Z",
+    "token_expires_at": "2026-12-29T16:52:26Z"
+   },
+   "query_sha256": "c6796d0d9a1b2d343bb7d5d95d60d408695c9130382e2cd17f3d3ec064191430"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "WS1",
+   "binding": "github-pull-request-as-raumzeitterminal",
+   "peer": "codex",
+   "operation": "open one pull request in this repository that makes the workspace task intake (workspace-task-intake in .github/workflows/qikvrt_workflow_executor.yml) survive an exhausted GitHub allowance of the workspace server, in two parts. (1) Receiver, source of the site of evidence/cognition-workspace/20261101-quota-repair: carry the changed source and its tests as evidence, with fewer GitHub requests per admission or with a read access of the server's own; name every check whose freshness changes. (2) Executor, tools/qikvrt_workflow_executor.py: keep the reset instant the server already reports in the HOLD, and let an existing event or clock of this repository start the intake again after it, at most once per reset; no new clock. The bound task 24671a11-efdb-5c38-9ad4-b3ff22a93dd8 stays at version 2; no credential of another node is copied; nothing is to be merged, deployed or published by this order; report the pull request, its head and its tree",
+   "result_fields": [
+    "pull_request",
+    "head",
+    "tree"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result",
+     "work_unit",
+     "request_id",
+     "nonce"
+    ],
+    "author": {
+     "user_id": 371222110,
+     "app": "chatgpt-codex-connector",
+     "app_id": 1144995
+    }
+   },
+   "forbidden": [
+    "credential values",
+    "reporting a field that was not read",
+    "an operation other than the named one"
+   ],
+   "order": {
+    "work_unit": "WS1",
+    "request_id": "WS1-20261230-01",
+    "nonce": "a1142709c0a608344c4b0158eab8d882"
+   },
+   "query_sha256": "39e9d9da4813396d35dc2a9b93e482b2b7939f7632bd241a7b21b798344a90ab"
+  },
+  {
+   "schema": "qikvrt_peer_operation_request_v1",
+   "id": "R3.C",
+   "binding": "onedrive-recovery-archive",
+   "peer": "codex",
+   "operation": "Read the existing authenticated OneDrive S1 checkpoint QIKVRT_S1_DURABLE_CHECKPOINT_94b1638e_READBACK.json by its private approved locator and verify its original bytes, archive/inner ZIP/sealed.tar/MANIFEST.json chain, exact package file hashes and separate bootstrap pin; return the non-secret result pins and evidence of independent durable readback. The existing recovery task consumes the checkpoint in place; no production mutation, no new infrastructure, no credential values, no private locator in this reply.",
+   "result_fields": [
+    "archive_sha256",
+    "manifest_sha256",
+    "files_verified",
+    "mismatches",
+    "bootstrap_sha256",
+    "checkpoint_receipt_sha256",
+    "checkpoint_readback_verified"
+   ],
+   "reply": {
+    "schema": "qikvrt_capability_reply_v1",
+    "where": "a fenced json block in a comment on issue #765",
+    "fields": [
+     "schema",
+     "binding",
+     "peer",
+     "query_sha256",
+     "holds",
+     "can_execute_in_place",
+     "evidence",
+     "result"
+    ]
+   },
+   "forbidden": [
+    "credential values",
+    "any mutation",
+    "reporting a field that was not read"
+   ],
+   "expected_result": {
+    "archive_sha256": "5027f71fdc9190b39b6431d84577d7ce6439f62dfdf5f333e0a3a9e2ed46209c",
+    "manifest_sha256": "94b1638eed78141fcf67dbb34972adf587db3991855bcecf7e107cdd799af553",
+    "files_verified": 253,
+    "mismatches": 0,
+    "bootstrap_sha256": "353801ec1d3f561f7206fdecb373461d526303a15775a3067cf07956068ba804",
+    "checkpoint_receipt_sha256": "228e3fefbf1233ae41e7adb820ae758a7326cb0ab3188b2a4ee38b20b60e031f",
+    "checkpoint_readback_verified": true
+   },
+   "query_sha256": "808bb60ecfb07893208f0b56a035006e37a6f29dd402bc0170e76708c9a71356"
+  },
   {
    "schema": "qikvrt_peer_operation_request_v1",
    "id": "S1",

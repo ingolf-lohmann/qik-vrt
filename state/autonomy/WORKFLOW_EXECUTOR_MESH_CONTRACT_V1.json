@@ -377,6 +377,12 @@
       {
         "id": "b50951b4-1194-431b-aa43-d81d262a19d3",
         "min_version": 1
+      },
+      {
+        "id": "24671a11-efdb-5c38-9ad4-b3ff22a93dd8",
+        "min_version": 2,
+        "exact_version": 2,
+        "task_sha256": "2cb87c27740b6c96f91cca5fd0a8a995f424df2d443e08e36bc7f75e43efbc92"
       }
     ],
     "workflow": ".github/workflows/qikvrt_workflow_executor.yml"

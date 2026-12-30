@@ -1,0 +1,86 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "bytes": 2226758,
+      "sha256": "4bb3091a3762742cec8c1d82817dcd14f316f15828c753068b8921ca651a9141",
+      "git_blob_sha1": "80c1b79c0989a2d8aa9094221003e11e36f031b3"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
+      "bytes": 714597,
+      "sha256": "8bfc4ca618f889b2412010200d42c9ccc41c9b87ab1d07411b9a0b3797b3ca80",
+      "git_blob_sha1": "9362280fa10b4f97c0e26626063cce45dd86e902"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
+      "bytes": 81253,
+      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
+      "git_blob_sha1": "06f03deed2c562663bde125e70c7b56e3bb40dd1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pale-blue-dot.jpg",
+      "bytes": 67974,
+      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
+      "git_blob_sha1": "dd65c6fdd65e1d28c1784dd08c155093a8ad37e7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pillars.jpg",
+      "bytes": 741552,
+      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
+      "git_blob_sha1": "a7503a0ad2dd7c393c7f1bc5860ecac72e104994"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/crab.jpg",
+      "bytes": 396726,
+      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
+      "git_blob_sha1": "ba67968dd5636cbfab31f25a4b5a617281205cd0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/blue-marble.jpg",
+      "bytes": 236702,
+      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
+      "git_blob_sha1": "065b7a21293bd9c740a3559799bb630af99425b1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
+      "bytes": 489932,
+      "sha256": "9589a5cbc664133bc758c32001b13d33cfe2e4776a56be17d2e8a39ebeca0e8e",
+      "git_blob_sha1": "4a008b200b643bdfc87a81d40e2f43f70d3018f4"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
+      "bytes": 33410,
+      "sha256": "55e8649cfbb7622172e3f92ddd60ad79622eb507117aaa0a379b9efdc59564ef",
+      "git_blob_sha1": "c2b121a60f36d87d33d21e898e73b00ea8b6b442"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
+      "bytes": 16169292,
+      "sha256": "32d6a98c165155569001945b53af17ddeda56870e401a8999f39c1265dcf375b",
+      "git_blob_sha1": "aa3840593730cd68dafacf3955938aed027a1d77"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate delivered as file card Sternenkinder_Zenodo_Kandidat_20261229.zip (SHA-256 38964cc049801e0e74b0943f69dd4932aee9ecd2b39bb0de71947ec160e01629; all ten candidate files and eight accompanying files); reading version and listening version were also shown to him earlier in the same conversation as pages and as hoerfassung.mp3; after the return only the accompanying CLAIM_MATRIX.json was amended (evidence identifiers added to its sources lists), the ten candidate files are unchanged",
+    "returned_at": "2026-12-29T15:59:55+00:00",
+    "visible_change_notice_returned": false
+  }
+}

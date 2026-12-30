@@ -209,7 +209,7 @@
     "role_policy_path": "policy/CANONICAL_UPSTREAM_REMOTE_V1.json",
     "code_owner_review_delegation": {
       "principal_login": "ingolf-lohmann",
-      "delegate_login": "Goldkelch",
+      "delegate_login": "RaumzeitTerminal",
       "scope": "REPOSITORY_CODE_REVIEW_ONLY",
       "state": "ACTIVE",
       "native_approval_required": true,
@@ -217,7 +217,7 @@
       "self_approval_allowed": false,
       "automated_approval_can_substitute": false,
       "source": "state/authorization/delegations/OWNER_REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json",
-      "source_sha256": "798bfc42199b9b5c0459cfee3de2470d4074887c12c16b8049b6694a642256e1"
+      "source_sha256": "1a288ce49263b55206d2883b6b775f44c637b527ab7775fa55492774a8fdbc81"
     },
     "principal_review": {
       "schema": "qikvrt_principal_review_policy_v1",
@@ -233,7 +233,7 @@
       "effective_at": "2026-10-18T04:02:58Z",
       "instruction_sha256": "a454e3384e3b3740a1511d3613cf82a4aeed67036013649d2bee6cbce9ed3b76",
       "source": "state/authorization/delegations/OWNER_REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json",
-      "source_sha256": "798bfc42199b9b5c0459cfee3de2470d4074887c12c16b8049b6694a642256e1"
+      "source_sha256": "1a288ce49263b55206d2883b6b775f44c637b527ab7775fa55492774a8fdbc81"
     }
   }
 }
