@@ -58,7 +58,9 @@ permissions:
 jobs:
   workspace-task-intake:
     name: Accept versioned workspace tasks
-    if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'workflow_run')) && (github.event_name != 'workflow_dispatch' || inputs.task_mode == 'executor')
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
+      (github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'workflow_run')) && (github.event_name != 'workflow_dispatch' || inputs.task_mode == 'executor'))
     concurrency:
       group: qikvrt-workspace-task-intake-${{ github.repository }}
       cancel-in-progress: false

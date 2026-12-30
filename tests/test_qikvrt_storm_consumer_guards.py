@@ -46,7 +46,7 @@ def _jobs_that_can_run_on_workflow_run(data):
         yield name, cond
 
 
-def _decide(expression, event, quota=None):
+def _decide(expression, event, quota=None, *, overrides=None):
     """A GitHub `if` for one event, with GitHub's own operators translated one to one."""
     import json
     import re
@@ -56,7 +56,8 @@ def _decide(expression, event, quota=None):
               "github.event.workflow_run.event": upstream_event, "github.event.workflow_run.conclusion": conclusion,
               "github.event.workflow_run.name": workflow, "github.event.workflow_run.head_repository.full_name": "ingolf-lohmann/qik-vrt",
               "needs.quota.result": (quota or {}).get("result"), "needs.quota.outputs.admit": (quota or {}).get("admit")}
-    python = re.sub(r"'[^']*'|!=|&&|\|\||!|(?:github|needs)\.[A-Za-z_.]+",
+    values.update(overrides or {})
+    python = re.sub(r"'[^']*'|!=|&&|\|\||!|(?:github|needs|inputs)\.[A-Za-z_.]+",
                     lambda m: {"&&": " and ", "||": " or ", "!": " not ", "!=": "!="}.get(
                         m[0], m[0] if m[0][0] == "'" else f"V[{m[0]!r}]"), " ".join(expression.split()))
     return bool(eval(python, {"__builtins__": {}}, {"V": values, "fromJSON": json.loads, "cancelled": lambda: False,
@@ -64,6 +65,28 @@ def _decide(expression, event, quota=None):
 
 
 class ConsumerGuards(unittest.TestCase):
+    def test_workspace_intake_keeps_its_stricter_source_and_depth_guards(self):
+        workflow = yaml.safe_load((WORKFLOWS / "qikvrt_workflow_executor.yml").read_text())
+        condition = workflow["jobs"]["workspace-task-intake"]["if"]
+        self.assertIn(f"!({NOOP}) && {DEPTH}", condition)
+        context = {"github.run_attempt": "1", "github.event.workflow_run.head_branch": "main"}
+        for result in ("cancelled", "skipped", "success", "failure"):
+            with self.subTest(result=result):
+                event = ("workflow_run", "push", result, "QIKVRT CI")
+                self.assertEqual(_decide(condition, event, overrides=context), result in ("success", "failure"))
+        for key, value in (("github.run_attempt", "2"), ("github.ref", "refs/heads/topic"),
+                           ("github.event.workflow_run.head_branch", "topic"),
+                           ("github.event.workflow_run.head_repository.full_name", "fork/qik-vrt")):
+            with self.subTest(key=key):
+                self.assertFalse(_decide(condition, ("workflow_run", "push", "success", "QIKVRT CI"),
+                                         overrides={**context, key: value}))
+        self.assertFalse(_decide(condition, ("workflow_run", "workflow_run", "success",
+                                             "QIK-VRT backlog executor"), overrides=context))
+        self.assertTrue(_decide(condition, ("push",), overrides=context))
+        for mode in ("executor", "other"):
+            self.assertEqual(_decide(condition, ("workflow_dispatch",),
+                                     overrides={**context, "inputs.task_mode": mode}), mode == "executor")
+
     def test_every_working_workflow_run_consumer_is_guarded(self):
         missing = []
         for path in sorted(WORKFLOWS.glob("*.yml")):
