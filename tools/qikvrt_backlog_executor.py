@@ -672,6 +672,8 @@ REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
 QUERY_SCHEMA = "qikvrt_capability_query_v1"
 REPLY_SCHEMA = "qikvrt_capability_reply_v1"
 REPLY_DIR = "capability-replies"
+ORDER_RECEIPT_SCHEMA = "qikvrt_order_receipt_v1"
+ORDER_RECEIVED = "ORDER_RECEIVED_RESULT_OPEN"
 ORDER_FIELDS = ("work_unit", "request_id", "nonce")
 EVIDENCE_HEAD_TREE = "head_tree"
 _NONCE = re.compile(r"[0-9a-f]{32,64}\Z")
@@ -865,7 +867,7 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     # while it is active on a declared comment channel bound to its exact identity.
     comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
         lambda issue: _issue_comments(issue, repository, api))
-    own, last = 0, None
+    own, last, received = 0, None, None
     for c in comments(int(channel["issue"])):
         user = c.get("user") or {}
         app = c.get("performed_via_github_app") or {}
@@ -879,6 +881,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
                 reply = json.loads(block)
             except ValueError:
                 continue
+            if _is_order_receipt(reply, a):
+                received = {"comment": c.get("html_url"), "comment_id": c.get("id"), "created_at": c.get("created_at"),
+                            "accepts": reply["accepts"], "receipt_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest()}
             if _is_bound(reply, a):
                 if a.get("evidence") == EVIDENCE_HEAD_TREE and not _head_tree_on_main(reply, repository, api):
                     seen.append({"comment_id": c.get("id"), "invalid": "HEAD_TREE_NOT_ON_MAIN"})
@@ -889,6 +894,9 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
                 return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
                  "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
+    if received:
+        diagnosis.update(order_receipt=received, next="the order reached its peer; its result is still open")
+        return {"state": "ATTEMPTED", "cause": ORDER_RECEIVED, "findings": diagnosis}
     if own:
         diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
         return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}
@@ -907,6 +915,22 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
             and (not a.get("fields") or _is_result(reply, a["fields"]))
             and ("expected_result" not in a or _matches_expected_result(reply, a))
             and ("order" not in a or all(reply.get(k) == a["order"][k] for k in ORDER_FIELDS)))
+
+
+def _is_order_receipt(block: Any, a: Mapping[str, Any]) -> bool:
+    """The peer has read exactly this order and says whether it takes it on. It proves delivery and nothing
+    else: never a result, and it fulfils no obligation. The last one written by the peer counts."""
+    return (isinstance(block, dict) and "order" in a and block.get("schema") == ORDER_RECEIPT_SCHEMA
+            and all(block.get(k) == a[k] for k in ("binding", "peer", "query_sha256"))
+            and all(block.get(k) == a["order"][k] for k in ORDER_FIELDS) and isinstance(block.get("accepts"), bool))
+
+
+def order_receipt_form() -> dict[str, Any]:
+    """Published beside the orders and not inside them: their digests stay what they were."""
+    return {"schema": ORDER_RECEIPT_SCHEMA, "where": "a fenced json block in a comment on the issue the order names, by the author it names",
+            "fields": ["schema", "binding", "peer", "query_sha256", *ORDER_FIELDS, "accepts"],
+            "accepts": "true: taken on, the result follows; false: read and not taken on",
+            "proves": "delivery only; the order stays open until its bound result"}
 
 
 def _outside_time_bounds(reply: Mapping[str, Any], comment: Mapping[str, Any], a: Mapping[str, Any]) -> str | None:
