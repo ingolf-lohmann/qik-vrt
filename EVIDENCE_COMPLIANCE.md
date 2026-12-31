@@ -1283,3 +1283,24 @@ The PASS designation is limited to the Mathlib extension. It does not prove empi
 **Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not a repository-wide compliance result. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties. The workflow was manually dispatched; it does not establish a required PR merge gate.
 
 **Follow-up:** this evidence-documentation update creates a new PR head. Its exact-head Mathlib workflow must be checked separately; this entry does not claim the resulting documentation commit itself has passed.
+
+
+## Exact-head verification — 2026-12-30 (PR #746; exact head c84a52d8)
+
+- Repository: `ingolf-lohmann/qik-vrt`; PR [#746](https://github.com/ingolf-lohmann/qik-vrt/pull/746), open and draft at verification time.
+- Branch: `policy/enforce-evidence-boundary-2026-11-11`.
+- Exact tested commit: `c84a52d8157fb6da11ebc269c85233008f297fc7`.
+- Successful Mathlib workflow: [Spacetime Mathlib extension run #52754638351](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52754638351), event `workflow_dispatch`, completed successfully.
+- Job: `mathlib-build-and-axiom-audit` (job ID `163279985372`) — completed successfully. Checkout fetch, `git rev-parse`, and `git log -1 --format=%H` all identify the exact SHA above.
+- **Evidence policy — PASS.** Executed `python3 formalization/QIKVRT_SpacetimeBridge_Mathlib_v1/scripts/check_evidence_policy.py`; log: `Evidence policy check passed: ledger, Lean metadata, axiom audit, normative README boundary, and no placeholders/project axioms.`
+- **Pinned Lean/Mathlib build — PASS.** Lean `v4.19.0`; Mathlib revision `c44e0c8ee63ca166450922a373c7409c5d26b00b`; Lean action pinned to `bd5cb0b830eda614ce3fc186d8429b9409b16c47`. Log: `Build completed successfully.`
+- **Axiom audit — PASS.** Audit tool pinned to `46024e005996495c65ef609368e11ab39c4222e3`; 33 declarations under `QIKVRTSpacetimeBridgeMathlib` audited, all within `[propext, Classical.choice, Quot.sound]`; log: `axiom-audit completed successfully`.
+- All three acceptance checks passed in the same job on the same exact checkout SHA.
+
+### Separate general repository CI on this commit (not part of the three Mathlib checks)
+
+- [QIKVRT CI run #52754642152](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52754642152) completed with overall **failure** on `c84a52d8157fb6da11ebc269c85233008f297fc7`.
+- The general `test` job succeeded, as did Chromium, WebKit, and Mozilla jobs. Job `Linux S1 native terminal production and smoke` (ID `163287324195`) failed at `Verify and reuse original PR494 Docker carrier`. The decoded log reports `HTTP Error 404: Not Found`, `effect_ack_done: false`, state `HOLD`; dependent native OCI builds and runtime smoke were skipped.
+- This separate PR494 carrier failure is not a failure of the three Mathlib-extension checks. The available log does not establish a safe correction in PR #746; PR #740-related content was not modified.
+
+**Scope of PASS:** only the controls and declarations under `formalization/QIKVRT_SpacetimeBridge_Mathlib_v1` exercised by `.github/workflows/spacetime-mathlib.yml`. This is not a repository-wide compliance result. It does not prove empirical truth, universal ontology, complete physical-model validity, GitHub branch protection, or acceptance by third parties. The Mathlib workflow was manually dispatched; it does not establish a required PR merge gate.
