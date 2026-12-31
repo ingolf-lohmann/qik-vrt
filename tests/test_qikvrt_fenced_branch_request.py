@@ -159,8 +159,203 @@ class FencedBranchRequestTests(unittest.TestCase):
         self.assertNotIn("${{ inputs.", text.split("run: |", 1)[1].split("env:", 1)[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class RequestCI(unittest.TestCase):
+    """Only the bound, tested direct successor may reach the existing writer."""
+    import datetime as dt
+    NOW = dt.datetime(2026, 12, 31, tzinfo=dt.timezone.utc)
+    TARGET = "megast/candidate/8220665638-045aadb9448c"
+    ANCHOR = "qikvrt-request/" + TARGET + "/predecessor-3fd97139"
+    UPSTREAM = 876
+
+    def setUp(self):
+        self.api = FakeAPI()
+        self.fence = FakeFence(self.api)
+        self.api.refs.update({"refs/heads/" + self.TARGET: OLD, "refs/heads/" + self.ANCHOR: NEW})
+        self.api.pulls[0]["head"]["ref"] = self.TARGET
+        repo = {"id": 1273784147, "full_name": REPO}
+        self.ci = dict(id=self.UPSTREAM, status="completed", conclusion="success", run_attempt=1,
+                       name="QIKVRT CI", path=".github/workflows/qikvrt_ci.yml", event="push",
+                       head_branch=self.ANCHOR, head_sha=NEW, actor={"id": 371222110},
+                       triggering_actor={"id": 371222110}, repository=repo, head_repository=repo)
+        self.job = dict(name="test", run_id=self.UPSTREAM, head_sha=NEW, conclusion="success",
+                        steps=[dict(name=s, conclusion="success") for s in (
+                            "Full compile, launcher, protocol, handler, security and TCP/IP tests",
+                            "Enforce terminal tested-fixpoint disposition",
+                            "Bind the committed subject actually accepted by the complete test gate")])
+        self.jobs = dict(total_count=1, jobs=[self.job])
+        path = f"actions/runs/{self.UPSTREAM}"
+        self.data = {path: self.ci, path + "/jobs?per_page=100": self.jobs}
+        for sha, root in ((MAIN, "2" * 40), (OLD, "3" * 40), (NEW, "4" * 40)):
+            self.data["git/commits/" + sha] = dict(sha=sha, tree=dict(sha=root), parents=[dict(sha=OLD)],
+                                                   committer=dict(date="2026-12-30T00:00:00Z"))
+            self.data["git/trees/" + root] = dict(sha=root, truncated=False,
+                                                 tree=[dict(path=".github", type="tree", sha="5" * 40)])
+        original = self.api.call
+
+        def read(method, path):
+            self.assertEqual(method, "GET")
+            return self.data[path] if path in self.data else original(method, path)
+
+        self.api.call = read
+
+    def publish(self):
+        req = F.ci_request(self.api, self.UPSTREAM, MAIN, now=self.NOW)
+        return F.run(self.api, req, 9002, fence=self.fence, trusted_main=MAIN)
+
+    def refuses(self, cause):
+        with self.assertRaisesRegex(F.RequestBlocked, cause):
+            self.publish()
+        self.assertEqual(self.fence.calls, [])
+
+    def test_exact_direct_successor_once(self):
+        result = self.publish()
+        self.assertEqual(result["head"], NEW)
+        self.assertEqual(result["target_branch"], self.TARGET)
+        self.assertFalse(result["effect_ack_done"])
+        with self.assertRaisesRegex(F.RequestBlocked, "EXPECTED_HEAD_DRIFT"):
+            self.publish()
+        self.assertEqual(self.fence.calls, ["acquire", "publish"])
+
+    def test_upstream_guard(self):
+        cases = dict(id=910, event="workflow_run", run_attempt=2, status="in_progress",
+                     name="Unrelated", path=".github/workflows/other.yml",
+                     actor={"id": 41898282}, triggering_actor={"id": 294949349})
+        for key, value in list(cases.items()) + [("conclusion", c) for c in
+                                                ("cancelled", "skipped", "failure", "action_required", None)]:
+            with self.subTest(key=key, value=value):
+                old = self.ci[key]
+                self.ci[key] = value
+                self.refuses("CI_SOURCE_REFUSED")
+                self.ci[key] = old
+
+    def test_fork_and_renamed_repo_refused(self):
+        self.ci["head_repository"] = dict(id=9999, full_name=REPO)
+        self.refuses("CI_REPOSITORY_MISMATCH")
+        self.ci["head_repository"] = dict(id=1273784147, full_name="elsewhere/qik-vrt")
+        self.refuses("CI_REPOSITORY_MISMATCH")
+
+    def test_never_scans_another_anchor(self):
+        for branch in ("main", "qikvrt-request/main/x", self.ANCHOR + "/other", self.ANCHOR + ".."):
+            with self.subTest(branch=branch):
+                self.ci["head_branch"] = branch
+                self.refuses("CI_ANCHOR_INVALID|REQUEST_REF_INVALID")
+
+    def test_noop_or_wrong_subject_is_not_a_test(self):
+        for step in self.job["steps"]:
+            step["conclusion"] = "skipped"
+            self.refuses("CI_SUBJECT_UNVERIFIED")
+            step["conclusion"] = "success"
+        self.jobs["total_count"] = 2
+        self.refuses("CI_TEST_JOB_MISSING")
+        self.jobs["total_count"] = 1
+        self.job["head_sha"] = OTHER
+        self.refuses("CI_TEST_JOB_MISSING")
+
+    def test_expired_future_and_merge_commits(self):
+        obj = self.data["git/commits/" + NEW]
+        for date in ("2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z"):
+            obj["committer"]["date"] = date
+            self.refuses("CI_ANCHOR_OUT_OF_DATE")
+        obj["parents"].append(dict(sha=MAIN))
+        self.refuses("CI_PARENT_INVALID")
+
+    def test_workflow_drift_at_either_boundary(self):
+        for root in ("3" * 40, "4" * 40):
+            obj = self.data["git/trees/" + root]
+            obj["tree"][0]["sha"] = OTHER
+            self.refuses("CI_GITHUB_TREE_DRIFT")
+            obj["tree"][0]["sha"] = "5" * 40
+        obj["truncated"] = True
+        self.refuses("CI_GITHUB_TREE_UNVERIFIED")
+
+    def test_stale_ref_main_or_target_and_closed_pr(self):
+        for ref, reason in ((self.ANCHOR, "REQUEST_REF_CANDIDATE_MISMATCH"),
+                            ("main", "TRUSTED_MAIN_DRIFT"), (self.TARGET, "EXPECTED_HEAD_DRIFT")):
+            key = "refs/heads/" + ref
+            old = self.api.refs[key]
+            self.api.refs[key] = OTHER
+            self.refuses(reason)
+            self.api.refs[key] = old
+        self.api.pulls.clear()
+        self.refuses("TARGET_REQUIRES_EXACTLY_ONE_OPEN_PR")
+
+    def test_busy_writer_is_not_retried(self):
+        self.fence.refuse = "acquire"
+        with self.assertRaisesRegex(F.RequestBlocked, "WRITER_ADMISSION_REFUSED"):
+            self.publish()
+        self.assertEqual(self.fence.calls, ["acquire"])
+
+    def test_only_the_same_ci_definition_survives_a_writer_upgrade(self):
+        self.data["git/trees/" + "2" * 40]["tree"][0]["sha"] = OTHER
+        for root in ("5" * 40, OTHER):
+            self.data["git/trees/" + root + "?recursive=1"] = dict(
+                sha=root, truncated=False,
+                tree=[dict(path="workflows/qikvrt_ci.yml", type="blob", mode="100644", sha="6" * 40)])
+        self.assertEqual(F.ci_request(self.api, self.UPSTREAM, MAIN, self.NOW)["candidate_head"], NEW)
+        self.data["git/trees/" + OTHER + "?recursive=1"]["tree"][0]["sha"] = "7" * 40
+        self.refuses("CI_WORKFLOW_DRIFT")
+
+    def backlog(self):
+        bot = {"id": 41898282}
+        source = dict(self.ci, id=9000, name="QIK-VRT backlog executor", event="workflow_dispatch",
+                      path=".github/workflows/qikvrt_backlog_executor.yml", head_branch="main",
+                      head_sha=MAIN, actor=bot, triggering_actor=bot)
+        self.data["actions/runs/9000"] = source
+        self.data["git/matching-refs/heads/qikvrt-request/megast/candidate/"] = [
+            self.api.ref("refs/heads/" + self.ANCHOR)]
+        runs = dict(total_count=1, workflow_runs=[self.ci])
+        self.data["actions/runs?event=push&head_sha=" + NEW + "&per_page=100"] = runs
+        return source, runs
+
+    def catch_up(self):
+        return F.catch_up(self.api, 9000, MAIN, 9002, fence=self.fence, now=self.NOW)
+
+    def test_merge_dispatch_recovers_an_already_tested_request_once(self):
+        self.backlog()
+        result = self.catch_up()
+        self.assertEqual(result["head"], NEW)
+        self.assertEqual(result["request_ci_run"], self.UPSTREAM)
+        self.assertEqual(self.catch_up()["state"], "NO_TESTED_MEGAST_REQUEST")
+        self.assertEqual(self.fence.calls, ["acquire", "publish"])
+
+    def test_merge_signal_never_substitutes_for_the_request_test(self):
+        source, runs = self.backlog()
+        self.ci["conclusion"] = "failure"
+        self.assertEqual(self.catch_up()["skipped"][0]["reason"], "CI_SOURCE_REFUSED")
+        self.ci["conclusion"] = "success"
+        runs.update(total_count=2, workflow_runs=[self.ci, self.ci])
+        self.assertEqual(self.catch_up()["skipped"][0]["reason"], "REQUEST_CI_NOT_UNIQUE")
+        source["head_sha"] = OTHER
+        with self.assertRaisesRegex(F.RequestBlocked, "BACKLOG_SOURCE_REFUSED"):
+            self.catch_up()
+        self.assertEqual(self.fence.calls, [])
+
+    def test_catch_up_never_swallows_a_publish_failure(self):
+        self.backlog()
+        self.fence.refuse = "publish"
+        with self.assertRaisesRegex(F.RequestBlocked, "FENCED_PUBLICATION_REFUSED"):
+            self.catch_up()
+        self.assertEqual(self.fence.calls, ["acquire", "publish"])
+
+    def test_wakeup_uses_only_trusted_main_and_existing_permissions(self):
+        import yaml
+        path = pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml"
+        data = yaml.safe_load(path.read_text())
+        self.assertEqual((data.get(True) or data["on"])["workflow_run"],
+                         dict(workflows=["QIKVRT CI", "QIK-VRT backlog executor"], types=["completed"],
+                              branches=["qikvrt-request/megast/candidate/**", "main"]))
+        self.assertEqual(data["permissions"], {"actions": "read", "contents": "write", "pull-requests": "read"})
+        job = data["jobs"]["resume"]
+        self.assertEqual(job["concurrency"], data["jobs"]["publish"]["concurrency"])
+        for guard in ("workflow_run.conclusion == 'success'", "workflow_run.event == 'push'",
+                      "workflow_run.head_repository.id == github.event.repository.id"):
+            self.assertIn(guard, job["if"])
+        checkout, resume, tested = job["steps"]
+        self.assertEqual(checkout["with"], {"ref": "${{ github.sha }}", "persist-credentials": False})
+        self.assertEqual(resume["if"], "github.event_name == 'push'")
+        self.assertEqual(tested["if"], "github.event_name == 'workflow_run'")
+        self.assertIn("--from-ci", tested["run"])
+        self.assertNotIn("--resume", tested["run"])
 
 
 class ResumeAPI(FakeAPI):
@@ -236,3 +431,7 @@ class ResumeTests(unittest.TestCase):
         text = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_fenced_branch_request.yml").read_text()
         self.assertIn("push:\n    branches: [main]", text)
         self.assertIn('qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" --resume', text)
+
+
+if __name__ == "__main__":
+    unittest.main()

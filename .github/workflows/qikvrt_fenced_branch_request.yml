@@ -25,20 +25,23 @@ on:
         required: true
   push:
     branches: [main]
+  workflow_run:
+    workflows: ['QIKVRT CI', 'QIK-VRT backlog executor']
+    types: [completed]
+    branches: ['qikvrt-request/megast/candidate/**', main]
 
 permissions:
   actions: read
   contents: write
   pull-requests: read
 
-concurrency:
-  group: qikvrt-fenced-branch-request-${{ github.repository }}
-  cancel-in-progress: false
-
 jobs:
   publish:
     name: Admit and publish through the writer fence
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: qikvrt-fenced-branch-request-${{ github.repository }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -66,8 +69,28 @@ jobs:
           { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   resume:
-    name: Re-admit the oldest pending request anchor
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    name: Re-admit a pending request through the writer fence
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_run' &&
+        github.repository == 'ingolf-lohmann/qik-vrt' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.run_attempt == 1 &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        ((github.event.workflow_run.path == '.github/workflows/qikvrt_ci.yml' &&
+          github.event.workflow_run.event == 'push' &&
+          startsWith(github.event.workflow_run.head_branch, 'qikvrt-request/megast/candidate/') &&
+          (github.event.workflow_run.actor.id == 371222110 || github.event.workflow_run.actor.id == 294949349)) ||
+         (github.event.workflow_run.path == '.github/workflows/qikvrt_backlog_executor.yml' &&
+          github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_sha == github.sha &&
+          github.event.workflow_run.actor.id == 41898282))))
+    # Idle upstream completions never enter the writer's queue.
+    concurrency:
+      group: qikvrt-fenced-branch-request-${{ github.repository }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -76,9 +99,20 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Re-admit and publish
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail  # a HOLD must fail the run, never pass through tee
           python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" --resume | tee "$RUNNER_TEMP/result.json"
+          { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Re-admit only the tested Mega-ST request
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN: ${{ github.event.workflow_run.id }}
+          UPSTREAM_EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          python3 -B tools/qikvrt_fenced_branch_request.py "$GITHUB_REPOSITORY" --from-ci | tee "$RUNNER_TEMP/result.json"
           { echo '```json'; cat "$RUNNER_TEMP/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

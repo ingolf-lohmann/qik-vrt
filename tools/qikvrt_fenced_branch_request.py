@@ -117,10 +117,13 @@ def admit(api: Any, request: Mapping[str, Any]) -> dict[str, Any]:
             "base_sha": main, "request": r}
 
 
-def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) -> dict[str, Any]:
+def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None,
+        *, trusted_main: str | None = None) -> dict[str, Any]:
     """Admit, take the one lease, publish atomically, read back."""
     fence = fence or _load("qikvrt_writer_fence")
     plan = admit(api, request)
+    if trusted_main is not None and plan["base_sha"] != trusted_main:
+        raise RequestBlocked("TRUSTED_MAIN_DRIFT")
     plan["turn_number"] = run_id   # create-only turn receipt; run ids are unique
     try:
         claim = fence.acquire(api, plan, run_id)
@@ -143,11 +146,12 @@ def run(api: Any, request: Mapping[str, Any], run_id: int, fence: Any = None) ->
             "effect_ack_done": False}
 
 
-def pending_requests(api: Any, now: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def pending_requests(api: Any, now: Any, *, megast_only: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Request anchors that are still worth admitting, oldest first. Read-only."""
     import datetime
     pending, skipped = [], []
-    for entry in api.call("GET", "git/matching-refs/heads/qikvrt-request/") or []:
+    prefix = "git/matching-refs/heads/qikvrt-request/" + ("megast/candidate/" if megast_only else "")
+    for entry in api.call("GET", prefix) or []:
         name, sha = entry.get("ref", ""), (entry.get("object") or {}).get("sha", "")
         rest = name[len(REQUEST_BRANCH_PREFIX):] if name.startswith(REQUEST_BRANCH_PREFIX) else ""
         if not REQUEST.fullmatch(name) or not SHA.fullmatch(sha) or "/" not in rest:
@@ -202,15 +206,145 @@ def resume(api: Any, run_id: int, fence: Any = None, now: Any = None) -> dict[st
     return {"state": "NO_PENDING_REQUEST", "skipped": skipped}
 
 
+def _successful_source(api: Any, upstream: int, main: str) -> dict[str, Any]:
+    if (api.repository != "ingolf-lohmann/qik-vrt" or type(upstream) is not int or upstream <= 0
+            or not SHA.fullmatch(main)):
+        raise RequestBlocked("CI_CONTEXT_INVALID")
+    ci = api.call("GET", f"actions/runs/{upstream}")
+    actor = (ci.get("actor") or {}).get("id")
+    if (ci.get("id") != upstream or ci.get("run_attempt") != 1
+            or ci.get("status") != "completed" or ci.get("conclusion") != "success"
+            or (ci.get("triggering_actor") or {}).get("id") != actor):
+        raise RequestBlocked("CI_SOURCE_REFUSED")
+    for key in ("repository", "head_repository"):
+        repo = ci.get(key) or {}
+        if repo.get("id") != 1273784147 or repo.get("full_name") != api.repository:
+            raise RequestBlocked("CI_REPOSITORY_MISMATCH")
+    return ci
+
+
+def ci_request(api: Any, upstream: int, main: str, now: Any = None) -> dict[str, str]:
+    """Reconstruct exactly one request from GitHub metadata. Never load a candidate file."""
+    import datetime
+    ci = _successful_source(api, upstream, main)
+    if (ci.get("event") != "push" or ci.get("name") != "QIKVRT CI"
+            or ci.get("path") != ".github/workflows/qikvrt_ci.yml"
+            or (ci.get("actor") or {}).get("id") not in (371222110, 294949349)):
+        raise RequestBlocked("CI_SOURCE_REFUSED")
+    branch = ci.get("head_branch") or ""
+    candidate = ci.get("head_sha") or ""
+    match = re.fullmatch(r"qikvrt-request/(megast/candidate/[0-9]+-[0-9a-f]{12})/[A-Za-z0-9][A-Za-z0-9._-]*", branch)
+    if not match or not SHA.fullmatch(candidate):
+        raise RequestBlocked("CI_ANCHOR_INVALID")
+    jobs = api.call("GET", f"actions/runs/{upstream}/jobs?per_page=100")
+    tests = [j for j in jobs["jobs"] if j.get("name") == "test"]
+    if (jobs.get("total_count") != len(jobs["jobs"]) or len(tests) != 1
+            or tests[0].get("head_sha") != candidate or tests[0].get("run_id") != upstream
+            or tests[0].get("conclusion") != "success"):
+        raise RequestBlocked("CI_TEST_JOB_MISSING")
+    steps = {step["name"]: step.get("conclusion") for step in tests[0]["steps"]}
+    if any(steps.get(name) != "success" for name in (
+            "Full compile, launcher, protocol, handler, security and TCP/IP tests",
+            "Enforce terminal tested-fixpoint disposition",
+            "Bind the committed subject actually accepted by the complete test gate")):
+        raise RequestBlocked("CI_SUBJECT_UNVERIFIED")
+
+    commit = api.call("GET", "git/commits/" + candidate)
+    if commit.get("sha") != candidate or len(commit["parents"]) != 1:
+        raise RequestBlocked("CI_PARENT_INVALID")
+    request = validate_inputs({"request_ref": "refs/heads/" + branch, "target_branch": match[1],
+                               "candidate_head": candidate, "expected_head": commit["parents"][0]["sha"]})
+    moment = datetime.datetime.fromisoformat(commit["committer"]["date"].replace("Z", "+00:00"))
+    if moment.tzinfo is None or not datetime.timedelta() <= (
+            (now or datetime.datetime.now(datetime.timezone.utc)) - moment
+    ) <= datetime.timedelta(days=MAX_REQUEST_AGE_DAYS):
+        raise RequestBlocked("CI_ANCHOR_OUT_OF_DATE")
+
+    # A branch cannot supply a weaker CI definition or publish a workflow change.
+    def github_tree(sha):
+        obj = commit if sha == candidate else api.call("GET", "git/commits/" + sha)
+        root = obj["tree"]["sha"]
+        if obj["sha"] != sha or not SHA.fullmatch(root):
+            raise RequestBlocked("CI_COMMIT_MISMATCH")
+        tree = api.call("GET", "git/trees/" + root)
+        entries = [e for e in tree["tree"] if e["path"] == ".github" and e["type"] == "tree"]
+        if (tree.get("sha") != root or tree.get("truncated") is not False
+                or len(entries) != 1 or not SHA.fullmatch(entries[0]["sha"])):
+            raise RequestBlocked("CI_GITHUB_TREE_UNVERIFIED")
+        return entries[0]["sha"]
+
+    proposed = github_tree(candidate)
+    if github_tree(request["expected_head"]) != proposed:
+        raise RequestBlocked("CI_GITHUB_TREE_DRIFT")
+    trusted = github_tree(main)
+    if trusted != proposed:
+        # A merge may have updated the writer itself since the request was tested.
+        def ci_blob(root):
+            tree = api.call("GET", f"git/trees/{root}?recursive=1")
+            files = [e for e in tree["tree"] if e["path"] == "workflows/qikvrt_ci.yml"
+                     and e["type"] == "blob" and e["mode"] == "100644"]
+            if (tree.get("sha") != root or tree.get("truncated") is not False
+                    or len(files) != 1 or not SHA.fullmatch(files[0]["sha"])):
+                raise RequestBlocked("CI_WORKFLOW_UNVERIFIED")
+            return files[0]["sha"]
+        if ci_blob(trusted) != ci_blob(proposed):
+            raise RequestBlocked("CI_WORKFLOW_DRIFT")
+    return request
+
+
+def catch_up(api: Any, upstream: int, main: str, run_id: int, fence: Any = None, now: Any = None) -> dict[str, Any]:
+    """An automatic merge may have emitted no push. Recheck earlier tested anchors once."""
+    import datetime
+    source = _successful_source(api, upstream, main)
+    if (source.get("event") != "workflow_dispatch" or source.get("name") != "QIK-VRT backlog executor"
+            or source.get("path") != ".github/workflows/qikvrt_backlog_executor.yml"
+            or source.get("head_branch") != "main" or source.get("head_sha") != main
+            or (source.get("actor") or {}).get("id") != 41898282):
+        raise RequestBlocked("BACKLOG_SOURCE_REFUSED")
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    pending, skipped = pending_requests(api, now, megast_only=True)
+    for item in pending:
+        req = item["request"]
+        matches = api.call("GET", "actions/runs?event=push&head_sha="
+                           + req["candidate_head"] + "&per_page=100")
+        try:
+            ids = [r["id"] for r in matches["workflow_runs"]
+                   if r.get("path") == ".github/workflows/qikvrt_ci.yml"
+                   and "refs/heads/" + (r.get("head_branch") or "") == req["request_ref"]]
+            if matches["total_count"] != len(matches["workflow_runs"]) or len(ids) != 1:
+                raise RequestBlocked("REQUEST_CI_NOT_UNIQUE")
+            if ci_request(api, ids[0], main, now) != req:
+                raise RequestBlocked("REQUEST_CI_MISMATCH")
+            admit(api, req)
+        except RequestBlocked as exc:
+            skipped.append({"request_ref": req["request_ref"], "reason": str(exc)})
+            continue
+        # Never try a different writer after acquiring a lease or attempting a publication.
+        result = run(api, req, run_id, fence=fence, trusted_main=main)
+        result.update(request_ci_run=ids[0], skipped=skipped)
+        return result
+    return {"state": "NO_TESTED_MEGAST_REQUEST", "skipped": skipped}
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        print("usage: qikvrt_fenced_branch_request.py <repository> <request.json>|--resume", file=sys.stderr)
+        print("usage: qikvrt_fenced_branch_request.py <repository> <request.json>|--resume|--from-ci", file=sys.stderr)
         return 2
     import os
     rest = _load("qikvrt_autonomous_self_heal").GitHubREST(argv[1])
     try:
         if argv[2] == "--resume":
             result = resume(rest, int(os.environ["GITHUB_RUN_ID"]))
+        elif argv[2] == "--from-ci":
+            upstream = int(os.environ["UPSTREAM_RUN"])
+            trusted = os.environ["GITHUB_SHA"]
+            run_id = int(os.environ["GITHUB_RUN_ID"])
+            if os.environ["UPSTREAM_EVENT"] == "workflow_dispatch":
+                result = catch_up(rest, upstream, trusted, run_id)
+            else:
+                request = ci_request(rest, upstream, trusted)
+                result = run(rest, request, run_id, trusted_main=trusted)
+                result["request_ci_run"] = upstream
         else:
             request = json.loads(pathlib.Path(argv[2]).read_text(encoding="utf-8"))
             result = run(rest, request, int(os.environ["GITHUB_RUN_ID"]))
