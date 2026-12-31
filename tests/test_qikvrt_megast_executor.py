@@ -197,7 +197,7 @@ class Lifecycle(unittest.TestCase):
         before = plan["control"]
         actual = self.control.load(before)
         count = len(self.control.commits)
-        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_MISMATCH"):
+        with self.assertRaisesRegex(M.Hold, "^SUCCESSION_REFUSED: PREDECESSOR_NOT_READ$"):
             M.write(self.control, before, actual, None)
         with self.assertRaisesRegex(M.Hold, "BOOTSTRAP_REF_EXISTS"):
             M.write(self.control, None, actual, None)

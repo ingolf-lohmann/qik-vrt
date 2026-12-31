@@ -252,7 +252,9 @@ def write(control: Any, before: str | None, state: Mapping[str, Any], previous: 
         predecessor = None
     else:
         predecessor = valid_state(control.load(before))
-        if previous is None or canonical(previous) != canonical(predecessor):
+        if previous is None:
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_NOT_READ")
+        if canonical(previous) != canonical(predecessor):
             raise Hold("SUCCESSION_REFUSED: PREDECESSOR_MISMATCH")
     faults = succession(predecessor, successor)
     if faults:
