@@ -36,6 +36,7 @@ from typing import Any, Callable, Iterator, Mapping, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from tools import qikvrt_integrity as integrity  # loaded from main before any PR checkout
 from tools import qikvrt_integration_queue as queue  # noqa: E402
 from tools.qikvrt_auto_merge import BASIS, decide, explicit_only  # noqa: E402
 
@@ -191,10 +192,11 @@ def _commit_generated(root: Path, branch: str, base: str, change: Callable[[], A
 
 
 def regenerate_integrity(root: Path) -> None:
-    done = subprocess.run([sys.executable, "-B", "tools/qikvrt_integrity.py", "generate"], cwd=root,
-                          capture_output=True, text=True, timeout=900)
-    if done.returncode:
-        raise SyncHold("INTEGRITY_GENERATE_FAILED: " + done.stderr.strip()[-300:])
+    # Never execute the candidate's Python with the publisher credentials.
+    try:
+        integrity.generate(root)
+    except (OSError, RuntimeError) as exc:
+        raise SyncHold("INTEGRITY_GENERATE_FAILED") from exc
 
 
 def step(api: Any, repository: str, root: Path, *, sync: Callable[..., dict[str, Any]] = synchronize,
@@ -242,7 +244,11 @@ def step(api: Any, repository: str, root: Path, *, sync: Callable[..., dict[str,
         outcome = sync(root, api, pr, main, regenerate_integrity)
         seen[str(number)] = outcome
         if outcome["state"] == "SYNCHRONIZED":
-            # Pushes by the workflow token start no workflow; the tests are started explicitly.
+            # A GitHub App push starts pull_request.synchronize, including path-filtered gates.
+            if os.environ.get("QIKVRT_SYNC_APP") == "true":
+                return {"state": "SYNCHRONIZED", "pull_request": number, "head": outcome["head"],
+                        "main": main, "seen": seen, "trigger": "APP_SYNCHRONIZE"}
+            print("::warning::Publisher unavailable. Explicit CI cannot satisfy a pending PR approval.", file=sys.stderr)
             # The review executor is told which pull request: without a number it reads every open one (500 and more requests).
             for workflow, body in (("qikvrt_ci.yml", {"ref": pr["head"]["ref"]}),
                                    ("qikvrt_requested_review_executor.yml", {"ref": "main", "inputs": {"pr": str(number)}})):

@@ -163,6 +163,8 @@ class Control:
     def __init__(self, repository: str):
         from tools import qikvrt_autonomous_self_heal as rest
         self.api = rest.GitHubREST(repository)
+        # Keep the application credential out of git, candidate builds and control writes.
+        self.pr_token = os.environ.pop("QIKVRT_PR_TOKEN", "")
         self.repository = repository
 
     ref, message = CONTROL_REF, MESSAGE
@@ -1457,6 +1459,10 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             or not branch.startswith(candidate.BRANCH_PREFIX) or control.head() != plan["control"]):
         receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
         return
+    token = getattr(control, "pr_token", "")
+    if os.environ.get("QIKVRT_PR_APP_REQUIRED") == "true" and not token:
+        receipt["cause"] = "PUBLICATION_APP_UNAVAILABLE"
+        return
     applied: dict[str, Any] = {"operation": f"create refs/heads/{branch} and open its pull request", "epoch": plan["epoch"],
                                "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "branch": branch,
                                "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"]}
@@ -1522,16 +1528,23 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             f"- **Nachlesen auf main:** Verpflichtung `CAND:{int(prepared['comment'])}` ist im Backlog eingetragen\n\n"
             "Die Integritätsdateien sind neu erzeugt. Tests, Freigabetor und Integrationsschlange entscheiden wie bei jedem Pull Request.\n\n"
             "Keine unabhängige Prüfung: Der Executor hat Herkunft, Prüfsummen, Pfade und Anwendbarkeit geprüft, nicht den Inhalt.\n")
+    if late() or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    applied["trigger"] = "APP_OPENED" if token else "DISPATCH_WITH_APPROVAL_REQUIRED"
     try:
         control.api.call("POST", "pulls", {"title": f"candidate(#{issue}): Reparaturkandidat {int(prepared['comment'])} übernehmen",
-                                           "head": branch, "base": "main", "body": body, "draft": False})
+                                           "head": branch, "base": "main", "body": body, "draft": False},
+                         **({"publication_token": token} if token else {}))
     except RuntimeError as exc:
         applied["pull_request_error"] = str(exc)[:200]
     pulls = get(f"pulls?head={repository.split('/')[0]}:{branch}&state=open&per_page=5")
     applied["confirmed"] = bool(pulls) and pulls[0]["head"]["sha"] == applied.get("commit", pulls[0]["head"]["sha"])
     if applied["confirmed"]:
         applied["pull_request"] = pulls[0]["number"]
-        for workflow, body_of in CANDIDATE_TESTS:   # a token push starts no workflow; the tests are started explicitly
+    if applied["confirmed"] and not token:
+        print("::warning::Publisher unavailable. Explicit CI cannot satisfy a pending PR approval.", file=sys.stderr)
+        for workflow, body_of in CANDIDATE_TESTS:
             try:
                 control.api.call("POST", f"actions/workflows/{workflow}/dispatches", body_of(branch, pulls[0]["number"]))
             except RuntimeError as exc:
