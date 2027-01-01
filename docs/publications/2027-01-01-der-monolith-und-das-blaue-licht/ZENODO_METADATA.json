@@ -1,0 +1,74 @@
+{
+  "title": "Der Monolith und das blaue Licht – Wie man belegt, was niemand sehen kann",
+  "upload_type": "publication",
+  "publication_type": "other",
+  "publication_date": "2027-01-01",
+  "version": "1.0.0",
+  "language": "deu",
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "prereserve_doi": true,
+  "creators": [
+    {
+      "name": "Lohmann, Ingolf"
+    }
+  ],
+  "description": "Illustrierter Essay über den schwarzen Monolithen aus „2001: Odyssee im Weltraum“, das Neutrino-Observatorium IceCube, den Nobelpreis für Physik 2026 und die Tscherenkow-Strahlung. Der Text erklärt, warum das blaue Licht Einsteins Grenze nicht verletzt, was Superdeterminismus bedeutet und was es heißt, ein superdeterministisches System in Software zu bauen (Projekt QIK-VRT). Der zweite Teil berichtet über eine maschinell geprüfte Beweiskette vom 1. Januar 2027: wann eine Aufzeichnung alles erfasst, was für die Zukunft zählt, warum Erhaltung dafür nicht genügt und dass die Quittungen des eigenen Modells genau dann vollständig sind, wenn sie binden, was eine Wirkung getan hat. Sechs Prognosen mit Prüfsteinen schließen den Text. Der Datensatz enthält die Lesefassung als PDF und als eigenständige HTML-Seite mit einem Titelbild, acht Abbildungen und einer Zahlentafel, eine Hörfassung als Text und als Tonaufnahme mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage. Unterschieden werden belegte Angaben, Lehrbuchwissen, maschinell bewiesene Sätze, am Artefakt Gemessenes, Gezähltes, Modellableitungen, Vorhaben, Deutungen und Thesen des Autors, Prognosen und offene Fragen. Nicht beansprucht werden: Begutachtung, unabhängige Bestätigung, wissenschaftlicher Konsens, ein Beweis über die Natur und ein durchgeführtes Eigenzeitexperiment.",
+  "keywords": [
+    "QIK-VRT",
+    "Tscherenkow-Strahlung",
+    "IceCube",
+    "Neutrinoastronomie",
+    "Nobelpreis für Physik 2026",
+    "Superdeterminismus",
+    "Kausalität",
+    "Kausaldiamant",
+    "Planck-Skala",
+    "Eigenzeit",
+    "Erfassungsvollständigkeit",
+    "formale Verifikation",
+    "Lean",
+    "2001: Odyssee im Weltraum",
+    "Wissenschaftskommunikation",
+    "Essay",
+    "Hörfassung"
+  ],
+  "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Idee, Thesen und Auftrag stammen vom Autor; den Text hat das KI-System Claude (Anthropic) nach seinen Vorgaben ausformuliert, die Grafiken hat Claude gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts 1.9.3, Stimmmodell de_DE-thorsten-high; das Modell ist ein Werk Dritter und nicht Teil des Datensatzes). Fünf Literaturangaben wurden per Websuche gegen Verlags-, Register- und Archivseiten geprüft, drei stammen aus dem Gedächtnis des Sprachmodells; die Arbeiten selbst wurden nicht gelesen. Die Sätze PCI_T20 bis PCI_T24 liegen im Hauptstand des Repositorys (Commit 11ec28a7938295024f88daa59e21db77dc0fefde). Die drei Zenodo-Einträge des Autors unter den verwandten Kennungen sind die im Physik-Release des Projekts vom 22.12.2026 genannten. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false.",
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.22907018",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.22283396",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21888130",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1103/PhysicsPhysiqueFizika.1.195",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.1242856",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.3389/fphy.2020.00139",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/ingolf-lohmann/qik-vrt/tree/main/docs/publications/2027-01-01-der-monolith-und-das-blaue-licht",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
+  ]
+}

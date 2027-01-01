@@ -1,0 +1,139 @@
+{
+  "_license": {
+    "classification": "machine_readable_package_manifest",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_package_manifest_v1",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "state": "CANDIDATE_RETURNED_NOT_AUTHORIZED_NOT_PUBLISHED",
+  "note": "MACHINE_PROOF_BUNDLE.json bindet dieses Manifest und steht deshalb nicht darin. build/ wird nicht hochgeladen.",
+  "zenodo": {
+    "published": false,
+    "doi": null
+  },
+  "files": [
+    {
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1607,
+      "sha256": "4594614c7eabe4e7af9e0291844bfbb67b736aaeddce691d476c7761e0d1c89b",
+      "zenodo_upload": true
+    },
+    {
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "zenodo_upload": true
+    },
+    {
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 11259,
+      "sha256": "b01ce27659e7ed7029e630d3cabd2cbc34aca221d2e5960eb0c10d1120dc9be9",
+      "zenodo_upload": true
+    },
+    {
+      "name": "Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+      "bytes": 1183458,
+      "sha256": "0da1e50074a17de93b6b7177c3a8f5462cfb6f621cece4f1d3bd13ea96a0851e",
+      "zenodo_upload": true
+    },
+    {
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 4064,
+      "sha256": "984a31b613ca3d8e896259997f780ddb826de9e4659a94b3a3ea95dded703c76",
+      "zenodo_upload": true
+    },
+    {
+      "name": "KERNEL_EVIDENCE_BINDING_RUN.json",
+      "bytes": 1109,
+      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0",
+      "zenodo_upload": true
+    },
+    {
+      "name": "KERNEL_RECEIPT.json",
+      "bytes": 5066,
+      "sha256": "42ad8bea0183591b0564f8171f740e366c3863d92633c4d65c40b55a7ad3c37e",
+      "zenodo_upload": true
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1307,
+      "sha256": "e54768b96dee286ee8a0efd9de1596506d11990657bd641fe6df2de8dc6fb741",
+      "zenodo_upload": true
+    },
+    {
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "bytes": 2984,
+      "sha256": "6ae49a5a3646d3bc159607144d43cbb7f1fc14cd863b4a48e823b0a3cbffc451",
+      "zenodo_upload": true
+    },
+    {
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 7045,
+      "sha256": "49196add7a9c69ed9efedcd0d7c4b7e3eb0859e6380a31a7dd02f10597a124d5",
+      "zenodo_upload": true
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "bytes": 4066,
+      "sha256": "d971bbfd22213ecb6b29351c00b4e35c9136d6ae6532ac085782d36ac7b66d5a",
+      "zenodo_upload": true
+    },
+    {
+      "name": "build/artikel.txt",
+      "bytes": 18728,
+      "sha256": "5138164cac79befe4f9920d16629acfa49bba18b179e6505a22fb1dece8ee9b3",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/build.py",
+      "bytes": 42449,
+      "sha256": "8354cbbf243368ddec6c32817a9785889843d50163fc264a322db89a94e94f1f",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/package.py",
+      "bytes": 20804,
+      "sha256": "20036f4460a18f0b7d9c6933f78ad1b061144fac317f5db66b5720a3b20c2632",
+      "zenodo_upload": false
+    },
+    {
+      "name": "build/speak.py",
+      "bytes": 2383,
+      "sha256": "2eb85d420b00603317e3e5aa1f047b32ed530759a937d35c4489db715df4a5ed",
+      "zenodo_upload": false
+    },
+    {
+      "name": "hoerfassung.html",
+      "bytes": 834942,
+      "sha256": "c44fc38acfe7e697b4f47c89373dc642235eb5429dd994205b6f144f99e2e45f",
+      "zenodo_upload": true
+    },
+    {
+      "name": "hoerfassung.md",
+      "bytes": 23019,
+      "sha256": "74012531bb7bd1dd42b61834ff4ba6aa50cc0c3b9b3ed67d1b1d3568b8e8fcb8",
+      "zenodo_upload": true
+    },
+    {
+      "name": "hoerfassung.mp3",
+      "bytes": 10238715,
+      "sha256": "45dc7c389187bf45df404eff541939b962d68e51c621206736bfecda4782d475",
+      "zenodo_upload": true
+    },
+    {
+      "name": "index.html",
+      "bytes": 874743,
+      "sha256": "194532d40a853de9921f7c9218b04cf43cee44eae21f27fcd3c2ed7d93a237e6",
+      "zenodo_upload": true
+    },
+    {
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "zenodo_upload": true
+    }
+  ]
+}
