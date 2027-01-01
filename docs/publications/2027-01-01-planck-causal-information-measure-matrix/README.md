@@ -58,3 +58,7 @@ lake env lean PlanckCausalInformationKernelEqualityAxiomAudit.lean   # muss kern
 ```
 
 Grenzen: Die Sätze sagen, unter welcher Bedingung die Nullräume gleich sind und was das erzwingt. Ob ein konkretes Modell die Bedingung erfüllt, sagen sie nicht. Behauptungen und Nichtbehauptungen stehen in `CLAIM_MATRIX_KERNEL_EQUALITY.json`.
+
+## Publikationsgrenze
+
+Was eine Veröffentlichung aus `PCI_T01` bis `PCI_T24` behaupten darf und was nicht, steht in [`PUBLIKATIONSGRENZE.md`](PUBLIKATIONSGRENZE.md): mathematisch bewiesen, technisch belegt, physikalisch gedeutet, je für sich.
