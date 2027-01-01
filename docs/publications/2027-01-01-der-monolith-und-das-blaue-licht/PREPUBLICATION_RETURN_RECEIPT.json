@@ -1,0 +1,56 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+      "bytes": 1183222,
+      "sha256": "9edeacab1cb376ead03503c388c0e27066c609a211c18143657f378b097cf1a8",
+      "git_blob_sha1": "e78aedf873ab52949370502cc8d3f935768c0ec1"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
+      "bytes": 874836,
+      "sha256": "7c052ce5148570a4f36be4fa0958200e683c2eda95c5958660548bf214b28dc2",
+      "git_blob_sha1": "82713adf4dddb63b379fdb75c110f23383e0ff42"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
+      "bytes": 834941,
+      "sha256": "9cdb70d7a1f3136817e83b066a5982c1886b2a99bcd135fd871ae71d7d755b6c",
+      "git_blob_sha1": "fb669d5c518509b7721e1b6ac65bbdc254bf1f34"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
+      "bytes": 23018,
+      "sha256": "569f013196bcd68f5bad23334eecc4a83001350fa891ec010d531911d91cc414",
+      "git_blob_sha1": "528dc1b8e9ca1736df8cca426d7440950682104d"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
+      "bytes": 10233908,
+      "sha256": "eee6fabd970ca45d3398acc3b53887218eb3aa4dcad9f65e4c7916feedc47fb6",
+      "git_blob_sha1": "6a94658a1274d22ebc867425a642fbe064950f84"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate delivered as file card Der_Monolith_und_das_blaue_Licht_2027-01-01_Kandidat.zip (SHA-256 f9b264770d386d2d7ea89a5de16ea67035cf49f55a852726f5579da6524ef72b; all five candidate files and 15 accompanying files). The same five candidate files, byte for byte, had been delivered to him in the same conversation at about 12:47 CET in a first archive of the same name. The time is the session clock read immediately after the delivery call returned. Whether he has opened the files is not known to the session.",
+    "returned_at": "2027-01-01T11:58:07+00:00",
+    "visible_change_notice_returned": false
+  }
+}

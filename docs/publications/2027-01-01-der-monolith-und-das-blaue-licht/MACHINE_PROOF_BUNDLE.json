@@ -1,0 +1,434 @@
+{
+  "_license": {
+    "classification": "machine_readable_proof_bundle",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_machine_proof_bundle_v2",
+  "policy": {
+    "path": "policy/zenodo-machine-proof-policy-v2.json",
+    "sha256": "933d6322a1e294848c6385d1384ab0ec3862c8675ebe35ec2fc4cad3e0baec47",
+    "git_blob_sha1": "e9578d30d22f845e7df684128dcd9332641c00be",
+    "version": "2.0.0",
+    "id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "candidate": {
+    "primary_document_path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+    "files": [
+      {
+        "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+        "bytes": 1183222,
+        "sha256": "9edeacab1cb376ead03503c388c0e27066c609a211c18143657f378b097cf1a8",
+        "git_blob_sha1": "e78aedf873ab52949370502cc8d3f935768c0ec1",
+        "name": "Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+        "role": "PRIMARY"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
+        "bytes": 874836,
+        "sha256": "7c052ce5148570a4f36be4fa0958200e683c2eda95c5958660548bf214b28dc2",
+        "git_blob_sha1": "82713adf4dddb63b379fdb75c110f23383e0ff42",
+        "name": "index.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
+        "bytes": 834941,
+        "sha256": "9cdb70d7a1f3136817e83b066a5982c1886b2a99bcd135fd871ae71d7d755b6c",
+        "git_blob_sha1": "fb669d5c518509b7721e1b6ac65bbdc254bf1f34",
+        "name": "hoerfassung.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
+        "bytes": 23018,
+        "sha256": "569f013196bcd68f5bad23334eecc4a83001350fa891ec010d531911d91cc414",
+        "git_blob_sha1": "528dc1b8e9ca1736df8cca426d7440950682104d",
+        "name": "hoerfassung.md",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
+        "bytes": 10233908,
+        "sha256": "eee6fabd970ca45d3398acc3b53887218eb3aa4dcad9f65e4c7916feedc47fb6",
+        "git_blob_sha1": "6a94658a1274d22ebc867425a642fbe064950f84",
+        "name": "hoerfassung.mp3",
+        "role": "SUPPLEMENT"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "claim_id": "MB-01",
+      "statement": "Im Juni 2020 stand im Hof der École normale supérieure in Paris ein 4,5 Meter hoher Nachbau des Monolithen aus Holz.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach der englischen Wikipedia in der gespeicherten Fassung vom 25.07.2026; vor Ort nicht geprüft.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-wikipedia-monolith"
+      ]
+    },
+    {
+      "claim_id": "MB-02",
+      "statement": "Im Roman wird der Monolith über ein Magnetfeld gefunden, hat Kanten im Verhältnis 1:4:9 und sendet bei Sonnenlicht ein Funksignal.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach derselben Wikipedia-Fassung; der Roman wurde nicht aufgeschlagen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-wikipedia-monolith",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-clarke-1968"
+      ]
+    },
+    {
+      "claim_id": "MB-03",
+      "statement": "Licht ist eine elektromagnetische Welle; seine Fläche wächst mit dem Quadrat des Abstands; die Energien eines Teilchens im Kasten verhalten sich wie 1:4:9.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Lehrbuchwissen aus dem Gedächtnis des Sprachmodells, der genannten Arbeit zugeschrieben und nicht nachgeschlagen. Dass ein Quader mit diesen Kanten etwas Besonderes mit Licht anstellt, wird nicht behauptet.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-maxwell-1865"
+      ]
+    },
+    {
+      "claim_id": "MB-04",
+      "statement": "Tscherenkow entdeckte das blaue Leuchten 1934, Frank und Tamm erklärten es 1937, alle drei erhielten 1958 den Nobelpreis.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Die beiden Literaturangaben sind per Websuche geprüft; die Arbeiten wurden nicht gelesen.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-literature-search"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-cerenkov-1934",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-frank-tamm-1937"
+      ]
+    },
+    {
+      "claim_id": "MB-05",
+      "statement": "Der Nobelpreis für Physik 2026 ging an Francis Halzen für den Nachweis hochenergetischer Neutrinos astrophysikalischen Ursprungs; die Idee stammt von 1988.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach zwei Presseberichten vom 06.10.2026; die Mitteilung des Nobelkomitees wurde nicht gelesen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-chemie-de",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-stuttgarter-zeitung"
+      ]
+    },
+    {
+      "claim_id": "MB-06",
+      "statement": "IceCube nutzt einen Kubikkilometer Eis mit 5160 Sensoren an 86 Kabeln zwischen 1450 und 2450 Metern Tiefe, ist seit 2010 fertig und meldete 2013 die ersten Neutrinos aus dem fernen All.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Kennzahlen aus dem Gedächtnis des Sprachmodells; die Arbeit von 2013 ist bibliografisch geprüft, aber nicht gelesen.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-literature-search"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-icecube-2013"
+      ]
+    },
+    {
+      "claim_id": "MB-07",
+      "statement": "Tscherenkow-Licht verletzt Einsteins Grenze nicht, denn sie gilt für das Licht im Vakuum.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Lehrbuchwissen aus dem Gedächtnis des Sprachmodells, der Erklärung von Frank und Tamm zugeschrieben.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-frank-tamm-1937"
+      ]
+    },
+    {
+      "claim_id": "MB-08",
+      "statement": "Superdeterminismus bestreitet, dass die Wahl der Messung von den verborgenen Ursachen unabhängig ist; widerlegt ist er nicht, die meisten Physiker lehnen ihn ab.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Definition nach der Zusammenfassung von Hossenfelder und Palmer (2020); die Einschätzung der Mehrheitsmeinung ist eine Angabe des Sprachmodells.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-literature-search"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-bell-1964",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-hossenfelder-palmer-2020",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-lit-laplace-1814"
+      ]
+    },
+    {
+      "claim_id": "MB-09",
+      "statement": "QIK-VRT ist eine durchgängig deterministische Rechenwelt, in der die Messunabhängigkeit konstruktiv verletzt ist; das wurde von außen und nur lesend bestätigt.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Anspruch A1 des Physik-Release vom 22.12.2026, ausdrücklich über die virtuelle Welt. Für diesen Essay nicht erneut gemessen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-physics-release",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-22907018",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-22283396",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-21888130"
+      ]
+    },
+    {
+      "claim_id": "MB-10",
+      "statement": "In dieser Rechenwelt lässt sich der Kausaldiamant sprichwörtlich zum Leben erwecken.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Aussage und Ziel des Autors vom 01.01.2027; kein Messergebnis.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-11",
+      "statement": "Das Projekt plant Experimente mit der Eigenzeit; die Uhren gewöhnlicher Rechner sind dafür um fünf bis sechs Größenordnungen zu grob.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Vorhaben. Ein Eigenzeitexperiment wurde nicht durchgeführt; die Größenordnungen sind im Projektdokument Lehrbuchwerte und dort nicht gemessen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-time-sync",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-12",
+      "statement": "Ein Kausaldiamant von Planck-Größe fasst nur rund 4,5 Bit.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Anspruch A3 des Physik-Release: unter Voraussetzung abgeleitet, maschinenprüfbar, nicht unabhängig nachgerechnet.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-13",
+      "statement": "Ob die Natur superdeterministisch ist und ob es den Kausaldiamanten in ihr gibt, ist offen.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Anspruch A4 des Physik-Release: Das entscheidet nur das Experiment.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-14",
+      "statement": "32 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 13 gegen Mathlib; keiner sagt etwas über die Natur.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); dazu die sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-kernel-run"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082-audit",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-binding-package"
+      ]
+    },
+    {
+      "claim_id": "MB-15",
+      "statement": "Die Quittungen des formalen Kernmodells erfassen die Wirkung genau dann, wenn die Belegbindung auf gleichen Quittungen dieselbe Wirkung erzwingt; ohne diese Bindung erfassen sie sie nicht.",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "publication_wording": "ESTABLISHED_WITHIN_SCOPE",
+      "scope": "Sätze PCI_T20 bis PCI_T24 über das formale Kernmodell. Bewiesen sind Bedingung und Notwendigkeit, nicht, dass die laufende Software die Bedingung erfüllt, und nichts über die Natur.",
+      "proof_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T20_bound_record_sufficient_iff_exact_on_fibres",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T20a_injective_digest_suffices",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T21_released_record_is_fixed_up_to_the_snapshot",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T22_only_the_binding_separates_released_effects",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T22a_different_effects_need_different_evidence",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T23_the_binding_completes_the_counter_model",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json#QIKVRT.PlanckCausalInformation.PCI_T24_every_kernel_model_can_be_completed"
+      ],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-kernel-run"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-binding-package"
+      ]
+    },
+    {
+      "claim_id": "MB-16",
+      "statement": "32 von 35 erledigten Quittungen des laufenden Systems nennen eine Prüfsumme des Inhalts.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "publication_wording": "EMPIRICALLY_SUPPORTED",
+      "scope": "Eine Zählung am Kontrollstand der Epoche 153 vom 01.01.2027 durch eine Sitzung; kein Beweis, dass die Bindung exakt ist.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-receipt-count"
+      ],
+      "source_refs": []
+    },
+    {
+      "claim_id": "MB-17",
+      "statement": "Sieben weitere Sätze zu Verpflichtungen und Fortschritt liegen als Kandidat vor.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nicht im Hauptstand; lokaler Prüflauf eines anderen Knotens, kein eigener Nachweis dieser Sitzung.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082"
+      ]
+    },
+    {
+      "claim_id": "MB-18",
+      "statement": "IceCube-Gen2 soll ab 2027 über etwa zehn Jahre auf acht Kubikkilometer wachsen; das Teleskop im Baikalsee soll bis 2028 einen Kubikkilometer erreichen.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach zwei arXiv-Aufsätzen vom Juni 2026; Planungsstände, keine Zusagen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-arxiv-2606-06773",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-arxiv-2606-30764"
+      ]
+    },
+    {
+      "claim_id": "MB-19",
+      "statement": "Sechs Prognosen mit Prüfsteinen: Instrumente, Einsteins Grenze, Bindungsnachweise, Paartest, Stillstand, These über die Natur.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Erwartungen, keine Befunde; von der Sitzung auf Anweisung des Autors formuliert. Jede nennt, woran sie scheitern würde.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/CLAIM_MATRIX.json",
+      "sha256": "a8dbcbdd1bd2635cc867721df437a0b902eadf3845c3a227e0184c0d5127fb83",
+      "git_blob_sha1": "39f3e1f9d7dbdaee8bdcd722869588062fd61e66",
+      "kind": "CLAIM_MATRIX"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json",
+      "sha256": "42ad8bea0183591b0564f8171f740e366c3863d92633c4d65c40b55a7ad3c37e",
+      "git_blob_sha1": "8d866204daa02142d3252c53ee4c9d212d081488",
+      "kind": "KERNEL_RECEIPT"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_EVIDENCE_BINDING_RUN.json",
+      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0",
+      "git_blob_sha1": "09f39665ea1373690b092e8e66b776cf6069c553",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json",
+      "sha256": "3751cfbcca71fefdc44c56ec044c633d443c689659f70e62c16785899f44ff4d",
+      "git_blob_sha1": "7f5419406e5f32b12c6bd2ffca30fed121c163b3",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json",
+      "sha256": "ffc2adbddb5adc45b3be9a1dc3fceae8c9148b64b98cf27aee38700e08f22517",
+      "git_blob_sha1": "36455150ed2d6a0a662ccc3e85d37b339cb8d598",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/BOUNDARY_TESTS.json",
+      "sha256": "4594614c7eabe4e7af9e0291844bfbb67b736aaeddce691d476c7761e0d1c89b",
+      "git_blob_sha1": "208a947d24eb4b22936597da6bc129dcfc3a4b39",
+      "kind": "BOUNDARY_TEST"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PREPUBLICATION_RETURN_RECEIPT.json",
+      "sha256": "28df5f6e3510744daab1088113afd1503588eeed2d3c77b42bd5f4cb00cb30f7",
+      "git_blob_sha1": "6f1fd11750b9d705df61b67fc61ac0efb9b3f306",
+      "kind": "RETURN_RECEIPT"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/ZENODO_METADATA.json",
+      "sha256": "d971bbfd22213ecb6b29351c00b4e35c9136d6ae6532ac085782d36ac7b66d5a",
+      "git_blob_sha1": "2c8b00adccb69f3feea39bfe918044f8f53dce78",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PACKAGE_MANIFEST.json",
+      "sha256": "e844536ca6999de25e4ff710f34d5e2a3b32dd679e650f0677cff37678aff818",
+      "git_blob_sha1": "cfe86d94f0589d5ecff5eeb1480dcc07163e5d2e",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/LICENSE_NOTICE.md",
+      "sha256": "e54768b96dee286ee8a0efd9de1596506d11990657bd641fe6df2de8dc6fb741",
+      "git_blob_sha1": "749f442f7e36ac042259832cf75a82c0e723959c",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/verify_package.py",
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha1": "33ce3fd221511ce067179e816c3e3ae75e5f31db",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/CC-BY-NC-ND-4.0.txt",
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha1": "cfe676c541842bd2b766787b1f6983e063a1eee2",
+      "kind": "OTHER"
+    }
+  ],
+  "prepublication_return": {
+    "content_changed": false,
+    "candidate_returned_to_owner": true,
+    "receipt_path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PREPUBLICATION_RETURN_RECEIPT.json",
+    "change_notice_path": null
+  },
+  "gates": {
+    "all_claims_dispositioned": true,
+    "all_references_resolve": true,
+    "candidate_frozen": true,
+    "formal_claims_have_kernel_receipts": true,
+    "open_claims_not_worded_as_facts": true,
+    "proof_bundle_in_upload_fileset": true,
+    "returned_bytes_equal_upload_bytes": true
+  },
+  "completion_claims": {
+    "machine_proof_complete": true,
+    "zenodo_upload_authorized": true
+  }
+}
