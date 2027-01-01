@@ -56,3 +56,16 @@ Grenzen: Der Wirkungswert ist eine zum Modell hinzugenommene Funktion; das Model
 | `CLAIM_MATRIX_CAPTURE.json` | Behauptungen PCI-18 bis PCI-21, SHA-256 der gelesenen Kernquellen, Quellenbindung |
 
 Prüfen: `python3 -B verify_capture.py --lean /pfad/zu/lean-4.19.0/bin/lean`
+
+## Überarbeitete Fassungen vom 1. Januar 2027
+
+Die Fassungen vom 21. und 22. Dezember 2026 bleiben unverändert erhalten. Daneben stehen zwei neue:
+
+| Datei | Was neu ist |
+| --- | --- |
+| `QIK-VRT_Planck_Kausale_Information_DE_2027-01-01.pdf`, `.tex` | „Das Wichtigste in sieben Sätzen“ am Anfang; neues Kapitel „Uhrwerk, Schnappschuss, Rückblick: Nebenwirkungen des Superdeterminismus“; im formalen Kern die Fortsetzung der Kette bis `PCI_T24`; die Quellen dazu |
+| `Der_entscheidende_Unterschied_Allgemeinverstaendlich_2027-01-01.md` | neu geschrieben: kürzer, mit dem Uhrwerk, dem Schnappschuss und dem Vorrang des Rückblicks als rotem Faden, und mit dem Anschluss an das Quittieren |
+
+Die Aussage „Die Prognose kann nie so sicher sein wie der Rückblick“ ist in beiden Texten als These des Autors gekennzeichnet, mit ihren Stützen (Heisenberg 1930; Aharonov, Bergmann, Lebowitz 1964) und ihrem Widerspruch (Einstein, Tolman, Podolsky 1931). Sie ist kein Satz der Beweiskette. Die neuen Quellen sind über Zusammenfassungen und Sekundärquellen geprüft, nicht am Original.
+
+PDF neu bauen: dreimal `xelatex QIK-VRT_Planck_Kausale_Information_DE_2027-01-01.tex` mit `SOURCE_DATE_EPOCH=1798761600`.
