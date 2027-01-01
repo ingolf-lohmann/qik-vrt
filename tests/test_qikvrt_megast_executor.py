@@ -197,7 +197,7 @@ class Lifecycle(unittest.TestCase):
         before = plan["control"]
         actual = self.control.load(before)
         count = len(self.control.commits)
-        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_MISMATCH"):
+        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_NOT_READ"):
             M.write(self.control, before, actual, None)
         with self.assertRaisesRegex(M.Hold, "BOOTSTRAP_REF_EXISTS"):
             M.write(self.control, None, actual, None)
@@ -413,7 +413,7 @@ class Succession(unittest.TestCase):
             with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: "):
                 M.write(self.control, head, bad, good)
             self.assertEqual((self.control.ref, self.control.commits), (head, stored))            # nothing stored, nothing moved
-        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_MISMATCH"):
+        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_NOT_READ"):
             M.write(self.control, head, good, None)                                              # unjudged is refused as well
         self.assertEqual((self.control.ref, self.control.commits), (head, stored))
         self.assertTrue(self.claim(run=3, items=[item(), item("E2"), item("E3")])["work"])        # and the executor goes on

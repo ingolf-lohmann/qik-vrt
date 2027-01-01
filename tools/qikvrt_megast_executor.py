@@ -252,7 +252,9 @@ def write(control: Any, before: str | None, state: Mapping[str, Any], previous: 
         predecessor = None
     else:
         predecessor = valid_state(control.load(before))
-        if previous is None or canonical(previous) != canonical(predecessor):
+        if previous is None:
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_NOT_READ")
+        if canonical(previous) != canonical(predecessor):
             raise Hold("SUCCESSION_REFUSED: PREDECESSOR_MISMATCH")
     faults = succession(predecessor, successor)
     if faults:
@@ -367,7 +369,11 @@ def _loop_moved(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any
     prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
     now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
         "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT}), PROBE_LIMIT)
-    mark = lambda outcome: (outcome.get("cause"), *(((outcome.get("findings") or {}).get("loop") or {}).get(k) for k in ("round", "head")))
+    def mark(outcome):
+        findings = outcome.get("findings") or {}
+        loop, ack = findings.get("loop") or {}, findings.get("order_receipt") or {}
+        return (outcome.get("cause"), loop.get("round"), loop.get("head"),
+                ack.get("comment_id"), ack.get("receipt_sha256"))
     return now["state"] == "DONE" or mark(now) != mark(receipt)
 
 
@@ -927,9 +933,10 @@ def orders(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], coun
         current = kept if kept.get("item_digest") == backlog.item_digest(it) else {}
         findings = current.get("findings") or {}
         result = it["id"] in counted
-        read = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_RECEIVED else None
+        ack = findings.get("order_receipt") if current.get("cause") in (*ORDER_READ_CAUSES, *backlog.LOOP_CAUSES) else None
+        read = ack if ack and ack.get("accepts") is True else None
         # A refusal shows that the order was read and is no acknowledgement: the state stays NOT_VERIFIED and says why.
-        refused = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_DECLINED else None
+        refused = ack if ack and ack.get("accepts") is False else None
         # Whoever verifies is not the peer that answered; an obligation entered as done by an author verifies nothing.
         checks = sorted(r["id"] for r in items if it["id"] in (r.get("blocked_by") or []) and r["id"] in counted
                         and (r.get("runner_args") or {}).get("peer") != args["peer"])
