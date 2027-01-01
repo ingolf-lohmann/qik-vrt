@@ -1,0 +1,301 @@
+{
+  "schema": "qikvrt_publication_audio_qc_v1",
+  "revision": "1.1.0",
+  "subject": {
+    "mp3_sha256": "9decc1605f2a41bc08581cc4cdde1df19f82740dff8e78329f2241a6b09b26be",
+    "spoken_text_sha256": "ed924c686282801461b901b1b478992c3c5e9d68e12dbae83d575446c5698f0c",
+    "seconds": 843.3
+  },
+  "voice": {
+    "model": "de_DE-thorsten-high.onnx",
+    "sha256": "415d684c60de8ed8107610d0188ad9a858c983b8198fae3c8f01e23c9f1472b7",
+    "length_scale": 1.1,
+    "noise_scale": 0.667,
+    "noise_w_scale": 0.8,
+    "pauses_seconds": {
+      "sentence": 0.42,
+      "paragraph": 0.75,
+      "before_heading": 0.9,
+      "after_heading": 0.9
+    }
+  },
+  "recogniser": {
+    "model": "Whisper turbo multilingual, int8, via sherpa-onnx 2.0.4",
+    "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+    "encoder_sha256": "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b",
+    "decoder_sha256": "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547",
+    "why_this_one": "Mit dem im Repository festgeschriebenen Whisper small wich an 22 schwierigen Sätzen jedes zehnte Wort ab, bei sechs verschiedenen Stimmen gleich; mit Whisper turbo an denselben Aufnahmen jedes fünfundzwanzigste. Das kleine Modell misst also vor allem sich selbst."
+  },
+  "coverage": {
+    "sentences": 200,
+    "sentences_heard": 200,
+    "words": 1978
+  },
+  "result": {
+    "sentences_with_a_difference": 21,
+    "differing_words": 24,
+    "differing_words_percent": 1.21,
+    "differences": [
+      {
+        "at_seconds": 22.86,
+        "meant": "Ausformuliert hat sie Claude, ein Sprachmodell.",
+        "heard": "Ausformuliert hat sie Claude als Sprachmodell.",
+        "differs": [
+          {
+            "meant": "ein",
+            "heard": "als"
+          }
+        ]
+      },
+      {
+        "at_seconds": 30.53,
+        "meant": "Die Grafiken der Lesefassung sind hier in Worten beschrieben.",
+        "heard": "Die Grafiken der Leserfassung sind hier in Worten beschrieben.",
+        "differs": [
+          {
+            "meant": "lesefassung",
+            "heard": "leserfassung"
+          }
+        ]
+      },
+      {
+        "at_seconds": 108.57,
+        "meant": "Drei Dinge rutschen hier leicht ineinander.",
+        "heard": "Drei Däne rutschen hier leicht ineinander.",
+        "differs": [
+          {
+            "meant": "dinge",
+            "heard": "däne"
+          }
+        ]
+      },
+      {
+        "at_seconds": 139.09,
+        "meant": "Diese Entfernung heißt Hubble-Radius.",
+        "heard": "Diese Entfernung heißt Happelradius.",
+        "differs": [
+          {
+            "meant": "hubble radius",
+            "heard": "happelradius"
+          }
+        ]
+      },
+      {
+        "at_seconds": 147.76,
+        "meant": "Die Physikerin Tamara Davis und ihr Kollege Charles Lineweaver haben das zweitausendvier sorgfältig gezeigt.",
+        "heard": "Die Physikerin Tamara Davies und ihr Kollege Charles Leyenweaver haben das 2004 sorgfältig gezeigt.",
+        "differs": [
+          {
+            "meant": "lineweaver",
+            "heard": "leyenweaver"
+          }
+        ]
+      },
+      {
+        "at_seconds": 251.39,
+        "meant": "Wir beschreiben das Innere Schwarzer Löcher, aus dem kein Licht entkommt.",
+        "heard": "Wir beschreiben, dass innere schwarze Löcher, aus dem kein Licht entkommt.",
+        "differs": [
+          {
+            "meant": "das",
+            "heard": "dass"
+          },
+          {
+            "meant": "schwarzer",
+            "heard": "schwarze"
+          }
+        ]
+      },
+      {
+        "at_seconds": 262.45,
+        "meant": "Und die Mathematik redet über Gegenstände, die überhaupt keinen Ort in Raum und Zeit haben.",
+        "heard": "Und die Mathematik redet über Gegenstände, die überhaupt keinen Ort, einen Raum und Zeit haben.",
+        "differs": [
+          {
+            "meant": "in",
+            "heard": "einen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 271.08,
+        "meant": "Der Geist erschließt sie.",
+        "heard": "Der Keist erschließt sie.",
+        "differs": [
+          {
+            "meant": "geist",
+            "heard": "keist"
+          }
+        ]
+      },
+      {
+        "at_seconds": 279.38,
+        "meant": "Von ihr öffnet sich nach unten, in die Vergangenheit, ein ausgefüllter Kegel.",
+        "heard": "Von ihr öffnet sich nach unten in die Vergangenheit ein ausgefüllter Kegi.",
+        "differs": [
+          {
+            "meant": "kegel",
+            "heard": "kegi"
+          }
+        ]
+      },
+      {
+        "at_seconds": 292.59,
+        "meant": "Das ist der Inferenzhorizont, die Reichweite der Schlüsse.",
+        "heard": "Das ist der Inferenzhorizont, die Reichweite der Schlösser.",
+        "differs": [
+          {
+            "meant": "schlüsse",
+            "heard": "schlösser"
+          }
+        ]
+      },
+      {
+        "at_seconds": 336.29,
+        "meant": "Wir setzen voraus, dass der Kosmos im Großen überall gleich aussieht, auch dort, wo wir nie nachsehen können.",
+        "heard": "Wir setzten voraus, dass der Kosmos im Großen überall gleich aussieht, auch dort, wo wir nie nackt sehen können.",
+        "differs": [
+          {
+            "meant": "setzen",
+            "heard": "setzten"
+          },
+          {
+            "meant": "nachsehen",
+            "heard": "nackt sehen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 365.57,
+        "meant": "Innen liegt als gefüllte Fläche der Datenhorizont.",
+        "heard": "Innen liegt als gefällte Fläche der Datenhorizont.",
+        "differs": [
+          {
+            "meant": "gefüllte",
+            "heard": "gefällte"
+          }
+        ]
+      },
+      {
+        "at_seconds": 545.93,
+        "meant": "Es ist das Wachstum einer Beschreibung und keine Geschwindigkeit.",
+        "heard": "Es ist das Wachstum eine Beschreibung und keine Geschwindigkeit.",
+        "differs": [
+          {
+            "meant": "einer",
+            "heard": "eine"
+          }
+        ]
+      },
+      {
+        "at_seconds": 598.1,
+        "meant": "Das Glossar.",
+        "heard": "Das Glosser.",
+        "differs": [
+          {
+            "meant": "glossar",
+            "heard": "glosser"
+          }
+        ]
+      },
+      {
+        "at_seconds": 620.27,
+        "meant": "Es bestätigt, dass der Beweis folgerichtig ist.",
+        "heard": "Es bestätigt, dass der Beweis folderrichtig ist.",
+        "differs": [
+          {
+            "meant": "folgerichtig",
+            "heard": "folderrichtig"
+          }
+        ]
+      },
+      {
+        "at_seconds": 684.5,
+        "meant": "Ein Signal wird dabei nicht überholt.",
+        "heard": "Ein Signal wird aber nicht überholt.",
+        "differs": [
+          {
+            "meant": "dabei",
+            "heard": "aber"
+          }
+        ]
+      },
+      {
+        "at_seconds": 704.23,
+        "meant": "Der kosmische Mikrowellenhintergrund ist das Nachglühen des frühen Kosmos.",
+        "heard": "Der kosmische Mikrowellenhintergrund ist das Nachblühen des frühen Kosmos.",
+        "differs": [
+          {
+            "meant": "nachglühen",
+            "heard": "nachblühen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 753.58,
+        "meant": "QIK-VRT ist das Softwareprojekt des Autors.",
+        "heard": "QIK VRT ist das Softwareprojekt des Autos.",
+        "differs": [
+          {
+            "meant": "autors",
+            "heard": "autos"
+          }
+        ]
+      },
+      {
+        "at_seconds": 766.26,
+        "meant": "Der Lichtkegel der Vergangenheit umfasst alle Ereignisse, deren Licht einen Beobachter bis jetzt erreichen konnte.",
+        "heard": "Der Licht-KG der Vergangenheit umfasst alle Ereignisse, deren Licht einen Beobachter bis jetzt erreichen konnte.",
+        "differs": [
+          {
+            "meant": "lichtkegel",
+            "heard": "licht kg"
+          }
+        ]
+      },
+      {
+        "at_seconds": 789.42,
+        "meant": "Die Trennung von Signal und Raumausdehnung folgt der Arbeit von Tamara Davis und Charles Lineweaver aus dem Jahr zweitausendvier.",
+        "heard": "Die Trennung von Signalen und Raumausdehnung folgt der Arbeit von Tamara Davies und Charles Leinweaver aus dem Jahr 2004.",
+        "differs": [
+          {
+            "meant": "signal",
+            "heard": "signalen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 801.89,
+        "meant": "Der Radius des beobachtbaren Universums stammt aus der Kartierung von Richard Gott und Mitarbeitern.",
+        "heard": "Der Radius des beobachtbaren Universums stand aus der Kartierung von Richard, Gott und Mitarbeitern.",
+        "differs": [
+          {
+            "meant": "stammt",
+            "heard": "stand"
+          }
+        ]
+      }
+    ]
+  },
+  "accepted_spellings": [
+    "davis = davies",
+    "ersten = eins",
+    "erster = eins",
+    "grafik = graphik",
+    "grafiken = graphiken",
+    "hubble = habel",
+    "hubble = hubbel",
+    "hubble = huble",
+    "inferenzhorizont = inferenz horizont",
+    "kilometer = km",
+    "lineweaver = leinweaver",
+    "nachthimmel = nacht himmel",
+    "neuneinhalb = neunkommafünf",
+    "penzias = pensias",
+    "qik vrt = qikvrt"
+  ],
+  "not_established": [
+    "Gehört hat eine Maschine, kein Mensch. Eine Abweichung zeigt, wo die Erkennung etwas anderes schrieb; ob ein Mensch die Stelle versteht, entscheidet erst das Ohr.",
+    "Keine Aussage über Betonung, Sprechmelodie oder Hörgenuss."
+  ]
+}
