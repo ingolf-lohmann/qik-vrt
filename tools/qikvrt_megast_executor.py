@@ -244,13 +244,20 @@ def succession(before: Mapping[str, Any] | None, after: Mapping[str, Any]) -> li
 
 
 def write(control: Any, before: str | None, state: Mapping[str, Any], previous: Mapping[str, Any] | None) -> str:
-    """Store the successor of exactly `before`. `previous` is the state read at `before`; the swap below
-    replaces that commit and no other, so the succession judged here is the one that happens."""
-    faults = (["PREDECESSOR_NOT_READ"] if before and previous is None
-              else succession(previous if before else None, valid_state(dict(state))))
+    """Validate the actual CAS predecessor, not a caller's representation of it."""
+    successor = valid_state(dict(state))
+    if before is None:
+        if control.head() is not None:
+            raise Hold("SUCCESSION_REFUSED: BOOTSTRAP_REF_EXISTS")
+        predecessor = None
+    else:
+        predecessor = valid_state(control.load(before))
+        if previous is None or canonical(previous) != canonical(predecessor):
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_MISMATCH")
+    faults = succession(predecessor, successor)
     if faults:
-        raise Hold("SUCCESSION_REFUSED: " + ", ".join(faults))  # nothing stored, the predecessor stands
-    commit = control.store(valid_state(dict(state)), before)
+        raise Hold("SUCCESSION_REFUSED: " + ", ".join(faults))
+    commit = control.store(successor, before)
     for wait in (*PATIENCE[:2], None):
         control.swap(before, commit)
         observed = control.head()
