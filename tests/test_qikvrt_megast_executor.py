@@ -413,7 +413,7 @@ class Succession(unittest.TestCase):
             with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: "):
                 M.write(self.control, head, bad, good)
             self.assertEqual((self.control.ref, self.control.commits), (head, stored))            # nothing stored, nothing moved
-        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_NOT_READ"):
+        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_MISMATCH"):
             M.write(self.control, head, good, None)                                              # unjudged is refused as well
         self.assertEqual((self.control.ref, self.control.commits), (head, stored))
         self.assertTrue(self.claim(run=3, items=[item(), item("E2"), item("E3")])["work"])        # and the executor goes on
