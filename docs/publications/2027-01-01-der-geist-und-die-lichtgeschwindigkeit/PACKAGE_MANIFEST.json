@@ -1,0 +1,66 @@
+{
+  "schema": "qikvrt_essay_package_manifest_v1",
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "state": "CANDIDATE_NOT_PUBLISHED",
+  "zenodo": {
+    "published": false,
+    "doi": null
+  },
+  "files": [
+    {
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
+    },
+    {
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 6447,
+      "sha256": "7c04c41c79c5cba7a90afaa1fa86d97c1dbefbe65428c75a4d4044fd49ac38f7"
+    },
+    {
+      "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "bytes": 757583,
+      "sha256": "60f1a9a50831a7804e21f395fd7bbc4c87e1994be723f6aec256a05cc6cf4797"
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1101,
+      "sha256": "363acadda85fb192558b6fbf764589d9516d1d0c72c5674f3a7f6546bb3fb4d2"
+    },
+    {
+      "name": "README.md",
+      "bytes": 2493,
+      "sha256": "250a85886c717451370d66c35f54f7b7a008157fca4f595865392aeae6aa352e"
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "bytes": 3912,
+      "sha256": "c22157d3b69a95b5e533579c9a05c9748a15621adf8ae9e570178dd83f06def5"
+    },
+    {
+      "name": "hoerfassung.html",
+      "bytes": 823524,
+      "sha256": "5644f265ea5468796b5918c84bb1a2c4ce4d20ebe93a55e7910a40a2a6415542"
+    },
+    {
+      "name": "hoerfassung.md",
+      "bytes": 11645,
+      "sha256": "a79ef59a2de9ac1575002a394363f793740d4d2c5075d032eb3e42d01d486971"
+    },
+    {
+      "name": "hoerfassung.mp3",
+      "bytes": 5074208,
+      "sha256": "90ec8bf54c0c24f70cb796d390c405fa2b82f4b6bc2bfee60e1fcf38e7db6f31"
+    },
+    {
+      "name": "index.html",
+      "bytes": 848989,
+      "sha256": "0bdafb4724cfa72621e41c0b5f3cd24ca00a944803b383eed9fae663399f9044"
+    },
+    {
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
+    }
+  ]
+}
