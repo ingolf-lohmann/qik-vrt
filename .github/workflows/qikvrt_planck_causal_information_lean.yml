@@ -35,6 +35,10 @@ jobs:
           python3 -B "$p/verify_package.py" --lean "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify.log"
           LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/PlanckCausalInformation.olean" "$p/PlanckCausalInformation.lean"
           LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" "$p/PlanckCausalInformationAxiomAudit.lean" | tee "$t/axioms.log"
+          # Successor module PCI_T08 (issue #1082): its own build target beside the unchanged core.
+          python3 -B "$p/verify_separation.py" --lean "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify_separation.log"
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/PlanckCausalInformationSeparation.olean" "$p/PlanckCausalInformationSeparation.lean"
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" "$p/PlanckCausalInformationSeparationAxiomAudit.lean" | tee "$t/axioms_separation.log"
           python3 - "$t" <<'PY'
           import json, os, pathlib, subprocess, sys
           t = pathlib.Path(sys.argv[1])
@@ -44,7 +48,10 @@ jobs:
               "repository": os.environ["GITHUB_REPOSITORY"], "head": g("rev-parse", "HEAD"),
               "tree": g("rev-parse", "HEAD^{tree}"), "run_id": os.environ["GITHUB_RUN_ID"],
               "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"], "verify": (t / "verify.log").read_text(),
-              "axioms": (t / "axioms.log").read_text().splitlines()}, indent=2) + "\n")
+              "axioms": (t / "axioms.log").read_text().splitlines(),
+              "successor": {"module": "PlanckCausalInformationSeparation.lean",
+                            "verify": (t / "verify_separation.log").read_text(),
+                            "axioms": (t / "axioms_separation.log").read_text().splitlines()}}, indent=2) + "\n")
           PY
           echo NATIVE_JSON_BEGIN; cat "$t/native.json"; echo NATIVE_JSON_END
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
