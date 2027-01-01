@@ -36,3 +36,25 @@ Der Lauf `.github/workflows/qikvrt_planck_causal_information_mathlib.yml` tut da
 - `μ.real` ist der reelle Wert des Maßes; in `PCI_T13a` und `PCI_T13b` ist er bei unendlichem Maß 0, und die Aussage ist dann nur formal richtig. Die L²-Fassungen verlangen endliches Maß.
 - Nichts hiervon beweist Punkt 5 aus #1082. Ob die kausale Kernsemantik von QIK-VRT die Voraussetzung `ker G ⊆ ker Ω` erfüllt, ist offen.
 - Punkt 7 aus #1082 fehlt: Die Originalbeweise liegen im Repository nicht vor.
+
+## Nachfolgemodul vom 1. Januar 2027: Gleichheit der Nullräume (`PCI_T15`, `PCI_T16`)
+
+`PlanckCausalInformationKernelEquality.lean` importiert das Modul oben unverändert und nimmt `PCI_T14` als Eingabe. Anlass war der Vorschlag, vor einer Veröffentlichung zu klären, wann `ker G = ker Ω` gilt und was daraus folgt.
+
+| Satz | Aussage |
+| --- | --- |
+| `PCI_T15a` | Für jede Faktorisierung Ω = ΦᵀKΦ: ker Φ = ker Ω ⟺ K ist auf im Φ nicht ausgeartet. Ohne Symmetrieannahme, unabhängig von der Wahl von K. |
+| `PCI_T15` | Für antisymmetrisches Ω: ker G = ker Ω ⟺ Ω = ΦᵀKΦ mit antisymmetrischem K, das auf im Φ nicht ausgeartet ist |
+| `PCI_T15b` | Gegenmodell: Ohne Symmetrieannahme an Ω ist die Äquivalenz falsch (Φ = (1 0), Ω = (0 0; 1 0)) |
+| `PCI_T16a`, `PCI_T16` | Für antisymmetrisches Ω erzwingt ker G = ker Ω einen geraden Rang von Φ |
+| `PCI_T16b` | Gegenmodell: Für symmetrisches Ω gilt das nicht (Φ = Ω = 1, Rang 1) |
+
+Zwei Dinge weichen damit vom Vorschlag ab. Die Äquivalenz gilt nicht für beliebiges Ω, sondern unter der Antisymmetrie aus `PCI_T14`. Und „der Rang von Φ ist gerade“ ist eine Folge der Antisymmetrie, kein allgemeines Ausschlusskriterium.
+
+Nachprüfen wie oben, zusätzlich:
+
+```
+lake env lean PlanckCausalInformationKernelEqualityAxiomAudit.lean   # muss kernel-equality-axiom-output.txt ergeben
+```
+
+Grenzen: Die Sätze sagen, unter welcher Bedingung die Nullräume gleich sind und was das erzwingt. Ob ein konkretes Modell die Bedingung erfüllt, sagen sie nicht. Behauptungen und Nichtbehauptungen stehen in `CLAIM_MATRIX_KERNEL_EQUALITY.json`.
