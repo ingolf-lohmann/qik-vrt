@@ -61,4 +61,4 @@ Grenzen: Die Sätze sagen, unter welcher Bedingung die Nullräume gleich sind un
 
 ## Publikationsgrenze
 
-Was eine Veröffentlichung aus `PCI_T01` bis `PCI_T19` behaupten darf und was nicht, steht in [`PUBLIKATIONSGRENZE.md`](PUBLIKATIONSGRENZE.md): mathematisch bewiesen, technisch belegt, physikalisch gedeutet, je für sich.
+Was eine Veröffentlichung aus `PCI_T01` bis `PCI_T24` behaupten darf und was nicht, steht in [`PUBLIKATIONSGRENZE.md`](PUBLIKATIONSGRENZE.md): mathematisch bewiesen, technisch belegt, physikalisch gedeutet, je für sich.
