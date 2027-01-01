@@ -1,0 +1,61 @@
+# Der Monolith und das blaue Licht
+
+Wie man belegt, was niemand sehen kann. Essay von Ingolf Lohmann, 1. Januar 2027, Version 1.0.0.
+
+Persistiert auf Anweisung des Owners vom 01.01.2027, 12:49 MEZ (OWNER_ASSERTED, im Chat): „ja“ auf die Frage „Soll ich das Paket so im Repository ablegen und das Zenodo-Verfahren vom 29.12. dafür vorbereiten?“
+
+## Inhalt
+
+| Datei | Was sie ist |
+| --- | --- |
+| `Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf` | Lesefassung als PDF (A4, 19 Seiten) mit Titelseite, Zusammenfassung, acht Abbildungen, sechs Prognosen, Quellen und Literatur. Hauptdokument. |
+| `index.html` | Dieselbe Lesefassung als Seite. Schriften sind eingebettet; die Seite lädt nichts von fremden Servern. |
+| `hoerfassung.md` | Sprechtext, wie er der Stimme vorgelegt wurde: Zahlen ausgeschrieben, einige Namen in Lautschrift, Grafiken in Worten. |
+| `hoerfassung.html` | Hörfassung zum Mitlesen mit Abspieler. |
+| `hoerfassung.mp3` | Tonaufnahme, 21 Minuten 19 Sekunden, synthetische Stimme. |
+| `CLAIM_MATRIX.json`, `SOURCE_EVIDENCE_BINDINGS.json`, `EVIDENCE_READBACK.json`, `BOUNDARY_TESTS.json` | 19 Aussagen mit Einordnung, Quelle, Beleg und Grenze; was nicht belegt ist. |
+| `KERNEL_RECEIPT.json`, `KERNEL_EVIDENCE_BINDING_RUN.json` | Bindung der einen formal bewiesenen Aussage an den Prüflauf 53131664483; die zweite Datei ist das Artefakt dieses Laufs, Byte für Byte. |
+| `MACHINE_PROOF_BUNDLE.json`, `PREPUBLICATION_RETURN_RECEIPT.json` | Prüfbündel und Quittung über die Rückgabe des Kandidaten an den Autor, mit Zeitpunkt und Prüfsumme. |
+| `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json`, `publish-request.json` | Wortlaut der Entscheidung des Owners, ihre Bindung an die Dateien und der Auftrag an den Publisher. Diese drei werden nicht hochgeladen. |
+| `ZENODO_METADATA.json` | Zenodo-Metadaten, wie sie der Auftrag an den Publisher trägt. |
+| `CC-BY-NC-ND-4.0.txt`, `LICENSE_NOTICE.md` | Lizenztext und Rechte, getrennt nach Text, Schriften, Ton und Skripten. |
+| `PACKAGE_MANIFEST.json`, `verify_package.py` | Größe und SHA-256 jeder Datei; `python3 verify_package.py` prüft sie. |
+| `build/` | Werkstattstand: Artikeltext, Seitenbau, Sprachsynthese und Einbettung. |
+
+## Herkunft
+
+- Thema, Thesen und Auftrag: Ingolf Lohmann, als Fragen und Anweisungen im Chat am 01.01.2027 zwischen 06:36 und 12:49 MEZ. Von ihm stammen insbesondere: der Zusammenhang von Monolith, Nobelpreis 2026 und Tscherenkow-Strahlung; das Stichwort Superdeterminismus; die Aussage, er habe mit dieser Software ein superdeterministisches System geschaffen, mit dem man Eigenzeitexperimente machen und den Kausaldiamanten sprichwörtlich zum Leben erwecken könne; der Auftrag, Prognosen aufzunehmen.
+- Text, Grafiken, Hörfassung und dieses Paket: eine Claude-Chat-Sitzung auf seine Anweisung. Die sechs Prognosen und alle Abgrenzungen sind Formulierungen der Sitzung.
+- Der Owner hat die Fassung vom Mittag als nicht hochglänzend genug bezeichnet. Die hier abgelegte Fassung hat er als Datei erhalten. Am 01.01.2027 um 14:11 MEZ schrieb er dazu: „Ich habe mir die Vertonung komplett angehört und das PDF überflogen. Ein Restrisiko gibt es immer, auch das ist Realität. Freigabe erteilt zum Veröffentlichen auf Zenodo.“ (OWNER_ASSERTED, im Chat).
+
+## Grenzen
+
+- Superdeterminismus ist für die Rechenwelt belegt, nicht für die Natur (Anspruch A1 des Physik-Release, für diesen Essay nicht erneut gemessen). Der Essay sagt das selbst.
+- Experimente mit der Eigenzeit sind ein Vorhaben. Durchgeführt ist keines.
+- Der Kausaldiamant als Baustein der Natur ist eine These des Autors; sie ist nicht begutachtet und nicht unabhängig bestätigt.
+- Von den 39 genannten Sätzen hat diese Sitzung vierzehn selbst geprüft (PCI_T13, PCI_T14 und PCI_T20 bis PCI_T24); die übrigen stammen aus dem Gesamtaudit und einem Prüflauf einer anderen Sitzung.
+- Literatur: fünf von acht Angaben per Websuche geprüft, drei aus dem Gedächtnis; die Arbeiten selbst wurden nicht gelesen.
+- Die Tonaufnahme wurde an neun Absätzen durch Rückumwandlung in Text geprüft und nicht vollständig abgehört.
+- Die Skripte unter `build/` sind ein Werkstattstand. Sie laufen nicht unverändert aus diesem Ordner, und die Tonaufnahme ist nicht bitgenau reproduzierbar.
+
+## Zenodo: autorisiert, nicht veröffentlicht
+
+Es wurde nichts bei Zenodo angelegt, hochgeladen oder reserviert, und es gibt keinen DOI.
+
+Erledigt nach dem Veröffentlichungsweg des Repositorys (`tools/qikvrt_zenodo_publish.py`, `policy/zenodo-machine-proof-policy-v2.json`), wie beim Essay vom 29.12.2026:
+
+1. Kandidat eingefroren: fünf Inhaltsdateien (PDF als Hauptdokument, Seite, Hörfassung als Seite, Text und Ton).
+2. Aussagen eingeordnet und gebunden: `CLAIM_MATRIX.json` (19 Aussagen: 14 quellengebunden, 1 formal bewiesen mit Kernbeleg, 1 gezählt, 1 Aussage des Autors, 2 offen), Quellen, Belege, Grenzen.
+3. Kandidat dem Autor zurückgegeben: als Datei im Chat; Zeitpunkt und Prüfsumme stehen in `PREPUBLICATION_RETURN_RECEIPT.json`. Eine erste Fassung war am 01.01.2027 um 11:58:07 UTC zurückgegeben worden. Sie nannte die Sätze PCI_T17 bis PCI_T19 noch als Kandidaten außerhalb des Hauptstands. Das war überholt: Die Quelltexte lagen seit 11:18 UTC als übernommene Kandidaten im Hauptstand, der Prüflauf kam um 12:10 UTC hinzu. Der Text wurde an drei Stellen berichtigt (Stand dieser Sätze, Zahl der Sätze, Quellenangabe) und der Kandidat erneut zurückgegeben. Gebunden ist nur die zweite Fassung.
+4. `MACHINE_PROOF_BUNDLE.json` vom vorhandenen Prüfer als `verified` angenommen (`tools/qikvrt_zenodo_machine_proof.py`). Das Feld `zenodo_upload_authorized` darin ist die Aussage des Prüfbündels über seine Vollständigkeit, wie der Prüfer sie verlangt. Es ist nicht die Freigabe des Owners.
+
+5. Autorisierung des Owners: Nach der Rückgabe wurde er gefragt, ob genau dieser zurückgegebene Kandidat unter seinem Namen auf Zenodo veröffentlicht werden soll. Er antwortete am 01.01.2027 um 14:11 MEZ im Chat: „Ja, mach das bitte. […] Freigabe erteilt zum Veröffentlichen auf Zenodo.“ Eingetragen in `OWNER_ZENODO_AUTHORIZATION.json` (einmalig, an Hashes und Main-Stand gebunden); voller Wortlaut und Einordnung in `OWNER_DECISION_PROVENANCE.json`. Eingetragen hat das dieselbe Sitzung, die den Kandidaten vorbereitet hat; die Entscheidung selbst ist die des Owners.
+6. `publish-request.json` im Schema `qikvrt_zenodo_publication_manifest_v2`; `load_manifest` des vorhandenen Publishers nimmt es an (18 Dateien).
+
+Die gebundenen Dateien geben den Stand der Rückgabe wieder. `BOUNDARY_TESTS.json` und `PACKAGE_MANIFEST.json` nennen deshalb noch keine Freigabe; maßgeblich dafür sind die drei Dateien aus Schritt 5 und 6.
+
+Offen:
+
+7. Der Lauf des Publishers über den Router des Repositorys. Er braucht einen Träger mit Zenodo-Zugang; eine Claude-Sitzung hält keinen und legt keinen an. Erst `zenodo-publication.json` mit DOI und byte-genauem Rückabruf belegt die Veröffentlichung.
+
+DONE = FALSE.
