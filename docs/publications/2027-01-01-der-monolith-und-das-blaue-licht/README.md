@@ -56,6 +56,6 @@ Die gebundenen Dateien geben den Stand der Rückgabe wieder. `BOUNDARY_TESTS.jso
 
 Offen:
 
-7. Der Lauf des Publishers über den Router des Repositorys. Er braucht einen Träger mit Zenodo-Zugang; eine Claude-Sitzung hält keinen und legt keinen an. Erst `zenodo-publication.json` mit DOI und byte-genauem Rückabruf belegt die Veröffentlichung.
+7. Der Lauf des Publishers über den Router des Repositorys. Stand 01.01.2027, 17:08 MEZ: Der Probelauf ohne Wirkung war erfolgreich (53145954867). Der erste echte Lauf (53146084564) endete am Review-Tor, weil auf #1096 die Owner-Review fehlte; sie wurde nach ausdrücklichem Ja des Owners um 17:00 MEZ eingetragen (Review 6584440193). Der zweite Lauf (53162716101) passierte das Tor und endete vor jedem Verbrauch mit `ZENODO_API_HTTP_403`: Zenodo nimmt den beim Runner hinterlegten Zugang nicht an. Die einmalige Freigabe ist unverbraucht. Offen als Verpflichtung ZP3 im Backlog; der Weg zum Zugang ist die Freigabe beim Anbieter nach `docs/QIKVRT_DELEGATED_GRANT_V1.md`, nicht ein von Hand übertragenes Token. Erst `zenodo-publication.json` mit DOI und byte-genauem Rückabruf belegt die Veröffentlichung.
 
 DONE = FALSE.
