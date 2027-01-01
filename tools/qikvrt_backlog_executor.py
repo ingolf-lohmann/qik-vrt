@@ -978,7 +978,10 @@ def _loop_members(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> tuple[list
 def _review_loop(item: Mapping[str, Any], a: Mapping[str, Any], ctx: Mapping[str, Any],
                  api: Callable[[str], Any], repository: str) -> dict[str, Any]:
     """Read-only. Whose turn it is, read from the bound answers of every member in the order GitHub dated them."""
-    hold = lambda cause, **more: {"state": "ATTEMPTED", "cause": cause, "findings": {"human_required": False, **more}}
+    # Delivery is independent of the loop verdict. Preserve the turn and blocking cause.
+    delivery = {}
+    def hold(cause, **more):
+        return {"state": "ATTEMPTED", "cause": cause, "findings": {"human_required": False, **delivery, **more}}
     try:
         _loop_shape(item)
     except (ValueError, KeyError, TypeError):
@@ -1006,6 +1009,11 @@ def _review_loop(item: Mapping[str, Any], a: Mapping[str, Any], ctx: Mapping[str
                 try:
                     reply = json.loads(block)
                 except ValueError:
+                    continue
+                if name == item["id"] and _is_order_receipt(reply, args):
+                    delivery["order_receipt"] = {
+                        "comment": c.get("html_url"), "comment_id": c.get("id"), "created_at": c.get("created_at"),
+                        "accepts": reply["accepts"], "receipt_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest()}
                     continue
                 if not _is_bound(reply, args) or _outside_time_bounds(reply, c, args):
                     continue
