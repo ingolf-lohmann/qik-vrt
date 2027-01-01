@@ -32,3 +32,24 @@ lake env lean PlanckCausalInformationContinuation.lean
 ```
 
 Der zweite Aufruf gibt die Axiomabhängigkeiten der sieben Sätze aus. Ein erfolgreicher Lauf ist separat am exakten Head zu belegen. Die historischen Axiomlisten erfassen diese Erweiterung nicht.
+
+## Prüfnachweis für den Quellkandidaten 8278108440
+
+Am 01.01.2027 wurde die unveränderte Lean-Datei mit Lean 4.19.0, Mathlib c44e0c8ee63ca166450922a373c7409c5d26b00b und Vertrauensstufe 0 geprüft. Der zweite Prozess hat die Deklarationen aus der kompilierten Datei in eine frische Umgebung mit den Importen eingespielt. Er verwendet denselben Lean-Kernel. Die Aussage bezieht sich auf den Quellkandidaten, unabhängig vom Status der Repository-Integration.
+
+Der Standardbau über Lake enthält das Audit als zusätzliches Ziel. Es prüft die sieben Signaturen und ihre Axiomabhängigkeiten. Zur separaten Wiederholung im Paketverzeichnis nach Bereitstellung der gesperrten Abhängigkeiten dient folgender Ablauf.
+
+```bash
+set -euo pipefail
+f=PlanckCausalInformationContinuation
+echo "bd38b1e5297e19889a4d05e7aab814b7275a90b766c2257b98744f72d6a34854  $f.lean" | sha256sum -c -
+lake build PlanckCausalInformationContinuationAudit
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+lake env lean -t0 -o "$t/$f.olean" "$f.lean" > "$t/axioms"
+diff -u continuation-axioms.txt "$t/axioms"
+lake env lean --run Replay7.lean "$t/$f.olean" > "$t/replay"
+diff -u continuation-replay.txt "$t/replay"
+```
+
+Der Hash bezeichnet die geprüfte Fassung. Jede Änderung verlangt einen neuen Nachweis. Die Wiederholung prüft die sieben Sätze gegen die importierte Bibliothek. Die reale Verfügbarkeit eines Ausführungspfads und Fairness des produktiven Executors bleiben gesonderte Voraussetzungen.
