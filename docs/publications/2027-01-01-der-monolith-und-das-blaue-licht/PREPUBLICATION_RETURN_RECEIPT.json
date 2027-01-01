@@ -13,33 +13,33 @@
   "candidate_files": [
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
-      "bytes": 1183222,
-      "sha256": "9edeacab1cb376ead03503c388c0e27066c609a211c18143657f378b097cf1a8",
-      "git_blob_sha1": "e78aedf873ab52949370502cc8d3f935768c0ec1"
+      "bytes": 1183458,
+      "sha256": "0da1e50074a17de93b6b7177c3a8f5462cfb6f621cece4f1d3bd13ea96a0851e",
+      "git_blob_sha1": "ebc9bec4a375fb75000dbf811f51a644b30c478e"
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
-      "bytes": 874836,
-      "sha256": "7c052ce5148570a4f36be4fa0958200e683c2eda95c5958660548bf214b28dc2",
-      "git_blob_sha1": "82713adf4dddb63b379fdb75c110f23383e0ff42"
+      "bytes": 874743,
+      "sha256": "194532d40a853de9921f7c9218b04cf43cee44eae21f27fcd3c2ed7d93a237e6",
+      "git_blob_sha1": "c267f89308afa2a3d6a9d27ffb441d5333837d3a"
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
-      "bytes": 834941,
-      "sha256": "9cdb70d7a1f3136817e83b066a5982c1886b2a99bcd135fd871ae71d7d755b6c",
-      "git_blob_sha1": "fb669d5c518509b7721e1b6ac65bbdc254bf1f34"
+      "bytes": 834942,
+      "sha256": "c44fc38acfe7e697b4f47c89373dc642235eb5429dd994205b6f144f99e2e45f",
+      "git_blob_sha1": "128a0cae0ee976763296ec4edadf0c2f757044c2"
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
-      "bytes": 23018,
-      "sha256": "569f013196bcd68f5bad23334eecc4a83001350fa891ec010d531911d91cc414",
-      "git_blob_sha1": "528dc1b8e9ca1736df8cca426d7440950682104d"
+      "bytes": 23019,
+      "sha256": "74012531bb7bd1dd42b61834ff4ba6aa50cc0c3b9b3ed67d1b1d3568b8e8fcb8",
+      "git_blob_sha1": "91204df3ef8a38775916e39b2381de14040b1efd"
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
-      "bytes": 10233908,
-      "sha256": "eee6fabd970ca45d3398acc3b53887218eb3aa4dcad9f65e4c7916feedc47fb6",
-      "git_blob_sha1": "6a94658a1274d22ebc867425a642fbe064950f84"
+      "bytes": 10238715,
+      "sha256": "45dc7c389187bf45df404eff541939b962d68e51c621206736bfecda4782d475",
+      "git_blob_sha1": "3b4c204d49afd5e73e78488bbf9e37991ca68f50"
     }
   ],
   "changed_claim_ids": [],
@@ -49,8 +49,8 @@
     "candidate_returned_to_owner": true,
     "owner_name": "Ingolf Lohmann",
     "owner_type": "NATURAL_PERSON",
-    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate delivered as file card Der_Monolith_und_das_blaue_Licht_2027-01-01_Kandidat.zip (SHA-256 f9b264770d386d2d7ea89a5de16ea67035cf49f55a852726f5579da6524ef72b; all five candidate files and 15 accompanying files). The same five candidate files, byte for byte, had been delivered to him in the same conversation at about 12:47 CET in a first archive of the same name. The time is the session clock read immediately after the delivery call returned. Whether he has opened the files is not known to the session.",
-    "returned_at": "2027-01-01T11:58:07+00:00",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate delivered as file card Der_Monolith_und_das_blaue_Licht_2027-01-01_Kandidat.zip (SHA-256 9d55449bcadefab23e2f775bcb5ff9e20597280ecffebae5fc37f14beddb7d8b; all five candidate files and 15 accompanying files). A first candidate had been delivered in the same conversation at 2027-01-01T11:58:07+00:00 (archive SHA-256 f9b264770d386d2d7ea89a5de16ea67035cf49f55a852726f5579da6524ef72b); its text was then corrected in three places (status of PCI_T17 to PCI_T19, number of theorems, source entry), and it is superseded by this return. The time is the session clock read immediately after the delivery call returned. Whether he has opened the files is not known to the session.",
+    "returned_at": "2027-01-01T12:22:43+00:00",
     "visible_change_notice_returned": false
   }
 }

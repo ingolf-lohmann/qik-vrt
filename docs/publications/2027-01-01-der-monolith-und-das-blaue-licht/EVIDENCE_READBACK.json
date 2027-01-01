@@ -20,6 +20,11 @@
     "what": "Prüflauf 53131664483 am Head 6b3c3a8723abbbfd8240777a21da5b4aa889fe6b: Lean 4.19.0 ohne Bibliothek, sieben Sätze, vier ohne Axiom, drei nur mit propext, eine Negativprobe abgelehnt, vier Kernquellen gebunden. Artefakt sha256:08965eb3cb65f70ed95242f71296ef5e9281d4c3ed81f9b6ef2c8935cae3149d, Inhalt byte-gleich in KERNEL_EVIDENCE_BINDING_RUN.json. PR #1092 am 01.01.2027 11:43:50 UTC vom Repository gemergt (11ec28a7938295024f88daa59e21db77dc0fefde); Tree gleich dem geprüften Head-Tree",
     "limit": "Ein Lauf auf einem GitHub-Rechner und ein lokaler Bau derselben Sitzung; keine unabhängige Wiederholung durch einen anderen Knoten"
   },
+  "main_readback": {
+    "id": "EV-main-readback",
+    "what": "Hauptstand 98de63b2da777dc5856794a8d8da9ebe4b1f1831 am 01.01.2027 gelesen: PR #1093 um 12:10:07 UTC vom Repository gemergt; Prüflauf 53134456019 am Head 266c622583642a26601b059eede713bd1c38b8d8 erfolgreich; das Modul PlanckCausalInformationContinuation.lean nennt sieben Sätze; die hinterlegte Axiomliste nennt für sechs davon propext, Classical.choice und Quot.sound, für PCI_T19a keines",
+    "limit": "Gelesen, nicht nachgebaut; der Lauf gehört einer anderen Sitzung"
+  },
   "receipt_count": {
     "id": "EV-receipt-count",
     "what": "Kontrollstand des Executors, Epoche 153, am 01.01.2027 gelesen: 35 DONE-Quittungen, 32 nennen einen Inhaltsdigest, ohne einen solchen N2, O1 und S2. Festgehalten in docs/publications/2027-01-01-planck-causal-information-binding/CLAIM_MATRIX_BINDING.json, Feld measured",
@@ -37,7 +42,7 @@
   },
   "audio": {
     "id": "EV-audio-spotcheck",
-    "what": "Aufnahme 1279 Sekunden aus 73 Absätzen; sieben neue Absätze mit faster-whisper (Modell small) in Text zurückgewandelt, vier davon nach Umschreibungen ein zweites Mal",
+    "what": "Aufnahme 1279 Sekunden aus 73 Absätzen; neun neue oder geänderte Absätze mit faster-whisper (Modell small) in Text zurückgewandelt, vier davon nach Umschreibungen ein zweites Mal",
     "limit": "Nicht vollständig abgehört; zwei danach ersetzte Wörter wurden nicht erneut geprüft; die Rückumwandlung irrt selbst; fremdsprachige Namen klingen eingedeutscht"
   },
   "package": {

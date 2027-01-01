@@ -20,41 +20,41 @@
     "files": [
       {
         "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
-        "bytes": 1183222,
-        "sha256": "9edeacab1cb376ead03503c388c0e27066c609a211c18143657f378b097cf1a8",
-        "git_blob_sha1": "e78aedf873ab52949370502cc8d3f935768c0ec1",
+        "bytes": 1183458,
+        "sha256": "0da1e50074a17de93b6b7177c3a8f5462cfb6f621cece4f1d3bd13ea96a0851e",
+        "git_blob_sha1": "ebc9bec4a375fb75000dbf811f51a644b30c478e",
         "name": "Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
         "role": "PRIMARY"
       },
       {
         "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
-        "bytes": 874836,
-        "sha256": "7c052ce5148570a4f36be4fa0958200e683c2eda95c5958660548bf214b28dc2",
-        "git_blob_sha1": "82713adf4dddb63b379fdb75c110f23383e0ff42",
+        "bytes": 874743,
+        "sha256": "194532d40a853de9921f7c9218b04cf43cee44eae21f27fcd3c2ed7d93a237e6",
+        "git_blob_sha1": "c267f89308afa2a3d6a9d27ffb441d5333837d3a",
         "name": "index.html",
         "role": "SUPPLEMENT"
       },
       {
         "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
-        "bytes": 834941,
-        "sha256": "9cdb70d7a1f3136817e83b066a5982c1886b2a99bcd135fd871ae71d7d755b6c",
-        "git_blob_sha1": "fb669d5c518509b7721e1b6ac65bbdc254bf1f34",
+        "bytes": 834942,
+        "sha256": "c44fc38acfe7e697b4f47c89373dc642235eb5429dd994205b6f144f99e2e45f",
+        "git_blob_sha1": "128a0cae0ee976763296ec4edadf0c2f757044c2",
         "name": "hoerfassung.html",
         "role": "SUPPLEMENT"
       },
       {
         "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
-        "bytes": 23018,
-        "sha256": "569f013196bcd68f5bad23334eecc4a83001350fa891ec010d531911d91cc414",
-        "git_blob_sha1": "528dc1b8e9ca1736df8cca426d7440950682104d",
+        "bytes": 23019,
+        "sha256": "74012531bb7bd1dd42b61834ff4ba6aa50cc0c3b9b3ed67d1b1d3568b8e8fcb8",
+        "git_blob_sha1": "91204df3ef8a38775916e39b2381de14040b1efd",
         "name": "hoerfassung.md",
         "role": "SUPPLEMENT"
       },
       {
         "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
-        "bytes": 10233908,
-        "sha256": "eee6fabd970ca45d3398acc3b53887218eb3aa4dcad9f65e4c7916feedc47fb6",
-        "git_blob_sha1": "6a94658a1274d22ebc867425a642fbe064950f84",
+        "bytes": 10238715,
+        "sha256": "45dc7c389187bf45df404eff541939b962d68e51c621206736bfecda4782d475",
+        "git_blob_sha1": "3b4c204d49afd5e73e78488bbf9e37991ca68f50",
         "name": "hoerfassung.mp3",
         "role": "SUPPLEMENT"
       }
@@ -247,18 +247,20 @@
     },
     {
       "claim_id": "MB-14",
-      "statement": "32 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 13 gegen Mathlib; keiner sagt etwas über die Natur.",
+      "statement": "39 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 20 gegen Mathlib; keiner sagt etwas über die Natur.",
       "classification": "SOURCE_BOUND",
       "status": "BOUND",
       "publication_wording": "SOURCE_ATTRIBUTED",
-      "scope": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); dazu die sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf.",
+      "scope": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf; sieben Sätze PCI_T17 bis PCI_T19 aus dem Prüflauf einer anderen Sitzung, am Hauptstand gelesen und nicht wiederholt.",
       "proof_refs": [],
       "evidence_refs": [
-        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-kernel-run"
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-kernel-run",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-main-readback"
       ],
       "source_refs": [
         "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082-audit",
-        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-binding-package"
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-binding-package",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082-point7"
       ]
     },
     {
@@ -299,15 +301,18 @@
     },
     {
       "claim_id": "MB-17",
-      "statement": "Sieben weitere Sätze zu Verpflichtungen und Fortschritt liegen als Kandidat vor.",
+      "statement": "Sieben Sätze zu Verpflichtungen und Fortschritt, PCI_T17 bis PCI_T19, liegen seit dem 01.01.2027, 13:10 MEZ, im Hauptstand und sind vom Prüflauf bestätigt.",
       "classification": "SOURCE_BOUND",
       "status": "BOUND",
       "publication_wording": "SOURCE_ATTRIBUTED",
-      "scope": "Nicht im Hauptstand; lokaler Prüflauf eines anderen Knotens, kein eigener Nachweis dieser Sitzung.",
+      "scope": "Prüflauf 53134456019 einer anderen Sitzung; von dieser Sitzung am Hauptstand gelesen, nicht wiederholt. Die Sätze rekonstruieren Punkt 7 des Arbeitsauftrags mit neuen Beweisen; dass sie die ursprünglichen Gespräche treffen, ist nicht geprüft.",
       "proof_refs": [],
-      "evidence_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json#EV-main-readback"
+      ],
       "source_refs": [
-        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082"
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082-point7",
+        "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-publikationsgrenze"
       ]
     },
     {
@@ -341,8 +346,8 @@
   "artifacts": [
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/CLAIM_MATRIX.json",
-      "sha256": "a8dbcbdd1bd2635cc867721df437a0b902eadf3845c3a227e0184c0d5127fb83",
-      "git_blob_sha1": "39f3e1f9d7dbdaee8bdcd722869588062fd61e66",
+      "sha256": "b01ce27659e7ed7029e630d3cabd2cbc34aca221d2e5960eb0c10d1120dc9be9",
+      "git_blob_sha1": "bc5521e2be6270d939a4a886a6a9e897e82cccca",
       "kind": "CLAIM_MATRIX"
     },
     {
@@ -359,14 +364,14 @@
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json",
-      "sha256": "3751cfbcca71fefdc44c56ec044c633d443c689659f70e62c16785899f44ff4d",
-      "git_blob_sha1": "7f5419406e5f32b12c6bd2ffca30fed121c163b3",
+      "sha256": "984a31b613ca3d8e896259997f780ddb826de9e4659a94b3a3ea95dded703c76",
+      "git_blob_sha1": "34b0871c9ec04291dcce5158f0ed4409f8936760",
       "kind": "EVIDENCE"
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json",
-      "sha256": "ffc2adbddb5adc45b3be9a1dc3fceae8c9148b64b98cf27aee38700e08f22517",
-      "git_blob_sha1": "36455150ed2d6a0a662ccc3e85d37b339cb8d598",
+      "sha256": "49196add7a9c69ed9efedcd0d7c4b7e3eb0859e6380a31a7dd02f10597a124d5",
+      "git_blob_sha1": "da8c89fb32d1ab177087529c3e70e9532e8cd3d2",
       "kind": "SOURCE"
     },
     {
@@ -377,8 +382,8 @@
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PREPUBLICATION_RETURN_RECEIPT.json",
-      "sha256": "28df5f6e3510744daab1088113afd1503588eeed2d3c77b42bd5f4cb00cb30f7",
-      "git_blob_sha1": "6f1fd11750b9d705df61b67fc61ac0efb9b3f306",
+      "sha256": "6ae49a5a3646d3bc159607144d43cbb7f1fc14cd863b4a48e823b0a3cbffc451",
+      "git_blob_sha1": "378db74acbe0441b6513d505e3a4907c4ec0b63d",
       "kind": "RETURN_RECEIPT"
     },
     {
@@ -389,8 +394,8 @@
     },
     {
       "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PACKAGE_MANIFEST.json",
-      "sha256": "e844536ca6999de25e4ff710f34d5e2a3b32dd679e650f0677cff37678aff818",
-      "git_blob_sha1": "cfe86d94f0589d5ecff5eeb1480dcc07163e5d2e",
+      "sha256": "cd0d66889e70432415cd3f22024660dad63adeb228ff3d3f4e56797a0e8991fd",
+      "git_blob_sha1": "778813b3daa8c4bb524eefc478294dc7404f74a3",
       "kind": "OTHER"
     },
     {

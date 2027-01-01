@@ -167,15 +167,17 @@
     },
     {
       "claim_id": "MB-14",
-      "statement": "32 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 13 gegen Mathlib; keiner sagt etwas über die Natur.",
+      "statement": "39 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 20 gegen Mathlib; keiner sagt etwas über die Natur.",
       "classification": "SOURCE_BOUND",
       "status": "BOUND",
-      "boundary": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); dazu die sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf.",
+      "boundary": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf; sieben Sätze PCI_T17 bis PCI_T19 aus dem Prüflauf einer anderen Sitzung, am Hauptstand gelesen und nicht wiederholt.",
       "proof_refs": [],
       "sources": [
         "EV-kernel-run",
+        "EV-main-readback",
         "SRC-qikvrt-1082-audit",
-        "SRC-qikvrt-binding-package"
+        "SRC-qikvrt-binding-package",
+        "SRC-qikvrt-1082-point7"
       ]
     },
     {
@@ -211,13 +213,15 @@
     },
     {
       "claim_id": "MB-17",
-      "statement": "Sieben weitere Sätze zu Verpflichtungen und Fortschritt liegen als Kandidat vor.",
+      "statement": "Sieben Sätze zu Verpflichtungen und Fortschritt, PCI_T17 bis PCI_T19, liegen seit dem 01.01.2027, 13:10 MEZ, im Hauptstand und sind vom Prüflauf bestätigt.",
       "classification": "SOURCE_BOUND",
       "status": "BOUND",
-      "boundary": "Nicht im Hauptstand; lokaler Prüflauf eines anderen Knotens, kein eigener Nachweis dieser Sitzung.",
+      "boundary": "Prüflauf 53134456019 einer anderen Sitzung; von dieser Sitzung am Hauptstand gelesen, nicht wiederholt. Die Sätze rekonstruieren Punkt 7 des Arbeitsauftrags mit neuen Beweisen; dass sie die ursprünglichen Gespräche treffen, ist nicht geprüft.",
       "proof_refs": [],
       "sources": [
-        "SRC-qikvrt-1082"
+        "EV-main-readback",
+        "SRC-qikvrt-1082-point7",
+        "SRC-qikvrt-publikationsgrenze"
       ]
     },
     {

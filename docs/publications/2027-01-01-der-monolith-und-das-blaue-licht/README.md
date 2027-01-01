@@ -32,9 +32,9 @@ Persistiert auf Anweisung des Owners vom 01.01.2027, 12:49 MEZ (OWNER_ASSERTED, 
 - Superdeterminismus ist für die Rechenwelt belegt, nicht für die Natur (Anspruch A1 des Physik-Release, für diesen Essay nicht erneut gemessen). Der Essay sagt das selbst.
 - Experimente mit der Eigenzeit sind ein Vorhaben. Durchgeführt ist keines.
 - Der Kausaldiamant als Baustein der Natur ist eine These des Autors; sie ist nicht begutachtet und nicht unabhängig bestätigt.
-- Von den 32 genannten Sätzen hat diese Sitzung vierzehn selbst geprüft (PCI_T13, PCI_T14 und PCI_T20 bis PCI_T24); die übrigen stammen aus dem Gesamtaudit einer anderen Sitzung.
+- Von den 39 genannten Sätzen hat diese Sitzung vierzehn selbst geprüft (PCI_T13, PCI_T14 und PCI_T20 bis PCI_T24); die übrigen stammen aus dem Gesamtaudit und einem Prüflauf einer anderen Sitzung.
 - Literatur: fünf von acht Angaben per Websuche geprüft, drei aus dem Gedächtnis; die Arbeiten selbst wurden nicht gelesen.
-- Die Tonaufnahme wurde an sieben Absätzen durch Rückumwandlung in Text geprüft und nicht vollständig abgehört.
+- Die Tonaufnahme wurde an neun Absätzen durch Rückumwandlung in Text geprüft und nicht vollständig abgehört.
 - Die Skripte unter `build/` sind ein Werkstattstand. Sie laufen nicht unverändert aus diesem Ordner, und die Tonaufnahme ist nicht bitgenau reproduzierbar.
 
 ## Zenodo: Kandidat zurückgegeben, nicht autorisiert, nicht veröffentlicht
@@ -45,7 +45,7 @@ Erledigt nach dem Veröffentlichungsweg des Repositorys (`tools/qikvrt_zenodo_pu
 
 1. Kandidat eingefroren: fünf Inhaltsdateien (PDF als Hauptdokument, Seite, Hörfassung als Seite, Text und Ton).
 2. Aussagen eingeordnet und gebunden: `CLAIM_MATRIX.json` (19 Aussagen: 14 quellengebunden, 1 formal bewiesen mit Kernbeleg, 1 gezählt, 1 Aussage des Autors, 2 offen), Quellen, Belege, Grenzen.
-3. Kandidat dem Autor zurückgegeben: als Datei im Chat; Zeitpunkt und Prüfsumme stehen in `PREPUBLICATION_RETURN_RECEIPT.json`.
+3. Kandidat dem Autor zurückgegeben: als Datei im Chat; Zeitpunkt und Prüfsumme stehen in `PREPUBLICATION_RETURN_RECEIPT.json`. Eine erste Fassung war am 01.01.2027 um 11:58:07 UTC zurückgegeben worden. Sie nannte die Sätze PCI_T17 bis PCI_T19 noch als Kandidaten außerhalb des Hauptstands. Das war überholt: Die Quelltexte lagen seit 11:18 UTC als übernommene Kandidaten im Hauptstand, der Prüflauf kam um 12:10 UTC hinzu. Der Text wurde an drei Stellen berichtigt (Stand dieser Sätze, Zahl der Sätze, Quellenangabe) und der Kandidat erneut zurückgegeben. Gebunden ist nur die zweite Fassung.
 4. `MACHINE_PROOF_BUNDLE.json` vom vorhandenen Prüfer als `verified` angenommen (`tools/qikvrt_zenodo_machine_proof.py`). Das Feld `zenodo_upload_authorized` darin ist die Aussage des Prüfbündels über seine Vollständigkeit, wie der Prüfer sie verlangt. Es ist nicht die Freigabe des Owners.
 
 Offen:

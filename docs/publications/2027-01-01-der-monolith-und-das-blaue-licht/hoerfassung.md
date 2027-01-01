@@ -102,7 +102,7 @@ Eine Folgerung überrascht. Die kausale Struktur, um die es geht, ist von dersel
 
 Physiker kennen das Muster. Ort und Impuls treten in der Mechanik immer als Paar auf, niemals einzeln. Dass dieselbe Paarung aus einer Frage über Aufzeichnungen folgt, ist kein Naturgesetz. Es ist ein Satz über Matrizen. Aber er liefert einen einfachen Test: Ein Modell mit einer ungeraden Zahl unabhängiger Messgrößen kann die Bedingung nicht erfüllen.
 
-Ein Kasten fasst die Beweiskette in Zahlen zusammen. Zweiunddreißig Sätze hat der Beweisprüfer bestätigt. Fünf Behauptungen führt das Kernpaket ausdrücklich als offen. Sieben weitere Sätze liegen als Kandidat vor, noch nicht im Hauptstand. Höchstens drei Axiome werden gebraucht, die üblichen der klassischen Mathematik. Und null dieser Sätze sagen etwas über die Natur.
+Ein Kasten fasst die Beweiskette in Zahlen zusammen. Neununddreißig Sätze hat der Beweisprüfer bestätigt. Sieben davon kamen am Nachmittag hinzu, Sätze über Verpflichtungen und Fortschritt. Fünf Behauptungen führt das Kernpaket ausdrücklich als offen. Höchstens drei Axiome werden gebraucht, die üblichen der klassischen Mathematik. Und null dieser Sätze sagen etwas über die Natur.
 
 ## Die Bindung schließt die Lücke
 
@@ -116,7 +116,7 @@ Für den Detektor im Eis gilt dasselbe in anderer Sprache. Dass ein Sensor anges
 
 ## Sicherheit ist noch kein Fortschritt
 
-Ein weiterer Teil der Kette liegt erst als Kandidat vor, noch nicht im Hauptstand des Projekts. Er handelt von Verpflichtungen. Wenn jede offene Verpflichtung bei jedem Schritt gebunden bleibt, geht keine verloren. Das lässt sich beweisen. Ebenso beweisen lässt sich, dass daraus allein nichts vorangeht. Ein System kann jede Verpflichtung treu bewahren und trotzdem für immer stillstehen. Fortschritt verlangt eine zweite Zutat: dass, wer am Zug ist, irgendwann auch zieht.
+Der letzte Teil der Kette kam am frühen Nachmittag in den Hauptstand des Projekts. Er handelt von Verpflichtungen. Wenn jede offene Verpflichtung bei jedem Schritt gebunden bleibt, geht keine verloren. Das lässt sich beweisen. Ebenso beweisen lässt sich, dass daraus allein nichts vorangeht. Ein System kann jede Verpflichtung treu bewahren und trotzdem für immer stillstehen. Fortschritt verlangt eine zweite Zutat: dass, wer am Zug ist, irgendwann auch zieht.
 
 Das Projekt erlebt diesen Unterschied gerade selbst. Zwei seiner Prüfschleifen sind seit dem dreißigsten Dezember offen. Keine Verpflichtung ist verloren gegangen, jede nennt, wer am Zug ist. Vorangekommen sind sie nicht.
 

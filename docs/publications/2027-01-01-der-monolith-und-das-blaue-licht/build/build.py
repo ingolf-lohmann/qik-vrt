@@ -94,9 +94,9 @@ def fig_fleck():
             '<text x="244" y="150" class="lab">gleiche Aufzeichnung,</text><text x="244" y="164" class="lab">verschiedene Wirkung</text></svg>')
 
 KETTE = ('<aside class="facts" style="margin:0"><h3>Die Beweiskette in Zahlen</h3><dl>'
-         '<dt>32</dt><dd>Sätze hat der Beweisprüfer bestätigt, 19 ohne Bibliothek, 13 gegen die Bibliothek Mathlib</dd>'
+         '<dt>39</dt><dd>Sätze hat der Beweisprüfer bestätigt, 19 ohne Bibliothek, 20 gegen die Bibliothek Mathlib</dd>'
+         '<dt>7</dt><dd>davon kamen am Nachmittag hinzu: Sätze über Verpflichtungen und Fortschritt</dd>'
          '<dt>5</dt><dd>Behauptungen führt das Kernpaket ausdrücklich als offen</dd>'
-         '<dt>7</dt><dd>weitere Sätze liegen als Kandidat vor, noch nicht im Hauptstand</dd>'
          '<dt>3</dt><dd>Axiome höchstens, die üblichen der klassischen Mathematik</dd>'
          '<dt>0</dt><dd>dieser Sätze sagen etwas über die Natur</dd></dl></aside>')
 
@@ -148,8 +148,8 @@ FIGS = {
               "Eine weitere Grafik zeigt ein Teilchen, das schräg durch das Eis fliegt. Jede Stelle seiner Bahn sendet eine kreisförmige Lichtwelle aus. Weil das Teilchen schneller ist als diese Wellen, bilden sie hinter ihm gemeinsam einen blauen Kegel. An senkrechten Kabeln hängen Sensoren wie Perlen an einer Schnur. Die vom Kegel getroffenen leuchten auf."),
     "fleck": (fig_fleck, "Das Gegenmodell mit vier Geschichten. Aufgezeichnet wird nur die erhaltene Größe E, also die Spalte. Die beiden Geschichten rechts haben dieselbe Aufzeichnung und verschiedene Wirkung.",
               "Eine Grafik zeigt vier Punkte in zwei Spalten. Aufgezeichnet wird von jedem Punkt nur, in welcher Spalte er steht. Die beiden Punkte der rechten Spalte bekommen deshalb dieselbe Aufzeichnung, obwohl der eine voll ist und der andere leer, also Verschiedenes bewirkt."),
-    "kette": (lambda: KETTE, "Stand vom 1. Januar 2027, früher Nachmittag: Gesamtaudit von 10:34 Uhr MEZ, dazu die sieben Sätze zur Bindung vom Mittag und der Kandidat zu Punkt 7.",
-              "Ein Kasten fasst die Beweiskette in Zahlen zusammen. Zweiunddreißig Sätze hat der Beweisprüfer bestätigt. Fünf Behauptungen führt das Kernpaket ausdrücklich als offen. Sieben weitere Sätze liegen als Kandidat vor, noch nicht im Hauptstand. Höchstens drei Axiome werden gebraucht, die üblichen der klassischen Mathematik. Und null dieser Sätze sagen etwas über die Natur."),
+    "kette": (lambda: KETTE, "Stand vom 1. Januar 2027, 13:10 Uhr MEZ: alle Sätze von PCI_T01 bis PCI_T24 im Hauptstand des Projekts.",
+              "Ein Kasten fasst die Beweiskette in Zahlen zusammen. Neununddreißig Sätze hat der Beweisprüfer bestätigt. Sieben davon kamen am Nachmittag hinzu, Sätze über Verpflichtungen und Fortschritt. Fünf Behauptungen führt das Kernpaket ausdrücklich als offen. Höchstens drei Axiome werden gebraucht, die üblichen der klassischen Mathematik. Und null dieser Sätze sagen etwas über die Natur."),
     "tiefe": (fig_tiefe, "IceCube im Maßstab. Die Sensoren hängen zwischen 1450 und 2450 Metern Tiefe in einem Eispanzer von rund 2800 Metern; der Eiffelturm an der Oberfläche zum Vergleich.",
               "Eine Grafik zeigt einen Schnitt durch das Eis am Südpol. Oben an der Oberfläche steht zum Vergleich der Eiffelturm, winzig. Tief darunter, zwischen eintausendvierhundertfünfzig und zweitausendvierhundertfünfzig Metern, hängen die Sensoren an ihren Kabeln. Noch tiefer, bei rund zweitausendachthundert Metern, beginnt der Fels."),
     "zeit": (lambda: ZEIT, "Zwei Jahrhunderte auf einen Blick: vom berechenbaren Uhrwerk über das blaue Leuchten bis zur Beweiskette dieses Jahres.",
@@ -167,7 +167,7 @@ SOURCES = [
     ("chemie.de, 6. Oktober 2026: Nobelpreis für Physik 2026 an Francis Halzen; die Idee von 1988.", "https://www.chemie.de/news/1190021/nobelpreis-fuer-physik-2026-geht-an-francis-halzen-fuer-die-entdeckung-hochenergetischer-neutrinos-astrophysikalischen-ursprungs.html"),
     ("Stuttgarter Zeitung/dpa, 6. Oktober 2026: Begründung des Preises.", "https://www.stuttgarter-zeitung.de/panorama/geisterteilchen-forschung-physik-nobelpreis-geht-an-wissenschaftler-aus-den-usa-79538067.html"),
     ("QIK-VRT, Physik-Release vom 22. Dezember 2026: Ansprüche A1 bis A4 mit ihren Evidenzklassen.", "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/QIKVRT_PHYSICS_RELEASE_20261222.md"),
-    ("QIK-VRT, Arbeitsauftrag #1082 mit Prüf-, Audit- und Integrationsbelegen, Stand 1. Januar 2027: Sätze PCI_T08 bis PCI_T16 und PCI_T20 bis PCI_T24 im Hauptstand (zuletzt Pull Request #1092), PCI_T17 bis PCI_T19 als Kandidat.", "https://github.com/ingolf-lohmann/qik-vrt/issues/1082"),
+    ("QIK-VRT, Arbeitsauftrag #1082 mit Prüf-, Audit- und Integrationsbelegen, Stand 1. Januar 2027: Sätze PCI_T08 bis PCI_T24 im Hauptstand (zuletzt Pull Requests #1092 und #1093).", "https://github.com/ingolf-lohmann/qik-vrt/issues/1082"),
     ("QIK-VRT, Zeitsynchronisation und Eigenzeit: Größenordnungen, Grenzen heutiger Rechneruhren und geplante Schritte.", "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/QIKVRT_TIME_SYNCHRONIZATION.md"),
     ("arXiv:2606.06773 (Juni 2026): geplanter Baubeginn und Größe von IceCube-Gen2.", "https://arxiv.org/pdf/2606.06773"),
     ("arXiv:2606.30764 (Juni 2026): Ausbaustand des Teleskops im Baikalsee.", "https://arxiv.org/pdf/2606.30764"),
