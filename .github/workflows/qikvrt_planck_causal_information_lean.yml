@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'docs/publications/2026-12-21-planck-causal-information/**'
+      - 'formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Model.lean'
+      - 'formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Safety.lean'
+      - 'formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Mediation.lean'
+      - 'formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Decision/ObservationSufficiency.lean'
       - '.github/workflows/qikvrt_planck_causal_information_lean.yml'
 
 permissions:
@@ -39,6 +43,16 @@ jobs:
           python3 -B "$p/verify_separation.py" --lean "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify_separation.log"
           LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/PlanckCausalInformationSeparation.olean" "$p/PlanckCausalInformationSeparation.lean"
           LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" "$p/PlanckCausalInformationSeparationAxiomAudit.lean" | tee "$t/axioms_separation.log"
+          # Second successor module PCI_T09 to PCI_T12 (issue #1082, items 3 to 5). It reads the formal
+          # kernel of formalization v2.0 at the hashes bound in CLAIM_MATRIX_CAPTURE.json and changes nothing there.
+          python3 -B "$p/verify_capture.py" --lean "$t/lean-4.19.0-linux/bin/lean" | tee "$t/verify_capture.log"
+          k=formalization/QIKVRT_Formalization_v2.0
+          for m in QIKVRTEffectAck/Model QIKVRTEffectAck/Safety QIKVRTEffectAck/Mediation QIKVRTFormalization/Decision/ObservationSufficiency; do
+            mkdir -p "$(dirname "$t/$m")"
+            LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/$m.olean" "$k/$m.lean"
+          done
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" -o "$t/PlanckCausalInformationCapture.olean" "$p/PlanckCausalInformationCapture.lean"
+          LEAN_PATH="$t" "$t/lean-4.19.0-linux/bin/lean" "$p/PlanckCausalInformationCaptureAxiomAudit.lean" | tee "$t/axioms_capture.log"
           python3 - "$t" <<'PY'
           import json, os, pathlib, subprocess, sys
           t = pathlib.Path(sys.argv[1])
@@ -51,7 +65,13 @@ jobs:
               "axioms": (t / "axioms.log").read_text().splitlines(),
               "successor": {"module": "PlanckCausalInformationSeparation.lean",
                             "verify": (t / "verify_separation.log").read_text(),
-                            "axioms": (t / "axioms_separation.log").read_text().splitlines()}}, indent=2) + "\n")
+                            "axioms": (t / "axioms_separation.log").read_text().splitlines()},
+              "capture": {"module": "PlanckCausalInformationCapture.lean",
+                          "verify": (t / "verify_capture.log").read_text(),
+                          "axioms": (t / "axioms_capture.log").read_text().splitlines(),
+                          "kernel_sources": json.loads(pathlib.Path(
+                              "docs/publications/2026-12-21-planck-causal-information/CLAIM_MATRIX_CAPTURE.json"
+                          ).read_text())["kernel_sources"]}}, indent=2) + "\n")
           PY
           echo NATIVE_JSON_BEGIN; cat "$t/native.json"; echo NATIVE_JSON_END
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
