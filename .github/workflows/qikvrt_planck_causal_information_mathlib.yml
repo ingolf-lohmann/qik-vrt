@@ -36,6 +36,7 @@ jobs:
           # The module may not contain an admitted proof, and the lock file must name the expected Mathlib commit.
           ! grep -n -w -e sorry -e admit -e axiom "$p/PlanckCausalInformationMeasure.lean"
           ! grep -n -w -e sorry -e admit -e axiom "$p/PlanckCausalInformationKernelEquality.lean"
+          ! grep -n -w -e sorry -e admit -e axiom "$p/PlanckCausalInformationContinuation.lean"
           test "$(python3 -c "import json,sys; print(next(x['rev'] for x in json.load(open(sys.argv[1]))['packages'] if x['name']=='mathlib'))" "$p/lake-manifest.json")" = "$MATHLIB"
           grep -q "rev = \"$MATHLIB\"" "$p/lakefile.toml"
           cp -r "$p" "$t/project"; cd "$t/project"
@@ -51,6 +52,15 @@ jobs:
           diff -u kernel-equality-axiom-output.txt "$t/axioms_kernel_equality.log"
           ! grep -q sorryAx "$t/axioms_kernel_equality.log"
           test "$(grep -c "depends on axioms" "$t/axioms_kernel_equality.log")" = "6"
+          # Point 7 (PCI_T17 to PCI_T19). The audit target is part of the build above and refuses any other axiom.
+          # Here: the axiom list at trust level 0, then a replay of the compiled declarations by the kernel.
+          f=PlanckCausalInformationContinuation
+          lake env lean -t0 -o "$t/$f.olean" "$f.lean" | tee "$t/axioms_continuation.log"
+          diff -u continuation-axioms.txt "$t/axioms_continuation.log"
+          ! grep -q sorryAx "$t/axioms_continuation.log"
+          lake env lean --run Replay7.lean "$t/$f.olean" | tee "$t/replay_continuation.log"
+          diff -u continuation-replay.txt "$t/replay_continuation.log"
+          test "$(grep -c "kernel replay OK" "$t/replay_continuation.log")" = "7"
           git diff --no-index --quiet "$GITHUB_WORKSPACE/$p/lake-manifest.json" lake-manifest.json
           python3 - "$t" "$EXPECTED" "$MATHLIB" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^{tree})" <<'PY'
           import hashlib, json, pathlib, re, sys
@@ -69,6 +79,13 @@ jobs:
                               "axioms_sha256": hashlib.sha256(log2.encode()).hexdigest(),
                               "theorems": re.findall(r"'([^']+)' depends on axioms", log2),
                               "axioms": sorted(set(re.findall(r"[A-Za-z.]+", " ".join(re.findall(r"\[([^\]]*)\]", log2, re.S)))))}
+          log3 = pathlib.Path(t, "axioms_continuation.log").read_text(encoding="utf-8")
+          replay = pathlib.Path(t, "replay_continuation.log").read_text(encoding="utf-8")
+          src3 = pathlib.Path(t, "project", "PlanckCausalInformationContinuation.lean").read_bytes()
+          out["continuation"] = {"module": "PlanckCausalInformationContinuation.lean",
+                                 "module_sha256": hashlib.sha256(src3).hexdigest(),
+                                 "axioms_sha256": hashlib.sha256(log3.encode()).hexdigest(),
+                                 "kernel_replay": re.findall(r"kernel replay OK (\S+)", replay)}
           pathlib.Path(t, "native.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
           PY
           echo NATIVE_JSON_BEGIN; cat "$t/native.json"; echo NATIVE_JSON_END
