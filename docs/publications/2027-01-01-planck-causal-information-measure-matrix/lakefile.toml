@@ -1,5 +1,5 @@
 name = "pcimath"
-defaultTargets = ["PlanckCausalInformationMeasure", "PlanckCausalInformationKernelEquality", "PlanckCausalInformationContinuation"]
+defaultTargets = ["PlanckCausalInformationMeasure", "PlanckCausalInformationKernelEquality", "PlanckCausalInformationContinuation", "PlanckCausalInformationContinuationAudit"]
 
 [[require]]
 name = "mathlib"
@@ -14,3 +14,6 @@ name = "PlanckCausalInformationKernelEquality"
 
 [[lean_lib]]
 name = "PlanckCausalInformationContinuation"
+
+[[lean_lib]]
+name = "PlanckCausalInformationContinuationAudit"
