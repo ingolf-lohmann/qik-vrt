@@ -1,19 +1,21 @@
 # Der Geist und die Lichtgeschwindigkeit
 
-Wie der Geist erreicht, was kein Signal erreicht. Essay von Ingolf Lohmann, Version 1.0.0 vom 1. Januar 2027.
+Wie der Geist erreicht, was kein Signal erreicht. Essay von Ingolf Lohmann, Version 1.1.0 vom 1. Januar 2027.
 
 **Stand: Kandidat. Nichts aus diesem Paket ist bei Zenodo hochgeladen oder dort veröffentlicht.**
 
 | Datei | Inhalt |
 | --- | --- |
-| `Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf` | Lesefassung als PDF, A4, 11 Seiten |
+| `Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf` | Lesefassung als PDF, A4, 13 Seiten, mit Inhaltsverzeichnis, Glossar und Literaturverweisen |
 | `index.html` | Lesefassung als eigenständige Seite, Schriften eingebettet, keine Abrufe bei Dritten |
 | `hoerfassung.html` | Hörfassung zum Mitlesen, spielt `hoerfassung.mp3` |
-| `hoerfassung.mp3` | Tonaufnahme, synthetische Stimme, 10 Minuten 34 Sekunden |
+| `hoerfassung.mp3` | Tonaufnahme, synthetische Stimme, 14 Minuten 3 Sekunden |
 | `hoerfassung.md` | Sprechtext, wie er der Stimme vorgelegt wurde |
 | `CLAIM_MATRIX.json` | 13 Aussagen mit Klasse, Grenze und Quelle |
 | `ZENODO_METADATA.json` | Entwurf der Metadaten für den Eintrag |
 | `LICENSE_NOTICE.md`, `CC-BY-NC-ND-4.0.txt` | Rechte und Lizenztext |
+| `LAYOUT_QC.json` | Prüfung der Lesefassung: Titelseite auf einer Seite unter vier Druckbedingungen und in sieben Bildschirmgrößen, Seitenzahlen des Inhaltsverzeichnisses |
+| `AUDIO_QC.json` | Prüfung der Tonspur: jeder Satz der fertigen MP3 maschinell zurückgehört, mit jeder Abweichung |
 | `PACKAGE_MANIFEST.json`, `verify_package.py` | Größe und SHA-256 jeder Datei; Prüfung mit `python3 verify_package.py` |
 
 ## Was gesichert ist und was These
@@ -27,7 +29,7 @@ Wie der Geist erreicht, was kein Signal erreicht. Essay von Ingolf Lohmann, Vers
 
 ## Mitwirkung
 
-Idee, Thesen und Auftrag: Ingolf Lohmann. Ausformulierung, Grafiken, Tonspur und Paket: Claude (Anthropic), ein KI-Sprachmodell. Die Aussprache der Tonspur wurde an mehreren Absätzen stichprobenweise maschinell zurückgehört, nicht vollständig abgehört.
+Idee, Thesen und Auftrag: Ingolf Lohmann. Ausformulierung, Grafiken, Tonspur und Paket: Claude (Anthropic), ein KI-Sprachmodell. Fassung 1.1.0 (Owner, 01.01.2027, 22:31 bis 22:45 MEZ: Titelseite lief über zwei Seiten, kein Inhaltsverzeichnis, Literaturverweise, Tonspur stellenweise unverständlich): Die Tonspur ist neu gesprochen. Alle 200 Sätze der fertigen MP3 wurden maschinell zurückgehört; 24 von 1978 Wörtern schrieb die Erkennung anders (1.21 %), jede Stelle steht in `AUDIO_QC.json`. Gehört hat eine Maschine, kein Mensch. Die Werkzeuge der Revision liegen in `build/`; die Quellen der Fassung 1.0.0 lagen dem Paket nicht bei.
 
 ## Vor einer Veröffentlichung
 
