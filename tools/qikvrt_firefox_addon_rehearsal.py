@@ -127,14 +127,17 @@ _PAGE = """const h = document.getElementById("qikvrt-ai-terminal-host");
             status: q("[data-role=status]") ? q("[data-role=status]").textContent.slice(0, 160) : null};"""
 
 
-def _until(read: Any, accept: Any, seconds: float) -> Any:
-    deadline, value = time.monotonic() + seconds, None
-    while time.monotonic() < deadline:
+def _until(read: Any, accept: Any, seconds: float, first: float = 0.05) -> Any:
+    """Widening wait (docs/QIKVRT_WIDENING_WAIT_V1.md): look at once, then at doubling distances; the last
+    look lies on the deadline. What is looked at here stays visible once it is there."""
+    start, pause = time.monotonic(), first
+    while True:
         value = read()
-        if accept(value):
+        left = start + seconds - time.monotonic()
+        if accept(value) or left <= 0:
             return value
-        time.sleep(0.25)
-    return value
+        time.sleep(min(pause, left))
+        pause *= 2
 
 
 def _family(marker: str) -> set[int]:
@@ -176,8 +179,9 @@ def _stop(started: list[subprocess.Popen[Any]], marker: str) -> None:
             process.wait(timeout=2)
         except Exception:
             pass
-    left, deadline = family - {process.pid for process in started}, time.monotonic() + 2
-    while left and time.monotonic() < deadline:
+    left = family - {process.pid for process in started}
+
+    def reap() -> set[int]:
         for member in list(left):
             try:
                 if os.waitpid(member, os.WNOHANG)[0]:
@@ -185,8 +189,8 @@ def _stop(started: list[subprocess.Popen[Any]], marker: str) -> None:
             except ChildProcessError:       # not inherited (yet): gone once its own parent has reaped it
                 if not os.path.exists(f"/proc/{member}"):
                     left.discard(member)
-        if left:
-            time.sleep(0.05)
+        return left
+    _until(reap, lambda rest: not rest, 2, first=0.02)
 
 
 def _hold(cause: str, findings: dict[str, Any], **detail: Any) -> dict[str, Any]:
