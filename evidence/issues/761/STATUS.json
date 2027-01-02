@@ -6,7 +6,7 @@
   "deterministic_compilation_completed": true,
   "disposition_reason": "UNSUPPORTED_DETERMINISTIC_WORK_UNIT",
   "external_model_used": false,
-  "generated_at": "2027-01-02T07:31:23.570519+00:00",
+  "generated_at": "2027-01-02T16:31:24.444720+00:00",
   "issue_disposition": "BLOCKED_WITH_NEXT_ACTION",
   "issue_materialized": true,
   "mirror_sync_required": false,
@@ -15,13 +15,13 @@
   "no_false_pass": true,
   "processing_carrier": "repository-local-deterministic-compiler",
   "status": "BLOCK",
-  "validated_disposition_at": "2027-01-02T07:31:23.656408+00:00",
+  "validated_disposition_at": "2027-01-02T16:31:24.518765+00:00",
   "work_unit": {
     "answer_sha256": "925b0f5a512b58c9af7af74d0194ce9a89ae6280d0eedcf6df1ed8dce020176b",
     "capability_gap": "NO_REVIEWED_EFFECTING_HANDLER_OR_AUTHORIZED_INFERENCE_CARRIER",
-    "context_sha256": "2ff4b3aa77ed45f350a758a433bc137495d3b3de3d084d95969b6495f33960b7",
+    "context_sha256": "484c021de96056ffe55bb4d198cdc6e1c6cda793378d6e15733edf6964ad920a",
     "effecting_handler": null,
-    "request_sha256": "69110fb1ac38aa1d411ef8a43b47eb2e931085063d4366b87cb910e5b1442e30",
+    "request_sha256": "58832856300cfe6e0d17e22273369d05e631a469fbe6e31b5b08d1a20d2120d1",
     "schema": "qikvrt_issue_deterministic_work_unit_v1"
   }
 }
