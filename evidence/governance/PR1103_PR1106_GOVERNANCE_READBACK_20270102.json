@@ -1,0 +1,20 @@
+{
+  "bound_to": "pr1103 head 81dd607f / merge 1ba78837 ; pr1106 head 62d992f9",
+  "conclusion": "Independent owner-principal governance approval for #1103 and #1106 is genuinely absent and not reusable. It must be freshly recorded by the owner/admitted principal via the gate mechanism (policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json). The mirror cannot self-approve or fabricate it.",
+  "pr1103": {
+    "context_label": "no independent approval",
+    "head": "81dd607f12b88ec9bcd2ad85fb366dfdedfbd320",
+    "merge_commit": "1ba7883793837852debd3f12b2f734efff57a435",
+    "merged_by": "github-actions[bot]",
+    "owner_principal_review_v1": "ABSENT (no marker in reviews or comments)",
+    "requested_review_executor_disposition": "APPROVE",
+    "required_code_owner_review_context": "success"
+  },
+  "pr1106": {
+    "owner_principal_review_v1": "ABSENT"
+  },
+  "reusable_persisted_principal_approval": "NONE repo-wide (count 0); repo evidence rule forbids transferring a review across heads",
+  "schema": "qikvrt_governance_readback_v1",
+  "verified_at": "2027-01-02T05:50:00+01:00",
+  "verifier": "claude mirror session"
+}
