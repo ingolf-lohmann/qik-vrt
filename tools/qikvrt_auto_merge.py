@@ -35,6 +35,7 @@ ACTIONS_APP = 15368
 EXPLICIT = ("policy/", "state/authorization/", ".github/CODEOWNERS", "LICENSE", "AI", "AI_CONTEXT.json",
             "tools/qikvrt_required_review_gate.py", "tools/qikvrt_auto_merge.py",
             "tools/qikvrt_source_candidate.py", "src/qikvrt_effect_ack.py", "tools/qikvrt_integrity.py",
+            "tests/test_qikvrt_auto_merge.py", "tests/test_repair_candidate_preflight.py",
             ".github/workflows/qikvrt_required_review_gate.yml", ".github/workflows/qikvrt_auto_merge.yml",
             ".github/workflows/qikvrt_goldkelch_ruleset_authority_effect.yml")
 
