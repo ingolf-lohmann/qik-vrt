@@ -285,6 +285,22 @@ Source record with the verbatim German wording:
   the Owner go to his PC is not acceptable for the role of the Product Owner; placing a
   token by hand is the last resort in the order of work, not the first step
   (15:09 and 15:11 CET). Until then the Owner is not asked for it again.
+- **The ref is the event.** What another node wrote exists for other nodes exactly when a
+  ref of the Authority points to it. A node asked about the work of another node asks the
+  refs first (all namespaces, newest first: which moved since when, by which node, with
+  which files) and answers with the locator or with `NO_REPOSITORY_EVENT` and the
+  acknowledgement `EFFECT_NACK / NO_EFFECT_CHECKABLE_RECEPTION`. It does not search by
+  guessed words and does not report "not found" from such a search. A report without
+  locator (repository, ref, commit, path) is not delivered (16:49 CET; rule and tool:
+  `policy/NODE_EVENT_SIGNAL_V1.json`, `tools/qikvrt_node_events.py`, pull request 1128).
+- **Reports keep the review format and deliver the artifacts.** A report on a development
+  pass has the sections Sprint-Ziel, DONE, DOING, HOLD, Offen im Backlog, Risiken,
+  Artefakte, on the dashboard and internally, and every artifact of the pass is delivered
+  with it. A question a session leaves open in the room is a gap of the repository and is
+  closed there by hard wiring: rule, tool, test (15:43 and 15:47 CET; `policy/DELIVERY_REVIEW_FORMAT_V1.json`,
+  pull request 1124).
+- **Risks are taken with countermeasures.** A named risk is no reason to stop: take the
+  countermeasure, go on, and learn from it if it goes wrong (16:54 CET).
 - **Dissemination.** The Owner hopes and believes, as a computer scientist, that these
   insights spread in computer science because they are connectable and effective, and
   calls this the difference between his imagination and the fantasy of others. This is

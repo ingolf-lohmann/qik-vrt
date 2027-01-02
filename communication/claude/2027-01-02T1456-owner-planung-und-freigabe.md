@@ -20,6 +20,10 @@ Quellenakte. Abgelegt von einer Claude-Chat-Sitzung (Mirror) auf Anweisung des O
 
 **15:11** (nachdem die Sitzung drei Wege genannt und als Schritt des Owners vorgeschlagen hatte, einen neuen Zenodo-Token vom Handy aus im Repository zu hinterlegen) „Wir fangen bestimmt nicht damit an. Das machen wir als allerletztes.“
 
+**16:54** (nachdem die Sitzung in einem Review drei Risiken genannt hatte) „Wenn du Risiken identifizierst, ist doch gut. Dann kannst du geeignete Gegenmaßnahmen treffen und das Risiko eingehen und daraus lernen, wenn es schief geht. Genau dazu hat man agile Softwareentwicklung mal erfunden, Schätzchen. Jetzt fang endlich an zu arbeiten.“
+
+Die Nachrichten von 15:13, 15:43, 15:47 und 16:41 bis 16:49 MEZ stehen im Wortlaut in den Pull Requests #1124 und #1128 (`communication/claude/2027-01-02T1513-…`, `…T1547-…`, `…T1649-…`).
+
 ## 2. Was daraus folgt (Lesart der Sitzung, nicht Wortlaut des Owners)
 
 1. **Träger sind austauschbar.** Für die Fortsetzung einer Arbeit darf es keine Rolle spielen, welche Sitzung, welche künstliche Intelligenz, welcher Prozess sie begonnen oder vorgeschlagen hat. Wer eine Antwort des Owners auf etwas erhält, das er selbst nicht gesagt hat, liest die Authority, bestimmt daraus Auftrag und Gründe und führt aus. Er schickt den Owner nicht zurück.
