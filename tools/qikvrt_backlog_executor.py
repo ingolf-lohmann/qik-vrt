@@ -534,6 +534,17 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
+def handle_firefox_addon_loopback_rehearsal(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """FX0: the add-on of this checkout in the Firefox that is present, against this checkout's own bridge.
+
+    Inside the Mega ST that is the Firefox of the image; the verifier runs the same sources with its own
+    Firefox. Loopback only, temporary unsigned load, no credential, external_effects NONE. DONE here means
+    "the bridge itself shows one accepted local terminal input"; it replaces neither signature nor sign-in.
+    """
+    from tools import qikvrt_firefox_addon_rehearsal as rehearsal
+    return rehearsal.rehearse(pathlib.Path(ctx.get("root", ROOT)))
+
+
 def handle_falsification_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only rehearsal obligation (handler taken over from #864).
 
@@ -556,6 +567,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     except Exception as exc:  # an unobservable effect is not a verified effect
         return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
+            "firefox_addon_loopback_rehearsal": ("addon", "addon_version", "addon_source_sha256", "prepare", "commit",
+                                                 "events", "event_kind", "external_effects"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
             "public_service_readback": ("hosts",),
@@ -672,10 +685,14 @@ REGISTRY_PATH = ROOT / "state" / "autonomy" / "EXECUTION_CAPABILITIES_V1.json"
 QUERY_SCHEMA = "qikvrt_capability_query_v1"
 REPLY_SCHEMA = "qikvrt_capability_reply_v1"
 REPLY_DIR = "capability-replies"
+ORDER_RECEIPT_SCHEMA = "qikvrt_order_receipt_v1"
+ORDER_RECEIVED = "ORDER_RECEIVED_RESULT_OPEN"
+ORDER_DECLINED = "ORDER_DECLINED_BY_HOLDER"
 ORDER_FIELDS = ("work_unit", "request_id", "nonce")
 EVIDENCE_HEAD_TREE = "head_tree"
 _NONCE = re.compile(r"[0-9a-f]{32,64}\Z")
 _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
+_INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")     # one form, so that text order is time order
 
 
 def capability_query(binding: Mapping[str, Any], holder: Mapping[str, Any]) -> dict[str, Any]:
@@ -710,6 +727,8 @@ def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
         a = it.get("runner_args") or {}
         if it.get("runner_handler") != "peer_binding_readback" or not a.get("fields"):
             continue
+        if "loop" in a:
+            _loop_shape(it)     # never part of the digest: the rule of a standing order is spelled out in its operation
         body = {"schema": "qikvrt_peer_operation_request_v1", "id": it["id"], "binding": a["binding"], "peer": a["peer"],
                 "operation": a["operation"], "result_fields": a["fields"],
                 "reply": {"schema": REPLY_SCHEMA, "where": f"a fenced json block in a comment on issue #{a['comment_channel']['issue']}",
@@ -737,6 +756,14 @@ def operation_requests(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
                     k not in a["fields"] or v is None for k, v in expected.items()):
                 raise ValueError(f"{it['id']}: invalid expected_result")
             body["expected_result"] = expected
+        # Optional time bounds, part of the digest as well: from when an answer counts, and which reported
+        # instants have to lie after a known one. Orders without them keep their digest.
+        if "not_before" in a or "later_than" in a:
+            later = a.get("later_than", {})
+            if not (_INSTANT.fullmatch(str(a.get("not_before"))) and isinstance(later, dict)
+                    and all(k in a["fields"] and _INSTANT.fullmatch(str(v)) for k, v in later.items())):
+                raise ValueError(f"{it['id']}: invalid time bounds")
+            body.update(not_before=a["not_before"], later_than=later)
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         out.append(dict(body, query_sha256=digest))
     return out
@@ -826,6 +853,8 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     repository = ctx.get("repository") or os.environ.get("GITHUB_REPOSITORY", "ingolf-lohmann/qik-vrt")
     refs: Callable[[str], list[tuple[str, str]]] = ctx.get("peer_refs") or (lambda c: _peer_refs(c, repository, api))
     read: Callable[[str, str], bytes | None] = ctx.get("peer_file") or (lambda c, p: _peer_file(c, p, repository, api))
+    if "loop" in a:
+        return _review_loop(item, a, ctx, api, repository)
     seen = []
     # A generic delivery marker cannot fulfil an exact-value operation.
     if "expected_result" not in a and a.get("delivery") and (done := delivered(a["delivery"], lambda p: api(f"repos/{repository}/{p}"))):
@@ -856,7 +885,7 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
     # while it is active on a declared comment channel bound to its exact identity.
     comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
         lambda issue: _issue_comments(issue, repository, api))
-    own, last = 0, None
+    own, last, received = 0, None, None
     for c in comments(int(channel["issue"])):
         user = c.get("user") or {}
         app = c.get("performed_via_github_app") or {}
@@ -870,18 +899,192 @@ def handle_peer_binding_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]
                 reply = json.loads(block)
             except ValueError:
                 continue
+            if _is_order_receipt(reply, a):
+                received = {"comment": c.get("html_url"), "comment_id": c.get("id"), "created_at": c.get("created_at"),
+                            "accepts": reply["accepts"], "receipt_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest()}
             if _is_bound(reply, a):
                 if a.get("evidence") == EVIDENCE_HEAD_TREE and not _head_tree_on_main(reply, repository, api):
                     seen.append({"comment_id": c.get("id"), "invalid": "HEAD_TREE_NOT_ON_MAIN"})
                     continue
+                if early := _outside_time_bounds(reply, c, a):
+                    seen.append({"comment_id": c.get("id"), "invalid": early})
+                    continue
                 return _bound_reply(reply, block.encode("utf-8"), {"comment": c.get("html_url"), "comment_id": c.get("id")})
     diagnosis = {"inspected": seen, "human_required": False,
                  "comment_channel": {"issue": channel["issue"], "holder_comments": own, "holder_last_active": last}}
+    if received and received["accepts"]:
+        diagnosis.update(order_receipt=received, next="the order reached its peer; its result is still open")
+        return {"state": "ATTEMPTED", "cause": ORDER_RECEIVED, "findings": diagnosis}
+    if received:
+        # A refusal is delivery too, and it is not an acknowledgement: until 30 December 2026 both were kept
+        # as the same state, and a refused order waited for a result this peer had said it would not give.
+        diagnosis.update(order_receipt=received, next="the peer read the order and does not take it on: no result follows from "
+                         "this receipt; the order stays open until a later accepting receipt, a bound result or another holder")
+        return {"state": "ATTEMPTED", "cause": ORDER_DECLINED, "findings": diagnosis}
     if own:
         diagnosis["next"] = "holder active on its comment channel; the bound question must reach it there"
         return {"state": "ATTEMPTED", "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "findings": diagnosis}
     diagnosis["next"] = "no activity of the holder on any declared channel; qualify the holder's reachability"
     return {"state": "ATTEMPTED", "cause": "NO_BOUND_REPLY_ON_CHANNEL", "findings": diagnosis}
+
+
+# ---------------------------------------------------------------- recursive correction (Owner, 30 December 2026)
+# A review that was carried out is not the fulfilment of what it reviewed. Until 30 December a review order was
+# done with its bound answer, whatever it said: GATE2 answered CHANGES_REQUIRED and counted as done, and the
+# correction was bound by hand as one further round (#1076). The round is now a property of the kernel.
+#
+# A loop is a set of orders that main already holds: those an author answers (each answer reports a pull request,
+# its head and its tree) and those a reviewer answers (each answer names exactly such a head and decides). Every
+# member is done only when the head reported last has a review without blocking findings and the pull request
+# still stands at it. Nothing is counted: a blocking review makes the correction owed again, a new head makes the
+# review owed again, as often as it takes. The state is folded from the bound answers on the channel each time,
+# so it survives every interruption of whoever writes, reviews or executes. Authors and reviewers are different
+# peers under different accounts, or the loop decides nothing.
+REVIEW_PASS, REVIEW_BLOCK = "NO_BLOCKING_FINDINGS", "CHANGES_REQUIRED"
+REVIEW_OWED = "REVIEW_OWED_AT_REPORTED_HEAD"
+CORRECTION_OWED = "CORRECTION_OWED_AFTER_BLOCKING_REVIEW"
+HEAD_UNREPORTED = "PULL_REQUEST_HEAD_NOT_REPORTED"
+LOOP_CAUSES = (REVIEW_OWED, CORRECTION_OWED, HEAD_UNREPORTED)
+_SHA64 = re.compile(r"[0-9a-f]{64}\Z")
+_LOOP_SUBJECT = ("pull_request", "head", "tree")
+
+
+def _loop_shape(it: Mapping[str, Any]) -> None:
+    """The item is an order, a member of exactly one side, and bound to the loop by its own digest."""
+    a = it.get("runner_args") or {}
+    loop = a.get("loop")
+    sides = ("authors", "reviews")
+    if not (isinstance(loop, dict) and set(loop) == set(sides) and "order" in a
+            and all(isinstance(loop[k], dict) and loop[k] and all(isinstance(n, str) and isinstance(d, str) and _SHA64.fullmatch(d)
+                                                                 for n, d in loop[k].items()) for k in sides)
+            and not set(loop["authors"]) & set(loop["reviews"])
+            and [k for k in sides if loop[k].get(it["id"]) == a.get("query_sha256")] == [k for k in sides if it["id"] in loop[k]] != []
+            and set(_LOOP_SUBJECT) <= set(a.get("fields") or [])
+            and (it["id"] in loop["authors"] or {"decision", "review_url"} <= set(a["fields"]))):
+        raise ValueError(f"{it['id']}: invalid loop")
+
+
+def _loop_members(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> tuple[list[tuple[str, str, Mapping[str, Any]]] | None, str | None]:
+    """The orders of the loop as main holds them, each at the digest this item names. A member that is missing
+    or has become another question, or an author who is also a reviewer, decides nothing (fail closed)."""
+    loop = item["runner_args"]["loop"]
+    items = ctx.get("items")
+    if items is None:
+        items = selector.load(str(pathlib.Path(ctx.get("root") or ROOT) / "docs" / "QIKVRT_BACKLOG.json"))
+    index = {it.get("id"): it for it in items}
+    members = []
+    for side in ("authors", "reviews"):
+        for name, digest in loop[side].items():
+            other = item if name == item["id"] else index.get(name) or {}
+            args = other.get("runner_args") or {}
+            if (other.get("runner_handler") != "peer_binding_readback" or "order" not in args or args.get("query_sha256") != digest
+                    or not isinstance(args.get("comment_channel"), dict) or not set(_LOOP_SUBJECT) <= set(args.get("fields") or [])):
+                return None, "REVIEW_LOOP_MEMBER_NOT_AS_BOUND"
+            members.append((side, name, args))
+    who = lambda side, key: {key(args) for s, _, args in members if s == side}
+    for key in (lambda args: args["peer"], lambda args: args["comment_channel"].get("user_id")):
+        if who("authors", key) & who("reviews", key):
+            return None, "REVIEW_LOOP_NOT_INDEPENDENT"
+    return members, None
+
+
+def _review_loop(item: Mapping[str, Any], a: Mapping[str, Any], ctx: Mapping[str, Any],
+                 api: Callable[[str], Any], repository: str) -> dict[str, Any]:
+    """Read-only. Whose turn it is, read from the bound answers of every member in the order GitHub dated them."""
+    # Delivery is independent of the loop verdict. Preserve the turn and blocking cause.
+    delivery = {}
+    def hold(cause, **more):
+        return {"state": "ATTEMPTED", "cause": cause, "findings": {"human_required": False, **delivery, **more}}
+    try:
+        _loop_shape(item)
+    except (ValueError, KeyError, TypeError):
+        return hold("REVIEW_LOOP_INVALID")
+    if refused := _order_refused(a, ctx):
+        return hold(refused)
+    members, fault = _loop_members(item, ctx)
+    if members is None:
+        return hold(str(fault))
+    comments: Callable[[int], list[Mapping[str, Any]]] = ctx.get("peer_comments") or (
+        lambda issue: _issue_comments(issue, repository, api))
+    read: dict[int, list[Mapping[str, Any]]] = {}
+    events = []
+    for side, name, args in members:
+        channel = args["comment_channel"]
+        issue = int(channel["issue"])
+        if issue not in read:
+            read[issue] = list(comments(issue))
+        for c in read[issue]:
+            user, app = c.get("user") or {}, c.get("performed_via_github_app") or {}
+            if (user.get("id") != channel["user_id"] or app.get("slug") != channel["app"]
+                    or ("app_id" in channel and app.get("id") != channel["app_id"])):
+                continue    # as for every order: nobody else answers for the peer
+            for block in _JSON_BLOCK.findall(str(c.get("body", ""))):
+                try:
+                    reply = json.loads(block)
+                except ValueError:
+                    continue
+                if name == item["id"] and _is_order_receipt(reply, args):
+                    delivery["order_receipt"] = {
+                        "comment": c.get("html_url"), "comment_id": c.get("id"), "created_at": c.get("created_at"),
+                        "accepts": reply["accepts"], "receipt_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest()}
+                    continue
+                if not _is_bound(reply, args) or _outside_time_bounds(reply, c, args):
+                    continue
+                r = reply.get("result")
+                if not (isinstance(r, dict) and type(r.get("pull_request")) is int and r["pull_request"] > 0
+                        and all(isinstance(r.get(k), str) and _SHA40.fullmatch(r[k]) for k in ("head", "tree"))):
+                    continue
+                if side == "reviews" and not (r.get("decision") in (REVIEW_PASS, REVIEW_BLOCK) and isinstance(r.get("review_url"), str)):
+                    continue
+                events.append({"side": side, "order": name, "at": str(c.get("created_at") or ""), "comment_id": c.get("id"),
+                               "comment": c.get("html_url"), "result": r, "reply": reply, "raw": block.encode("utf-8")})
+    events.sort(key=lambda e: (e["at"], e["comment_id"] if isinstance(e["comment_id"], int) else 0))
+    current = verdict = None
+    blocked: set[str] = set()
+    stale = 0
+    for e in events:
+        r = e["result"]
+        if e["side"] == "authors":
+            # The same head again is no news, and a head a review has blocked is no correction of it. An answer
+            # that names the review it corrects has to name the open one.
+            if (current and r["head"] == current["result"]["head"]) or r["head"] in blocked:
+                continue
+            if (verdict and verdict["result"]["decision"] == REVIEW_BLOCK and "corrects" in r
+                    and r["corrects"] != verdict["result"]["review_url"]):
+                continue
+            current, verdict = e, None
+        elif current and all(r[k] == current["result"][k] for k in _LOOP_SUBJECT):
+            verdict = e             # the last word of the reviewer on this head counts
+            if r["decision"] == REVIEW_BLOCK:
+                blocked.add(r["head"])
+        else:
+            stale += 1              # a review of a head that is not the reported one decides nothing
+    side_of = lambda side: sorted({args["peer"] for s, _, args in members if s == side})
+    loop: dict[str, Any] = {"round": len(blocked) + 1, "blocking_reviews": len(blocked), "answers_read": len(events),
+                            "reviews_of_another_head": stale, "authors": side_of("authors"), "reviewers": side_of("reviews")}
+    if not current:
+        return hold(HEAD_UNREPORTED, loop=dict(loop, turn="authors"), next="no author of the loop has reported a head yet")
+    subject = {k: current["result"][k] for k in _LOOP_SUBJECT}
+    loop.update(subject, reported_by={"order": current["order"], "comment_id": current["comment_id"], "created_at": current["at"]})
+    # The loop decides about what the pull request is, not about what was said of it: exact head, exact tree.
+    live = api(f"repos/{repository}/pulls/{subject['pull_request']}")
+    live_head = ((live.get("head") or {}).get("sha") if isinstance(live, dict) else None)
+    commit = api(f"repos/{repository}/git/commits/{subject['head']}")
+    live_tree = ((commit.get("tree") or {}).get("sha") if isinstance(commit, dict) else None)
+    if live_head != subject["head"] or live_tree != subject["tree"]:
+        return hold(HEAD_UNREPORTED, loop=dict(loop, turn="authors", pull_request_head=live_head, head_tree=live_tree),
+                    next="the pull request stands at a head or tree no bound answer of an author names; an author reports it")
+    if verdict is None:
+        return hold(REVIEW_OWED, loop=dict(loop, turn="reviewers"),
+                    next="the reported head has no review yet; a reviewer of the loop reviews exactly this head and tree")
+    loop["review"] = {"order": verdict["order"], "decision": verdict["result"]["decision"], "review_url": verdict["result"]["review_url"],
+                      "comment_id": verdict["comment_id"], "created_at": verdict["at"]}
+    if verdict["result"]["decision"] == REVIEW_BLOCK:
+        return hold(CORRECTION_OWED, loop=dict(loop, turn="authors"),
+                    next="the review of the reported head has blocking findings; an author corrects them and reports the new head")
+    done = _bound_reply(verdict["reply"], verdict["raw"], {"comment": verdict["comment"], "comment_id": verdict["comment_id"]})
+    done["findings"]["loop"] = dict(loop, turn=None)
+    return done
 
 
 _JSON_BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
@@ -895,6 +1098,37 @@ def _is_bound(reply: Any, a: Mapping[str, Any]) -> bool:
             and (not a.get("fields") or _is_result(reply, a["fields"]))
             and ("expected_result" not in a or _matches_expected_result(reply, a))
             and ("order" not in a or all(reply.get(k) == a["order"][k] for k in ORDER_FIELDS)))
+
+
+def _is_order_receipt(block: Any, a: Mapping[str, Any]) -> bool:
+    """The peer has read exactly this order and says whether it takes it on. It proves delivery and nothing
+    else: never a result, and it fulfils no obligation. The last one written by the peer counts, so a later
+    acceptance replaces a refusal and a later refusal replaces an acceptance."""
+    return (isinstance(block, dict) and "order" in a and block.get("schema") == ORDER_RECEIPT_SCHEMA
+            and all(block.get(k) == a[k] for k in ("binding", "peer", "query_sha256"))
+            and all(block.get(k) == a["order"][k] for k in ORDER_FIELDS) and isinstance(block.get("accepts"), bool))
+
+
+def order_receipt_form() -> dict[str, Any]:
+    """Published beside the orders and not inside them: their digests stay what they were."""
+    return {"schema": ORDER_RECEIPT_SCHEMA, "where": "a fenced json block in a comment on the issue the order names, by the author it names",
+            "fields": ["schema", "binding", "peer", "query_sha256", *ORDER_FIELDS, "accepts"],
+            "accepts": "true: taken on, the result follows; false: read and not taken on",
+            "proves": "delivery only; the order stays open until its bound result"}
+
+
+def _outside_time_bounds(reply: Mapping[str, Any], comment: Mapping[str, Any], a: Mapping[str, Any]) -> str | None:
+    """GitHub's own creation time decides whether the answer came late enough; the reported instants
+    are the peer's statement and are only compared."""
+    if "not_before" not in a:
+        return None
+    if not str(comment.get("created_at") or "") >= a["not_before"]:
+        return "ANSWERED_BEFORE_NOT_BEFORE"
+    for field, bound in a.get("later_than", {}).items():
+        value = str(reply["result"].get(field))
+        if not (_INSTANT.fullmatch(value) and value > bound):
+            return f"NOT_LATER_THAN_BOUND:{field}"
+    return None
 
 
 def _order_refused(a: Mapping[str, Any], ctx: Mapping[str, Any]) -> str | None:
@@ -1215,6 +1449,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
+    "firefox_addon_loopback_rehearsal": handle_firefox_addon_loopback_rehearsal,
     "node_readback": handle_node_readback,
     "falsification_probe": handle_falsification_probe,
 }

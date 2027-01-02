@@ -1,0 +1,393 @@
+{
+  "schema": "qikvrt_publication_audio_qc_v1",
+  "revision": "1.1.0",
+  "subject": {
+    "mp3_sha256": "9e3348fa4814212e50fea0488060d21ed62aac9f0ea39d8da2f34f4b0e5e9ed4",
+    "spoken_text_sha256": "0bb8889bf06d9c075fb6b2f8b3c5cb37298bf26d18bbbf6e0ea4a72ff322b702",
+    "seconds": 1425.4
+  },
+  "voice": {
+    "model": "de_DE-thorsten-high.onnx",
+    "sha256": "415d684c60de8ed8107610d0188ad9a858c983b8198fae3c8f01e23c9f1472b7",
+    "length_scale": 1.1,
+    "noise_scale": 0.667,
+    "noise_w_scale": 0.8,
+    "retakes_allowed": 3,
+    "sentences_spoken_more_than_once": 80,
+    "pauses_seconds": {
+      "sentence": 0.42,
+      "paragraph": 0.75,
+      "before_heading": 0.9,
+      "after_heading": 0.9
+    }
+  },
+  "recogniser": {
+    "model": "Whisper turbo multilingual, int8, via sherpa-onnx 2.0.4",
+    "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+    "encoder_sha256": "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b",
+    "decoder_sha256": "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547",
+    "files_loaded": "die hier genannten Dateien; die Ersatzkopien der Sandbox waren abgeschaltet (SANDBOX_SHERPA_ONNX_WHISPER_FILES=0)",
+    "why_this_one": "Mit dem im Repository festgeschriebenen Whisper small wich an 22 schwierigen Sätzen jedes zehnte Wort ab, bei sechs verschiedenen Stimmen gleich; mit Whisper turbo an denselben Aufnahmen jedes fünfundzwanzigste. Das kleine Modell misst also vor allem sich selbst."
+  },
+  "coverage": {
+    "sentences": 289,
+    "sentences_heard": 289,
+    "words": 3343
+  },
+  "result": {
+    "sentences_with_a_difference": 27,
+    "differing_words": 30,
+    "differing_words_percent": 0.9,
+    "differences": [
+      {
+        "at_seconds": 62.73,
+        "meant": "Jeder, der vorbeigeht, weiß trotzdem sofort, was er sieht: den Monolithen aus Kubricks Film Zweitausendeins: Odyssee im Weltraum.",
+        "heard": "Jeder, der vorbeigeht, weiß trotzdem sofort, was er sieht, den Monolithen aus Kubrick's Film 2001 oder sie im Weltraum.",
+        "differs": [
+          {
+            "meant": "odyssee",
+            "heard": "oder sie"
+          }
+        ]
+      },
+      {
+        "at_seconds": 212.37,
+        "meant": "Licht, das sich von einer Quelle ausbreitet, verteilt sich im doppelten Abstand auf die vierfache Fläche, im dreifachen auf die neunfache.",
+        "heard": "Licht, das sich vor einer Quelle ausbreitet, verteilt sich im doppelten Abstand auf die 4-fache Fläche, im 3-fachen auf die 9-fache.",
+        "differs": [
+          {
+            "meant": "von",
+            "heard": "vor"
+          }
+        ]
+      },
+      {
+        "at_seconds": 220.35,
+        "meant": "Ein Teilchen, das in einen Kasten gesperrt ist, kann nur bestimmte Schwingungen annehmen, und die Energien der ersten drei verhalten sich wie eins zu vier zu neun.",
+        "heard": "Ein Teilchen, das in einem Kasten gesperrt ist, kann nur bestimmte Schwingungen annehmen und die Energien der ersten drei verhalten sich wie 1 zu 4 zu 9.",
+        "differs": [
+          {
+            "meant": "einen",
+            "heard": "einem"
+          }
+        ]
+      },
+      {
+        "at_seconds": 243.71,
+        "meant": "Links ein Lichtbündel, das im Abstand eins ein Feld beleuchtet, im Abstand zwei vier Felder und im Abstand drei neun.",
+        "heard": "Links ein Lichtmündel, das im Abstand 1 ein Feld beleuchtet, im Abstand 2 4 Felder und im Abstand 3 9.",
+        "differs": [
+          {
+            "meant": "lichtbündel",
+            "heard": "lichtmündel"
+          }
+        ]
+      },
+      {
+        "at_seconds": 267.09,
+        "meant": "Jedes Verhältnis aus ganzen Zahlen lässt Obertöne zusammenfallen.",
+        "heard": "Jedes Verhältnis aus ganzen Zahnen lässt Obertöne zusammenfallen.",
+        "differs": [
+          {
+            "meant": "zahlen",
+            "heard": "zahnen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 271.5,
+        "meant": "Und die Maße, die der Roman für den Mond-Monolithen nennt, ergeben nachgerechnet nur etwa eins zu vier zu acht Komma acht.",
+        "heard": "Und die Maße, die der Roman für den Mondmonolith nennt, ergeben nachgerechnet nur etwa 1 zu 4 zu 8,8.",
+        "differs": [
+          {
+            "meant": "mond monolithen",
+            "heard": "mondmonolith"
+          }
+        ]
+      },
+      {
+        "at_seconds": 334.1,
+        "meant": "Noch tiefer, bei rund zweitausendachthundert Metern, beginnt der Fels.",
+        "heard": "Noch tiefer, bei rund 2800 Metern, beginnt der Filz.",
+        "differs": [
+          {
+            "meant": "fels",
+            "heard": "filz"
+          }
+        ]
+      },
+      {
+        "at_seconds": 344.95,
+        "meant": "Rund sechzig Milliarden Neutrinos durchqueren in jeder Sekunde jeden Quadratzentimeter unserer Haut, die meisten aus der Sonne.",
+        "heard": "Rund 60 Milliarden Neutrinos durchqueren in jede Sekunde jeden Quadratzentimeter unserer Haut, die meisten aus der Sonne.",
+        "differs": [
+          {
+            "meant": "jeder",
+            "heard": "jede"
+          }
+        ]
+      },
+      {
+        "at_seconds": 361.37,
+        "meant": "Dann entsteht ein geladenes Teilchen, das mit fast der vollen Lichtgeschwindigkeit weiterrast.",
+        "heard": "Dann entsteht ein geladenes Teilchen, das mit fast vollem Lichtgeschwindigkeit weiterrast.",
+        "differs": [
+          {
+            "meant": "der vollen",
+            "heard": "vollem"
+          }
+        ]
+      },
+      {
+        "at_seconds": 373.28,
+        "meant": "Er stammt von dem belgisch-amerikanischen Physiker Francis Halzen.",
+        "heard": "Er stammt von dem belgisch-armerekanischen Physiker Francis Halsen.",
+        "differs": [
+          {
+            "meant": "amerikanischen",
+            "heard": "armerekanischen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 400.85,
+        "meant": "Das blaue Leuchten.",
+        "heard": "Das blaue Leuchten. Das blaue Leuchten.",
+        "differs": [
+          {
+            "meant": "",
+            "heard": "das blaue leuchten"
+          }
+        ]
+      },
+      {
+        "at_seconds": 406.66,
+        "meant": "Es trägt den Namen des russischen Physikers Pawel Tscherenkow.",
+        "heard": "Es trägt den Namen des russischen Physikers Pawel Scherenkov.",
+        "differs": [
+          {
+            "meant": "tscherenkow",
+            "heard": "scherenkov"
+          }
+        ]
+      },
+      {
+        "at_seconds": 435.65,
+        "meant": "In Eis läuft Licht nur mit etwa drei Vierteln seiner Vakuumgeschwindigkeit.",
+        "heard": "In Eis läuft Licht nur mit etwa 3/4 seiner Vakuumgeschwindigkeit.",
+        "differs": [
+          {
+            "meant": "vierteln",
+            "heard": "vier"
+          }
+        ]
+      },
+      {
+        "at_seconds": 532.2,
+        "meant": "Ist die Raumzeit selbst glatt, bis ins Allerkleinste, oder hat sie eine Körnung?",
+        "heard": "Ist die Raumseite selbst glatt bis ins Allerkleinste oder hat sie eine Körnung?",
+        "differs": [
+          {
+            "meant": "raumzeit",
+            "heard": "raumseite"
+          }
+        ]
+      },
+      {
+        "at_seconds": 576.58,
+        "meant": "Achtzehnhundertvierzehn malte Pierre-Simon Laplace es aus: Ein Geist, der alle Orte und alle Kräfte eines einzigen Augenblicks kennte, könnte Zukunft und Vergangenheit berechnen.",
+        "heard": "1814 malte Pierre Simon Lab las es aus, ein Geist, der alle Orte und alle Kräfte eines einzigen Augenblicks kennte, könnte Zukunft und Vergangenheit berechnen.",
+        "differs": [
+          {
+            "meant": "laplace",
+            "heard": "lab las"
+          }
+        ]
+      },
+      {
+        "at_seconds": 661.78,
+        "meant": "Er erscheint dort nicht als Formel, sondern als laufender Vorgang, dem man zusehen kann.",
+        "heard": "Er erscheint dort nicht als Formel, sondern als laufender Vorgang, den man zu sehen kann.",
+        "differs": [
+          {
+            "meant": "dem",
+            "heard": "den"
+          }
+        ]
+      },
+      {
+        "at_seconds": 720.04,
+        "meant": "Neunzehnhundertvierunddreißig: Tscherenkow entdeckt das blaue Leuchten.",
+        "heard": "1934 Scherenkurve entdeckt das blaue Leuchten.",
+        "differs": [
+          {
+            "meant": "tscherenkow",
+            "heard": "scherenkurve"
+          }
+        ]
+      },
+      {
+        "at_seconds": 786.4,
+        "meant": "Gemessen ist bisher nur etwas über eine künstliche, vollständig deterministische Rechenwelt: dass sich ihr Verhalten von außen mit gewöhnlichen Mitteln nachprüfen lässt.",
+        "heard": "Gemessen ist bisher nur etwas über eine künstliche, vollständig deterministische Rechenwelt, das sich ihr Verhalten von außen mit gewöhnlichen Mitteln nachprüfen lässt.",
+        "differs": [
+          {
+            "meant": "dass",
+            "heard": "das"
+          }
+        ]
+      },
+      {
+        "at_seconds": 933.66,
+        "meant": "Die Aufzeichnung ist lückenlos, die Erhaltung gilt, und trotzdem übersieht sie genau den Unterschied, auf den es ankommt.",
+        "heard": "Die Aufzeichnung ist löckenlos, die Erhaltung gilt und trotzdem übersieht sie genau den Unterschied, auf den es ankommt.",
+        "differs": [
+          {
+            "meant": "lückenlos",
+            "heard": "löckenlos"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1050.84,
+        "meant": "Zwei Vorgänge können deshalb dieselbe tadellose Quittung tragen und doch Verschiedenes bewirken.",
+        "heard": "Zwei Vorgänge können deshalb dieselbe tadellose Quittung tragen und auch Verschiedenes bewirken.",
+        "differs": [
+          {
+            "meant": "doch",
+            "heard": "auch"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1113.03,
+        "meant": "Der letzte Teil der Kette kam am frühen Nachmittag in den Hauptstand des Projekts.",
+        "heard": "Der letzte Teil der Kette kam am Frühnachmittag in den Hauptstand des Projekts.",
+        "differs": [
+          {
+            "meant": "frühen nachmittag",
+            "heard": "frühnachmittag"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1135.91,
+        "meant": "Fortschritt verlangt eine zweite Zutat: dass, wer am Zug ist, irgendwann auch zieht.",
+        "heard": "Fortschritt verlangt eine zweite Zutat, das wer am Zug ist, irgendwann auch zieht.",
+        "differs": [
+          {
+            "meant": "dass",
+            "heard": "das"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1164.9,
+        "meant": "Sonst wäre sie keine.",
+        "heard": "Sonst wäre sie keiner.",
+        "differs": [
+          {
+            "meant": "keine",
+            "heard": "keiner"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1301.2,
+        "meant": "Ein Experiment kann erst entscheiden, wenn die These eine Zahl nennt, die ein Detektor messen kann.",
+        "heard": "Ein Experiment kann erst entscheiden, wenn die These eine Zahl nimmt, die ein Detektor messen kann.",
+        "differs": [
+          {
+            "meant": "nennt",
+            "heard": "nimmt"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1368.31,
+        "meant": "Die Angaben zum Monolithen und zum Nachbau in Paris stammen aus der englischen Wikipedia, in einer gespeicherten Fassung vom Juli zweitausendsechsundzwanzig.",
+        "heard": "Die Angaben zum Monolithen und zum Nachbau in Paris stammen aus der englischen Wikipedia in einer gespeicherten Fassung von Juli 2026.",
+        "differs": [
+          {
+            "meant": "vom",
+            "heard": "von"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1377.6,
+        "meant": "Die Angaben zum Nobelpreis stammen aus Berichten von chemie.de und der Stuttgarter Zeitung vom sechsten Oktober zweitausendsechsundzwanzig.",
+        "heard": "Die Angaben zum Nobelpreis stammen aus Berichten von chemie.de und der Stuttgarter Zeitung vom 16. Oktober 2026.",
+        "differs": [
+          {
+            "meant": "sechsten",
+            "heard": "sechzehn"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1406.79,
+        "meant": "Die Fachliteratur, von Laplace über John Bell bis zur ersten Messung im Eis, ist in der Lesefassung einzeln aufgeführt.",
+        "heard": "Die Fachliteratur von Laplace über John Bell bis zur ersten Messung im Eis ist in der Leserfassung einzeln aufgeführt.",
+        "differs": [
+          {
+            "meant": "lesefassung",
+            "heard": "leserfassung"
+          }
+        ]
+      }
+    ]
+  },
+  "accepted_spellings": [
+    "beweisprüfer = beweishprüfer",
+    "blaues licht = blauslicht",
+    "clarke = clark",
+    "clarkes = clarks",
+    "clerk = clark",
+    "davis = davies",
+    "dreissigsten = dreissig",
+    "eins vier neun = einhundertneunundvierzig",
+    "ersten = eins",
+    "erster = eins",
+    "gammablitze = gam ablitze",
+    "gammastrahlen = gamastralen",
+    "grafik = graphik",
+    "grafiken = graphiken",
+    "halzen = halsen",
+    "hubble = habel",
+    "hubble = hubbel",
+    "hubble = huble",
+    "hundert = einhundert",
+    "hunderttausendfache = einhunderttausend fache",
+    "icecube = ice cube",
+    "ilja = ilya",
+    "inferenzhorizont = inferenz horizont",
+    "kabelsträngen = kabelstrengen",
+    "kilometer = km",
+    "kubikkilometer = kubikilometer",
+    "lineweaver = leinweaver",
+    "monolithen = monoliten",
+    "nachthimmel = nacht himmel",
+    "neuneinhalb = neunkommafünf",
+    "odyssee = odisse",
+    "pawel = pavel",
+    "penzias = pensias",
+    "planck = plank",
+    "qik vrt = qikvrt",
+    "raumzeit = raumseit",
+    "sechsten = sechs",
+    "tamm = tam",
+    "tscherenkow = scherenkof",
+    "tscherenkow = scherenkow",
+    "tscherenkow = tscherenkov",
+    "tscherenkows = tscherenkovs",
+    "tycho = tyco",
+    "vorigen = vorrigen",
+    "zweiundzwanzigsten = zweiundzwanzig",
+    "école = ecole"
+  ],
+  "not_established": [
+    "Gehört hat eine Maschine, kein Mensch. Eine Abweichung zeigt, wo die Erkennung etwas anderes schrieb; ob ein Mensch die Stelle versteht, entscheidet erst das Ohr.",
+    "Keine Aussage über Betonung, Sprechmelodie oder Hörgenuss."
+  ]
+}

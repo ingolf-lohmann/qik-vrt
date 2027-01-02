@@ -1,0 +1,11 @@
+import PlanckCausalInformationBinding
+
+open QIKVRT.PlanckCausalInformation
+
+#print axioms PCI_T20_bound_record_sufficient_iff_exact_on_fibres
+#print axioms PCI_T20a_injective_digest_suffices
+#print axioms PCI_T21_released_record_is_fixed_up_to_the_snapshot
+#print axioms PCI_T22_only_the_binding_separates_released_effects
+#print axioms PCI_T22a_different_effects_need_different_evidence
+#print axioms PCI_T23_the_binding_completes_the_counter_model
+#print axioms PCI_T24_every_kernel_model_can_be_completed

@@ -7,6 +7,9 @@ It is evidence input, not an assertion that every included file is relevant.
 
 # QIK-VRT
 
+> **Evidence compliance:** [QIK-VRT Evidence Compliance Record](EVIDENCE_COMPLIANCE.md) — current verification status and exact acceptance conditions. The Mathlib extension's evidence policy is normative; open obligations and interpretations are never promoted to proved results.
+
+
 <!-- qikvrt-machine-verifiable-science-charter-binding:v1 -->
 ## Charta einer maschinenprüfbaren Wissenschaft
 
@@ -3304,45 +3307,28 @@ ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
 auf den Ausgangsstand zurückgesetzt.
 
 
-## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
+## `docs/QIKVRT_GITHUB_APP_TARGET_BLUEPRINT.md`
 
-﻿# QIK-VRT 4AU1 Productization Release
+# QIK-VRT GitHub App Target Blueprint
 
-# QIK-VRT 4AU1 Productization Release Freeze - seed
+4AV1 still uses owner-provided installation tokens for bootstrapping. Product operation should move to a GitHub App with repository-scoped installation, least privilege, and short-lived installation tokens.
 
-```text
-repository: Goldkelch/qik-vrt
-branch: main
-release_tag: v2.13.4au1-seed-productization
-installer_run_id: 4AU2_20260708T172509Z_992956
-referenced_productization_run_id: 4AU_20260708T170628Z_362577
-status: PREPARED_FOR_GITHUB_RELEASE
-```
+Required target permissions:
 
-This file freezes the public 4AU1 productization hardening result as a release-ready repository state.
+- Contents: read/write
+- Actions: read/write or workflow dispatch capability
+- Metadata: read
 
-Boundaries:
-
-```text
-NO_EXISTING_TAG_MOVE      true
-NO_GLOBAL_SCANNING        true
-NO_SELF_PROPAGATION       true
-NO_EMBEDDED_TOKEN         true
-MASKED_TOKEN_INPUT        true
-FULL_BYTE_REHASH_HERE     not executed by installer
-```
+The app must not write to foreign repositories. Each installed repository writes only to itself.
 
 
-## `docs/QIKVRT_MESH_DASHBOARD.md`
+## `docs/qikvrt_trust_mesh/QIKVRT_4AW_ROLE_MARKER.md`
 
-# QIK-VRT Mesh Dashboard
+# QIKVRT 4AW Role Marker
 
-generated_utc: 2026-07-20T14:06:59Z  
-run_id: 29749197908  
-seed_repository: Goldkelch/qik-vrt  
-node_count: 1  
-active_count: 1  
-stale_count: 0
+Role: seed
 
-HTML dashboard: docs/qikvrt_mesh_dashboard.html
+Commercial readiness package for QIK-VRT Trust Mesh.
+
+Reference run: 4AV1_20260708T174034Z_709544
 
