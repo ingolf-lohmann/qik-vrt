@@ -1,0 +1,12 @@
+import PlanckCausalInformationMeasure
+
+open QIKVRT.PlanckCausalInformation.MeasureMatrix
+
+#print axioms PCI_T13a_integral_indicator_mul
+#print axioms PCI_T13b_integral_indicator_sub_sq
+#print axioms PCI_T13c_inner_indicator_L2
+#print axioms PCI_T13d_norm_sub_sq_indicator_L2
+#print axioms exists_generalized_inverse
+#print axioms PCI_T14a_ker_gram
+#print axioms PCI_T14_nullspace_factorization
+#print axioms PCI_T14b_antisymmetry_needed

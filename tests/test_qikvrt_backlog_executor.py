@@ -223,9 +223,30 @@ class Origin(unittest.TestCase):
         c["origin_direct"] = lambda h: {"host": h, "addresses": ["203.0.113.9"],
                                         "results": [{"address": "203.0.113.9", "valid": True}], "all_valid": True}
         c["origin_binding"] = self._attest()  # no origin_trust in ctx
+        # The attest of the fixture is valid during 2026. Without a fixed time this test read the clock of
+        # the run and answered "expired" from 1 January 2027 on: every suite went red with the year.
+        c["now"] = __import__("datetime").datetime(2026, 6, 1, tzinfo=__import__("datetime").timezone.utc)
         new = X.run_loop([item], [], c)[0]
         self.assertEqual(new["findings"]["origin_binding_reason"], "ATTEST_ISSUER_UNTRUSTED_OR_NO_TRUST_ROOT")
         self.assertEqual(new["state"], "ATTEMPTED")
+
+    def test_no_test_of_the_origin_binding_reads_the_clock_of_the_run(self):
+        # Every verdict on an attest has to be the same on any day: its time is handed over, never taken from
+        # the run. Without an attest no window is judged.
+        verify, handed = X.verify_origin_binding, []
+
+        def watched(binding, origin_direct, host, obligation, trust, now=None):
+            if isinstance(binding, dict):
+                handed.append(now)
+            return verify(binding, origin_direct, host, obligation, trust, now)
+        X.verify_origin_binding = watched
+        try:
+            for name in [n for n in dir(self) if n.startswith("test_") and n != self._testMethodName]:
+                getattr(self, name)()
+        finally:
+            X.verify_origin_binding = verify
+        self.assertTrue(handed)
+        self.assertNotIn(None, handed)
 
     def test_address_coverage_incomplete_fails_closed(self):
         ok, reason = X.verify_origin_binding(self._attest(), [{"addresses": ["203.0.113.9", "203.0.113.10"]}],

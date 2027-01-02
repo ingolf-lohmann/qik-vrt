@@ -178,6 +178,32 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.control.ref, "b" * 40)
         self.assertFalse(self.control.load(plan["control"])["receipts"])
 
+    def test_write_rejects_forged_predecessor_before_store(self):
+        plan = self.claim()
+        before = plan["control"]
+        actual = self.control.load(before)
+        forged = copy.deepcopy(actual)
+        forged["epoch"] += 1
+        successor = copy.deepcopy(forged)
+        successor["epoch"] += 1
+        count = len(self.control.commits)
+        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_MISMATCH"):
+            M.write(self.control, before, successor, forged)
+        self.assertEqual(len(self.control.commits), count)
+        self.assertEqual(self.control.head(), before)
+
+    def test_write_rejects_missing_predecessor_and_false_bootstrap(self):
+        plan = self.claim()
+        before = plan["control"]
+        actual = self.control.load(before)
+        count = len(self.control.commits)
+        with self.assertRaisesRegex(M.Hold, "PREDECESSOR_NOT_READ"):
+            M.write(self.control, before, actual, None)
+        with self.assertRaisesRegex(M.Hold, "BOOTSTRAP_REF_EXISTS"):
+            M.write(self.control, None, actual, None)
+        self.assertEqual(len(self.control.commits), count)
+        self.assertEqual(self.control.head(), before)
+
     def test_only_one_owner_while_the_lease_is_active(self):
         self.claim(run=1)
         self.assertEqual(self.claim(run=2)["reason"], "ACTIVE_LEASE")
@@ -328,6 +354,104 @@ class Lifecycle(unittest.TestCase):
         self.control.ref = self.control.store({"schema": "x"}, None)
         with self.assertRaisesRegex(M.Hold, "CONTROL_STATE_INVALID"):
             self.claim()
+
+
+class Succession(unittest.TestCase):
+    """Owner 30.12.2026: a later epoch is admitted only if it keeps what its predecessors verified, and an
+    interruption removes no open obligation. Until then the ledger found a loss afterwards; the write took it."""
+    setUp, claim, verification = Lifecycle.setUp, Lifecycle.claim, Lifecycle.verification
+
+    @staticmethod
+    def state(epoch, phase="OPEN", **receipts):
+        body = {"schema": M.SCHEMA, "epoch": epoch, "phase": phase, "failures": 0,
+                "receipts": {name: {"state": state, "item_digest": digest} for name, (state, digest) in receipts.items()}}
+        if phase == "CLAIMED":
+            body.update(holder={}, unit={}, lease_expires_at=M.iso(T0))
+        return M.valid_state(body)
+
+    def test_every_way_the_executor_moves_its_state_is_admitted(self):
+        kept = {"A": ("DONE", "d1"), "B": ("ATTEMPTED", "d1")}
+        rest, held = self.state(4, **kept), self.state(5, "CLAIMED", **kept)
+        for before, after in (
+                (None, self.state(1, "CLAIMED")),                                                 # the first claim
+                (rest, held),                                                                     # a claim
+                (self.state(4, "IDLE", **kept), held),
+                (self.state(4, "CLAIMED", **kept), held),                                         # a dead owner succeeded
+                (self.state(4, "CLAIMED", **kept), self.state(5, **kept)),                        # its lease returned
+                (held, self.state(5, A=("DONE", "d1"), B=("DONE", "d1"), C=("ATTEMPTED", "d1"))),  # a release
+                (held, self.state(5, "IDLE", **kept)),
+                (rest, self.state(5, "CLAIMED", A=("ATTEMPTED", "d2"), B=("ATTEMPTED", "d1")))):   # A was edited
+            self.assertEqual(M.succession(before, after), [], (before, after))
+
+    def test_a_successor_that_takes_something_back_is_named(self):
+        kept = {"A": ("DONE", "d1"), "B": ("ATTEMPTED", "d1")}
+        rest, held = self.state(4, **kept), self.state(5, "CLAIMED", **kept)
+        for after, faults in (
+                (self.state(3, **kept), ["EPOCH_WENT_BACK"]),
+                (self.state(6, "CLAIMED", **kept), ["EPOCH_NOT_SUCCESSIVE"]),
+                (self.state(6, **kept), ["EPOCH_NOT_SUCCESSIVE"]),
+                (self.state(4, "CLAIMED", **kept), ["EPOCH_NOT_SUCCESSIVE"]),                      # a claim without a new epoch
+                (self.state(5, "CLAIMED", A=("ATTEMPTED", "d1"), B=("ATTEMPTED", "d1")), ["FULFILMENT_WITHDRAWN A"]),
+                (self.state(5, "CLAIMED", B=("ATTEMPTED", "d1")), ["FULFILMENT_WITHDRAWN A"]),
+                (self.state(5, "CLAIMED", A=("DONE", "d1")), ["RECEIPT_REMOVED B"]),
+                (self.state(3, "CLAIMED"), ["EPOCH_WENT_BACK", "FULFILMENT_WITHDRAWN A", "RECEIPT_REMOVED B"])):
+            self.assertEqual(M.succession(rest, after), faults, after)
+        self.assertEqual(M.succession(held, self.state(5, A=("ATTEMPTED", "d1"), B=("DONE", "d1"))), ["FULFILMENT_WITHDRAWN A"])
+        self.assertEqual(M.succession(None, self.state(2, "CLAIMED")), ["EPOCH_NOT_SUCCESSIVE"])
+
+    def test_the_state_is_not_stored_when_the_successor_takes_something_back(self):
+        for run, items in ((1, [item()]), (2, [item(), item("E2")])):
+            plan = self.claim(run=run, items=items)
+            M.release(self.control, plan, self.verification(plan), items, T0)
+        head, good = M.read(self.control)
+        self.assertEqual((good["epoch"], {k: v["state"] for k, v in good["receipts"].items()}), (2, {"E1": "DONE", "E2": "DONE"}))
+        stored = dict(self.control.commits)
+        for change in (lambda s: s["receipts"]["E1"].update(state="ATTEMPTED"), lambda s: s["receipts"].clear(),
+                       lambda s: s.update(epoch=s["epoch"] - 1), lambda s: s.update(epoch=s["epoch"] + 2)):
+            bad = copy.deepcopy(good)
+            change(bad)
+            with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: "):
+                M.write(self.control, head, bad, good)
+            self.assertEqual((self.control.ref, self.control.commits), (head, stored))            # nothing stored, nothing moved
+        with self.assertRaisesRegex(M.Hold, "SUCCESSION_REFUSED: PREDECESSOR_NOT_READ"):
+            M.write(self.control, head, good, None)                                              # unjudged is refused as well
+        self.assertEqual((self.control.ref, self.control.commits), (head, stored))
+        self.assertTrue(self.claim(run=3, items=[item(), item("E2"), item("E3")])["work"])        # and the executor goes on
+
+    def test_the_real_paths_keep_every_fulfilled_obligation_across_claims_crashes_and_edits(self):
+        items = [item(), item("E2")]
+        plan = self.claim(items=items)
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        first = M.read(self.control)[1]["receipts"]
+        self.assertEqual({k: v["state"] for k, v in first.items()}, {"E1": "DONE", "E2": "DONE"})
+        edited = [item(), item("E2", title="edited")]
+        dead = self.claim(run=2, items=edited)                                                    # E2 is a new obligation
+        self.assertEqual(list(dead["items"]), ["E2"])
+        self.control.runs[2] = "completed"                                                        # its owner dies
+        heir = self.claim(run=3, items=edited)
+        self.assertEqual((heir["reason"], heir["epoch"]), ("RESUMED", 3))
+        M.release(self.control, heir, self.verification(heir, state="ATTEMPTED"), edited, T0)
+        last = M.read(self.control)[1]["receipts"]
+        self.assertEqual(last["E1"], first["E1"])                                                 # untouched through all of it
+        self.assertEqual((last["E2"]["state"], last["E2"]["item_digest"] != first["E2"]["item_digest"]), ("ATTEMPTED", True))
+
+    def test_a_returned_lease_raises_the_epoch_and_keeps_every_receipt(self):
+        items = [item(), item("E2")]
+        plan = self.claim(items=items)
+        M.release(self.control, plan, self.verification(plan), items, T0)
+        kept = M.read(self.control)[1]["receipts"]
+        run, heir = 2, self.claim(run=2, items=[*items, item("E3")])
+        while heir["work"]:                                # its owner dies each time; E3 has left the backlog meanwhile
+            self.control.runs[run], run = "completed", run + 1
+            heir = self.claim(run=run, items=items)
+        self.assertEqual((heir["reason"], heir["epoch"]), ("ABANDONED_LEASE_RETURNED", run))
+        state = M.read(self.control)[1]
+        self.assertEqual((state["phase"], state["epoch"], state["receipts"]), ("IDLE", run, kept))
+
+    def test_the_ledger_finds_afterwards_what_the_write_refuses_before(self):
+        ledger = (M.ROOT / "tools/qikvrt_megast_effect_management.py").read_text()
+        for fault in ("EPOCH_NOT_SUCCESSIVE", "EPOCH_WENT_BACK", "FULFILMENT_WITHDRAWN"):
+            self.assertIn(f'"{fault}"', ledger)
 
 
 class Activation(unittest.TestCase):
@@ -813,6 +937,117 @@ class RecursiveBindingRecovery(unittest.TestCase):
         self.assertEqual(sorted(placed), sorted(it["id"] for it in items if it["status"] == "open"))
         self.assertEqual(len(M.ready_items(items, {}, self.NOW, nodes=self.nodes())), M.backlog.MAX_ITEMS_PER_RUN)
 
+    def test_acceptance_is_never_met_by_missing_evidence_and_liveness_names_the_stall(self):
+        # Owner, 29 December 2026: open work, nothing executable and no proven need for a human is a case
+        # for the liveness of the system; the view shows it and decides nothing.
+        ack = lambda state: {"state": state, "responsibility_protocol": {
+            "protocol_hash": "sha256:" + "1" * 64, "input_hash": "sha256:" + "2" * 64, "evidence_refs": ["sha256:" + "3" * 64, 7]}}
+        done = self.view_item("D", status="done")
+        asked = self.view_item("Q:binding:silent-node")
+        blocked = self.view_item("B", gate="human_production")
+        receipts = {"D": {"schema": M.backlog.RECEIPT_SCHEMA, "item_id": "D",
+                          "item_digest": M.backlog.item_digest(done), "state": "DONE", "attempts": 1, "epoch": 5,
+                          "observed_at": M.iso(self.NOW), "cause": "X", "run_id": 1, "main_head": "m" * 40,
+                          "mechanism": "sha256:" + "4" * 64, "effect_ack": ack("EFFECT_ACK_DONE")},
+                    "Q:binding:silent-node": {"item_digest": M.backlog.item_digest(asked), "state": "ATTEMPTED", "attempts": 9,
+                                              "observed_at": M.iso(self.NOW), "cause": "NO_BOUND_REPLY_ON_CHANNEL", "run_id": 2}}
+        state = {"schema": M.SCHEMA, "epoch": 6, "phase": "IDLE", "failures": 0, "receipts": receipts}
+        before = json.dumps(state)
+        seen = M.projection([done, asked, blocked], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(json.dumps(state), before)
+        live = seen["liveness"]
+        self.assertEqual(live["state"], "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN")
+        self.assertTrue(live["unresolved_liveness_case"] and live["continuation_required"])
+        self.assertEqual((live["executable"], live["proven_human_interventions"]), (0, 0))
+        self.assertEqual(live["asked_nodes_without_any_answer"], {"silent-node": {"questions": 1, "attempts": 9}})
+        accepted = seen["acceptance"]
+        self.assertFalse(accepted["done"])
+        self.assertEqual(set(accepted["conditions"]), set(M.ACCEPTANCE))
+        self.assertTrue(all(c["state"] == "NOT_VERIFIED" for c in accepted["conditions"].values()))
+        self.assertEqual(seen["receipts"]["D"]["evidence"], {
+            "item_digest": M.backlog.item_digest(done), "main_head": "m" * 40, "mechanism": "sha256:" + "4" * 64, "epoch": 5,
+            "eap_state": "EFFECT_ACK_DONE", "eap_protocol_hash": "sha256:" + "1" * 64,
+            "eap_input_hash": "sha256:" + "2" * 64, "eap_evidence_refs": ["sha256:" + "3" * 64], "eap_evidence_refs_total": 1})
+        many = {**receipts["D"], "effect_ack": {"state": "EFFECT_ACK_DONE", "responsibility_protocol": {
+            "evidence_refs": [f"sha256:{i:064x}" for i in range(20)]}}}
+        cut = M.projection([done], {**state, "receipts": {"D": many}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+                           bindings=[])["receipts"]["D"]["evidence"]
+        self.assertEqual((len(cut["eap_evidence_refs"]), cut["eap_evidence_refs_total"]), (16, 20), "a cut list says so")
+        self.assertEqual(live["requests_without_reply_by_cause"], {"NO_BOUND_REPLY_ON_CHANNEL": 1})
+        # A node that answered one question is not "without any answer"; its open question is still counted.
+        other, gate = self.view_item("Q:other:silent-node"), self.view_item("G")
+        mixed = {**receipts,
+                 "Q:other:silent-node": {"item_digest": M.backlog.item_digest(other), "state": "DONE", "attempts": 1,
+                                         "observed_at": M.iso(self.NOW), "cause": "PEER_HOLDS_BINDING", "run_id": 3},
+                 "G": {"item_digest": M.backlog.item_digest(gate), "state": "ATTEMPTED", "attempts": 2,
+                       "observed_at": M.iso(self.NOW), "cause": "HOLDER_ACTIVE_NO_BOUND_REPLY", "run_id": 4}}
+        told = M.projection([done, asked, other, gate, blocked], {**state, "receipts": mixed}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])["liveness"]
+        self.assertEqual(told["asked_nodes_without_any_answer"], {})
+        self.assertEqual(told["requests_without_reply_by_cause"], {"HOLDER_ACTIVE_NO_BOUND_REPLY": 1, "NO_BOUND_REPLY_ON_CHANNEL": 1})
+        self.assertIsNone(seen["receipts"]["Q:binding:silent-node"]["evidence"]["eap_state"])
+        self.assertEqual((seen["control"]["admission"], seen["control"]["lease"]), ("COMPARE_AND_SWAP_ON_CONTROL_COMMIT", None))
+
+        # Everything done and every effect bound: the two conditions this view can carry become VERIFIED,
+        # and the predicate as a whole still does not, because three have no evidence source here.
+        # The receipt is one as `manage` stores it: the engine's own protocol for this obligation and evidence.
+        proof = {"verified": True, "origin": True, "context": True, "decision": True, "effect": {"same": True}}
+        handoff = {"item_id": "D", "item_digest": M.backlog.item_digest(done), "state": "DONE", "cause": "X", "decision": {}, "findings": {}}
+        real = {**receipts["D"], "evidence": proof, "effect_ack": M.effect_protocol(handoff, proof, "megast:owner/repository:5")}
+        self.assertTrue(M.stored_completion(real))
+        full = M.projection([done], {**state, "receipts": {"D": real}}, "c" * 40, "a" * 40, self.NOW,
+                            nodes=self.nodes(), bindings=[])
+        verified = {name for name, c in full["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(verified, {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertFalse(full["acceptance"]["done"])
+        self.assertEqual((full["liveness"]["state"], full["liveness"]["unresolved_liveness_case"]), ("NOTHING_OPEN", False))
+        # Done in the backlog is not proven (two independent reviews of pull request 1061, 29 December 2026). No
+        # condition is verified by an entry of an author, by a receipt for an earlier wording, or by one that is
+        # no receipt of the executor; and none by a receipt that only says EFFECT_ACK_DONE.
+        proven = lambda receipt: {name for name, c in M.projection(
+            [done], {**state, "receipts": {"D": receipt} if receipt else {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(),
+            bindings=[])["acceptance"]["conditions"].items() if c["state"] == "VERIFIED"}
+        self.assertEqual(proven(real), {"EAP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED"})
+        self.assertEqual(proven(None), set(), "entered as done by an author, no receipt")
+        self.assertEqual(proven({**real, "item_digest": "0" * 64}), set(), "the receipt is for an earlier wording")
+        self.assertEqual(proven({k: v for k, v in real.items() if k != "schema"}), set(), "not a receipt of the executor")
+        fulfilled_only = {"ALL_OBLIGATIONS_FULFILLED"}
+        protocol = real["effect_ack"]["responsibility_protocol"]
+        other = M.effect_protocol({**handoff, "item_id": "E"}, proof, "megast:owner/repository:5")
+        earlier = M.effect_protocol(handoff, proof, "megast:owner/repository:4")
+        unverified = M.effect_protocol(handoff, {**proof, "verified": False}, "megast:owner/repository:5")
+        for why, receipt in {
+                "the fitting digest and the word EFFECT_ACK_DONE, no protocol": {**real, "effect_ack": {"state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no effect record": {**real, "effect_ack": None},
+                "a protocol changed after it was sealed": {**real, "effect_ack": {**real["effect_ack"], "responsibility_protocol": {**protocol, "input_id": protocol["input_id"] + "x"}}},
+                "a protocol of another obligation": {**real, "effect_ack": other},
+                "a protocol of another epoch": {**real, "effect_ack": earlier},
+                "evidence changed after the protocol named it": {**real, "evidence": {**proof, "effect": {"same": True, "extra": 1}}},
+                "evidence that does not say verified": {**real, "evidence": {**proof, "verified": False}},
+                "a protocol that says CONTINUE under a receipt that says DONE": {**real, "effect_ack": {**unverified, "state": "EFFECT_ACK_DONE", "ordinary_release": True}},
+                "no ordinary release": {**real, "effect_ack": {**real["effect_ack"], "ordinary_release": False}},
+                "no evidence": {k: v for k, v in real.items() if k != "evidence"}}.items():
+            with self.subTest(why=why):
+                self.assertFalse(M.stored_completion(receipt))
+                self.assertEqual(proven(receipt), fulfilled_only)
+        self.assertFalse(M.stored_completion({**real, "state": "ATTEMPTED"}))
+        entered = M.projection([done], {**state, "receipts": {}}, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(entered["fulfilled"]["by_commit"], 1)
+        self.assertIn("1 of 1 done; 1 of them entered as done without a receipt",
+                      entered["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["basis"])
+        empty = M.projection([], None, None, "a" * 40, self.NOW, nodes=[], bindings=[])
+        self.assertFalse(empty["acceptance"]["done"])
+        self.assertEqual(empty["acceptance"]["conditions"]["ALL_OBLIGATIONS_FULFILLED"]["state"], "NOT_VERIFIED")
+
+    def test_a_held_lease_is_shown_with_its_holder_and_end(self):
+        item = self.view_item("Z")
+        later = M.iso(self.NOW + dt.timedelta(minutes=5))
+        state = {"schema": M.SCHEMA, "epoch": 7, "phase": "CLAIMED", "failures": 0, "receipts": {},
+                 "lease_expires_at": later, "holder": {"run_id": 42, "run_attempt": 1}, "unit": {"id": "Z"}}
+        seen = M.projection([item], state, "c" * 40, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
+        self.assertEqual(seen["control"]["lease"], {"holder_run_id": 42, "holder_run_attempt": 1, "expires_at": later, "unit": "Z"})
+        self.assertEqual((seen["liveness"]["state"], seen["liveness"]["unresolved_liveness_case"]), ("EXECUTING", False))
+
     def test_page_for_humans_only_shows_the_projection(self):
         hostile = self.view_item("X", title="</script><script>alert(1)</script>")
         seen = M.projection([hostile], None, None, "a" * 40, self.NOW, nodes=self.nodes(), bindings=[])
@@ -1000,7 +1235,8 @@ class HolderChannelRecovery(unittest.TestCase):
         registry = json.loads(M.backlog.REGISTRY_PATH.read_text(encoding="utf-8"))
         holders = [h for b in registry["bindings"] for h in b["holders"] if h["node"] == "codex"]
         self.assertTrue(holders)
-        self.assertTrue(all(h.get("comment_channel") == self.CHANNEL for h in holders))
+        # questions keep the channel their digests were bound to; an order names the app's number as well
+        self.assertTrue(all(h.get("comment_channel") in (self.CHANNEL, {**self.CHANNEL, "app_id": 1144995}) for h in holders))
         self.assertEqual(M.queries_document(), M.QUERIES_PATH.read_text(encoding="utf-8"))
 
 
@@ -1191,13 +1427,17 @@ class PeerAnswerWake(unittest.TestCase):
         channels = {json.dumps(h["comment_channel"], sort_keys=True) for b in
                     json.loads((M.ROOT / "state/autonomy/EXECUTION_CAPABILITIES_V1.json").read_text())["bindings"]
                     for h in b["holders"] if h.get("comment_channel")}
-        self.assertEqual(len(channels), 2)      # every channel needs its own condition in the workflow
+        accounts: dict[int, list[dict]] = {}
         for channel in map(json.loads, sorted(channels)):
             self.assertEqual(channel["issue"], 765)
-            condition = f"github.event.comment.user.id == {channel['user_id']}"
-            if "app_id" in channel:     # a session of the Owner's account is told apart by the app GitHub records
-                condition += f" && github.event.comment.performed_via_github_app.id == {channel['app_id']}"
-            self.assertEqual(wf.count(condition), 2, channel)   # the job, and the queue that others must not occupy
+            accounts.setdefault(channel["user_id"], []).append(channel)
+        self.assertEqual(len(accounts), 2)      # every account needs its own condition in the workflow
+        for user_id, declared in accounts.items():
+            condition = f"github.event.comment.user.id == {user_id}"
+            if all("app_id" in c for c in declared):   # a session of the Owner's account is told apart by the app GitHub records
+                self.assertEqual(len({c["app_id"] for c in declared}), 1)
+                condition += f" && github.event.comment.performed_via_github_app.id == {declared[0]['app_id']}"
+            self.assertEqual(wf.count(condition), 2, declared)   # the job, and the queue that others must not occupy
         self.assertEqual(wf.count("(github.event.issue.number == 765 && ("), 2)
         self.assertIn("  issue_comment:\n    types: [created, edited]\n", wf)
 
@@ -1222,7 +1462,7 @@ class PeerOperation(unittest.TestCase):
 
     def test_the_published_request_and_the_awaited_digest_are_the_same(self):
         requests = M.backlog.operation_requests(self.items)
-        self.assertEqual([r["id"] for r in requests], ["CL1", "R3.C", "S1", "S3.1"])
+        self.assertEqual([r["id"] for r in requests], ["CL1", "GATE1", "GATE2", "GATE1.1", "GATE1.2", "GATE2.1", "G5.1", "WS1", "WS1.1", "WS1.2", "WS2.1", "R3.C", "S1", "S3.1"])
         for request in requests:
             item = next(i for i in self.items if i["id"] == request["id"])
             self.assertEqual(request["query_sha256"], item["runner_args"]["query_sha256"])

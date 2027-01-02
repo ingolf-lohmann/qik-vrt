@@ -627,12 +627,15 @@ class GitHubREST:
         self.repository = repository
         self.prefix = f"repos/{repository}/"
 
-    def call(self, method: str, path: str, payload: Any = None) -> Any:
+    def call(self, method: str, path: str, payload: Any = None, *, publication_token: str | None = None) -> Any:
+        if publication_token is not None and (not publication_token or (method, path) != ("POST", "pulls")):
+            raise SelfHealBlock("invalid publication scope")
         endpoint = self.prefix + path if path else self.prefix.rstrip("/")
         command = ["gh", "api", "--method", method, endpoint]
         if payload is not None:
             command += ["--input", "-"]
         result = subprocess.run(command, input=None if payload is None else json.dumps(payload),
+                                env=dict(os.environ, GH_TOKEN=publication_token) if publication_token else None,
                                 text=True, capture_output=True, timeout=120, check=False)
         if result.returncode:
             match = re.search(r"HTTP ([0-9]{3})", result.stderr)

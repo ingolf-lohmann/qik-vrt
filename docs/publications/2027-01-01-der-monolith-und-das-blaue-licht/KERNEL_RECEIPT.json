@@ -1,0 +1,114 @@
+{
+  "_license": {
+    "classification": "machine_readable_lean_kernel_receipt",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_planck_binding_kernel_receipt_v1",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "scope_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "state": "KERNEL_VERIFIED",
+  "scope": "Formales Kernmodell der Quittungen im Lean-Kern ohne Bibliothek. Keine Aussage über die laufende Implementierung und keine über die Natur.",
+  "purpose": "Bindet die Aussage MB-15 des Essays an den Prüflauf, der die Sätze am exakten Head geprüft hat. Dieser Beleg ist kein neuer Prüflauf.",
+  "theorems": [
+    "QIKVRT.PlanckCausalInformation.PCI_T20_bound_record_sufficient_iff_exact_on_fibres",
+    "QIKVRT.PlanckCausalInformation.PCI_T20a_injective_digest_suffices",
+    "QIKVRT.PlanckCausalInformation.PCI_T21_released_record_is_fixed_up_to_the_snapshot",
+    "QIKVRT.PlanckCausalInformation.PCI_T22_only_the_binding_separates_released_effects",
+    "QIKVRT.PlanckCausalInformation.PCI_T22a_different_effects_need_different_evidence",
+    "QIKVRT.PlanckCausalInformation.PCI_T23_the_binding_completes_the_counter_model",
+    "QIKVRT.PlanckCausalInformation.PCI_T24_every_kernel_model_can_be_completed"
+  ],
+  "theorem_count": 7,
+  "axioms_by_theorem": {
+    "QIKVRT.PlanckCausalInformation.PCI_T20_bound_record_sufficient_iff_exact_on_fibres": [],
+    "QIKVRT.PlanckCausalInformation.PCI_T20a_injective_digest_suffices": [],
+    "QIKVRT.PlanckCausalInformation.PCI_T21_released_record_is_fixed_up_to_the_snapshot": [
+      "propext"
+    ],
+    "QIKVRT.PlanckCausalInformation.PCI_T22_only_the_binding_separates_released_effects": [
+      "propext"
+    ],
+    "QIKVRT.PlanckCausalInformation.PCI_T22a_different_effects_need_different_evidence": [
+      "propext"
+    ],
+    "QIKVRT.PlanckCausalInformation.PCI_T23_the_binding_completes_the_counter_model": [],
+    "QIKVRT.PlanckCausalInformation.PCI_T24_every_kernel_model_can_be_completed": []
+  },
+  "formal_claim_count": 1,
+  "module": {
+    "path": "docs/publications/2027-01-01-planck-causal-information-binding/PlanckCausalInformationBinding.lean",
+    "bytes": 9075,
+    "sha256": "63f3ebfc9c746cb5650c63ee1dccb12763984574b88c987018e39807f8948111",
+    "git_blob_sha1": "46d0473a2237824f0cc590ae525c8f9db29fd8d5"
+  },
+  "axiom_output": {
+    "path": "docs/publications/2027-01-01-planck-causal-information-binding/binding-axiom-output.txt",
+    "bytes": 772,
+    "sha256": "a0282062168bda0d9e147c73aecf912189e9d70708e38700f3cf96085f99b3b0",
+    "git_blob_sha1": "e3a7ee55fcc5e33731b814f76d0e5710cea1c3e8"
+  },
+  "negative_tests": {
+    "negative-binding/ConstantBindingSuffices.lean": "REJECTED"
+  },
+  "toolchain": {
+    "lean": "4.19.0",
+    "library": null
+  },
+  "verified_candidate": {
+    "repository": "ingolf-lohmann/qik-vrt",
+    "pull_request": 1092,
+    "branch": "claude/pci-binding",
+    "head": "6b3c3a8723abbbfd8240777a21da5b4aa889fe6b",
+    "tree": "7cc0e4ca379f75754b85488b09598f4b4b4b21bd",
+    "merge_commit": "11ec28a7938295024f88daa59e21db77dc0fefde",
+    "merged_at": "2027-01-01T11:43:50Z",
+    "merged_by": "github-actions[bot]",
+    "merged_tree_equals_head_tree": true
+  },
+  "artifact": {
+    "id": 18398162882,
+    "name": "qikvrt-planck-causal-information-binding-53131664483-1",
+    "archive_digest": "sha256:08965eb3cb65f70ed95242f71296ef5e9281d4c3ed81f9b6ef2c8935cae3149d",
+    "archive_size_bytes": 701,
+    "created_at": "2027-01-01T11:25:09Z",
+    "expires_at": "2027-04-01T11:24:53Z",
+    "file": {
+      "name": "native.json",
+      "persisted_path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_EVIDENCE_BINDING_RUN.json",
+      "bytes": 1109,
+      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0",
+      "git_blob_sha1": "09f39665ea1373690b092e8e66b776cf6069c553"
+    }
+  },
+  "workflow": {
+    "workflow_name": "QIK-VRT Planck causal information binding proof",
+    "workflow_path": ".github/workflows/qikvrt_planck_causal_information_binding_lean.yml",
+    "run_id": 53131664483,
+    "run_attempt": 1,
+    "job_id": 164529350982,
+    "job_name": "exact-head-planck-causal-information-binding",
+    "event": "pull_request",
+    "sha": "6b3c3a8723abbbfd8240777a21da5b4aa889fe6b",
+    "started_at": "2027-01-01T11:24:55Z",
+    "completed_at": "2027-01-01T11:25:12Z",
+    "conclusion": "success",
+    "exact_head_bound": true,
+    "url": "https://github.com/ingolf-lohmann/qik-vrt/actions/runs/53131664483"
+  },
+  "epistemic_boundary": {
+    "formal_model_properties_kernel_verified": true,
+    "implementation_satisfies_condition_proved": false,
+    "statement_about_nature": false,
+    "independent_reproduction": false
+  },
+  "completion_claims": {
+    "effect_ack_done": false,
+    "final_pass": false,
+    "pass": false,
+    "zenodo_published": false,
+    "system_wide_completion": "UNCLAIMED"
+  }
+}

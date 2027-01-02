@@ -105,6 +105,19 @@ Stirbt ein Besitzer, übernimmt der nächste Lauf dieselben Punkte mit höherer
 Epoche; der alte kann nichts mehr schreiben. Ohne ausführbare Arbeit wird nichts
 geschrieben.
 
+Ein Folgezustand wird nur gespeichert, wenn er behält, was sein Vorgänger belegt
+hat (Owner 30.12.2026). Geprüft wird das an der einen Stelle, die den Zustand
+schreibt (`write`, Regel `succession`), bevor etwas gespeichert ist: Die Epoche
+steigt bei einer Übernahme um genau eins und geht nie zurück; keine Quittung
+verschwindet; eine erfüllte Verpflichtung bleibt erfüllt, solange ihr Wortlaut
+derselbe ist. Ein geänderter Punkt ist eine neue Verpflichtung und nimmt nichts
+zurück. Abgelehnt wird mit `SUCCESSION_REFUSED` und den Namen, die auch das
+EMP-Register führt (`EPOCH_NOT_SUCCESSIVE`, `EPOCH_WENT_BACK`,
+`FULFILMENT_WITHDRAWN`), dazu `RECEIPT_REMOVED`; der Vorgänger bleibt stehen.
+Das Register prüft dieselbe Historie weiterhin im Nachhinein. Die Regel bindet
+den Executor. Wer die Referenz an ihm vorbei schreibt, wird von ihr nicht
+aufgehalten; das findet nur das Register.
+
 Ausgeführt wird nur ein Punkt mit `authorization: granted`, `gate: none`, einer
 Fähigkeit dieser Vantage (`needs_unproxied_vantage`, `needs_cross_client_tool`,
 `needs_megast`) und einem `runner_handler` aus der Allowlist im Code. Handler
