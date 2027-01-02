@@ -2,6 +2,7 @@ import QIKVRTSpacetimeBridgeMathlib.RealVolumeLaw
 import QIKVRTSpacetimeBridgeMathlib.RealVolumeMeasureBridge
 import QIKVRTSpacetimeBridgeMathlib.PoissonModel
 import QIKVRTSpacetimeBridgeMathlib.RateVolumeBridge
+import QIKVRTSpacetimeBridgeMathlib.PoissonSupport
 
 /-!
 The audit reports kernel dependencies of both proved mathematical theorems
@@ -28,3 +29,7 @@ interpretive claim or an open obligation into a theorem.
 #print axioms QIKVRT.SpacetimeBridge.MathlibV1.spatialPoissonRateVolumeScalingEvidence
 #print axioms QIKVRT.SpacetimeBridge.MathlibV1.regionPoissonRate_smul
 #print axioms QIKVRT.SpacetimeBridge.MathlibV1.regionPoisson_normalized
+
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poissonFullSupportEvidence
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poissonPMF_pos
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poissonMeasure_singleton_pos
