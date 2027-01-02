@@ -1,0 +1,78 @@
+{
+  "schema": "qikvrt_essay_package_manifest_v1",
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "state": "CANDIDATE_NOT_PUBLISHED",
+  "zenodo": {
+    "published": false,
+    "doi": null
+  },
+  "files": [
+    {
+      "name": "AUDIO_QC.json",
+      "bytes": 10118,
+      "sha256": "1ca8bf6779d40ed2d4ed9ddbedb00f3b6f0c5baf7af10c748d23fba18980e8fc"
+    },
+    {
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
+    },
+    {
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 6447,
+      "sha256": "7c04c41c79c5cba7a90afaa1fa86d97c1dbefbe65428c75a4d4044fd49ac38f7"
+    },
+    {
+      "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "bytes": 819718,
+      "sha256": "082534854fda5de0dbcfdd227880615b7ce4b578d52d6aab3c69738690e0f0ea"
+    },
+    {
+      "name": "LAYOUT_QC.json",
+      "bytes": 4240,
+      "sha256": "67505cec92d8fd7acf8132ff90ab7d72eec57392a05a55d657f01983ff6952ef"
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1464,
+      "sha256": "3f9df4f79308e7467b7b65bef7cd225d70c01586cbbf36d086a3307f8819f0cd"
+    },
+    {
+      "name": "README.md",
+      "bytes": 3230,
+      "sha256": "26fa65085b4593111c21181afad428ac9bd3cd13f87a75ea6bf5c1df06b4c3a2"
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "bytes": 3912,
+      "sha256": "ed81af4a11c13c277ad07966436038d4c036151f77deeb8305035265c486c160"
+    },
+    {
+      "name": "hoerfassung.html",
+      "bytes": 825924,
+      "sha256": "0b19b93c3d3589132ccaf37a391942a6fc21e814e70561ae87844e9a52477f2e"
+    },
+    {
+      "name": "hoerfassung.md",
+      "bytes": 14012,
+      "sha256": "ed924c686282801461b901b1b478992c3c5e9d68e12dbae83d575446c5698f0c"
+    },
+    {
+      "name": "hoerfassung.mp3",
+      "bytes": 10119732,
+      "sha256": "9decc1605f2a41bc08581cc4cdde1df19f82740dff8e78329f2241a6b09b26be"
+    },
+    {
+      "name": "index.html",
+      "bytes": 857033,
+      "sha256": "16c52cd2a11b6a5157d9f3e91bd28122e2eb30944c3ad09d987978b27d66d1bb"
+    },
+    {
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
+    }
+  ],
+  "revision": "1.1.0",
+  "note": "build/ wird nicht hochgeladen. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden."
+}

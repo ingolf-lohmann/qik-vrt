@@ -1,0 +1,209 @@
+{
+  "schema": "qikvrt_publication_layout_qc_v1",
+  "revision": "1.1.0",
+  "subject": {
+    "index_html_sha256": "37911d6ff3967eed075940f604f25e2b4559a40bf3044d24b3c205336964a099",
+    "pdf_sha256": "73442b07b861ed77fa28faf023d3dac5a49ee8bd96fea5a12dd74ee25d690a55"
+  },
+  "tools": {
+    "browser": "Google Chrome for Testing 158.0.8127.107",
+    "pdf": "poppler pdfinfo, pdftotext, pdftoppm"
+  },
+  "pdf": {
+    "pages": 23,
+    "title_on_page_1": true,
+    "byline_on_page_1": true,
+    "summary_not_on_page_1": true,
+    "byline_on_page_2": false,
+    "page_2_starts_with_summary": true,
+    "page_2_top_brightness": 242.4,
+    "cover_pages": 1,
+    "page_1_bottom_brightness": 9.9,
+    "toc_pages": {
+      "s01-licht-hinein-funk-hinaus": 4,
+      "s02-eins-vier-neun": 5,
+      "s03-der-wirkliche-monolith": 6,
+      "s04-das-blaue-leuchten": 8,
+      "s05-was-wir-neu-denken-muessen-und-was-nicht": 10,
+      "s06-ein-universum-in-dem-alles-feststeht": 10,
+      "s07-die-these-und-ihre-grenze": 12,
+      "s08-der-blinde-fleck-jeder-aufzeichnung": 13,
+      "s09-paarweise-oder-gar-nicht": 15,
+      "s10-die-bindung-schliesst-die-luecke": 15,
+      "s11-sicherheit-ist-noch-kein-fortschritt": 16,
+      "s12-was-als-naechstes-kommt": 17,
+      "s13-belegen-was-man-nicht-sieht": 18,
+      "glossar": 19,
+      "quellen": 21,
+      "literatur": 22,
+      "angaben": 23
+    }
+  },
+  "print_conditions": {
+    "shipped_page_as_it_is_first_page_with_margins": {
+      "pages": 23,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.4,
+      "cover_pages": 1
+    },
+    "letter_paper": {
+      "pages": 24,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.3,
+      "cover_pages": 1
+    },
+    "a4_wide_margins": {
+      "pages": 24,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 248.2,
+      "cover_pages": 1
+    },
+    "a5_paper": {
+      "pages": 34,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.1,
+      "cover_pages": 1
+    }
+  },
+  "viewports": {
+    "phone_portrait_390x700": {
+      "inner": [
+        390,
+        700
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        192,
+        585
+      ],
+      "visible_height": 700,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_320x568": {
+      "inner": [
+        320,
+        568
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        165,
+        480
+      ],
+      "visible_height": 568,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_frame_as_tall_as_the_page_390x3000": {
+      "inner": [
+        390,
+        3000
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        192,
+        585
+      ],
+      "visible_height": 640,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_frame_as_tall_as_the_page_320x3000": {
+      "inner": [
+        320,
+        3000
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        165,
+        480
+      ],
+      "visible_height": 520,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_844x390": {
+      "inner": [
+        844,
+        390
+      ],
+      "cover": [
+        0,
+        390
+      ],
+      "text": [
+        213,
+        390
+      ],
+      "visible_height": 390,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_667x375": {
+      "inner": [
+        667,
+        375
+      ],
+      "cover": [
+        0,
+        375
+      ],
+      "text": [
+        200,
+        375
+      ],
+      "visible_height": 375,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "tablet_820x1100": {
+      "inner": [
+        820,
+        1100
+      ],
+      "cover": [
+        0,
+        736
+      ],
+      "text": [
+        286,
+        736
+      ],
+      "visible_height": 1100,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    }
+  },
+  "verdict": {
+    "cover_on_one_page_everywhere": true,
+    "cover_fits_one_screen_everywhere": true
+  }
+}

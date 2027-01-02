@@ -1,0 +1,115 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_matrix",
+    "copyright": "Copyright 2026-2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-planck-causal-information-20261221-v1",
+  "successor_of": "docs/publications/2026-12-21-planck-causal-information/CLAIM_MATRIX_SEPARATION.json",
+  "order": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+  "note": "Zweites Nachfolgemodul vom 01.01.2027 zu den Punkten 3 bis 5 des Auftrags. Eingabe ist das geprüfte Ergebnis des ersten Schritts (PCI-17, auf main 005c3a5bfcd793d240f959f857c1ecd1e1505e91). Das Kernpaket und das erste Nachfolgemodul bleiben unverändert; diese Matrix ergänzt sie.",
+  "input_result": {
+    "claim_id": "PCI-17",
+    "main": "005c3a5bfcd793d240f959f857c1ecd1e1505e91",
+    "tree": "375b049ab1beb63153382d69c9ec37995d610e3d",
+    "lean_run": "53097089728"
+  },
+  "kernel_sources": [
+    {
+      "module": "QIKVRTEffectAck.Model",
+      "path": "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Model.lean",
+      "sha256": "83ab0d7a50152545beefc0f88fe3dc479ae681d3d2e04615a4ab9f7c2f305499"
+    },
+    {
+      "module": "QIKVRTEffectAck.Safety",
+      "path": "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Safety.lean",
+      "sha256": "473d35b74ff40ddcf76ad5775687ac70d1829fa4309ed656e717478ae5039cf5"
+    },
+    {
+      "module": "QIKVRTEffectAck.Mediation",
+      "path": "formalization/QIKVRT_Formalization_v2.0/QIKVRTEffectAck/Mediation.lean",
+      "sha256": "1e8ce147908212a406fc2eedcdf6f64ac63174b53d612a372fedf12f10b2d9bc"
+    },
+    {
+      "module": "QIKVRTFormalization.Decision.ObservationSufficiency",
+      "path": "formalization/QIKVRT_Formalization_v2.0/QIKVRTFormalization/Decision/ObservationSufficiency.lean",
+      "sha256": "17c16ef883bcde7293880ba383bcd1faf9782595e9dc603a61bfb8bc300d74ec"
+    }
+  ],
+  "source_note": {
+    "owner_note_of": "2027-01-01",
+    "sha256": "4ce6c58bffd1cf8d21925674106e7b324b2975c24ec00e05626d37e1ea5b390d",
+    "bytes": 9196,
+    "provenance": "OWNER_ASSERTED",
+    "in_repository": false,
+    "used_for": "Vier-Geschichten-Gegenmodell S = {0,1} x {0,1}, E(x,y) = x, W(x,y) = y, s1 = (1,0), s2 = (1,1), und die Abschlussbedingung E(s1) = E(s2) => P(s1) = P(s2) und F(s1) = F(s2). Der Vermerk wurde dieser Sitzung als Anhang übergeben; sein Text liegt nicht im Repository, gebunden ist nur der SHA-256 der übergebenen Bytes."
+  },
+  "claims": [
+    {
+      "claim_id": "PCI-18",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "statement": "Zwei Zustände haben genau dann denselben gemeinsamen Auswertungswert F(a) = (W_i(a))_i, wenn kein Mitglied der Familie sie trennt: Der Kern der gemeinsamen Auswertung ist der Durchschnitt der Kerne ihrer Mitglieder.",
+      "boundary": "Mengenform von Punkt 3 des Auftrags. Gilt für die gegebene Familie und sagt nichts über ihre Vollständigkeit gegenüber einer unabhängig definierten Kausalrelation. Verwendet Funktionsextensionalität (Quot.sound).",
+      "scope": "Mengenform von Punkt 3 des Auftrags. Gilt für die gegebene Familie und sagt nichts über ihre Vollständigkeit gegenüber einer unabhängig definierten Kausalrelation. Verwendet Funktionsextensionalität (Quot.sound).",
+      "proof_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationCapture.lean#PCI_T09_joint_evaluation_kernel"
+      ],
+      "source_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/capture-axiom-output.txt"
+      ]
+    },
+    {
+      "claim_id": "PCI-19",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "statement": "Eine Aufzeichnungsfamilie erfasst jeden unterscheidbaren Wirkungsbeitrag genau dann, wenn die gemeinsame Wirkung auf den Fasern der gemeinsamen Aufzeichnung konstant ist (Kerninklusion, ObservationSufficient des bestehenden Kerns).",
+      "boundary": "Charakterisiert Erfassungsvollständigkeit und weist sie für kein konkretes System nach. Besteht die Aufzeichnung aus Quittierungs- und Fortsetzungsfamilie, ist das die Formel F_K(v) != 0 => Q(v) oder B(v) in Mengenform (Beispiel im Audit). Verwendet klassische Logik über PCI_T08.",
+      "scope": "Charakterisiert Erfassungsvollständigkeit und weist sie für kein konkretes System nach. Besteht die Aufzeichnung aus Quittierungs- und Fortsetzungsfamilie, ist das die Formel F_K(v) != 0 => Q(v) oder B(v) in Mengenform (Beispiel im Audit). Verwendet klassische Logik über PCI_T08.",
+      "proof_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationCapture.lean#PCI_T10_capture_iff_kernel_inclusion"
+      ],
+      "source_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/capture-axiom-output.txt"
+      ]
+    },
+    {
+      "claim_id": "PCI-20",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "statement": "Gegenmodell mit vier Geschichten: Die Geschichten (1,0) und (1,1) stimmen in der erhaltenen Größe E(x,y) = x überein und unterscheiden sich in der Wirkung W(x,y) = y. Erhaltung von E allein erfasst W nicht.",
+      "boundary": "Mengenform von Punkt 4. Die lineare Fassung über R^2 und die Rangaussage aus Punkt 2 (Omega = Phi^T K Phi) sind nicht formalisiert; die Originalquelle des Ranggegenmodells im Chatverlauf hat diese Sitzung nicht gelesen, gebunden ist der Vermerk des Owners vom 01.01.2027 (source_note). Ohne Axiome.",
+      "scope": "Mengenform von Punkt 4. Die lineare Fassung über R^2 und die Rangaussage aus Punkt 2 (Omega = Phi^T K Phi) sind nicht formalisiert; die Originalquelle des Ranggegenmodells im Chatverlauf hat diese Sitzung nicht gelesen, gebunden ist der Vermerk des Owners vom 01.01.2027 (source_note). Ohne Axiome.",
+      "proof_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationCapture.lean#PCI_T11_preservation_does_not_capture"
+      ],
+      "source_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/capture-axiom-output.txt",
+        "docs/publications/2026-12-21-planck-causal-information/negative-capture/PreservationCaptures.lean"
+      ]
+    },
+    {
+      "claim_id": "PCI-21",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "statement": "Im abstrakten EFFECT_ACK-Modell des formalen Kerns gibt es ein Modell, in dem vollständige Mediation gilt, beide Wirkungen ausgeführt und mit DONE ohne offene Frage und ohne nächste Pflichtprüfung aufgezeichnet sind, beide dieselbe Aufzeichnung haben und sich in ihrer Wirkung unterscheiden. Vollständige Mediation erzwingt keine Erfassungsvollständigkeit.",
+      "boundary": "Antwort auf Punkt 5 für den formalen Kern, wie er unter kernel_sources gebunden ist: Erfassungsvollständigkeit ist dort kein Satz, sondern eine zusätzliche Voraussetzung, und von vollständiger Mediation unabhängig (das Audit zeigt auch ein Modell, in dem sie gilt). Der Wirkungswert ist eine zum Modell hinzugenommene Funktion; das Modell selbst kennt keinen Wirkungsbeitrag. Keine Aussage über das laufende System (Executor, EMP-Ledger, Punkt 6) und keine über die Natur. ker F_kausal = ker Omega wird nicht als bewiesen behandelt. Ohne Axiome.",
+      "scope": "Antwort auf Punkt 5 für den formalen Kern, wie er unter kernel_sources gebunden ist: Erfassungsvollständigkeit ist dort kein Satz, sondern eine zusätzliche Voraussetzung, und von vollständiger Mediation unabhängig (das Audit zeigt auch ein Modell, in dem sie gilt). Der Wirkungswert ist eine zum Modell hinzugenommene Funktion; das Modell selbst kennt keinen Wirkungsbeitrag. Keine Aussage über das laufende System (Executor, EMP-Ledger, Punkt 6) und keine über die Natur. ker F_kausal = ker Omega wird nicht als bewiesen behandelt. Ohne Axiome.",
+      "proof_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationCapture.lean#PCI_T12_complete_mediation_does_not_capture"
+      ],
+      "source_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/capture-axiom-output.txt",
+        "docs/publications/2026-12-21-planck-causal-information/negative-capture/MediatedModelLeavesContinuationOpen.lean"
+      ]
+    }
+  ],
+  "claim_count": 4
+}

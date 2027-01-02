@@ -534,6 +534,17 @@ def handle_node_readback(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dic
                          "identities": sorted(list(e["identity"]) for e in observed.values() if "identity" in e)}}
 
 
+def handle_firefox_addon_loopback_rehearsal(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """FX0: the add-on of this checkout in the Firefox that is present, against this checkout's own bridge.
+
+    Inside the Mega ST that is the Firefox of the image; the verifier runs the same sources with its own
+    Firefox. Loopback only, temporary unsigned load, no credential, external_effects NONE. DONE here means
+    "the bridge itself shows one accepted local terminal input"; it replaces neither signature nor sign-in.
+    """
+    from tools import qikvrt_firefox_addon_rehearsal as rehearsal
+    return rehearsal.rehearse(pathlib.Path(ctx.get("root", ROOT)))
+
+
 def handle_falsification_probe(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only rehearsal obligation (handler taken over from #864).
 
@@ -556,6 +567,8 @@ def reobserve(item: Mapping[str, Any], receipt: Mapping[str, Any], ctx: Mapping[
     except Exception as exc:  # an unobservable effect is not a verified effect
         return {"same": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
     keys = {"m68k_program_conformance": ("contract", "decisions", "decision_table_sha256"),
+            "firefox_addon_loopback_rehearsal": ("addon", "addon_version", "addon_source_sha256", "prepare", "commit",
+                                                 "events", "event_kind", "external_effects"),
             "independent_github_readback": ("pull_requests",),
             "node_readback": ("identities",),
             "public_service_readback": ("hosts",),
@@ -978,7 +991,10 @@ def _loop_members(item: Mapping[str, Any], ctx: Mapping[str, Any]) -> tuple[list
 def _review_loop(item: Mapping[str, Any], a: Mapping[str, Any], ctx: Mapping[str, Any],
                  api: Callable[[str], Any], repository: str) -> dict[str, Any]:
     """Read-only. Whose turn it is, read from the bound answers of every member in the order GitHub dated them."""
-    hold = lambda cause, **more: {"state": "ATTEMPTED", "cause": cause, "findings": {"human_required": False, **more}}
+    # Delivery is independent of the loop verdict. Preserve the turn and blocking cause.
+    delivery = {}
+    def hold(cause, **more):
+        return {"state": "ATTEMPTED", "cause": cause, "findings": {"human_required": False, **delivery, **more}}
     try:
         _loop_shape(item)
     except (ValueError, KeyError, TypeError):
@@ -1006,6 +1022,11 @@ def _review_loop(item: Mapping[str, Any], a: Mapping[str, Any], ctx: Mapping[str
                 try:
                     reply = json.loads(block)
                 except ValueError:
+                    continue
+                if name == item["id"] and _is_order_receipt(reply, args):
+                    delivery["order_receipt"] = {
+                        "comment": c.get("html_url"), "comment_id": c.get("id"), "created_at": c.get("created_at"),
+                        "accepts": reply["accepts"], "receipt_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest()}
                     continue
                 if not _is_bound(reply, args) or _outside_time_bounds(reply, c, args):
                     continue
@@ -1428,6 +1449,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, A
     "origin_tls_diagnosis": handle_origin_tls_diagnosis,
     "independent_github_readback": handle_independent_github_readback,
     "m68k_program_conformance": handle_m68k_program_conformance,
+    "firefox_addon_loopback_rehearsal": handle_firefox_addon_loopback_rehearsal,
     "node_readback": handle_node_readback,
     "falsification_probe": handle_falsification_probe,
 }
