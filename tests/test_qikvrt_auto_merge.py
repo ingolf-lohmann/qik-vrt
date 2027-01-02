@@ -120,7 +120,7 @@ class Decision(unittest.TestCase):
 
     def test_what_decides_about_merging_keeps_its_explicit_approval(self):
         for path in ("policy/a.json", ".github/CODEOWNERS", "AI", "LICENSE.md", "LICENSES/x.txt", "tools/qikvrt_auto_merge.py",
-                     "tools/qikvrt_source_candidate.py", "src/qikvrt_effect_ack.py",
+                     "tools/qikvrt_source_candidate.py", "src/qikvrt_effect_ack.py", "tools/qikvrt_integrity.py",
                      ".github/workflows/qikvrt_required_review_gate.yml", "state/authorization/delegations/x.json"):
             with self.subTest(path):
                 self.assertTrue(subject.decide(Fake(files=[{"filename": path}]).call, REPO, 7)["detail"].startswith("EXPLICIT_APPROVAL_FOR"))
