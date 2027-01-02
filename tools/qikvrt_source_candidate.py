@@ -189,6 +189,90 @@ def effect_items(raw: bytes, effect_handlers: Sequence[str]) -> list[Any]:
                    if it.get("runner_handler") in effect_handlers))
 
 
+CARRIER_PIN = "runtime/self-host/CONTAINER_CARRIER.json"
+CARRIER_CONSUMER = "tools/qikvrt_self_host_container.py"
+
+
+def carrier_durably_pinned(tree: Mapping[str, tuple[str, str]], read_blob: Callable[[str], bytes]) -> bool:
+    """True if the tree already pins the carrier to a durable, non-expiring release asset.
+
+    The expired-original pin carries only an Actions artifact id; the durable successor
+    (the historically successful repair) additionally names a release asset and tag.
+    """
+    here = tree.get(CARRIER_PIN)
+    if here is None:
+        return False
+    try:
+        pin = json.loads(read_blob(here[1]))
+    except (ValueError, KeyError, TypeError):
+        return False
+    return bool(pin.get("release_asset_name")) and bool(pin.get("release_tag"))
+
+
+def _carrier_necessity_probe(results: Mapping[str, "bytes | None"], tree: Mapping[str, tuple[str, str]],
+                             read_blob: Callable[[str], bytes]) -> None:
+    """One registered necessity probe: the carrier-retention class that produced PR #1104.
+
+    If the authority tree already carries the durable release-asset carrier successor, a
+    candidate introducing a *new* alternate carrier-acquisition path is not necessary.
+    """
+    new = results.get(CARRIER_CONSUMER)
+    if new is None or not carrier_durably_pinned(tree, read_blob):
+        return
+    here = tree.get(CARRIER_CONSUMER)
+    try:
+        current = read_blob(here[1]) if here is not None else b""
+    except (ValueError, KeyError, TypeError):
+        current = b""
+    if b"carrier-parts" in new and b"carrier-parts" not in current:
+        raise Refused("REDUNDANT_REPAIR_CARRIER_ALREADY_DURABLE reuse the pinned release asset; "
+                      "see HISTORICAL_SUCCESS_REUSE")
+
+
+# Registry of necessity probes. The universal invariant below is class-independent;
+# each probe encodes one already-observed redundant-repair signature (PR #1104 is the
+# first). New classes append a probe; they never rewrite the invariant.
+NECESSITY_PROBES: list[Callable[[Mapping[str, "bytes | None"], Mapping[str, tuple[str, str]],
+                                 Callable[[str], bytes]], None]] = [_carrier_necessity_probe]
+
+
+def reuse_preflight(results: Mapping[str, "bytes | None"], tree: Mapping[str, tuple[str, str]],
+                    read_blob: Callable[[str], bytes], *, all_present: bool = False) -> None:
+    """Universal REUSE_BEFORE_CREATE / HISTORICAL_SUCCESS_REUSE invariant.
+
+    For every admitted candidate c:
+        Admitted(c) => AuthorityChecked(c) and HistoryChecked(c) and NecessityVerified(c).
+
+    - AuthorityChecked: `all_present` is True when the authority tree already holds every
+      result (qualify() reports ON_MAIN); such a candidate changes nothing and is redundant.
+    - HistoryChecked / NecessityVerified: each registered necessity probe refuses a candidate
+      whose target defect is already remediated on the authority tree (historically successful
+      repair present). PR #1104 is a regression instance of this invariant, not its definition.
+
+    Pure function of results and tree; raises only Refused. Usable both at qualification time
+    (from qualify()) and at candidate-creation time (via assert_not_redundant below), so a
+    refusal prevents the wasted creation, not only the admission.
+    """
+    if all_present:
+        raise Refused("REDUNDANT_REPAIR_ALREADY_ON_AUTHORITY every result already present on main")
+    for probe in NECESSITY_PROBES:
+        probe(results, tree, read_blob)
+
+
+def assert_not_redundant(diff: bytes, tree: Mapping[str, tuple[str, str]],
+                         read_blob: Callable[[str], bytes]) -> None:
+    """Pre-creation guard: a cognition calls this BEFORE authoring/posting a repair candidate.
+
+    Runs the same universal invariant that qualify() enforces at admission, so a redundant
+    repair (e.g. the PR #1104 class) is stopped before it is ever created. Raises Refused.
+    """
+    verdict = qualify(diff, tree, read_blob)
+    if verdict["state"] == "ON_MAIN":
+        raise Refused("REDUNDANT_REPAIR_ALREADY_ON_AUTHORITY every result already present on main")
+    if verdict["state"] == "REFUSED":
+        raise Refused(verdict["reason"])
+
+
 def qualify(diff: bytes, tree: Mapping[str, tuple[str, str]], read_blob: Callable[[str], bytes],
             effect_handlers: Sequence[str] = ()) -> dict[str, Any]:
     """Judge one diff against one exact tree (`path -> (mode, blob)`).
@@ -244,6 +328,7 @@ def qualify(diff: bytes, tree: Mapping[str, tuple[str, str]], read_blob: Callabl
                     raise Refused("BACKLOG_NOT_READABLE_AFTER_CHANGE") from exc
             results[path] = new
             table.append({"path": path, "mode": mode, "before": here[1] if here else None, "after": blob_id(new)})
+        reuse_preflight(results, tree, read_blob)
         if present == len(files):
             return {"state": "ON_MAIN", "files": len(files)}
         if present:
