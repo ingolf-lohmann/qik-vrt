@@ -1,0 +1,27 @@
+{
+ "_license": {"classification": "json_non_source", "copyright": "Copyright 2027 Ingolf Lohmann", "license": "CC-BY-NC-ND-4.0", "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt", "rights_holder": "Ingolf Lohmann"},
+ "schema": "qikvrt_node_event_signal_v1",
+ "origin": "Owner, 2 January 2027, 16:49 CET: a node must not struggle to find in the repository what another node wrote minutes before; it is an eventing problem: which node signals which other nodes what, and why. Wording: communication/claude/2027-01-02T1649-owner-eventing.md",
+ "event": "A write is an event for other nodes exactly when a ref of the Authority ingolf-lohmann/qik-vrt points to it. A chat message, a workspace behind a login, a local sandbox and git objects without a ref are not events.",
+ "who_signals_whom_what_and_why": [
+  {"from": "writing node", "to": "all nodes", "what": "the moved ref (branch, pull request head, tag or refs/qikvrt/*)", "why": "the ref is the only signal every node can read without an account of another provider"},
+  {"from": "writing node", "to": "Owner and named nodes", "what": "a report with locator: repository, ref, commit, path; and the boundary of the claim", "why": "a report without locator makes the receiver search, and the Owner the courier"},
+  {"from": "receiving node", "to": "writing node", "what": "the readback: found and checked at commit and path, or EFFECT_NACK NO_EFFECT_CHECKABLE_RECEPTION with the record of tools/qikvrt_node_events.py", "why": "under the Effect Acknowledgement Protocol a write without checkable reception has no acknowledged effect; the writer must learn that from the repository, not from the Owner"},
+  {"from": "receiving node", "to": "Owner", "what": "one verdict with the window, the number of refs read and the newest event per node", "why": "the Owner must see in one line whether the write exists for others, without a list of places searched"}
+ ],
+ "rules": [
+  "On every incoming message and at every session start the receiving node asks tools/qikvrt_node_events.py since, before it answers about the work of another node",
+  "It does not search by guessed words first and does not report 'not found' from such a search",
+  "A report that names no locator is answered with the record of the window, not with a question to the Owner",
+  "NO_REPOSITORY_EVENT says nothing about whether the work was done; it says that no ref carries it",
+  "The record is filed under evidence/node-events/ and named on the channel of the writing node"
+ ],
+ "nodes": [
+  {"node": "codex", "ref_patterns": ["^heads/codex/", "^heads/qikvrt/codex-"], "author_patterns": ["codex", "chatgpt", "openai"]},
+  {"node": "claude", "ref_patterns": ["^heads/claude/", "^heads/communication/claude/"], "author_patterns": ["^claude"]},
+  {"node": "issue-agent", "ref_patterns": ["^heads/issue-agent/"], "author_patterns": ["issue agent"]},
+  {"node": "authority-automation", "ref_patterns": ["^qikvrt/", "^heads/qikvrt/", "^heads/automation/"], "author_patterns": ["github-actions", "qikvrt", "QIK-VRT"]},
+  {"node": "dependabot", "ref_patterns": ["^heads/dependabot/"], "author_patterns": ["dependabot"]}
+ ],
+ "checked_by": "tests/test_qikvrt_node_events.py"
+}
