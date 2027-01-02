@@ -61,6 +61,8 @@ YEAR_FORMS = {num2words(n, lang="de", to="year").replace("ß", "ss"): num2words(
 
 def words(text: str) -> list[str]:
     out = []
+    text = text.replace("%", " Prozent ")          # the recogniser writes "61 %" where "einundsechzig Prozent" was said
+    text = re.sub(r"\b(\d{1,2})[.:](\d{2}) Uhr\b", r"\1 Uhr \2", text)      # and "23.49 Uhr" for "dreiundzwanzig Uhr neunundvierzig"
     for token in re.findall(r"[0-9]+(?:[.,][0-9]+)?|[^\W\d_]+", text):
         if token[0].isdigit():
             parts = token.replace(".", "").split(",")
