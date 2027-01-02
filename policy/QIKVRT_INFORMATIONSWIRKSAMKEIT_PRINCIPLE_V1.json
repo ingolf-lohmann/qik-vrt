@@ -1,0 +1,25 @@
+{
+  "schema": "qikvrt_informationswirksamkeit_principle_v1",
+  "title": "Informationswirksamkeit — Information zählt erst, wenn sie an einer Grenze wirkt",
+  "owner_assertion": "Ingolf Lohmann, 2027-01-02: die Lektion repository-weit wirksam machen, von der ersten 6-Bit-Signatur der QIK-VRT-Datenströme an, mit oder ohne Ende.",
+  "principle": [
+    "Information ist nicht wirksam, weil ein Sender sie erzeugt, lokal prüft oder für gültig erklärt.",
+    "Information ist wirksam genau dann, wenn ein vom Sender VERSCHIEDENER Empfänger sie an einer externen Grenze verifiziert und dabei ein Zustand wechselt.",
+    "Jede Aussage über Zustellung, Abnahme, Empfang oder Wirkung trägt Ort, Subjekt, Beleg und Prüfer; 'lokal grün' ist niemals Abnahme."
+  ],
+  "grounded_from": {
+    "definition_of_streams": "docs/QIKVRT_CODEC_V1.md",
+    "executable_spec": "tools/qikvrt_codec.py",
+    "stream_signature": "MAGIC 'QKC1' + Header (mode, order, limit, length, CRC-32)",
+    "why_here": "Der Codec ist die ausführbare, in Python/ANSI-C/Schaltung bitgleiche Definition JEDES QIK-VRT-Datenstroms. Die Signatur und die CRC-32 machen den Strom selbstverifizierend: der Decoder weist ein gekipptes Byte am Readback ab (ValueError). Damit ist die Wirksamkeit an der Empfangsgrenze verankert, nicht an der Senderbehauptung — vom ersten Byte jedes Stroms an, für begrenzte und unbegrenzte (wachsende) Ströme gleichermaßen."
+  },
+  "repository_wide_bindings": [
+    {"boundary": "Datenstrom/Serialisierung", "status": "landed", "mechanism_files": ["tools/qikvrt_codec.py"], "local_green_is_not": "eine erzeugte/komprimierte Ausgabe ist nicht 'zugestellt', bevor ein Decoder sie an der Signatur und CRC verifiziert"},
+    {"boundary": "Review/Urteil", "status": "landed", "mechanism_files": ["tools/qikvrt_reviewer_mediation.py"], "local_green_is_not": "die erzeugende Instanz approvt nie ihr eigenes Werk; wirksam ist nur ein Receipt eines unabhängigen, vom Autor verschiedenen Prüfers"},
+    {"boundary": "Queue-/Merge-Tor", "status": "pending", "in_pr": 1127, "mechanism_files": ["tools/qikvrt_gate_observability.py"], "local_green_is_not": "Queue-ADMITTED ist nicht Merge-Fähigkeit; der Required-Status muss am exakten Head etabliert sein"},
+    {"boundary": "Liefer-/Abnahme", "status": "pending", "in_pr": 1126, "mechanism_files": ["tools/qikvrt_delivery_liveness.py", "tools/qikvrt_dashboard_acceptance.py"], "local_green_is_not": "local_green ist nie Abnahme; Abnahme ist HTTP 200 + spezifizierte Seite am ausgelieferten Deep-Link"},
+    {"boundary": "Interne Links", "status": "pending", "in_pr": 1130, "mechanism_files": ["tools/qikvrt_link_integrity.py"], "local_green_is_not": "ein grüner Build ist kein funktionierender Link für den Leser unter dem Basispfad"}
+  ],
+  "enforced_by": "tests/test_qikvrt_informationswirksamkeit.py",
+  "bounded_or_unbounded": "Gilt unverändert für Ströme mit und ohne Ende: der Codec verifiziert jede Scheibe wachsender Länge am Readback."
+}
