@@ -648,7 +648,7 @@ def personal_handler(base_handler, runtime: PersonalRuntime, *, auth_only=False)
             if not self.path.startswith("/personal/"):
                 return super().do_GET()
             if self.path.startswith(GRANT):
-                grant = runtime.zenodo_grant
+                grant = getattr(runtime, "zenodo_grant", None)
                 return self._grant(grant, "GET") if grant else self._personal_response(404, {"state": "HOLD"})
             if auth_only and self.path not in {"/personal/", "/personal/authority.js", "/personal/auth/info", "/personal/auth/status"}:
                 return self._personal_response(404, {"state": "HOLD"})
@@ -692,7 +692,7 @@ def personal_handler(base_handler, runtime: PersonalRuntime, *, auth_only=False)
             if not self.path.startswith("/personal/"):
                 return super().do_POST()
             if self.path.startswith(GRANT):
-                grant = runtime.zenodo_grant
+                grant = getattr(runtime, "zenodo_grant", None)
                 return self._grant(grant, "POST") if grant else self._personal_response(404, {"state": "HOLD"})
             if auth_only and self.path not in {"/personal/auth/start", "/personal/auth/callback", "/personal/auth/renew", "/personal/auth/logout"}:
                 return self._personal_response(404, {"state": "HOLD"})

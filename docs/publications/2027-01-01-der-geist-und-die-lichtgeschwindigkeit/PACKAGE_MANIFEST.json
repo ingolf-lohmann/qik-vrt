@@ -9,8 +9,8 @@
   "files": [
     {
       "name": "AUDIO_QC.json",
-      "bytes": 10118,
-      "sha256": "1ca8bf6779d40ed2d4ed9ddbedb00f3b6f0c5baf7af10c748d23fba18980e8fc"
+      "bytes": 5139,
+      "sha256": "75bc35871076a81db6d2b67fd381d4efc8232bab2a6da8d67202a5d9c5be83ec"
     },
     {
       "name": "CC-BY-NC-ND-4.0.txt",
@@ -24,13 +24,13 @@
     },
     {
       "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
-      "bytes": 819718,
-      "sha256": "082534854fda5de0dbcfdd227880615b7ce4b578d52d6aab3c69738690e0f0ea"
+      "bytes": 820191,
+      "sha256": "fa511ec8da2ba9044545272ee78aba8ea2f8d52885f59f098999adc1cec06ad7"
     },
     {
       "name": "LAYOUT_QC.json",
       "bytes": 4240,
-      "sha256": "67505cec92d8fd7acf8132ff90ab7d72eec57392a05a55d657f01983ff6952ef"
+      "sha256": "b70335539e348b1928041804c98f71c5401ea4708014eaa8c01220bcfe120b1e"
     },
     {
       "name": "LICENSE_NOTICE.md",
@@ -39,33 +39,38 @@
     },
     {
       "name": "README.md",
-      "bytes": 3230,
-      "sha256": "26fa65085b4593111c21181afad428ac9bd3cd13f87a75ea6bf5c1df06b4c3a2"
+      "bytes": 3823,
+      "sha256": "2f6e9711a7c4a5d51cea85d47e2eb54ee7b729a9cc760a2430ebde0efac4166a"
+    },
+    {
+      "name": "REVISION_LOG.json",
+      "bytes": 5454,
+      "sha256": "c9239a747e862c95ec4454115353f39fbd048c4029814a7eb3abea7e694a4eb9"
     },
     {
       "name": "ZENODO_METADATA.json",
       "bytes": 3912,
-      "sha256": "ed81af4a11c13c277ad07966436038d4c036151f77deeb8305035265c486c160"
+      "sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e"
     },
     {
       "name": "hoerfassung.html",
-      "bytes": 825924,
-      "sha256": "0b19b93c3d3589132ccaf37a391942a6fc21e814e70561ae87844e9a52477f2e"
+      "bytes": 825925,
+      "sha256": "7202fabb48a73394626160253ad70665d76dc781b14c60bf434a96826a7614c7"
     },
     {
       "name": "hoerfassung.md",
-      "bytes": 14012,
-      "sha256": "ed924c686282801461b901b1b478992c3c5e9d68e12dbae83d575446c5698f0c"
+      "bytes": 14025,
+      "sha256": "e1abe01454fee1a3be65273752999ef53aeb746e298e0d9367de2165bdfe9591"
     },
     {
       "name": "hoerfassung.mp3",
-      "bytes": 10119732,
-      "sha256": "9decc1605f2a41bc08581cc4cdde1df19f82740dff8e78329f2241a6b09b26be"
+      "bytes": 10143556,
+      "sha256": "ea2d343bed3d0e7435bd9262e2f7239b91df602897dd130e1b12007235236307"
     },
     {
       "name": "index.html",
-      "bytes": 857033,
-      "sha256": "16c52cd2a11b6a5157d9f3e91bd28122e2eb30944c3ad09d987978b27d66d1bb"
+      "bytes": 857340,
+      "sha256": "a6fe3ecdb4584056d489d5947f84553d1f6de940638b87b7f6a2f38a8ded8220"
     },
     {
       "name": "verify_package.py",
@@ -73,6 +78,6 @@
       "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
     }
   ],
-  "revision": "1.1.0",
+  "revision": "1.2.0",
   "note": "build/ wird nicht hochgeladen. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden."
 }
