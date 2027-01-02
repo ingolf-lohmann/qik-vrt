@@ -1,0 +1,146 @@
+{
+ "schema": "qikvrt_megast_firefox_addon_rehearsal_record_v1",
+ "_license": {
+  "copyright": "Copyright 2026 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "classification": "bounded_operational_evidence_not_scientific_publication"
+ },
+ "owner_instruction": {
+  "principal": "Ingolf Lohmann",
+  "received_at": "2026-12-30T04:43:00+01:00",
+  "evidence_class": "OWNER_ASSERTED",
+  "text": "Und darüber hinaus haben wir noch eine weitere Möglichkeit mit dem virtuellen Atari Mega ST, der über einen Browser hinaus auch noch die ganze Serverseite vollumfänglich abbildet und auch nutzbar ist. In diesem Sinne und im QIK-VRT-Sinne."
+ },
+ "observed_at_utc": "2026-12-30T03:51:00Z",
+ "observer": "Claude session (Anthropic), started by a message of the Owner; not the executor",
+ "place": "the session's own container: a local container daemon started for this rehearsal and stopped afterwards; the image pulled anonymously from ghcr.io",
+ "subject": {
+  "image": "ghcr.io/ingolf-lohmann/qik-vrt/universal-terminal",
+  "tag": "v2026.12.28-sentinel-continuation-1.0.0",
+  "index_digest": "sha256:daaf43e3a92cc04413a732676168f7a86e16b082a867b54cf154520e4e2cd5b3",
+  "image_id": "sha256:f939e9eb76283428a2c1502d605deb7fef58db4267107b56c36d24d3e7709836",
+  "created": "2026-12-28T17:14:06Z",
+  "source_head_in_image": "48411fc0a564b690cfd4bf80fb2f1208969fc04c",
+  "not_the_image_of_the_last_executor_run": "the receipt of G5.1 (epoch 131) binds sha256:caaee9761db1083f884a8532b585f6fd9caa3826ccdcb42a0d727be34b62bdc4"
+ },
+ "container_limits": {
+  "as_the_executor": [
+   "--read-only",
+   "--cap-drop=ALL",
+   "--security-opt=no-new-privileges",
+   "--pids-limit=256",
+   "--memory=2g",
+   "--tmpfs=/tmp:size=256m,mode=1777",
+   "--env=HOME=/tmp"
+  ],
+  "different_from_the_executor": {
+   "--network=none": "the executor's container has a network; here only loopback existed",
+   "--user=10001:10001": "the executor uses the runner's uid"
+  }
+ },
+ "inventory": {
+  "machine": "qemu-m68k /usr/local/bin/qikvrt-m68k-selftest: ARCH=MC68000_FAMILY",
+  "browsers": {
+   "/usr/lib/firefox/firefox": "Mozilla Firefox 162.0.2",
+   "firefox-esr": "Mozilla Firefox 153.9.0esr"
+  },
+  "addon_in_bootstrap_profile": {
+   "path": "/opt/qikvrt/runtime/bootstrap-profile/extensions/qikvrt-ai-terminal@goldkelch.local.xpi",
+   "bytes": 21266,
+   "version": "1.2.0",
+   "signed": false
+  },
+  "server_side_binaries_present": [
+   "nginx",
+   "named (bind9)",
+   "sshd",
+   "postgres 15",
+   "snmpd",
+   "websockify",
+   "x11vnc",
+   "Xvfb",
+   "git",
+   "python3",
+   "m68k-linux-gnu-gcc",
+   "qemu-m68k"
+  ],
+  "server_side_started_in_this_rehearsal": [
+   "src/qikvrt_effect_ack_http_terminal.py serve on 127.0.0.1:8771"
+  ]
+ },
+ "procedure": {
+  "file": "REPRODUCE_REHEARSAL.py",
+  "sha256": "5133a37f6416b7b95a1c93a46364dd22fe17df119f6ef83e5fe9838bdd6171ab",
+  "invocation": "docker run --rm <limits> --volume=<file>:/rehearsal.py:ro --workdir=/opt/qikvrt --entrypoint=python3 <image> -B /rehearsal.py",
+  "note": "the file carries a licence header that the executed bytes did not have; the code is otherwise identical"
+ },
+ "result": {
+  "bridge": {
+   "started": true,
+   "http": 200,
+   "state_keys": [
+    "events",
+    "external_effects",
+    "last_event",
+    "repository_head",
+    "repository_tree",
+    "runtime_binding",
+    "schema"
+   ]
+  },
+  "firefox": {
+   "started": true,
+   "version": "Mozilla Firefox 162.0.2",
+   "browser": "firefox",
+   "browser_version": "162.0.2",
+   "headless": true,
+   "tasks": 132
+  },
+  "addon": {
+   "install_result": "qikvrt-ai-terminal@goldkelch.local",
+   "id": "qikvrt-ai-terminal@goldkelch.local",
+   "version": "1.2.0",
+   "active": true,
+   "temporary": true,
+   "signed_state": 0,
+   "background": true
+  },
+  "terminal_page": {
+   "title": "QIK-VRT · Universales Raumzeit-Terminal",
+   "host": true,
+   "command": true,
+   "prepare": true,
+   "commit": true,
+   "commit_disabled": true,
+   "status": "HOLD · NetworkError when attempting to fetch resource."
+  },
+  "prepare": {
+   "commit_disabled": true,
+   "status": "HOLD · NetworkError when attempting to fetch resource.",
+   "output": "{\n  \"ok\": false,\n  \"state\": \"HOLD\",\n  \"ordinary_release\": false,\n  \"reason\": \"NetworkError when attempting to fetch resource.\"\n}"
+  },
+  "bridge_after_prepare": {
+   "http": 200,
+   "body": "{\n  \"events\": 0,\n  \"external_effects\": \"NONE\",\n  \"last_event\": null,\n  \"repository_head\": null,\n  \"repository_tree\": null,\n  \"runtime_binding\": null,\n  \"schema\": \"qikvrt_terminal_backend_state_v1\"\n}"
+  }
+ },
+ "established": [
+  "the published image starts under the executor's limits, including the limit of 256 tasks (132 observed with Firefox running)",
+  "the terminal bridge of the image answers on loopback (HTTP 200, external_effects NONE)",
+  "Firefox 162.0.2 of the image starts headless",
+  "the add-on of the image's bootstrap profile is installed and active in that Firefox (temporary load, signedState 0) and its background context exists",
+  "the add-on's client page shows the terminal with Prepare and Commit; Commit is disabled",
+  "without a network the add-on holds: Prepare ends as HOLD and nothing reaches the bridge (events 0)"
+ ],
+ "not_established": [
+  "Prepare, DONE and Commit: the add-on first observes main on GitHub, and this rehearsal had no network; the bridge was started without a repository binding",
+  "any run inside the executor: this was a session, not the workflow",
+  "a signed or persistently installed add-on: the temporary load is Mozilla's development path and no distribution",
+  "the other servers of the image (nginx, bind9, sshd, PostgreSQL, snmpd, noVNC): present, not started here",
+  "any sign-on: no credential, no session and no provider was involved"
+ ],
+ "external_effect": "NONE",
+ "predecessor_evidence_transfer": false,
+ "effect_ack_done": false,
+ "observed_at_precision": "to about two minutes; taken from the session clock"
+}

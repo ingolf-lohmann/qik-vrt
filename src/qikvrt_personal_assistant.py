@@ -228,12 +228,13 @@ class PersonalRuntime:
         self.subject = subject()
         self.auth_receipt = None  # Runtime proof is never inherited from a prior process.
         self.personal_auth = None
+        self.zenodo_grant = None
         self.native_terminal = None
         self.terminal_prepared = None
         self.terminal_binding = None
 
     @classmethod
-    def from_secret_store(cls, state_dir, model, provider, config_path, origin):
+    def from_secret_store(cls, state_dir, model, provider, config_path, origin, grant_config_path=None):
         try:
             from .qikvrt_personal_auth import OSSecretStore, PersonalAuth, load_config
         except ImportError:
@@ -251,6 +252,14 @@ class PersonalRuntime:
             if store.read().get("provider_keys", {}).get(provider) != credential:
                 raise CapabilityBlock("MODEL_CREDENTIAL_CHANGED_DURING_STARTUP")
             runtime.personal_auth = PersonalAuth(store, config)
+            if grant_config_path is not None:
+                # A resource grant exists only beside a proven identity: the signed-in Owner starts it.
+                try:
+                    from .qikvrt_delegated_grant import ZENODO_PROFILE, DelegatedGrant, load_config as load_grant
+                except ImportError:
+                    from qikvrt_delegated_grant import ZENODO_PROFILE, DelegatedGrant, load_config as load_grant
+                runtime.zenodo_grant = DelegatedGrant(OSSecretStore(state_dir, ZENODO_PROFILE),
+                                                      load_grant(grant_config_path, origin))
         except Exception:
             runtime.close()
             raise
@@ -398,6 +407,8 @@ class PersonalRuntime:
     def _nonsecret(self, value: Any):
         raw = canonical(value)
         protected = self.personal_auth.sensitive_values() if self.personal_auth else []
+        if self.zenodo_grant:
+            protected = [*protected, *self.zenodo_grant.sensitive_values()]
         if len(raw) > MAX_BYTES or any(secret and (secret.encode() in raw or canonical(secret)[1:-1] in raw) for secret in (self.credential, self.local_token, *protected)):
             raise CapabilityBlock("PERSISTENCE_PAYLOAD_TOO_LARGE_OR_CONTAINS_RUNTIME_SECRET")
 
@@ -549,6 +560,9 @@ class PersonalRuntime:
                     "ordinary_release": False, "personal_release_effect_ack_done": False}
 
 
+GRANT = "/personal/grant/zenodo/"
+
+
 def personal_handler(base_handler, runtime: PersonalRuntime, *, auth_only=False):
     """Reuse the original OIDC routes for the existing Authority API as well.
 
@@ -597,9 +611,45 @@ def personal_handler(base_handler, runtime: PersonalRuntime, *, auth_only=False)
                 elif not hmac.compare_digest(bearer.encode("utf-8"), ("Bearer " + runtime.local_token).encode("ascii")):
                     raise CapabilityBlock("LOCAL_CLIENT_AUTHENTICATION_REQUIRED")
 
+        def _grant(self, grant, method):
+            """The Owner's one consent at the provider. No response of these routes carries a secret."""
+            path, _, query = self.path.partition("?")
+            try:
+                if method == "GET" and path == GRANT + "callback":
+                    # The provider's redirect is a top-level navigation from another site, bound by `state`.
+                    self._personal_guard(public=True, callback=True)
+                    if not 0 < len(query) <= 8192:
+                        raise CapabilityBlock("GRANT_CALLBACK_SIZE_INVALID")
+                    fields = parse_qs(query, keep_blank_values=True, max_num_fields=4, strict_parsing=True)
+                    if any(len(values) != 1 for values in fields.values()):
+                        raise CapabilityBlock("GRANT_DUPLICATE_CALLBACK_FIELD")
+                    with runtime.lock:
+                        status = grant.complete({key: values[0] for key, values in fields.items()})
+                    html = ('<!doctype html><meta charset="utf-8"><title>Freigabe</title><p>Freigabe bei Zenodo '
+                            'abgeschlossen (' + status["state"] + '). Dieses Fenster kann geschlossen werden.</p>')
+                    return self._personal_response(200, html.encode(), "text/html; charset=utf-8")
+                if query:
+                    raise CapabilityBlock("GRANT_QUERY_NOT_ALLOWED")
+                self._personal_guard()      # everything else: only the signed-in Owner
+                if method == "GET" and path == GRANT + "status":
+                    with runtime.lock:
+                        return self._personal_response(200, grant.status())
+                if method == "POST" and path in {GRANT + "start", GRANT + "forget"}:
+                    if self.headers.get("Origin") != "http://" + self.headers.get("Host", "") or self._read_body() != {"confirmed": True}:
+                        raise CapabilityBlock("EXPLICIT_SAME_ORIGIN_GRANT_REQUEST_REQUIRED")
+                    with runtime.lock:
+                        return self._personal_response(200, grant.begin() if path.endswith("start") else grant.forget())
+                self._personal_response(404, {"state": "HOLD"})
+            except (ValueError, TypeError, OSError) as exc:
+                reason = str(exc) if str(exc).startswith("GRANT_") and re.fullmatch(r"[A-Z0-9_]{6,80}", str(exc)) else "DELEGATED_GRANT_UNAVAILABLE"
+                self._personal_response(403, {"state": "BLOCK", "reason": reason})
+
         def do_GET(self):
             if not self.path.startswith("/personal/"):
                 return super().do_GET()
+            if self.path.startswith(GRANT):
+                grant = runtime.zenodo_grant
+                return self._grant(grant, "GET") if grant else self._personal_response(404, {"state": "HOLD"})
             if auth_only and self.path not in {"/personal/", "/personal/authority.js", "/personal/auth/info", "/personal/auth/status"}:
                 return self._personal_response(404, {"state": "HOLD"})
             assets = {"/personal/": ("ui.html", "text/html; charset=utf-8"),
@@ -641,6 +691,9 @@ def personal_handler(base_handler, runtime: PersonalRuntime, *, auth_only=False)
         def do_POST(self):
             if not self.path.startswith("/personal/"):
                 return super().do_POST()
+            if self.path.startswith(GRANT):
+                grant = runtime.zenodo_grant
+                return self._grant(grant, "POST") if grant else self._personal_response(404, {"state": "HOLD"})
             if auth_only and self.path not in {"/personal/auth/start", "/personal/auth/callback", "/personal/auth/renew", "/personal/auth/logout"}:
                 return self._personal_response(404, {"state": "HOLD"})
             try:

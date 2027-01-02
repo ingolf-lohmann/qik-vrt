@@ -1,0 +1,13 @@
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T17a_difference' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T17b_injective' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T17_nonzero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T18_safe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T18a_no_loss' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T19_live' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QIKVRT.PlanckCausalInformation.Continuation.PCI_T19a_stall' does not depend on any axioms

@@ -1,0 +1,25 @@
+{
+  "_license": {
+    "classification": "machine_readable_boundary_tests",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_boundary_tests_v1",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "negative_tests": {
+    "verify_package.py bei veränderter Datei": "meldet die Datei als abweichend und endet mit Status 1",
+    "index.html ohne Netz": "vollständig lesbar; keine Anfrage an fremde Server",
+    "Wortlaut der Forschungsbehauptungen": "Der Essay nennt die Übertragung auf die Raumzeit des Universums „nicht bewiesen“ und die Weltformel „mein Anspruch und noch kein Stand der Wissenschaft“"
+  },
+  "not_established": [
+    "Begutachtung des Essays oder der zugrunde liegenden Arbeiten des Autors",
+    "unabhängige Bestätigung, dass QIK-VRT eine virtuelle Raumzeit im behaupteten Sinn hervorbringt",
+    "Übertragbarkeit auf die Raumzeit unseres Universums",
+    "eine Theorie des Bewusstseins im naturwissenschaftlichen Sinn",
+    "dass die Zahlen des Essays den zitierten Arbeiten wörtlich entnommen sind",
+    "vollständige Hörprüfung der Aufnahme",
+    "rechtliche Prüfung der Bild- und Stimmrechte"
+  ]
+}
