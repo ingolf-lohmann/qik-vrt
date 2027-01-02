@@ -20,6 +20,27 @@ SUCCESS = "success"
 PENDING = "pending"
 FAILURE = "failure"
 DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+# Blockers the principal-review evaluation may raise that leave the standing
+# merge rule free to govern (no decisive principal review present).
+PRINCIPAL_STANDING_RULE_BLOCKERS = frozenset({"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE"})
+# GATE1 Befund-1 correction: the exact set of "no decisive review present"
+# blockers on which .github/workflows/qikvrt_required_review_gate.yml consults
+# the Owner's standing merge rule of 28 October. A principal-account pull request
+# without a decisive delegate review at the exact head raises CODE_OWNER_REVIEW_*,
+# and main self-merges such conflict-free, test-green pull requests under that
+# rule; #1073 had narrowed the workflow literal to the principal blockers only,
+# which halted autonomous operation for principal-account pull requests. The
+# workflow imports and uses this constant so gate and workflow cannot drift
+# (tests/test_qikvrt_required_review_gate.py pins the binding). Only absence-of-
+# approval PENDING blockers are listed: an explicit delegate CHANGES_REQUESTED,
+# a dismissed review, a bot/self/unverified approval and a non-enforced ruleset
+# stay FAILURE/PENDING outside this set and keep blocking. The ordered GATE1
+# cases are untouched: a decisive delegate APPROVED at the exact head already
+# returns success without the standing rule, and the Owner's own recorded-
+# approval handling (Befund 2) is deliberately left unchanged.
+STANDING_MERGE_RULE_BLOCKERS = PRINCIPAL_STANDING_RULE_BLOCKERS | frozenset({
+    "CODE_OWNER_REVIEW_MISSING", "CODE_OWNER_REVIEW_STALE", "CODE_OWNER_REVIEW_NOT_APPROVED",
+})
 GOVERNANCE_STATUS_CONTEXT = "QIKVRT required code-owner review"
 LEGACY_GOVERNANCE_STATUS_CONTEXT = "QIKVRT requested review execution"
 REVIEW_DISPOSITION_STATUS_CONTEXT = "QIKVRT requested review disposition"
@@ -398,7 +419,7 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
         delegated = author_login.casefold() == policy["mesh_authority"]["human"]["github_login"].casefold()
         if configured is not None and not delegated:
             principal = _evaluate_principal_review(pr, reviews, configured, native_enforcement=native_code_owner_rule_is_enforced(rules))
-            if principal["first_blocker"] not in {"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE"}:
+            if principal["first_blocker"] not in PRINCIPAL_STANDING_RULE_BLOCKERS:
                 return principal
     if not native and not delegated:
         if principal is not None:

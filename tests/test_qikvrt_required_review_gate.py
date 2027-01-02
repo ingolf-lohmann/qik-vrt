@@ -74,6 +74,29 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         result = self.evaluate([])
         self.assertEqual((result["gate_state"], result["first_blocker"]), ("pending", "CODE_OWNER_REVIEW_MISSING"))
 
+    def test_standing_merge_rule_blocker_set_binds_gate_to_workflow(self):
+        # GATE1 Befund 1: the gate's "no decisive review present" blocker for a
+        # principal-account pull request must belong to the exact set on which
+        # the workflow consults the Owner's standing merge rule, and the
+        # workflow must import and use the shared constant so the two cannot
+        # drift. Restores main parity without weakening the ordered GATE1 cases.
+        self.assertEqual(
+            MODULE.STANDING_MERGE_RULE_BLOCKERS,
+            frozenset({"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE",
+                       "CODE_OWNER_REVIEW_MISSING", "CODE_OWNER_REVIEW_STALE", "CODE_OWNER_REVIEW_NOT_APPROVED"}),
+        )
+        self.assertLessEqual(MODULE.PRINCIPAL_STANDING_RULE_BLOCKERS, MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        # A pull request with no decisive review raises a blocker the workflow
+        # now consults the standing rule on; an explicit change request does not.
+        self.assertIn(self.evaluate([])["first_blocker"], MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        blocked = self.evaluate([self.approval(state="CHANGES_REQUESTED")])["first_blocker"]
+        self.assertEqual(blocked, "CODE_OWNER_REVIEW_CHANGES_REQUESTED")
+        self.assertNotIn(blocked, MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        workflow = (ROOT / ".github/workflows/qikvrt_required_review_gate.yml").read_text(encoding="utf-8")
+        self.assertIn("import evaluate_required_review, resolve_required_code_owner, STANDING_MERGE_RULE_BLOCKERS", workflow)
+        self.assertIn("decision.get('first_blocker') in STANDING_MERGE_RULE_BLOCKERS", workflow)
+        self.assertNotIn("in {'OWNER_PRINCIPAL_REVIEW_MISSING', 'OWNER_PRINCIPAL_REVIEW_STALE'}", workflow)
+
     def test_wrong_reviewer_cannot_satisfy_gate(self):
         result = self.evaluate([self.approval(user={"login": "someone-else"})])
         self.assertEqual(result["first_blocker"], "CODE_OWNER_REVIEW_MISSING")

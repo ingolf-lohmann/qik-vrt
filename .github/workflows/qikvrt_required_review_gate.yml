@@ -59,7 +59,7 @@ jobs:
           python3 -B - <<'PY'
           import json, os, subprocess, tempfile
           from pathlib import Path
-          from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner
+          from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner, STANDING_MERGE_RULE_BLOCKERS
           from tools.qikvrt_auto_merge import BASIS, decide, test_state
           from tools.qikvrt_integration_queue import GhApi, foreign_lease
 
@@ -106,7 +106,7 @@ jobs:
               reviews=gh_pages(f'repos/{repo}/pulls/{number}/reviews?per_page=100')
               owner=resolve_required_code_owner(repo, pr_author=pr['user']['login'])
               decision=evaluate_required_review(pr, rules, reviews, required_code_owner=owner)
-              if decision.get('first_blocker') in {'OWNER_PRINCIPAL_REVIEW_MISSING', 'OWNER_PRINCIPAL_REVIEW_STALE'}:
+              if decision.get('first_blocker') in STANDING_MERGE_RULE_BLOCKERS:
                   # No separate approval for this head: does the Owner's standing decision of 28 October cover it?
                   try:
                       standing=decide(GhApi(repo).call, repo, number)
