@@ -1596,6 +1596,73 @@ class WorkspaceTaskIntakeTests(unittest.TestCase):
         self.assertEqual(result["receipts"][0]["task_sha256"], pin)
         self.assertFalse(stored["effect_ack_done"])
 
+    def pinned_fixture(self):
+        source = copy.deepcopy(MODULE.load_contract(ROOT)["workspace_task_intake"]["work_items"][-1])
+        self.assertEqual(source["id"], "24671a11-efdb-5c38-9ad4-b3ff22a93dd8")
+        self.assertEqual((source["min_version"], source["exact_version"]), (2, 2))
+        self.assertRegex(source["task_sha256"], r"^[0-9a-f]{64}$")
+        task = {**self.task, "id": source["id"], "version": 2}
+        source["task_sha256"] = MODULE.workspace_task_digest(task)
+        receipt = {**self.receipt, "task_id": source["id"], "task_version": 2,
+                   "task_sha256": source["task_sha256"]}
+        return source, {"task": task, "task_sha256": source["task_sha256"], "workflowAcceptance": None}, receipt
+
+    def test_pinned_intake_preserves_prior_receipt_and_never_claims_holder_delivery(self):
+        source, initial, receipt = self.pinned_fixture()
+        self.contract["workspace_task_intake"]["work_items"].append(source)
+        prior = {**self.response, "workflowAcceptance": self.receipt}
+        readback = {**initial, "workflowAcceptance": {**receipt, "detail": self.task["description"]}}
+        result, error, calls, stored = self.invoke([{"value": "signed.native.jwt"}, prior, prior,
+                                                   initial, {}, readback])
+        self.assertIsNone(error)
+        self.assertEqual([c.kwargs["stage"] for c in calls],
+                         ["OIDC_TOKEN", "TASK_READ", "TASK_READBACK", "TASK_READ", "TASK_ACCEPT", "TASK_READBACK"])
+        self.assertTrue(calls[3].args[0].endswith("/tasks/" + source["id"]))
+        self.assertEqual(calls[4].args[2], {"schema": "qikvrt-workspace-task-accept/v1",
+            "task_id": source["id"], "task_version": 2, "task_sha256": source["task_sha256"]})
+        self.assertEqual(result["receipts"], [self.receipt, receipt])
+        pending = stored["holder_requests"][0]
+        self.assertEqual(pending["state"], "AWAITING_HOLDER_ACK")
+        self.assertFalse(pending["holder_delivery_verified"] or pending["execution_verified"])
+        self.assertFalse(stored["effect_ack_done"] or stored["productive_effect_verified"])
+        self.assertNotIn(self.task["description"], json.dumps(stored))
+
+    def test_pinned_request_rejects_newer_older_and_rehashed_altered_bytes_before_post(self):
+        source, initial, receipt = self.pinned_fixture()
+        self.contract["workspace_task_intake"]["work_items"] = [source]
+        for change in ({"version": 1}, {"version": 3}, {"description": "changed"}, {"status": "done"}):
+            task = {**initial["task"], **change}
+            result, error, calls, stored = self.invoke([{"value": "signed.native.jwt"},
+                {**initial, "task": task, "task_sha256": MODULE.workspace_task_digest(task)}])
+            self.assertIsNone(result)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(stored["state"], "HOLD")
+            self.assertNotIn("holder_requests", stored)
+
+    def test_partial_or_malformed_pin_is_not_rolling_authority(self):
+        source, _, _ = self.pinned_fixture()
+        for bad in ({k: v for k, v in source.items() if k != "exact_version"},
+                    {k: v for k, v in source.items() if k != "task_sha256"},
+                    {**source, "exact_version": True}, {**source, "task_sha256": "bad"},
+                    {**source, "min_version": 1}):
+            self.contract["workspace_task_intake"]["work_items"] = [bad]
+            _, error, calls, _ = self.invoke([{"value": "signed.native.jwt"}])
+            self.assertEqual(error, "WORKSPACE_TASK_PIN_INVALID")
+            self.assertEqual(len(calls), 1)
+
+    def test_pinned_replay_is_read_only_and_drift_during_readback_holds(self):
+        source, initial, receipt = self.pinned_fixture()
+        self.contract["workspace_task_intake"]["work_items"] = [source]
+        seen = {**initial, "workflowAcceptance": receipt}
+        _, error, calls, stored = self.invoke([{"value": "signed.native.jwt"}, seen, seen])
+        self.assertIsNone(error)
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(len(c.args) == 2 for c in calls))
+        changed = {**seen, "task": {**initial["task"], "version": 3}}
+        _, error, calls, stored = self.invoke([{"value": "signed.native.jwt"}, initial, {}, changed])
+        self.assertEqual(error, "WORKSPACE_ACCEPTANCE_INVALID")
+        self.assertNotIn("holder_requests", stored)
+
     def test_wrong_native_context_is_rejected_before_any_network(self):
         for changes in ({"GITHUB_REF": "refs/heads/foreign"}, {"GITHUB_REPOSITORY": "Goldkelch/qik-vrt"},
                         {"ACTIONS_ID_TOKEN_REQUEST_TOKEN": ""}, {"ACTIONS_ID_TOKEN_REQUEST_URL": "https://foreign.test/token"}):

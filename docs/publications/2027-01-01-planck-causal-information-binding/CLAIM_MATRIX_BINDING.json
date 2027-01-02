@@ -1,0 +1,108 @@
+{
+  "schema": "qikvrt_claim_matrix_binding_v1",
+  "publication_id": "qikvrt-planck-causal-information-binding-20270101",
+  "issue": 1082,
+  "item": 5,
+  "successor_of": "PlanckCausalInformationCapture (PCI_T09 bis PCI_T12)",
+  "module": "PlanckCausalInformationBinding.lean",
+  "checker": {
+    "lean": "4.19.0",
+    "library": "keine",
+    "workflow": ".github/workflows/qikvrt_planck_causal_information_binding_lean.yml"
+  },
+  "predecessor_sha256": {
+    "PlanckCausalInformationSeparation": "7fb3f2a9ed0c7b53a7f7731f13d47d13ca358c67217df906c7ab48c9eda20f88",
+    "PlanckCausalInformationCapture": "011d23f20ee3a9851eab9136b7677abd0f555e0c8dc3d37a61cd62ebcbe32260"
+  },
+  "result": "Punkt 5 ist entschieden. Ohne Zusatzbedingung ist die Behauptung falsch (PCI_T12, wiederholt in PCI_T23). Mit der gebundenen Evidenz als Teil des Datensatzes gilt sie genau dann, wenn die Bindung auf den Fasern des Kerndatensatzes exakt ist (PCI_T20); für freigegebene Wirkungen mit gleichem Snapshot kann nichts außer der Bindung zwei Wirkungen trennen (PCI_T21, PCI_T22).",
+  "claims": [
+    {
+      "claim_id": "PCI-B1",
+      "theorem": "PCI_T20_bound_record_sufficient_iff_exact_on_fibres",
+      "statement": "Der Datensatz mit gebundener Evidenz erfasst die Wirkung genau dann, wenn die Bindung auf den Fasern des Grunddatensatzes exakt ist: gleicher Grunddatensatz und gleiche Evidenz erzwingen gleiche Wirkung.",
+      "axioms": "keine",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T20_bound_record_sufficient_iff_exact_on_fibres"
+      ]
+    },
+    {
+      "claim_id": "PCI-B2",
+      "theorem": "PCI_T20a_injective_digest_suffices",
+      "statement": "Ein injektiver Digest der Wirkung, in den Datensatz gebunden, genügt immer, unabhängig vom Grunddatensatz.",
+      "axioms": "keine",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T20a_injective_digest_suffices"
+      ]
+    },
+    {
+      "claim_id": "PCI-B3",
+      "theorem": "PCI_T21_released_record_is_fixed_up_to_the_snapshot",
+      "statement": "Nach einer ordentlichen Freigabe sind alle acht Empfängerprüfungen wahr, der Zustand ist DONE und die Freigabebehauptung wahr. Der Kerndatensatz freigegebener Wirkungen unterscheidet sich höchstens im Snapshot; das Merkmal evidenceBindingValid ist für jede freigegebene Wirkung wahr.",
+      "axioms": "propext",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T21_released_record_is_fixed_up_to_the_snapshot"
+      ]
+    },
+    {
+      "claim_id": "PCI-B4",
+      "theorem": "PCI_T22_only_the_binding_separates_released_effects",
+      "statement": "Notwendigkeit: Unter vollständiger Mediation haben zwei ausgeführte Wirkungen mit gleichem Snapshot denselben Kerndatensatz. Erfasst der Datensatz mit Evidenz die Wirkung, erzwingt gleiche Evidenz gleiche Wirkung.",
+      "axioms": "propext",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T22_only_the_binding_separates_released_effects"
+      ]
+    },
+    {
+      "claim_id": "PCI-B5",
+      "theorem": "PCI_T22a_different_effects_need_different_evidence",
+      "statement": "Gleichwertig als Forderung: Zwei freigegebene Wirkungen mit gleichem Snapshot, die Verschiedenes tun, tragen in jedem erfassenden Datensatz verschiedene Evidenz.",
+      "axioms": "propext",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T22a_different_effects_need_different_evidence"
+      ]
+    },
+    {
+      "claim_id": "PCI-B6",
+      "theorem": "PCI_T23_the_binding_completes_the_counter_model",
+      "statement": "Das Gegenmodell aus PCI_T12, vervollständigt: Im selben vollständig vermittelten Modell erfasst der Kerndatensatz allein die Wirkung nicht, der Datensatz mit der Wirkung als gebundener Evidenz erfasst sie, und der Datensatz mit einer Bindung, die nichts bindet, erfasst sie nicht.",
+      "axioms": "keine",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T23_the_binding_completes_the_counter_model"
+      ]
+    },
+    {
+      "claim_id": "PCI-B7",
+      "theorem": "PCI_T24_every_kernel_model_can_be_completed",
+      "statement": "Jedes Modell des Kerns lässt sich vervollständigen: Bindet man, was die Wirkung tut, erfasst der Datensatz sie, unter beliebigen Prüfungen, Snapshots, Zuständen und Behauptungen.",
+      "axioms": "keine",
+      "classification": "FORMAL_PROVED",
+      "proof_refs": [
+        "PlanckCausalInformationBinding.lean#PCI_T24_every_kernel_model_can_be_completed"
+      ]
+    }
+  ],
+  "claim_count": 7,
+  "measured": {
+    "what": "Kontrollzustand des Mega-ST-Executors, Epoche 153, gelesen am 1. Januar 2027 von einer Claude-Sitzung",
+    "done_receipts": 35,
+    "naming_a_content_digest_in_findings": 32,
+    "without": [
+      "N2",
+      "O1",
+      "S2"
+    ],
+    "boundary": "Eine Zählung, kein Beweis: Sie zeigt, dass 32 von 35 DONE-Quittungen einen Inhaltsdigest nennen, nicht, dass jede Bindung im Sinn von PCI_T20 exakt ist."
+  },
+  "not_claimed": [
+    "Kein Beweis, dass die Quittungen des laufenden Executors die Bedingung aus PCI_T20 erfüllen; das ist eine Eigenschaft der Implementierung und je Wirkungsart zu zeigen.",
+    "Keine Aussage über die Natur.",
+    "Die Matrixfassung (PCI_T14 bis PCI_T16) und dieser Satz über Datensätze sind nicht formal miteinander verbunden.",
+    "Das abstrakte Modell führt Evidenz nur als Wahrheitswert; dieses Modul ergänzt ihren Inhalt als eigenen Bestandteil, es ändert die Kernquellen nicht."
+  ]
+}

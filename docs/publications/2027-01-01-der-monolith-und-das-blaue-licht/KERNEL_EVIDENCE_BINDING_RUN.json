@@ -1,0 +1,21 @@
+{
+ "schema": "qikvrt_planck_binding_native_v1",
+ "head": "6b3c3a8723abbbfd8240777a21da5b4aa889fe6b",
+ "tree": "7cc0e4ca379f75754b85488b09598f4b4b4b21bd",
+ "lean": "4.19.0",
+ "library": null,
+ "module_sha256": "63f3ebfc9c746cb5650c63ee1dccb12763984574b88c987018e39807f8948111",
+ "axioms_sha256": "a0282062168bda0d9e147c73aecf912189e9d70708e38700f3cf96085f99b3b0",
+ "theorems": [
+  "QIKVRT.PlanckCausalInformation.PCI_T20_bound_record_sufficient_iff_exact_on_fibres",
+  "QIKVRT.PlanckCausalInformation.PCI_T20a_injective_digest_suffices",
+  "QIKVRT.PlanckCausalInformation.PCI_T21_released_record_is_fixed_up_to_the_snapshot",
+  "QIKVRT.PlanckCausalInformation.PCI_T22_only_the_binding_separates_released_effects",
+  "QIKVRT.PlanckCausalInformation.PCI_T22a_different_effects_need_different_evidence",
+  "QIKVRT.PlanckCausalInformation.PCI_T23_the_binding_completes_the_counter_model",
+  "QIKVRT.PlanckCausalInformation.PCI_T24_every_kernel_model_can_be_completed"
+ ],
+ "without_axioms": 4,
+ "verify": "OK 7 binding claims; 1 negatives rejected; 4 kernel sources bound",
+ "result": "KERNEL_CHECKED_CORE_ONLY"
+}
