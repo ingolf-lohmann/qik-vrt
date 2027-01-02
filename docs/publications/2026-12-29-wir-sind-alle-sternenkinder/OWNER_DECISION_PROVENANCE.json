@@ -12,28 +12,28 @@
     "type": "NATURAL_PERSON"
   },
   "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
-  "source_head": "aac7da506d02af5ebebec95a8ee89e74c817d85b",
+  "source_head": "b535d98eeacf6c1143dfb75d1b425ecce5ede3b5",
   "owner_messages": [
     {
-      "verbatim": "Persistiere nun den Hochglanzartikel und den Vorleseartikel und auch die Audiodatei im QIK-VRT-Repository und bereite zugleich auch ihre Veröffentlichung auf Zenodo",
-      "sent": "2026-12-29T16:21:00+01:00",
-      "scope": "The instruction to persist and to prepare. No release of a candidate."
+      "verbatim": "In diesem Stil und in dieser Qualität überarbeitest du jetzt auch noch die anderen beiden Dokumente, für die wir auch Tonspuren angelegt haben. Und das ist dann die Freigabebasis für das Deployment auf Zenodo. Und auf Zenodo sollen nicht nur Dokumente abgelegt werden, sondern auch eine stets aktuell gehaltene Laufzeitkopie der Infrastructure as Code Methodik und Algorithmik von QIK-VRT, sodass daraus potenziell immer das Original wiederhergestellt werden kann.",
+      "sent": "2027-01-02T00:53:00+01:00",
+      "scope": "Order to revise the two essays and statement that the revised versions are the basis of the release. No release of a candidate."
     },
     {
-      "verbatim": "Also die Autorisierung erteile ich hiermit jetzt nochmal mündlich. Und der gesprochene Text, das Stimmmodells, unterliegt natürlich genauso wie alles andere nicht Source-Code-mäßige dergleichen Lizenz, CC BY NC ND 4.0.",
-      "sent": "2026-12-29T16:56:00+01:00",
-      "scope": "Statement of intent and licence decision. It preceded the return of the exact candidate (16:59:55 CET) and is by the policy no candidate-specific authorization."
+      "verbatim": "ja",
+      "sent": "2027-01-02T06:20:00+01:00",
+      "scope": "Answer to the question put to him before the return: „Gibst du „Der Monolith und das blaue Licht“ 1.1.0 und „Wir sind alle Sternenkinder“ 1.1.0 danach für die Veröffentlichung auf Zenodo frei?“ (danach: after looking and listening). The session had asked too early: the exact candidate had not yet been returned. Under the policy this answer is not the authorization event. No release of a candidate."
     },
     {
-      "verbatim": "Ja",
-      "sent": "2026-12-29T21:39:00+01:00",
-      "scope": "Answer to the question put to him after the return: to reply with Ja if exactly this returned candidate (Sternenkinder_Zenodo_Kandidat_20261229.zip, ten content files with the accompanying files) is to be published on Zenodo under his name. Other documents are not covered."
+      "verbatim": "ja",
+      "sent": "2027-01-02T06:27:00+01:00",
+      "scope": "Answer to the question put to him after the return: „Sollen genau diese drei zurückgegebenen Kandidaten – Monolith 1.1.0, Sternenkinder 1.1.0 und Geist 1.1.0 – unter deinem Namen auf Zenodo veröffentlicht werden? Die Veröffentlichung ist öffentlich und lässt sich nicht zurücknehmen.“ For this publication it covers exactly the candidate returned at 2027-01-02T05:23:31+00:00 (Wir sind alle Sternenkinder - Kandidat 1.1.0.zip, SHA-256 c43df301ab65c1a4b7bcb266179883a8094233002897f0a7967fddd3df53a403). The answer came about four minutes after the return; PDF and MP3 of this version had reached him earlier on the same day. Whether he has opened the files is not known to the session. The times of his messages are those the app reports, to the minute."
     }
   ],
-  "grant_recorded_at": "2026-12-29T20:39:00+00:00",
-  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=wir-sind-alle-sternenkinder-20261229-01 publication_id=qikvrt-wir-sind-alle-sternenkinder-20261229-v1 return_sha256=b404c76454e27a0839dc63a24bafca472ce477f718aa4f4983995ec78f225f13 metadata_sha256=359125d9ea5f5c630cd0d2d44eb250575deeef0ac3d2869b82d2aec157edaa51 machine_proof_sha256=e3eaa35b073615ebf34abe12ab1d90092652067845d3102280fdfe23924b5f2d",
+  "grant_recorded_at": "2027-01-02T05:27:00+00:00",
+  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=wir-sind-alle-sternenkinder-20261229-02 publication_id=qikvrt-wir-sind-alle-sternenkinder-20261229-v1 return_sha256=8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac metadata_sha256=9db9bbdc0ff61e7940078d7cb94af22ace3fd8267a92f873213741800579aff0 machine_proof_sha256=25de95138d817b4544eab31caab3cb12247f422601cd82e4734a3285ae0ea90b",
   "normalized_decision_is_verbatim_owner_utterance": false,
-  "basis": "Explicit approval in the Claude app of the exact candidate returned in the same conversation. The canonical line serializes that grant for the existing v2 publisher; it is not a literal Owner message or an independent GitHub APPROVED review. The session that recorded it also prepared the candidate; the decision itself is the Owner's.",
+  "basis": "Explicit approval in the Claude app of the exact candidate returned in the same conversation; the approval followed the return. The canonical line serializes that grant for the existing v2 publisher; it is not a literal Owner message or an independent GitHub APPROVED review. The return receipt, the package manifest and the machine proof bundle that the line names by hash were written after the decision; they describe the returned candidate, whose files are unchanged. The session that recorded it also prepared the candidate; the decision itself is the Owner's. The authorization of version 1.0.0 (authorization id ending in -01) was never consumed and bound other bytes; this record replaces it in the package, the earlier one remains in the history of the repository.",
   "new_scientific_content_approval_inferred": false,
   "new_publication_target_inferred": false,
   "new_generic_permission_requested": false,
