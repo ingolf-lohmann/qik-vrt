@@ -11,10 +11,11 @@
   "schema": "qikvrt_effect_successor_v1",
   "successor_obligation": {
     "acceptance": "gate context 'required code-owner review' satisfied by an INDEPENDENT principal review (not the automated requested-review executor), then #1106 integrated; EAP transition re-evaluated -> DONE or recursive CONTINUE",
-    "execution_owner": "owner / admitted independent principal (NOT the mirror; no self-approval, no fabricated identity)",
+    "execution_owner": "owner OR a distinct admitted independent cognition (NOT this authoring session)",
     "executor_tracking": "tracked as a required-evidence item; the executor surfaces it until satisfied (class blocked_on_independent_governance)",
     "id": "GOV-INDEP-1103-1106",
     "obligation_preservation": "carries the open_questions and required_evidence_refs of the EAP record unchanged",
-    "required": "record qikvrt-owner-principal-review-v1 by an admitted principal, bound to head 81dd607f (#1103, already merged as 1ba78837) and head 62d992f9 (#1106)"
+    "policy": "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json: promotion_requires_current_review = OWNER_PRINCIPAL_REVIEW_OR_INDEPENDENT_NATIVE_APPROVAL; review_executor success != independent approval; impersonation FORBIDDEN",
+    "required": "record an OWNER_PRINCIPAL_REVIEW or an INDEPENDENT_NATIVE_APPROVAL (reviewer != author; not impersonated, not fabricated) bound to #1103 head 81dd607f (merged 1ba78837) and #1106 head 20b50f3c8249c3a4a5f81c28ff1688a47d36c9f1 (tree 1851a9c93e16317b8a5df989f0a565b6156e690c)"
   }
 }
