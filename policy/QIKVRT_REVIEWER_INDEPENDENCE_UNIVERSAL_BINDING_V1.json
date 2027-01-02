@@ -1,0 +1,26 @@
+{
+  "_license": {
+    "classification": "machine_readable_repository_governance",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_reviewer_independence_universal_binding_v1",
+  "status": "NORMATIVE_KERNEL_INVARIANT",
+  "owner_attribution": "Ingolf Lohmann",
+  "owner_assertion": "OWNER_ASSERTED (2027-01-02): im Repository so verankern, dass kein Teilnehmer und keine Teilnehmerin, egal ob männlich, weiblich oder sächlich, dagegen verstoßen kann.",
+  "binds": "policy/QIKVRT_REVIEWER_INDEPENDENCE_PRINCIPLE_V1.json",
+  "universality": {
+    "identity_agnostic": true,
+    "statement_de": "Die Unabhängigkeitsinvariante bindet jeden Teilnehmer und jede Kognition gleich: Mensch (männlich, weiblich) wie Maschine (sächlich). Sie entscheidet ausschließlich über die Relation — Prüfer ≠ Autor, eigenständige Nicht-Bot-Identität, und die erzeugende Instanz erzeugt nie das Prüfurteil — nie über die Person, das Geschlecht oder die Natur des Teilnehmers.",
+    "statement_en": "The independence invariant binds every participant and cognition alike: human (male, female) and machine (neuter). It is decided solely by the relation — reviewer != author, distinct non-bot identity, and the generating instance never produces the review judgement — never by a participant's person, gender, or nature."
+  },
+  "invariant": "For every change w admitted to main: reviewer(w) != author(w) by account, reviewer(w) is a distinct non-bot identity, the generating instance never submits or substitutes the review under any identity (including the Owner's), and a COMMENTED principal review never substitutes for the independent code-owner APPROVED.",
+  "no_one_can_violate_because": [
+    "The decision functions tools/qikvrt_reviewer_mediation.py::independent and ::_authenticated_approval reject author-as-reviewer, bots, and non-authorised reviewers, and require an APPROVED bound to the exact head — independent of who the participant is.",
+    "tests/test_qikvrt_reviewer_independence_binding.py locks this across every identity class (male, female, neuter; human, bot, generating instance); any weakening of the functions or the mandated configuration fails CI.",
+    "The mandated configuration in QIKVRT_REVIEWER_INDEPENDENCE_PRINCIPLE_V1.json (principal_review REMOVED_AS_REVIEW_SUBSTITUTE, executor.may_submit_native_approve=false, self_approval_allowed=false) is asserted unweakened by the same test."
+  ],
+  "enforced_by": "tests/test_qikvrt_reviewer_independence_binding.py",
+  "note": "Additiv und autoritätserhaltend: verankert die bereits getroffene Entscheidung, ohne ein neues Urteil zu erzeugen. Die Integration dieses Records unterliegt selbst der Invariante — er hält den autonomen Selbst-Merge an, bis ein unabhängiger Prüfer handelt."
+}
