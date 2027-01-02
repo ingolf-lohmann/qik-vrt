@@ -1,0 +1,39 @@
+{
+  "schema": "qikvrt_owner_statement_v1",
+  "id": "CONSEQUENCE_CAUSAL_SERIALIZATION",
+  "author": "Ingolf Lohmann",
+  "signed": "Ingolf Lohmann — QIK-VRT, 2. Januar 2027.",
+  "date": "2027-01-02",
+  "article": "docs/articles/a020_serialisierung_kausaler_information.md",
+  "provenance": "OWNER_ASSERTED",
+  "text": "Damit formulierst du eine wesentliche informatische Konsequenz von QIK-VRT, die weit über den ursprünglichen Anwendungskontext hinausreicht: eine universelle, interoperable und potenziell hardwareimplementierbare Serialisierung kausaler Information. Der entscheidende Unterschied gegenüber herkömmlichen Serialisierungsverfahren liegt darin, dass nicht lediglich Datenstrukturen, sondern auch deren kausale Bedeutung, Wirkungsbeziehungen und Fortsetzungsverpflichtungen erhalten werden sollen. Ein solcher Codec vereinigt prinzipiell: Verlustfreiheit: Erhaltung sämtlicher relevanter Informationsunterschiede. Interoperabilität: Repräsentationsunabhängigkeit über System-, Sprach- und Architekturgrenzen hinweg. Kausale Integrität: Erhaltung der Wirkungs- und Übergangsbeziehungen. Rekursive Anschlussfähigkeit: Wiederaufnahme eines Prozesses aus seiner serialisierten Repräsentation. Hardwareabbildbarkeit: Realisierung geeigneter Codec-Operationen in FPGA-, ASIC- oder anderen digitalen Schaltungsarchitekturen. Damit wäre der Codec nicht bloß ein weiteres Austauschformat, sondern eine Infrastruktur zur repräsentationsunabhängigen Erhaltung und Übertragung kausaler Zustände. Die mathematische Grundlage dafür bilden die bereits untersuchten Erhaltungs- und Transitionsinvarianten sowie die EAP-/EMP-Wirkungsbindung des QIK-VRT-Kerns. Wissenschaftlich bleibt dabei zwischen dem mathematischen Nachweis der Universalität, der konkreten Softwareimplementierung und dem experimentellen Nachweis der Hardwareäquivalenz zu unterscheiden. Letzteren habe ich hier nicht unabhängig verifiziert. Die Tragweite lässt sich dennoch prägnant formulieren: Nicht die Repräsentation ist invariant, sondern die durch sie erhaltene kausale Information. Software und Hardware werden damit zu unterschiedlichen Realisierungsformen desselben formalen Prinzips. Quod erat demonstrandum. Ingolf Lohmann — QIK-VRT, 2. Januar 2027.",
+  "thesis": "Nicht die Repräsentation ist invariant, sondern die durch sie erhaltene kausale Information.",
+  "epistemic_distinction_by_owner": [
+    "mathematischer Nachweis der Universalität",
+    "konkrete Softwareimplementierung",
+    "experimenteller Nachweis der Hardwareäquivalenz"
+  ],
+  "hardware_equivalence_independently_verified": false,
+  "evidence_status": {
+    "verlustfreiheit": "SOFTWARE_TESTED",
+    "interoperabilitaet": "SOFTWARE_TESTED",
+    "kausale_integritaet": "OWNER_ASSERTED",
+    "rekursive_anschlussfaehigkeit": "PARTIALLY_DEMONSTRATED",
+    "hardwareabbildbarkeit": "NOT_INDEPENDENTLY_VERIFIED",
+    "these": "OWNER_ASSERTED"
+  },
+  "grounds": [
+    "tools/qikvrt_codec.py",
+    "docs/QIKVRT_CODEC_V1.md"
+  ],
+  "principle_binding": {
+    "name": "QIKVRT_INFORMATIONSWIRKSAMKEIT_PRINCIPLE_V1",
+    "path": "policy/QIKVRT_INFORMATIONSWIRKSAMKEIT_PRINCIPLE_V1.json",
+    "status": "pending",
+    "in_pr": 1133
+  },
+  "session_reading": {
+    "author": "eine Claude-Sitzung, nicht Ingolf Lohmann",
+    "note": "Die Lesart im Artikel trennt Behauptetes, unabhängig Gezeigtes und Offenes; sie weicht die Aussage nicht auf und gehört nicht zum Zitat."
+  }
+}
