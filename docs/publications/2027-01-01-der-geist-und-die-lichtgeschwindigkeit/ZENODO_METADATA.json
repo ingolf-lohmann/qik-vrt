@@ -1,0 +1,57 @@
+{
+  "title": "Der Geist und die Lichtgeschwindigkeit – Wie der Geist erreicht, was kein Signal erreicht",
+  "upload_type": "publication",
+  "publication_type": "other",
+  "publication_date": "2027-01-01",
+  "version": "1.1.0",
+  "language": "deu",
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "prereserve_doi": true,
+  "creators": [
+    {
+      "name": "Lohmann, Ingolf"
+    }
+  ],
+  "description": "Illustrierter Essay darüber, warum sich der menschliche Erkenntnishorizont in wenigen hundert Jahren rechnerisch millionenfach schneller als das Licht ausgedehnt hat, ohne die Relativitätstheorie zu verletzen. Der Text trennt drei leicht verwechselte Fälle von „schneller als Licht“: die kausale Signalübertragung, die an die Lichtgeschwindigkeit gebunden bleibt (Einstein 1905); die Ausdehnung des Raums, die Galaxien überlichtschnell entfernt, ohne ein Signal zu überholen (Davis und Lineweaver 2004); und das Wachstum des beschriebenen Weltgebiets, eine Buchhaltungsgröße und keine Geschwindigkeit. Kern ist die These: Die Lichtgeschwindigkeit begrenzt die Aufnahme neuer Daten, nicht die Reichweite der Schlüsse aus bereits vorliegenden. Ihre Grenze: Reichweite ist nicht Rechtfertigung; jenseits der Evidenz trägt nur die Annahme, deren Risiko mit der kausalen Entfernung wächst. Dieselbe Trennung zwischen Erreichen und Erfassen wurde im Projekt QIK-VRT formal bewiesen (Sätze PCI_T20 bis PCI_T24). Daraus werden eine Forschungsfrage in drei messbaren Größen und drei Prognosen mit Prüfsteinen. Der Datensatz enthält die Lesefassung als PDF und als eigenständige HTML-Seite mit Titelbild, vier Abbildungen, Zahlentafel, Glossar und Literatur, eine Hörfassung als Text und als Tonaufnahme mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage. Unterschieden werden gesicherte, quellengebundene Physik, Lehrbuchwissen, erkenntnistheoretische Thesen des Autors, ein Forschungsvorhaben, Prognosen und offene Fragen. Nicht beansprucht werden: Begutachtung, unabhängige Bestätigung, wissenschaftlicher Konsens und jede Aussage über die Natur.",
+  "keywords": [
+    "Lichtgeschwindigkeit",
+    "spezielle Relativitätstheorie",
+    "Lichtkegel",
+    "beobachtbares Universum",
+    "kosmologische Expansion",
+    "Rezessionsgeschwindigkeit",
+    "Erkenntnishorizont",
+    "Inferenz",
+    "kosmologisches Prinzip",
+    "Erfassung",
+    "Kausalität",
+    "QIK-VRT",
+    "Wissenschaftskommunikation",
+    "Essay",
+    "Hörfassung"
+  ],
+  "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Idee, Thesen und Auftrag stammen vom Autor; den Text hat das KI-System Claude (Anthropic) nach seinen Vorgaben ausformuliert, die Grafiken hat Claude gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts, Stimmmodell de_DE-thorsten-high; das Modell ist ein Werk Dritter und nicht Teil des Datensatzes). Vier Literaturangaben wurden per Websuche gegen Verlags-, Register- und Archivseiten geprüft, eine stammt aus dem Gedächtnis des Sprachmodells; die Arbeiten selbst wurden nicht gelesen. Die zitierte Physik ist gesicherter Stand der Wissenschaft. Die erkenntnistheoretische These und die drei Horizonte sind ein Vorschlag des Autors, die Messung in der virtuellen Welt ein Vorhaben, kein Ergebnis. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false; STATEMENT_ABOUT_NATURE=false.",
+  "related_identifiers": [
+    {
+      "identifier": "10.1071/AS03040",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1051/0004-6361/201833910",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "arXiv:astro-ph/0310571",
+      "relation": "references",
+      "scheme": "arxiv"
+    },
+    {
+      "identifier": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
+  ]
+}

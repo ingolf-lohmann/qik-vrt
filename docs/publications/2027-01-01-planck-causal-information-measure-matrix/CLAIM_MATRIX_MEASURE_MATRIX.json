@@ -1,0 +1,77 @@
+{
+  "schema": "qikvrt_claim_matrix_measure_matrix_v1",
+  "issue": 1082,
+  "items": [
+    1,
+    2
+  ],
+  "module": "PlanckCausalInformationMeasure.lean",
+  "namespace": "QIKVRT.PlanckCausalInformation.MeasureMatrix",
+  "checker": {
+    "lean": "4.19.0",
+    "mathlib_rev": "c44e0c8ee63ca166450922a373c7409c5d26b00b",
+    "mathlib_tag": "v4.19.0",
+    "workflow": ".github/workflows/qikvrt_planck_causal_information_mathlib.yml"
+  },
+  "expected_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "claims": [
+    {
+      "id": "PCI_T13a_integral_indicator_mul",
+      "statement": "Für messbare A, B: ∫ 1_A · 1_B dμ = μ(A ∩ B).",
+      "hypotheses": "A, B messbar; μ beliebiges Maß; μ.real ist der reelle Wert des Maßes (0 bei unendlichem Maß).",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T13b_integral_indicator_sub_sq",
+      "statement": "Für messbare A, B: ∫ (1_A − 1_B)² dμ = μ(A △ B).",
+      "hypotheses": "wie PCI_T13a",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T13c_inner_indicator_L2",
+      "statement": "In L²(μ): ⟨ψ_A, ψ_B⟩ = μ(A ∩ B) für ψ_A = 1_A, ψ_B = 1_B.",
+      "hypotheses": "A, B messbar mit endlichem Maß.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T13d_norm_sub_sq_indicator_L2",
+      "statement": "In L²(μ): ‖ψ_A − ψ_B‖² = μ(A △ B).",
+      "hypotheses": "A, B messbar mit endlichem Maß.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "exists_generalized_inverse",
+      "statement": "Über einem Körper hat jede lineare Abbildung f eine verallgemeinerte Inverse g mit f ∘ g ∘ f = f.",
+      "hypotheses": "Hilfssatz für PCI_T14.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T14a_ker_gram",
+      "statement": "Für eine reelle Matrix Φ: (ΦᵀΦ)v = 0 genau dann, wenn Φv = 0.",
+      "hypotheses": "endliche Indexmengen, Körper ℝ.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T14_nullspace_factorization",
+      "statement": "Für G = ΦᵀΦ und antisymmetrisches Ω: ker G ⊆ ker Ω genau dann, wenn Ω = ΦᵀKΦ für ein antisymmetrisches K.",
+      "hypotheses": "endliche Indexmengen, Körper ℝ, Ωᵀ = −Ω.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    },
+    {
+      "id": "PCI_T14b_antisymmetry_needed",
+      "statement": "Gegenmodell: Für Φ = 1 und Ω = 1 auf einer Koordinate gilt die Kerninklusion, aber kein antisymmetrisches K erfüllt Ω = ΦᵀKΦ.",
+      "hypotheses": "zeigt, dass die Antisymmetrie von Ω in PCI_T14 nicht entfallen kann.",
+      "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+    }
+  ],
+  "not_claimed": [
+    "Keine Aussage über die QIK-VRT-Kernsemantik: Punkt 5 aus #1082 (ker F_kausal = ker Ω) bleibt unbewiesen.",
+    "Keine Aussage über die Natur. Die Sätze sind reine Mathematik über Maße und Matrizen.",
+    "Der Kern-Prüflauf ohne Mathlib (PlanckCausalInformation.lean) prüft diese Sätze nicht; sie hängen an Mathlib und damit an dessen Axiomen propext, Classical.choice und Quot.sound.",
+    "Punkt 7 aus #1082 (Betrag/Beitrag, universelle Transitionsinvariante) ist nicht enthalten: Die Originalbeweise liegen im Repository nicht vor."
+  ]
+}

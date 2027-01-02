@@ -19,6 +19,19 @@ def git(cwd, *args):
 
 
 class Pure(unittest.TestCase):
+    def setUp(self):
+        env = mock.patch.dict(S.os.environ, QIKVRT_SYNC_APP="true", GH_TOKEN="test-installation")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_no_sync_without_publisher(self):
+        for flag, token in (("false", "workflow"), ("true", ""), ("", "workflow")):
+            with mock.patch.dict(S.os.environ, QIKVRT_SYNC_APP=flag, GH_TOKEN=token):
+                api = mock.Mock()
+                with self.assertRaisesRegex(S.SyncHold, "PUBLICATION_APP_UNAVAILABLE"):
+                    S.step(api, "o/r", ROOT)
+                self.assertFalse(api.mock_calls)
+
     def test_order_puts_the_lease_holder_first(self):
         state = {"lease": {"pr": 7}, "queue": [{"pr": 3}, {"pr": 7}, {"pr": 5}]}
         self.assertEqual(S.order(state), [7, 3, 5])
@@ -77,11 +90,10 @@ class Pure(unittest.TestCase):
                 self.assertEqual((out["state"], out["seen"]["waits_for"]), ("WAITS_FOR_THE_ONE_UNDER_TEST", 9))
                 self.assertFalse([c for c in calls if c[0] != "GET"])
 
-    def test_the_review_executor_is_told_which_pull_request(self):
-        _, calls = self.run_step({4: "old"})
-        self.assertEqual([c[1:] for c in calls if c[0] == "POST"],
-                         [("actions/workflows/qikvrt_ci.yml/dispatches", {"ref": "b4"}),
-                          ("actions/workflows/qikvrt_requested_review_executor.yml/dispatches", {"ref": "main", "inputs": {"pr": "4"}})])
+    def test_no_duplicate_dispatch(self):
+        result, calls = self.run_step({4: "old"})
+        self.assertEqual(result["trigger"], "APP_SYNCHRONIZE")
+        self.assertFalse(any(c[0] == "POST" for c in calls))
 
     def test_one_that_cannot_land_or_takes_too_long_holds_nobody_up(self):
         for facts, detail in (({}, "CHECK_NOT_GREEN test"), ({}, "EXPLICIT_APPROVAL_FOR policy/x"), ({9: {"age": S.IN_FLIGHT + 1}}, "CHECK_RUNNING test")):
@@ -124,13 +136,7 @@ class Pure(unittest.TestCase):
                         facts=lambda root, pr: {"synced": False, "age": 0, "files": []})
         self.assertEqual((result["state"], result["pull_request"]), ("SYNCHRONIZED", 2))
         self.assertEqual(result["seen"]["3"]["state"], "LEFT_TO_AUTHOR")
-        self.assertIn(("POST", "actions/workflows/qikvrt_ci.yml/dispatches"), api.calls)
-        self.assertNotIn("1", result["seen"])                       # one pull request per run
-
-        api.calls.clear()
-        with mock.patch.dict(S.os.environ, QIKVRT_SYNC_APP="true"):
-            result = S.step(api, "o/r", ROOT, sync=lambda root, a, pr, main, regen: dict(outcomes[pr["number"]]),
-                            facts=lambda root, pr: {"synced": False, "age": 0, "files": []})
+        self.assertNotIn("1", result["seen"])
         self.assertEqual(result["trigger"], "APP_SYNCHRONIZE")
         self.assertFalse(any(method == "POST" for method, _ in api.calls))
 
@@ -148,8 +154,10 @@ class Pure(unittest.TestCase):
         self.assertIn("permission-pull-requests: write", workflow)
         self.assertIn("repositories: qik-vrt", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertNotIn("github.token", workflow)
+        self.assertNotIn("actions: write", workflow)
         for key in ("token", "GH_TOKEN"):
-            self.assertIn(key + ": ${{ steps.publisher.outputs.token || github.token }}", workflow)
+            self.assertIn(key + ": ${{ steps.publisher.outputs.token }}", workflow)
 
     def test_workflow_is_serialized_and_pushes_without_force(self):
         text = (ROOT / ".github/workflows/qikvrt_pr_sync.yml").read_text(encoding="utf-8")
