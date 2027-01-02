@@ -1472,7 +1472,34 @@ def execute(args):
         with tempfile.TemporaryDirectory() as temporary:
             archive = args.carrier_archive or Path(temporary) / "original-delivery.zip"
             if not args.carrier_archive:
-                carrier_download(expected, archive)
+                # Retention-independent source first: a committed parts directory is
+                # reassembled to the exact pinned ZIP and gated by the same
+                # archive_sha256 pin (artifact_join re-reads and re-verifies every
+                # part and the total). This removes the dependency on a GitHub
+                # Actions artifact that expires after its retention window. Only if
+                # no committed parts exist do we fall back to the original REST
+                # download. Either way carrier_import below re-verifies every pin.
+                committed_parts = args.root / "runtime/self-host/carrier-parts"
+                if (committed_parts / "PARTS.json").is_file():
+                    artifact_join(committed_parts, archive,
+                                  sha((committed_parts / "PARTS.json").read_bytes()),
+                                  expected["archive_sha256"])
+                else:
+                    try:
+                        carrier_download(expected, archive)
+                    except (OSError, ValueError) as exc:
+                        # The pinned original artifact is gone/expired (e.g. HTTP 404)
+                        # and no committed parts are present. Fail with an actionable
+                        # HOLD instead of an opaque transport error, without touching
+                        # any integrity pin.
+                        raise ValueError(
+                            "ORIGINAL_CARRIER_UNAVAILABLE_REPRODUCE_AND_REPIN: pinned "
+                            "artifact_id=%s run_id=%s is not retrievable; commit "
+                            "runtime/self-host/carrier-parts/ (container-artifact-split of the "
+                            "%d-byte ZIP sha256:%s) for a retention-independent source, or "
+                            "re-produce the carrier and re-pin runtime/self-host/CONTAINER_CARRIER.json"
+                            % (expected["artifact_id"], expected["run_id"],
+                               expected["archive_bytes"], expected["archive_sha256"])) from exc
             result = carrier_import(expected, archive, args.output)
             if getattr(args, "carrier_oci_archive", None):
                 result["original_archive_oci"] = carrier_archive(expected, archive, args.carrier_oci_archive)
