@@ -1,0 +1,29 @@
+{
+  "_license": {
+    "classification": "machine_readable_boundary_tests",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_boundary_tests_v1",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "negative_tests": {
+    "verify_package.py bei veränderter Datei": "meldet die Datei als abweichend und endet mit Status 1",
+    "index.html ohne Netz": "vollständig lesbar; keine Anfrage an fremde Server",
+    "Negativprobe des Beweises": "Die Behauptung, eine konstante Bindung genüge, wird vom Lean-Kern abgelehnt",
+    "Wortlaut zur Natur": "Der Essay sagt: „Gebaut und von außen gemessen ist ein superdeterministisches System aus Software. Ob die Natur eines ist, entscheidet kein Programm.“",
+    "Wortlaut zur Eigenzeit": "Der Essay sagt: „Noch ist das ein Vorhaben“"
+  },
+  "not_established": [
+    "Begutachtung des Essays oder der zugrunde liegenden Arbeiten des Autors",
+    "dass die Natur superdeterministisch ist",
+    "dass es den Kausaldiamanten in der Natur gibt",
+    "ein durchgeführtes Eigenzeitexperiment",
+    "dass die laufende Software die Bedingung der Bindung für jede Quittungsart erfüllt",
+    "eine unabhängige Wiederholung der Beweisläufe durch einen anderen Knoten",
+    "dass die Zahlen des Essays den zitierten Arbeiten wörtlich entnommen sind",
+    "vollständige Hörprüfung der Aufnahme",
+    "eine ausdrückliche Zustimmung des Autors zum Wortlaut dieser Fassung"
+  ]
+}

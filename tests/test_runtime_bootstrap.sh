@@ -11,6 +11,9 @@ BOOTSTRAP="$ROOT/tools/bootstrap-gh.sh"
 SOURCE_CACHE=${QIKVRT_TEST_SOURCE_CACHE:-"$ROOT/.qikvrt/toolchains"}
 PYTHON=${PYTHON:-python3}
 
+# Guard the legacy CLI and new observation-only modes even without a cached installer.
+"$PYTHON" -B "$ROOT/tests/test_bootstrap_authority_contract.py"
+
 "$PYTHON" "$ROOT/tools/qikvrt_tool_cache.py" verify
 
 case "$(uname -s 2>/dev/null || printf unknown)" in

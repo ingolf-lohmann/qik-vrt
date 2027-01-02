@@ -6,10 +6,13 @@ import QIKVRTFormalization.Process.ShiftInvariance
 import QIKVRTFormalization.Process.OperationalContinuation
 import QIKVRTFormalization.Process.ConnectabilitySimulation
 import QIKVRTFormalization.Process.WeightedConnectability
+import QIKVRTFormalization.Process.ConnectabilityMaximality
 import QIKVRTFormalization.Escape.FiniteStages
 import QIKVRTFormalization.Retrocausality.ForwardProcess
 import QIKVRTFormalization.Retrocausality.Reclassification
+import QIKVRTFormalization.Retrocausality.ObserverRelative
 import QIKVRTFormalization.Physics.EmpiricalBridge
+import QIKVRTFormalization.Physics.MeasurementTransfer
 import QIKVRTFormalization.Definitions.Manuscript
 import QIKVRTFormalization.Completion.OpenClaims
 import QIKVRTFormalization.Claims.CheckedRegistry
@@ -22,6 +25,7 @@ import QIKVRTFormalization.Claims.Batch04
 import QIKVRTFormalization.Claims.Batch05
 import QIKVRTFormalization.Claims.Completion
 import QIKVRTFormalization.WorldFormula.Relations
+import QIKVRTFormalization.WorldFormula.ScienceRulesWorlds
 import QIKVRTFormalization.QuantumFoundations.MeasurementIndependence
 import QIKVRTFormalization.Hardware.AuthorityMirrorWitness
 import QIKVRTFormalization.Decision.ObservationSufficiency

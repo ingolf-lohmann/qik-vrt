@@ -1,0 +1,225 @@
+{
+  "_license": {
+    "classification": "owner_effect_authorization",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_owner_authorization_v1",
+  "authorization_id": "wir-sind-alle-sternenkinder-20261229-02",
+  "nonce": "2516e12a544f37b2e55247b8a556844ecdc6e987810f1313c9e9cf971b0d1591",
+  "single_use": true,
+  "single_use_scope": "AUTHORITY_REPOSITORY_GLOBAL_FAIL_CLOSED",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "b535d98eeacf6c1143dfb75d1b425ecce5ede3b5",
+  "candidate_return_receipt": {
+    "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json",
+    "bytes": 4515,
+    "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac",
+    "git_blob_sha": "4eb73ff89bf8ebf27ca641b83a9e27c1e6f428e3"
+  },
+  "canonical_metadata_sha256": "9db9bbdc0ff61e7940078d7cb94af22ace3fd8267a92f873213741800579aff0",
+  "uploads": [
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "bytes": 2385557,
+      "sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212",
+      "git_blob_sha": "769e2ad6aeca543401ed1cd6c9f387a295067f19"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
+      "name": "index.html",
+      "bytes": 723329,
+      "sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2",
+      "git_blob_sha": "0f739d5387de022769ad22692828a39f2a868e59"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
+      "name": "earthrise.jpg",
+      "bytes": 81253,
+      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
+      "git_blob_sha": "06f03deed2c562663bde125e70c7b56e3bb40dd1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pale-blue-dot.jpg",
+      "name": "pale-blue-dot.jpg",
+      "bytes": 67974,
+      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
+      "git_blob_sha": "dd65c6fdd65e1d28c1784dd08c155093a8ad37e7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pillars.jpg",
+      "name": "pillars.jpg",
+      "bytes": 741552,
+      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
+      "git_blob_sha": "a7503a0ad2dd7c393c7f1bc5860ecac72e104994"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/crab.jpg",
+      "name": "crab.jpg",
+      "bytes": 396726,
+      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
+      "git_blob_sha": "ba67968dd5636cbfab31f25a4b5a617281205cd0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/blue-marble.jpg",
+      "name": "blue-marble.jpg",
+      "bytes": 236702,
+      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
+      "git_blob_sha": "065b7a21293bd9c740a3559799bb630af99425b1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
+      "name": "hoerfassung.html",
+      "bytes": 490024,
+      "sha256": "4bb5660b3e50a1dd1fdead133ea60d6791daccf6d269de4f9fec17d84fb19074",
+      "git_blob_sha": "98bb4b7dee30ad93d2b4d12ee5519fc86ec469c2"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
+      "name": "hoerfassung.md",
+      "bytes": 34395,
+      "sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe",
+      "git_blob_sha": "77648e23a666df250d233881eaaf52ddacd8c42e"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
+      "name": "hoerfassung.mp3",
+      "bytes": 25461238,
+      "sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b",
+      "git_blob_sha": "613dc0691e2890b83157417a213838f92e869791"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 7371,
+      "sha256": "44dbba83ea0c07362ead7f8c22d7575b73d359b60c960d55ac70922382d85623",
+      "git_blob_sha": "caee6d05327aa88f3f407175c6cd8b520a6b4ca4"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 2677,
+      "sha256": "eb57e32b1cf1f484d621bcaf721fe358e771c006e3f7925d41be32b3e6ad64e4",
+      "git_blob_sha": "ab87f892a88ee36d11adb3928909b97d99e16782"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 3959,
+      "sha256": "b1b22a826e267c32c07fa5e67184d4b7b17bfb5771fe745bc28001cb34553c5e",
+      "git_blob_sha": "5a511be562538ebab42d0fd2eaabb0a1f4c417d0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1319,
+      "sha256": "4d93d2c7a7848c43cfc176eb21572ee1d27669192506f34a9fcfdf36d367c540",
+      "git_blob_sha": "d6c7f456d78bd8ca7fe9a089d009858a86093155"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "bytes": 4515,
+      "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac",
+      "git_blob_sha": "4eb73ff89bf8ebf27ca641b83a9e27c1e6f428e3"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "bytes": 5501,
+      "sha256": "4f9997e7ef4e961ab4b5ab48b9962416bbe4906078f38353ed1ad130bf42bdc6",
+      "git_blob_sha": "5538356687cf12899419a319e1bea0bd7884e6a6"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json",
+      "name": "PACKAGE_MANIFEST.json",
+      "bytes": 5823,
+      "sha256": "479d9d8ab3684706fe09665210eb3b0d197f339aa63da5ef6f863a3cb1e6cf4c",
+      "git_blob_sha": "996d5c1d04915de39805517811b29bc9218f67e7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 2232,
+      "sha256": "56cb04811905a02e1825af3095b99521e2356cf3b089877e393386b888576d2b",
+      "git_blob_sha": "52261487aa2dc1ba68e1fd05cf3d4e62ae2a4176"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/verify_package.py",
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha": "33ce3fd221511ce067179e816c3e3ae75e5f31db"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LAYOUT_QC.json",
+      "name": "LAYOUT_QC.json",
+      "bytes": 5153,
+      "sha256": "108d45db9a8f340a5d34f335ca6aec973e32f9a90ee419a7ae561d914615b254",
+      "git_blob_sha": "baf172f7033ee20d52c4ee7287401df6a690feec"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/AUDIO_QC.json",
+      "name": "AUDIO_QC.json",
+      "bytes": 24162,
+      "sha256": "15a1cc0eb6983cf34d87b27b8802873569883d26783114b383ab3b356e67e82d",
+      "git_blob_sha": "618b2982e92535744d4866ac6f3b2afc48436e71"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md",
+      "name": "README.md",
+      "bytes": 8110,
+      "sha256": "9629d1d39ce97d9c34f6bb7bd3c1652ab71069b73d66e7551d0df4f363446a75",
+      "git_blob_sha": "b267caa511a167c32b06640093b463f91230a3d3"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "bytes": 20349,
+      "sha256": "25de95138d817b4544eab31caab3cb12247f422601cd82e4734a3285ae0ea90b",
+      "git_blob_sha": "8c5631db16fdfc0931d10d4a94541ecfb63a2c10"
+    }
+  ],
+  "machine_proof": {
+    "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json",
+    "bytes": 20349,
+    "sha256": "25de95138d817b4544eab31caab3cb12247f422601cd82e4734a3285ae0ea90b",
+    "git_blob_sha": "8c5631db16fdfc0931d10d4a94541ecfb63a2c10"
+  },
+  "authorized_effects": [
+    "ACQUIRE_REPOSITORY_REMOTE_CONSUMPTION_LOCK",
+    "CREATE_PRODUCTION_ZENODO_RECORD",
+    "UPLOAD_EXACT_AUTHORIZED_FILES",
+    "PUBLISH_PRODUCTION_ZENODO_RECORD",
+    "VERIFY_PUBLIC_BYTE_EXACT_REDOWNLOAD",
+    "PERSIST_PUBLICATION_EVIDENCE"
+  ],
+  "publication_evidence_path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/zenodo-publication.json",
+  "authorization_event": {
+    "channel": "CHAT_OWNER_ACK_NORMALIZED;OWNER_DECISION_PROVENANCE.json#sha256=71697c1458fec2bc92f94c27571a143cde5584b2b41ecbfddffa1f0412ea7838",
+    "authorized_at": "2027-01-02T05:27:00+00:00",
+    "decision": "AUTHORIZE_EXACT_UPLOAD",
+    "exact_statement": "AUTHORIZE_EXACT_UPLOAD authorization_id=wir-sind-alle-sternenkinder-20261229-02 publication_id=qikvrt-wir-sind-alle-sternenkinder-20261229-v1 return_sha256=8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac metadata_sha256=9db9bbdc0ff61e7940078d7cb94af22ace3fd8267a92f873213741800579aff0 machine_proof_sha256=25de95138d817b4544eab31caab3cb12247f422601cd82e4734a3285ae0ea90b",
+    "statement_sha256": "fd29e73675f931790571dfa974d6ab66c3c6ade05523772127b247badafed917",
+    "principal": {
+      "name": "Ingolf Lohmann",
+      "type": "NATURAL_PERSON"
+    },
+    "candidate_return_receipt_sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac"
+  }
+}

@@ -1,0 +1,93 @@
+{
+ "schema": "qikvrt_actions_fanout_measurement_v1",
+ "window_utc": [
+  "2026-12-26T09:09:01Z",
+  "2026-12-26T10:09:01Z"
+ ],
+ "source": "GET /repos/ingolf-lohmann/qik-vrt/actions/runs, six 10-minute windows (the API stops at 1000 results per query), deduplicated by run id",
+ "measured_by": "Claude session (Mirror node), owner token, read-only",
+ "runs_total": 2969,
+ "runs_skipped": 1855,
+ "runs_cancelled": 346,
+ "runs_executed": 768,
+ "qikvrt_ci_runs": 29,
+ "runs_not_started_by_workflow_run": 222,
+ "top_workflows": [
+  {
+   "name": "QIKVRT reflexive repository watchdog",
+   "runs": 664,
+   "executed": 86
+  },
+  {
+   "name": "QIK-VRT autonomous draft-PR continuation",
+   "runs": 566,
+   "executed": 32
+  },
+  {
+   "name": "QIK-VRT expected-head promotion executor",
+   "runs": 509,
+   "executed": 99
+  },
+  {
+   "name": "QIKVRT automatic merge",
+   "runs": 219,
+   "executed": 78
+  },
+  {
+   "name": "Issue agent auto-finish",
+   "runs": 218,
+   "executed": 71
+  },
+  {
+   "name": "QIKVRT required code-owner review",
+   "runs": 197,
+   "executed": 74
+  },
+  {
+   "name": "QIKVRT requested review executor",
+   "runs": 177,
+   "executed": 89
+  },
+  {
+   "name": "QIK-VRT autonomous bounded self-heal",
+   "runs": 97,
+   "executed": 4
+  },
+  {
+   "name": "QIKVRT workflow executor",
+   "runs": 54,
+   "executed": 53
+  },
+  {
+   "name": "QIKVRT repository evidence materialization",
+   "runs": 53,
+   "executed": 21
+  },
+  {
+   "name": "Issue agent backlog resume",
+   "runs": 38,
+   "executed": 32
+  },
+  {
+   "name": "QIKVRT CI",
+   "runs": 29,
+   "executed": 28
+  }
+ ],
+ "root_runs_by_workflow": {
+  "QIKVRT CI": 29,
+  "QIKVRT reflexive repository watchdog": 16,
+  "QIKVRT repository evidence materialization": 15,
+  "QIKVRT code-owner review observer": 14,
+  "QIKVRT PR18 integrity repair": 13,
+  "QIKVRT Batch-003 subject 172dd public archive probe": 13,
+  "QIKVRT Batch-003 remaining archive probe": 13,
+  "QIKVRT DevOps ring integrity repair candidate": 13,
+  "QIKVRT requested review executor": 13,
+  "QIKVRT productive TEMDD S1 carrier": 13,
+  "QIK-VRT global claim completion": 13,
+  "QIKVRT Batch-003 remaining subject disposition": 13
+ },
+ "rate_limit": "GITHUB_TOKEN installation limit 1000 requests/hour; automatic merge run 51931874505 ended HOLD AUTO_MERGE ApiError 403 'API rate limit exceeded for installation'",
+ "example_burst": "10:03:29Z: 'QIKVRT productive TEMDD S1 carrier' (pull_request) completes; in the same second 9 consumers start and execute (promotion, requested review, workflow executor, materialization, auto-finish, backlog resume, automatic merge, reflexive watchdog, draft-PR continuation); their completions start dozens of skipped runs"
+}

@@ -8,8 +8,6 @@ on:
       - "QIKVRT code-owner review observer"
       - "QIKVRT requested review executor"
     types: [completed]
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       pr:
@@ -18,24 +16,31 @@ on:
         type: string
 
 permissions:
+  checks: read # the Owner's standing rule requires green checks on the exact head
   contents: read
   pull-requests: read
   statuses: write
 
 concurrency:
-  group: qikvrt-required-code-owner-review-${{ github.repository }}
+  # A run asked for one pull request waits in its own line: a newer event run used to displace it (25 Dec 2026, #923, #927).
+  group: qikvrt-required-code-owner-review-${{ github.repository }}${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) || !(github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    # Idle upstream completions (displaced=cancelled, skipped) did nothing; their newer
+    # replacement reports itself. No work here (docs/QIKVRT_WORKFLOW_STORM_20261223.md).
+    name: Publish native governance status (execution only)
+    if: >-
+      !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name))) &&
+      (github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      REQUIRED_CODE_OWNER: Goldkelch
-      STATUS_CONTEXT: QIKVRT requested review execution
+      STATUS_CONTEXT: QIKVRT required code-owner review
+      LEGACY_STATUS_CONTEXT: QIKVRT requested review execution
       REQUESTED_PR: ${{ inputs.pr || '' }}
       EVENT_NAME: ${{ github.event_name }}
       EVENT_PRS: ${{ toJSON(github.event.workflow_run.pull_requests || fromJSON('[]')) }}
@@ -54,14 +59,19 @@ jobs:
           python3 -B - <<'PY'
           import json, os, subprocess, tempfile
           from pathlib import Path
-          from tools.qikvrt_required_review_gate import evaluate_required_review
+          from tools.qikvrt_required_review_gate import evaluate_required_review, resolve_required_code_owner
+          from tools.qikvrt_auto_merge import BASIS, decide, test_state
+          from tools.qikvrt_integration_queue import GhApi, foreign_lease
 
           repo = os.environ['REPOSITORY']
           requested = os.environ.get('REQUESTED_PR', '').strip()
           event_name = os.environ['EVENT_NAME']
           event_prs = json.loads(os.environ.get('EVENT_PRS') or '[]')
-          owner = os.environ['REQUIRED_CODE_OWNER']
-          context = os.environ['STATUS_CONTEXT']
+          resolve_required_code_owner(repo)
+          contexts = (os.environ['STATUS_CONTEXT'], os.environ['LEGACY_STATUS_CONTEXT'])
+          summary = Path(os.environ['GITHUB_STEP_SUMMARY'])
+          with summary.open('a', encoding='utf-8') as stream:
+              stream.write('## Native governance decisions\n\nPublisher execution success means the decisions were recorded. Only the native gate state establishes its bounded prerequisite; green observer/executor runs are execution telemetry.\n\n')
 
           def gh_json(path):
               return json.loads(subprocess.check_output(['gh','api',path], text=True))
@@ -74,10 +84,18 @@ jobs:
 
           if requested:
               numbers=[int(requested)]
-          elif event_name == 'workflow_run':
+          elif event_name == 'workflow_run' and event_prs:
               numbers=sorted({int(item['number']) for item in event_prs if isinstance(item,dict) and item.get('number')})
           else:
-              numbers=[int(pr['number']) for pr in gh_pages(f'repos/{repo}/pulls?state=open&base=main&per_page=100')]
+              # A selectorless workflow_run cannot be bound to one exact PR
+              # subject. Fail closed without touching any commit status. The
+              # originating event may be re-observed only through a later
+              # explicitly selected run; never replace a missing selector with
+              # a repository-wide write sweep.
+              numbers=[]
+              with summary.open('a', encoding='utf-8') as stream:
+                  stream.write('- SELECTOR_UNAVAILABLE_NOOP: no explicit PR subject; no status was written.\\n')
+              print(json.dumps({'state':'SELECTOR_UNAVAILABLE_NOOP','external_effect':'NONE'}, sort_keys=True))
 
           for number in numbers:
               pr=gh_json(f'repos/{repo}/pulls/{number}')
@@ -86,13 +104,40 @@ jobs:
               head=pr['head']['sha']
               rules=gh_json(f'repos/{repo}/rules/branches/main')
               reviews=gh_pages(f'repos/{repo}/pulls/{number}/reviews?per_page=100')
+              owner=resolve_required_code_owner(repo, pr_author=pr['user']['login'])
               decision=evaluate_required_review(pr, rules, reviews, required_code_owner=owner)
+              if decision.get('first_blocker') in {'OWNER_PRINCIPAL_REVIEW_MISSING', 'OWNER_PRINCIPAL_REVIEW_STALE'}:
+                  # No separate approval for this head: does the Owner's standing decision of 28 October cover it?
+                  try:
+                      standing=decide(GhApi(repo).call, repo, number)
+                  except Exception as exc:
+                      standing={'gate_state': 'pending', 'detail': f'UNAVAILABLE {type(exc).__name__}'}
+                  print(json.dumps({'standing_rule': standing}, sort_keys=True))
+                  if standing['gate_state'] == 'success' and standing['head_sha'] == head:
+                      decision={**decision, **standing}
+              if decision['gate_state'] == 'success':
+                  # Every approval needs the green test on this exact head; the ruleset relies on this status.
+                  tested=test_state(gh_json(f'repos/{repo}/commits/{head}/check-runs?check_name=test&filter=latest&per_page=100')['check_runs'])
+                  if tested != 'SUCCESS':
+                      decision={**decision, 'gate_state': 'pending', 'first_blocker': tested}
+              if decision['gate_state'] == 'success':
+                  # One writer at a time: while another pull request holds the lease, main must not move under it.
+                  other=foreign_lease(GhApi(repo), number)
+                  if other:
+                      decision={**decision, 'gate_state': 'pending', 'first_blocker': f'LEASE_HELD_BY_PR_{other}'}
+              current=gh_json(f'repos/{repo}/pulls/{number}')
+              if current['head']['sha'] != head or current['base']['sha'] != pr['base']['sha']:
+                  raise SystemExit('BLOCK: native governance subject drifted before status publication')
               state=decision['gate_state']
-              description=f"{state}: {decision.get('first_blocker') or 'CODE_OWNER_REVIEW_CURRENT'}"[:140]
-              subprocess.check_call([
-                  'gh','api','--method','POST',f'repos/{repo}/statuses/{head}',
-                  '-f',f'state={state}','-f',f'context={context}','-f',f'description={description}',
-                  '-f',f'target_url={os.environ["GITHUB_SERVER_URL"]}/{repo}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
-              ])
+              outcome=decision.get('first_blocker') or (BASIS if decision.get('review_basis') == BASIS else 'OWNER_PRINCIPAL_REVIEW_CURRENT' if decision.get('review_basis') == 'OWNER_PRINCIPAL_REVIEW' else 'CODE_OWNER_REVIEW_CURRENT')
+              description=f"{state}: {outcome}"[:140]
+              for context in contexts:
+                  subprocess.check_call([
+                      'gh','api','--method','POST',f'repos/{repo}/statuses/{head}',
+                      '-f',f'state={state}','-f',f'context={context}','-f',f'description={description}',
+                      '-f',f'target_url={os.environ["GITHUB_SERVER_URL"]}/{repo}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
+                  ])
+              with summary.open('a', encoding='utf-8') as stream:
+                  stream.write(f"- PR #{number}, head `{head}`: **{state} — {outcome}**; basis `{decision.get('review_basis')}`, platform state `{decision.get('platform_review_state')}`.\n")
               print(json.dumps(decision, sort_keys=True))
           PY
