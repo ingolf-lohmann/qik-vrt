@@ -5,6 +5,31 @@ It is evidence input, not an assertion that every included file is relevant.
 
 ## `README.md`
 
+<!-- universal-effect-ack-frontdoor:v1 -->
+# QIK-VRT — Wirkung statt Aktivität
+
+> **TRANSPORT_ACK ≠ EFFECT_ACK. Beobachtung ≠ Handlung. Aktivität ≠ Wirkung. DONE gilt erst nach frischem, subject-gebundenem Wirkungs-Readback.**
+
+Universalisierbare Kontrollmethode:
+
+```text
+ZIEL → INSPECT → SOLVE → EXECUTE → OBSERVE_EFFECT → VERIFY
+     → verbleibende Abweichung := nächstes Work Unit → CONTINUE
+     → EFFECT_ACK_DONE erst bei frisch nachgewiesener Postcondition
+```
+
+**Fail-closed ≠ globally idle.** Ein nicht autorisierter oder nicht belegter Übergang wird nicht als Wirkung ausgegeben; unabhängige zulässige Arbeit bleibt ausführbar. Diagnose, Tool-Erfolg und laufender Prozess sind keine Postcondition.
+
+Canonical Mesh Authority and full falsifiable self-declaration:
+https://github.com/Goldkelch/qik-vrt
+
+Authority front-door carrier:
+https://github.com/Goldkelch/qik-vrt/pull/1158
+
+This Mirror is an independent repository subject. Its own checks, review, integration and readback remain necessary; evidence is not transferred from Authority.
+
+<!-- /universal-effect-ack-frontdoor:v1 -->
+
 # QIK-VRT
 
 > **Evidence compliance:** [QIK-VRT Evidence Compliance Record](EVIDENCE_COMPLIANCE.md) — current verification status and exact acceptance conditions. The Mathlib extension's evidence policy is normative; open obligations and interpretations are never promoted to proved results.
@@ -3258,77 +3283,93 @@ A cold cache and a warm cache MUST preserve the same correctness semantics. Miss
 `PASS` is scope-bound and requires referenced evidence. Terminal `PASS` is forbidden while any required gate remains pending, running, failed, blocked, or unverified. A concrete repairable failure remains an active persistence run; the client continues repair rather than returning explanatory prose as a substitute for execution.
 
 
-## `docs/OFFLINE_AUDIO_TRANSCRIPTION_DE.md`
+## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
 
-# Reproduzierbare Offline-Audiotranskription
+﻿# QIK-VRT 4AU1 Productization Release
 
-Die dauerhafte Implementierung liegt unter
-[`tools/offline-audio-transcription`](../tools/offline-audio-transcription/README.md).
+# QIK-VRT 4AU1 Productization Release Freeze - seed
 
-Sie trennt vier Dinge, die nicht verwechselt werden dürfen:
+```text
+repository: Goldkelch/qik-vrt
+branch: main
+release_tag: v2.13.4au1-seed-productization
+installer_run_id: 4AU2_20260708T172509Z_992956
+referenced_productization_run_id: 4AU_20260708T170628Z_362577
+status: PREPARED_FOR_GITHUB_RELEASE
+```
 
-1. das unveränderte Originalaudio;
-2. den automatisch erkannten Wortlaut;
-3. eine menschlich geprüfte Transkriptfassung;
-4. die inhaltliche Interpretation oder ein daraus abgeleiteter Arbeitsauftrag.
+This file freezes the public 4AU1 productization hardening result as a release-ready repository state.
 
-Die Transkription selbst ist netzwerkfrei. Für eine Neuinstallation werden nur
-die paketverwaltete Laufzeit und das öffentlich referenzierte Sprachmodell
-bezogen; Modellherkunft, Versionen und SHA-256-Werte sind maschinenlesbar
-festgeschrieben. Persönliche Audiodateien und Transkripte werden nicht
-automatisch veröffentlicht.
+Boundaries:
 
-## Authentifizierte GitHub-Aufträge
-
-Der Workflow `.github/workflows/qikvrt_audio_request.yml` schließt die Lücke
-zwischen einer lokalen Audiodatei und der repository-eigenen Offline-Engine.
-Ein berechtigter Aufrufer legt die Binärdaten über die Git-Data-API als
-**unreferenziertes Git-Blob** ab und übergibt ausschließlich ein kleines,
-validiertes Request-Manifest unter `requests/audio/`. Das Manifest bindet:
-
-- Repository und Git-Blob-SHA;
-- Originaldateiname, Bytezahl und SHA-256;
-- Sprache und begrenzte Verarbeitungsparameter;
-- den anschließenden Repository-Arbeitsauftrag.
-
-Der Workflow akzeptiert nur das gleiche Repository, exakt einen Request,
-sichere Dateinamen, zugelassene Medienendungen und höchstens 25 MiB. Er prüft
-Blobgröße und SHA-256, installiert das festgeschriebene Modell mit Hashprüfung,
-transkribiert in einem temporären Runner-Verzeichnis und veröffentlicht
-Transkript, Segmente, Provenienz und Antwortauftrag ausschließlich als
-kurzlebiges Workflow-Artefakt. Audio und Transkript werden weder als
-Repository-Dateien noch in den Job-Logs persistiert.
-
-Ein unreferenziertes Git-Blob ist **nicht als kryptographisch vertraulich zu
-behandeln**: Wer seine Objekt-SHA kennt und Leserechte besitzt, kann es bis zur
-serverseitigen Bereinigung abrufen. Vertrauliche Aufnahmen gehören deshalb in
-ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
-öffentliche Transportzweig darf niemals gemergt werden und wird nach dem Lauf
-auf den Ausgangsstand zurückgesetzt.
+```text
+NO_EXISTING_TAG_MOVE      true
+NO_GLOBAL_SCANNING        true
+NO_SELF_PROPAGATION       true
+NO_EMBEDDED_TOKEN         true
+MASKED_TOKEN_INPUT        true
+FULL_BYTE_REHASH_HERE     not executed by installer
+```
 
 
-## `docs/QIKVRT_GITHUB_APP_TARGET_BLUEPRINT.md`
+## `docs/QIKVRT_4AV1_OPEN_MULTI_NODE_RELEASE_FREEZE.md`
 
-# QIK-VRT GitHub App Target Blueprint
-
-4AV1 still uses owner-provided installation tokens for bootstrapping. Product operation should move to a GitHub App with repository-scoped installation, least privilege, and short-lived installation tokens.
-
-Required target permissions:
-
-- Contents: read/write
-- Actions: read/write or workflow dispatch capability
-- Metadata: read
-
-The app must not write to foreign repositories. Each installed repository writes only to itself.
-
-
-## `docs/qikvrt_trust_mesh/QIKVRT_4AW_ROLE_MARKER.md`
-
-# QIKVRT 4AW Role Marker
+﻿# QIK-VRT 4AV2A Open Multi-Node Release Freeze HTA Token Fix
 
 Role: seed
 
-Commercial readiness package for QIK-VRT Trust Mesh.
+Repository: `Goldkelch/qik-vrt`
 
-Reference run: 4AV1_20260708T174034Z_709544
+Branch: `main`
+
+Tag: `v2.13.4av1-seed-open-multi-node`
+
+Reference run: `4AV1_20260708T174034Z_709544`
+
+Reference state: `4AV1_OPEN_MULTI_NODE_REVALIDATION_PASS`
+
+Fixed node count: `false`
+
+Open node registry: `true`
+
+Future nodes without installer change: `true`
+
+No tag move: `true`
+
+No release overwrite: `true`
+
+Created UTC: `20260708T180051Z`
+
+## Boundaries
+
+- No global scanning.
+- No self propagation.
+- No remote mutation without Product Owner authorization.
+- Installer uses GitHub API; no Git command path.
+- No embedded token.
+
+Status: `PASS_REQUESTED_BY_OWNER_INSTALLER`
+
+
+## `docs/QIKVRT_MESH_DASHBOARD.md`
+
+# QIK-VRT Mesh Dashboard
+
+generated_utc: 2026-07-20T14:06:59Z  
+run_id: 29749197908  
+seed_repository: Goldkelch/qik-vrt  
+node_count: 1  
+active_count: 1  
+stale_count: 0
+
+HTML dashboard: docs/qikvrt_mesh_dashboard.html
+
+
+## `docs/publications/2026-08-06-qce-superdeterminism-boundary/VERIFICATION_TRIGGER.md`
+
+# Exact-head verification trigger
+
+This file intentionally triggers the branch-bound exact-head verification workflow after the workflow definition itself has been materialized.
+
+It carries no scientific claim and no external effect.
 
