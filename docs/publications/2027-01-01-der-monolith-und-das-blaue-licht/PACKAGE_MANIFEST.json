@@ -9,131 +9,157 @@
   "schema": "qikvrt_essay_package_manifest_v1",
   "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
   "state": "CANDIDATE_RETURNED_NOT_AUTHORIZED_NOT_PUBLISHED",
-  "note": "MACHINE_PROOF_BUNDLE.json bindet dieses Manifest und steht deshalb nicht darin. build/ wird nicht hochgeladen.",
+  "note": "Fassung 1.1.0. MACHINE_PROOF_BUNDLE.json, OWNER_ZENODO_AUTHORIZATION.json, publish-request.json und PREPUBLICATION_RETURN_RECEIPT.json binden die Bytes von 1.0.0 und gelten für diese Fassung nicht. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
   "zenodo": {
     "published": false,
     "doi": null
   },
   "files": [
     {
+      "name": "AUDIO_QC.json",
+      "bytes": 14382,
+      "sha256": "0bca520e060319792d5444026b70deed636c57754a00b0be9a1b4674e866b3af"
+    },
+    {
       "name": "BOUNDARY_TESTS.json",
       "bytes": 1607,
-      "sha256": "4594614c7eabe4e7af9e0291844bfbb67b736aaeddce691d476c7761e0d1c89b",
-      "zenodo_upload": true
+      "sha256": "4594614c7eabe4e7af9e0291844bfbb67b736aaeddce691d476c7761e0d1c89b"
     },
     {
       "name": "CC-BY-NC-ND-4.0.txt",
       "bytes": 19127,
-      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
-      "zenodo_upload": true
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
     },
     {
       "name": "CLAIM_MATRIX.json",
       "bytes": 11259,
-      "sha256": "b01ce27659e7ed7029e630d3cabd2cbc34aca221d2e5960eb0c10d1120dc9be9",
-      "zenodo_upload": true
+      "sha256": "b01ce27659e7ed7029e630d3cabd2cbc34aca221d2e5960eb0c10d1120dc9be9"
     },
     {
       "name": "Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
-      "bytes": 1183458,
-      "sha256": "0da1e50074a17de93b6b7177c3a8f5462cfb6f621cece4f1d3bd13ea96a0851e",
-      "zenodo_upload": true
+      "bytes": 1310874,
+      "sha256": "73442b07b861ed77fa28faf023d3dac5a49ee8bd96fea5a12dd74ee25d690a55"
     },
     {
       "name": "EVIDENCE_READBACK.json",
       "bytes": 4064,
-      "sha256": "984a31b613ca3d8e896259997f780ddb826de9e4659a94b3a3ea95dded703c76",
-      "zenodo_upload": true
+      "sha256": "984a31b613ca3d8e896259997f780ddb826de9e4659a94b3a3ea95dded703c76"
     },
     {
       "name": "KERNEL_EVIDENCE_BINDING_RUN.json",
       "bytes": 1109,
-      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0",
-      "zenodo_upload": true
+      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0"
     },
     {
       "name": "KERNEL_RECEIPT.json",
       "bytes": 5066,
-      "sha256": "42ad8bea0183591b0564f8171f740e366c3863d92633c4d65c40b55a7ad3c37e",
-      "zenodo_upload": true
+      "sha256": "42ad8bea0183591b0564f8171f740e366c3863d92633c4d65c40b55a7ad3c37e"
+    },
+    {
+      "name": "LAYOUT_QC.json",
+      "bytes": 4793,
+      "sha256": "9ab9fa1db142fa6a9423e51805cd5ca718bb2e9def6d2e2a4f33d7f27d8475dc"
     },
     {
       "name": "LICENSE_NOTICE.md",
-      "bytes": 1307,
-      "sha256": "e54768b96dee286ee8a0efd9de1596506d11990657bd641fe6df2de8dc6fb741",
-      "zenodo_upload": true
+      "bytes": 1587,
+      "sha256": "ede9bca1b40422573249a23de7efb4d2110b455459973e3ba62fcf96ff3a007b"
     },
     {
       "name": "PREPUBLICATION_RETURN_RECEIPT.json",
       "bytes": 2984,
-      "sha256": "6ae49a5a3646d3bc159607144d43cbb7f1fc14cd863b4a48e823b0a3cbffc451",
-      "zenodo_upload": true
+      "sha256": "6ae49a5a3646d3bc159607144d43cbb7f1fc14cd863b4a48e823b0a3cbffc451"
+    },
+    {
+      "name": "README.md",
+      "bytes": 9373,
+      "sha256": "5de0c5948aaead6b7628b555156a96572494ea58c9a45ed8b01f0eeae270bc49"
     },
     {
       "name": "SOURCE_EVIDENCE_BINDINGS.json",
       "bytes": 7045,
-      "sha256": "49196add7a9c69ed9efedcd0d7c4b7e3eb0859e6380a31a7dd02f10597a124d5",
-      "zenodo_upload": true
+      "sha256": "49196add7a9c69ed9efedcd0d7c4b7e3eb0859e6380a31a7dd02f10597a124d5"
     },
     {
       "name": "ZENODO_METADATA.json",
       "bytes": 4066,
-      "sha256": "d971bbfd22213ecb6b29351c00b4e35c9136d6ae6532ac085782d36ac7b66d5a",
-      "zenodo_upload": true
+      "sha256": "e6ebe67103dd426b2bf5ceae8b2f55da65ae207ab1cfdac98039b182bdec7195"
     },
     {
       "name": "build/artikel.txt",
       "bytes": 18728,
-      "sha256": "5138164cac79befe4f9920d16629acfa49bba18b179e6505a22fb1dece8ee9b3",
-      "zenodo_upload": false
+      "sha256": "5138164cac79befe4f9920d16629acfa49bba18b179e6505a22fb1dece8ee9b3"
     },
     {
       "name": "build/build.py",
       "bytes": 42449,
-      "sha256": "8354cbbf243368ddec6c32817a9785889843d50163fc264a322db89a94e94f1f",
-      "zenodo_upload": false
+      "sha256": "8354cbbf243368ddec6c32817a9785889843d50163fc264a322db89a94e94f1f"
+    },
+    {
+      "name": "build/finalize.py",
+      "bytes": 6403,
+      "sha256": "e8779f21ffa2cc76e7cd060e9a4aabf21384a9357d2223bf81c8a7a4b7e03ce6"
+    },
+    {
+      "name": "build/hoerfassung-1.0.0.html",
+      "bytes": 834942,
+      "sha256": "c44fc38acfe7e697b4f47c89373dc642235eb5429dd994205b6f144f99e2e45f"
+    },
+    {
+      "name": "build/hoerfassung.py",
+      "bytes": 2345,
+      "sha256": "bb5b66034e76c1162540c08b4453af0a1ff536f432ce0f6ec1af0dab4a709c36"
+    },
+    {
+      "name": "build/index-1.0.0.html",
+      "bytes": 874743,
+      "sha256": "194532d40a853de9921f7c9218b04cf43cee44eae21f27fcd3c2ed7d93a237e6"
     },
     {
       "name": "build/package.py",
       "bytes": 20804,
-      "sha256": "20036f4460a18f0b7d9c6933f78ad1b061144fac317f5db66b5720a3b20c2632",
-      "zenodo_upload": false
+      "sha256": "20036f4460a18f0b7d9c6933f78ad1b061144fac317f5db66b5720a3b20c2632"
+    },
+    {
+      "name": "build/revision.py",
+      "bytes": 10098,
+      "sha256": "55cde9b5e780e4b2ae019f3f02666223b489e0622fa284a124c460eb156f593b"
     },
     {
       "name": "build/speak.py",
       "bytes": 2383,
-      "sha256": "2eb85d420b00603317e3e5aa1f047b32ed530759a937d35c4489db715df4a5ed",
-      "zenodo_upload": false
+      "sha256": "2eb85d420b00603317e3e5aa1f047b32ed530759a937d35c4489db715df4a5ed"
+    },
+    {
+      "name": "build/sprechtext.txt",
+      "bytes": 23840,
+      "sha256": "59e7c0096f17fb6470fd00d7e4478b698fce237c8e214b722ba11f5ffef62eb7"
     },
     {
       "name": "hoerfassung.html",
-      "bytes": 834942,
-      "sha256": "c44fc38acfe7e697b4f47c89373dc642235eb5429dd994205b6f144f99e2e45f",
-      "zenodo_upload": true
+      "bytes": 835514,
+      "sha256": "ab49d224821136943039cd71fea675c7e90bce192a387ac95bd3c059593ce30d"
     },
     {
       "name": "hoerfassung.md",
-      "bytes": 23019,
-      "sha256": "74012531bb7bd1dd42b61834ff4ba6aa50cc0c3b9b3ed67d1b1d3568b8e8fcb8",
-      "zenodo_upload": true
+      "bytes": 23574,
+      "sha256": "0bb8889bf06d9c075fb6b2f8b3c5cb37298bf26d18bbbf6e0ea4a72ff322b702"
     },
     {
       "name": "hoerfassung.mp3",
-      "bytes": 10238715,
-      "sha256": "45dc7c389187bf45df404eff541939b962d68e51c621206736bfecda4782d475",
-      "zenodo_upload": true
+      "bytes": 17104457,
+      "sha256": "9e3348fa4814212e50fea0488060d21ed62aac9f0ea39d8da2f34f4b0e5e9ed4"
     },
     {
       "name": "index.html",
-      "bytes": 874743,
-      "sha256": "194532d40a853de9921f7c9218b04cf43cee44eae21f27fcd3c2ed7d93a237e6",
-      "zenodo_upload": true
+      "bytes": 888854,
+      "sha256": "37911d6ff3967eed075940f604f25e2b4559a40bf3044d24b3c205336964a099"
     },
     {
       "name": "verify_package.py",
       "bytes": 1083,
-      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
-      "zenodo_upload": true
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
     }
-  ]
+  ],
+  "revision": "1.1.0"
 }
