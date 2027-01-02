@@ -1,0 +1,136 @@
+{
+  "title": "Was trägt und was bleibt – Retter, Medien und Katalysatoren: vom Seil im Wasser bis zur kleinsten Skala der Physik",
+  "upload_type": "publication",
+  "publication_type": "other",
+  "publication_date": "2027-01-02",
+  "version": "1.0.0",
+  "language": "deu",
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "prereserve_doi": true,
+  "creators": [
+    {
+      "name": "Lohmann, Ingolf"
+    }
+  ],
+  "description": "Drei alltägliche Beobachtungen führen bis an den Rand der Physik: Retten braucht eine Verbindung, Nachrichten brauchen einen Träger, und manches löst Veränderung aus, ohne sich selbst zu verändern. Der Essay folgt diesen Gedanken von Ingolf Lohmann durch viele Wissensgebiete und hält sie an die Forschung: Ameisen, Ratten und Überwachungskameras, Herzmassage und Seerecht, Nachrichtentechnik und soziale Netze, Enzyme, Ökologie und Buchdruck. Am Ende steht ein kühner Satz: Jedes Element der Planck-Skala sei ein Katalysator. Ein Beweisprüfer hat ihn untersucht. Der Satz folgt aus zwei benannten Annahmen; ohne sie folgt er nicht. Ob sie in der Natur gelten, ist offen. Drei Fragen verbinden die Gebiete: Was trägt, was löst aus, und was bleibt dabei gleich? Belegtes Wissen, Thesen des Autors und offene Fragen sind durchgehend getrennt. Der Datensatz enthält die Lesefassung als PDF mit 28 Seiten und als eigenständige HTML-Seite, mit Titelbild, Abbildungen, Inhaltsverzeichnis, Glossar und verlinkten Quellen, eine Hörfassung als Text und als Tonaufnahme von rund 27 Minuten mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage.",
+  "keywords": [
+    "Hilfeverhalten",
+    "Wiederbelebung",
+    "Seerecht",
+    "Empathie",
+    "Medium",
+    "Schall",
+    "Informationstheorie",
+    "soziale Netzwerke",
+    "Falschmeldungen",
+    "Katalyse",
+    "Autokatalyse",
+    "Enzyme",
+    "Schlüsselart",
+    "Buchdruck",
+    "Mensch und KI",
+    "Planck-Skala",
+    "minimale Länge",
+    "Quantengravitation",
+    "formale Verifikation",
+    "Lean",
+    "QIK-VRT",
+    "Wissenschaftskommunikation",
+    "Essay",
+    "Hörfassung"
+  ],
+  "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Die vier Aussagen und der Auftrag stammen vom Autor; den Text hat das KI-System Claude (Anthropic) ausformuliert, Bilder und Schaubilder hat Claude gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts, Stimmmodell de_DE-thorsten-high; Werk Dritter, nicht Teil des Datensatzes). Von den zitierten Arbeiten wurden Zusammenfassungen und Auszüge gelesen. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false; STATEMENT_ABOUT_NATURE_FROM_FORMAL_PART=false.",
+  "related_identifiers": [
+    {
+      "identifier": "10.1037/amp0000469",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.1210789",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1371/journal.pone.0006573",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.aap9559",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.7809611",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.12942/lrr-2013-2",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1103/PhysRevLett.133.071501",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1056/NEJMoa1405796",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1002/j.1538-7305.1948.tb01338.x",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1086/225469",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.abl4476",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.1167856",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1086/282400",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1086/688045",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1093/qje/qjr035",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1038/s41562-024-02024-1",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1002/andp.19003060105",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/ingolf-lohmann/qik-vrt/pull/1117",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "_license": {
+    "classification": "machine_readable_revision_log",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_revision_log_v1",
+  "package": "2027-01-02-was-traegt-und-was-bleibt",
+  "rule": "Jede Fassung steht hier mit dem Auftrag, der sie ausgelöst hat, und mit ihren Gründen samt Fundstelle. Ein Vorschlag an den Owner, das Paket zu überarbeiten, wird mit seinen Gründen unter open_proposals eingetragen, bevor er dem Owner vorgelegt wird.",
+  "revisions": [
+    {
+      "version": "1.0.0",
+      "order": {
+        "when": "2027-01-02T15:17:00+01:00",
+        "by": "Ingolf Lohmann",
+        "verbatim": "Aus dieser Thematik bitte ich auch, ein wissenschaftliches Hochglanzdokument zu machen für Geo oder Spektrum der Wissenschaft und ebenso einen Prosa-Vorleseartikel mit Tonspur in der bereits bekannten Art und Weise und Qualität, inklusive Abstract, Inhaltsverzeichnis, Glossar und verlinkten und ausführlichen Quellenverweisen."
+      },
+      "reasons": [
+        {
+          "reason": "Erstfassung zu den vier Aussagen vom 2. Januar 2027.",
+          "evidence": "https://github.com/ingolf-lohmann/qik-vrt/pull/1117"
+        },
+        {
+          "reason": "Der Owner verlangte um 15:34 MEZ, noch während der Arbeit, eine Hörfassung von 20 bis 30 Minuten und eine anschlussfähige Schnittmenge mit möglichst vielen Wissensgebieten; daher zwölf weitere Kapitel vor der ersten Ablage.",
+          "evidence": "index.html, Kapitel Die Schnittmenge; AUDIO_QC.json, subject.seconds"
+        }
+      ]
+    }
+  ],
+  "open_proposals": []
+}

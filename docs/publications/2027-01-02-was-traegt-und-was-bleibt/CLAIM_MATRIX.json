@@ -1,0 +1,284 @@
+{
+  "_license": {
+    "classification": "machine_readable_publication_metadata",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-was-traegt-und-was-bleibt-20270102-v1",
+  "claim_count": 29,
+  "classes": [
+    "AUTHOR_THESIS",
+    "FORECAST",
+    "FORMAL_CONDITIONAL",
+    "INTERPRETATIVE",
+    "SOURCE_BOUND",
+    "TEXTBOOK"
+  ],
+  "claims": [
+    {
+      "claim_id": "WT-01",
+      "statement": "Die einen können was retten, und die anderen müssen gerettet werden.",
+      "classification": "AUTHOR_THESIS",
+      "boundary": "Wortlaut von Ingolf Lohmann; keine empirische Einteilung von Menschen.",
+      "sources": [
+        "Q1"
+      ]
+    },
+    {
+      "claim_id": "WT-02",
+      "statement": "Der Satz lässt sich als Sortierung von Augenblicken statt von Menschen lesen.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Lesart des Sprachmodells.",
+      "sources": []
+    },
+    {
+      "claim_id": "WT-03",
+      "statement": "Wüstenameisen befreien Nestgenossinnen gezielt, fremde Ameisen nicht.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Laborversuch mit Cataglyphis cursor.",
+      "sources": [
+        "L3"
+      ]
+    },
+    {
+      "claim_id": "WT-04",
+      "statement": "Ratten öffnen eine Röhre, um einen eingesperrten Käfiggenossen zu befreien.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Ob sie sich einfühlen, ist nicht entschieden.",
+      "sources": [
+        "L2"
+      ]
+    },
+    {
+      "claim_id": "WT-05",
+      "statement": "In neun von zehn gefilmten öffentlichen Konflikten griff mindestens ein Umstehender ein.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "219 Aufnahmen aus drei Ländern; gilt für Streit auf offener Straße.",
+      "sources": [
+        "L1"
+      ]
+    },
+    {
+      "claim_id": "WT-06",
+      "statement": "Nach Herzdruckmassage vor Eintreffen des Rettungsdienstes lebten nach 30 Tagen 10,5 statt 4,0 Prozent.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Beobachtungsdaten aus Schweden 1990 bis 2011; keine Zufallszuteilung.",
+      "sources": [
+        "L8"
+      ]
+    },
+    {
+      "claim_id": "WT-07",
+      "statement": "Seerecht verpflichtet dazu, Menschen in Lebensgefahr auf See beizustehen.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Pflicht der Staaten gegenüber ihren Kapitänen, begrenzt durch ernste Gefahr für Schiff und Leute. Keine Rechtsberatung.",
+      "sources": [
+        "Q8",
+        "Q9"
+      ]
+    },
+    {
+      "claim_id": "WT-08",
+      "statement": "Zu den Medien gehören auch Luft, Wasser und Lebewesen, insbesondere Menschen.",
+      "classification": "AUTHOR_THESIS",
+      "boundary": "Begriffliche These von Ingolf Lohmann.",
+      "sources": [
+        "Q1"
+      ]
+    },
+    {
+      "claim_id": "WT-09",
+      "statement": "Aristoteles behandelt Luft und Wasser als Medien der Wahrnehmung.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Gelesen in englischer Übersetzung, in Auszügen.",
+      "sources": [
+        "Q2"
+      ]
+    },
+    {
+      "claim_id": "WT-10",
+      "statement": "Schall läuft bei 20 Grad in Luft mit 343 und in Süßwasser mit rund 1480 Metern in der Sekunde.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Lehrbuchtabelle.",
+      "sources": [
+        "Q3"
+      ]
+    },
+    {
+      "claim_id": "WT-11",
+      "statement": "Unterhalb der Kapazität eines gestörten Kanals lassen sich Fehler beliebig selten machen.",
+      "classification": "TEXTBOOK",
+      "boundary": "Kanalcodierungssatz; nach allgemein bekannter Darstellung.",
+      "sources": [
+        "L9"
+      ]
+    },
+    {
+      "claim_id": "WT-12",
+      "statement": "Auf Twitter verbreiteten sich falsche Nachrichten weiter und schneller als wahre, und zwar durch Menschen.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Daten von 2006 bis 2017, eine Plattform.",
+      "sources": [
+        "L4"
+      ]
+    },
+    {
+      "claim_id": "WT-13",
+      "statement": "Mäßig schwache Kontakte führten in einem Berufsnetzwerk am häufigsten zu einer neuen Stelle.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Zufallsversuche auf einer Plattform; gilt nicht für jedes Netzwerk.",
+      "sources": [
+        "L10",
+        "L11"
+      ]
+    },
+    {
+      "claim_id": "WT-14",
+      "statement": "Ein Katalysator beschleunigt eine Reaktion, ohne deren Gibbs-Energie zu ändern, und ist Ausgangsstoff und Produkt.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Definition der IUPAC.",
+      "sources": [
+        "Q5",
+        "Q4"
+      ]
+    },
+    {
+      "claim_id": "WT-15",
+      "statement": "Ein Enzym beschleunigt eine Reaktion mit 78 Millionen Jahren Halbwertszeit um den Faktor 10 hoch 17.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Gemessen bei erhöhter Temperatur und auf Raumtemperatur umgerechnet.",
+      "sources": [
+        "L5"
+      ]
+    },
+    {
+      "claim_id": "WT-16",
+      "statement": "Zwei RNA-Enzyme vervielfältigten einander ohne Eiweiße.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Laborsystem; kein Lebewesen und kein Beleg für den tatsächlichen Ursprung des Lebens.",
+      "sources": [
+        "L12"
+      ]
+    },
+    {
+      "claim_id": "WT-17",
+      "statement": "Ohne Seesterne verdrängten Muscheln andere Arten vom Fels; mit den Bewohnern der Muschelbänke nimmt die Vielfalt insgesamt zu.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Zwei Zählweisen, beide genannt.",
+      "sources": [
+        "L13",
+        "L14"
+      ]
+    },
+    {
+      "claim_id": "WT-18",
+      "statement": "Städte mit früher Druckerpresse wuchsen von 1500 bis 1600 um 60 Prozent schneller als ähnliche ohne.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Ökonometrische Schätzung für Europa.",
+      "sources": [
+        "L15"
+      ]
+    },
+    {
+      "claim_id": "WT-19",
+      "statement": "Der Monolith aus „2001“ ist im ingenieursmäßigen Sinn ein Katalysator für Bewusstseinssprünge.",
+      "classification": "AUTHOR_THESIS",
+      "boundary": "Deutung eines fiktionalen Gegenstands durch Ingolf Lohmann.",
+      "sources": [
+        "Q1",
+        "Q6"
+      ]
+    },
+    {
+      "claim_id": "WT-20",
+      "statement": "Die Planck-Länge beträgt 1,616255 mal 10 hoch minus 35 Meter.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Rechengröße; kein Nachweis einer kleinsten Länge.",
+      "sources": [
+        "Q7",
+        "L17"
+      ]
+    },
+    {
+      "claim_id": "WT-21",
+      "statement": "Fast alle Ansätze zur Quantengravitation legen eine begrenzte Auflösbarkeit nahe.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Übersichtsarbeit; kein bestätigter Ansatz.",
+      "sources": [
+        "L6"
+      ]
+    },
+    {
+      "claim_id": "WT-22",
+      "statement": "Für die lineare Form einer energieabhängigen Lichtgeschwindigkeit liegt die Schwelle über dem Zehnfachen der Planck-Energie.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "95 Prozent Vertrauensniveau; betrifft bestimmte Modelle, nicht die Körnigkeit des Raums.",
+      "sources": [
+        "L7"
+      ]
+    },
+    {
+      "claim_id": "WT-23",
+      "statement": "Jedes Planck-Skala-Element im gesamten Universum war, ist und bleibt ein Katalysator.",
+      "classification": "AUTHOR_THESIS",
+      "boundary": "These von Ingolf Lohmann, die er als bewiesen versteht. Unbedingt nicht bewiesen, empirisch offen.",
+      "sources": [
+        "Q1"
+      ]
+    },
+    {
+      "claim_id": "WT-24",
+      "statement": "Ist mindestens ein Element einmal ein Katalysator und sind alle Elemente darin immer gleich, dann war, ist und bleibt jedes eines.",
+      "classification": "FORMAL_CONDITIONAL",
+      "boundary": "In Lean 4.19.0 geprüft, ohne Axiome. Ob die Annahmen in der Natur gelten, ist nicht Teil des Beweises.",
+      "sources": [
+        "Q1"
+      ]
+    },
+    {
+      "claim_id": "WT-25",
+      "statement": "Mensch und KI gemeinsam waren im Durchschnitt besser als Menschen allein, aber schlechter als der jeweils Bessere.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Metaanalyse von 106 Versuchen von 2020 bis Mitte 2023.",
+      "sources": [
+        "L16"
+      ]
+    },
+    {
+      "claim_id": "WT-26",
+      "statement": "Was trägt, was löst aus, was bleibt: drei Fragen, die viele Wissensgebiete anschlussfähig machen.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Ordnungsvorschlag nach einem Auftrag von Ingolf Lohmann; keine Erklärung und keine Theorie.",
+      "sources": []
+    },
+    {
+      "claim_id": "WT-27",
+      "statement": "Auch in weiteren Ländern greift bei öffentlichen Konflikten meistens jemand ein.",
+      "classification": "FORECAST",
+      "boundary": "Prüfstein im Text.",
+      "sources": []
+    },
+    {
+      "claim_id": "WT-28",
+      "statement": "Nachrichten mit sichtbarer Herkunft kommen nach vielen Stationen treuer an.",
+      "classification": "FORECAST",
+      "boundary": "Prüfstein im Text.",
+      "sources": []
+    },
+    {
+      "claim_id": "WT-29",
+      "statement": "Der Planck-Satz bleibt unentscheidbar, bis ein Element und seine Wirkung messbar benannt sind.",
+      "classification": "FORECAST",
+      "boundary": "Prüfstein im Text.",
+      "sources": []
+    }
+  ],
+  "not_established": [
+    "Keine Begutachtung, keine unabhängige Bestätigung, kein wissenschaftlicher Konsens über die Thesen des Autors.",
+    "Keine Aussage über die Natur aus dem formalen Teil.",
+    "Von den zitierten Arbeiten wurden Zusammenfassungen und Auszüge gelesen, nicht die vollständigen Texte."
+  ]
+}
