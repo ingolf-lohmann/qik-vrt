@@ -31,7 +31,7 @@ Auftrag des Owners vom 02.01.2027, 12:07 MEZ: dieselbe Überarbeitung wie beim E
 
 - Hörfassung: erneut gesprochen, schwierige Sätze bis zu {1 + audio['voice']['retakes_allowed']}-mal, einige Wörter für die Stimme anders geschrieben. Alle {audio['coverage']['sentences']} Sätze der fertigen MP3 wurden maschinell zurückgehört; {audio['result']['differing_words']} von {audio['coverage']['words']} Wörtern schrieb die Erkennung anders ({audio['result']['differing_words_percent']} Prozent; in 1.1.0 waren es {BEFORE['differing_words']} von {BEFORE['words']}). Jede Stelle steht mit Zeitmarke in `AUDIO_QC.json`. Gehört hat eine Maschine, kein Mensch.
 - Lesefassung: Der Text ist unverändert. Sie trägt die neue Fassungszeile; PDF und `LAYOUT_QC.json` sind neu erzeugt.
-- **Die Freigabe von 1.1.0 gilt für 1.2.0 nicht.** `PREPUBLICATION_RETURN_RECEIPT.json`, `MACHINE_PROOF_BUNDLE.json`, `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json` und `publish-request.json` binden die Bytes von 1.1.0. Der Publisher des Repositorys weist sie an den geänderten Dateien ab. Für 1.2.0 braucht es Rückgabe, Freigabe des Autors und eine neue Kette.
+- **Die Freigabe von 1.1.0 gilt für 1.2.0 nicht.** `PREPUBLICATION_RETURN_RECEIPT.json`, `MACHINE_PROOF_BUNDLE.json`, `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json` und `publish-request.json` banden die Bytes von 1.1.0. Sie sind aus dem Paket entfernt, weil das Repository keine Freigabekette duldet, die nicht zu den Dateien passt (`tests/test_essay_release_chain.py`); sie stehen in der Geschichte des Repositorys (#1107). Die Kette von 1.1.0 wurde nie eingelöst. Für 1.2.0 braucht es Rückgabe, Freigabe des Autors und eine neue Kette.
 - Werkzeuge: wie bei 1.1.0; `build/finalize-1.1.0.py` und `build/sprechtext-1.1.0.txt` sind die der vorigen Fassung.
 """
 if "## Fassung 1.2.0" not in readme:
@@ -56,11 +56,14 @@ meta["version"] = VERSION
 (PACKAGE / "ZENODO_METADATA.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 manifest = json.loads((PACKAGE / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
-names = sorted(({e["name"] for e in manifest["files"]} - {"build/finalize.py"}) | {"REVISION_LOG.json", "build/finalize.py", "build/finalize-1.1.0.py", "build/sprechtext-1.1.0.txt"})
+CHAIN_1_1_0 = {"PREPUBLICATION_RETURN_RECEIPT.json", "MACHINE_PROOF_BUNDLE.json", "OWNER_DECISION_PROVENANCE.json", "OWNER_ZENODO_AUTHORIZATION.json", "publish-request.json"}
+for name in CHAIN_1_1_0:
+    (PACKAGE / name).unlink(missing_ok=True)
+names = sorted(({e["name"] for e in manifest["files"]} - {"build/finalize.py"} - CHAIN_1_1_0) | {"REVISION_LOG.json", "build/finalize.py", "build/finalize-1.1.0.py", "build/sprechtext-1.1.0.txt"})
 manifest["revision"] = VERSION
 manifest["state"] = "CANDIDATE_NOT_RETURNED_NOT_PUBLISHED"
-manifest["note"] = ("Fassung 1.2.0. PREPUBLICATION_RETURN_RECEIPT.json, MACHINE_PROOF_BUNDLE.json, OWNER_DECISION_PROVENANCE.json, OWNER_ZENODO_AUTHORIZATION.json und publish-request.json "
-                    "binden die Bytes von 1.1.0 und gelten für diese Fassung nicht. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.")
+manifest["note"] = ("Fassung 1.2.0. Die Freigabekette von 1.1.0 ist aus dem Paket entfernt und steht in der Geschichte des Repositorys (#1107); "
+                    "für diese Fassung gibt es noch keine. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.")
 manifest["files"] = [{"name": n, "bytes": (PACKAGE / n).stat().st_size, "sha256": sha(PACKAGE / n)} for n in names if (PACKAGE / n).exists()]
 (PACKAGE / "PACKAGE_MANIFEST.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 check = subprocess.run([sys.executable, "-B", str(PACKAGE / "verify_package.py")], capture_output=True, text=True)

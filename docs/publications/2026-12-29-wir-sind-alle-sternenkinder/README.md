@@ -27,7 +27,7 @@ Auftrag des Owners vom 02.01.2027, 12:07 MEZ: dieselbe Überarbeitung wie beim E
 
 - Hörfassung: erneut gesprochen, schwierige Sätze bis zu 6-mal, einige Wörter für die Stimme anders geschrieben. Alle 383 Sätze der fertigen MP3 wurden maschinell zurückgehört; 55 von 4570 Wörtern schrieb die Erkennung anders (1.2 Prozent; in 1.1.0 waren es 68 von 4570). Jede Stelle steht mit Zeitmarke in `AUDIO_QC.json`. Gehört hat eine Maschine, kein Mensch.
 - Lesefassung: Der Text ist unverändert. Sie trägt die neue Fassungszeile; PDF und `LAYOUT_QC.json` sind neu erzeugt.
-- **Die Freigabe von 1.1.0 gilt für 1.2.0 nicht.** `PREPUBLICATION_RETURN_RECEIPT.json`, `MACHINE_PROOF_BUNDLE.json`, `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json` und `publish-request.json` binden die Bytes von 1.1.0. Der Publisher des Repositorys weist sie an den geänderten Dateien ab. Für 1.2.0 braucht es Rückgabe, Freigabe des Autors und eine neue Kette.
+- **Die Freigabe von 1.1.0 gilt für 1.2.0 nicht.** `PREPUBLICATION_RETURN_RECEIPT.json`, `MACHINE_PROOF_BUNDLE.json`, `OWNER_DECISION_PROVENANCE.json`, `OWNER_ZENODO_AUTHORIZATION.json` und `publish-request.json` banden die Bytes von 1.1.0. Sie sind aus dem Paket entfernt, weil das Repository keine Freigabekette duldet, die nicht zu den Dateien passt (`tests/test_essay_release_chain.py`); sie stehen in der Geschichte des Repositorys (#1107). Die Kette von 1.1.0 wurde nie eingelöst. Für 1.2.0 braucht es Rückgabe, Freigabe des Autors und eine neue Kette.
 - Werkzeuge: wie bei 1.1.0; `build/finalize-1.1.0.py` und `build/sprechtext-1.1.0.txt` sind die der vorigen Fassung.
 
 ## Fassung 1.1.0 (2. Januar 2027)

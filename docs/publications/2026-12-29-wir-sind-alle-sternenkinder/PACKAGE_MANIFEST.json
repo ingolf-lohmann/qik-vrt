@@ -9,7 +9,7 @@
   "schema": "qikvrt_essay_package_manifest_v1",
   "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
   "state": "CANDIDATE_NOT_RETURNED_NOT_PUBLISHED",
-  "note": "Fassung 1.2.0. PREPUBLICATION_RETURN_RECEIPT.json, MACHINE_PROOF_BUNDLE.json, OWNER_DECISION_PROVENANCE.json, OWNER_ZENODO_AUTHORIZATION.json und publish-request.json binden die Bytes von 1.1.0 und gelten für diese Fassung nicht. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
+  "note": "Fassung 1.2.0. Die Freigabekette von 1.1.0 ist aus dem Paket entfernt und steht in der Geschichte des Repositorys (#1107); für diese Fassung gibt es noch keine. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
   "zenodo": {
     "published": false,
     "doi": null
@@ -51,14 +51,9 @@
       "sha256": "276ec3a7a1f3ee4ceade3b272600cd08ccf95c93959da2b85af966ff621034f2"
     },
     {
-      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
-      "bytes": 4515,
-      "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac"
-    },
-    {
       "name": "README.md",
-      "bytes": 9490,
-      "sha256": "ce69804ae23f9ca91e485ee1dcb0eddb0b61fefb276e99e6daf333edda1c223e"
+      "bytes": 9666,
+      "sha256": "bc6b99ea381fd5966cd1ae779cb5b4c36396e693488cc6c15140eceab3c6717d"
     },
     {
       "name": "REVISION_LOG.json",
@@ -102,8 +97,8 @@
     },
     {
       "name": "build/finalize.py",
-      "bytes": 6094,
-      "sha256": "9a95807f5f22aca5d910a34a24f19700c7facac518c9f5f0fff987fa0c39a7be"
+      "bytes": 6460,
+      "sha256": "be298e81c4b583db23616349786f45d9a5992e6b2c7f6236160eb537862228ad"
     },
     {
       "name": "build/hoerfassung-1.0.0.html",
