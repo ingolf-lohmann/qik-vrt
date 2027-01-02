@@ -1,0 +1,212 @@
+{
+  "schema": "qikvrt_publication_layout_qc_v1",
+  "revision": "1.1.0",
+  "subject": {
+    "index_html_sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2",
+    "pdf_sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212"
+  },
+  "tools": {
+    "browser": "Google Chrome for Testing 158.0.8127.107",
+    "pdf": "poppler pdfinfo, pdftotext, pdftoppm"
+  },
+  "pdf": {
+    "pages": 29,
+    "title_on_page_1": true,
+    "byline_on_page_1": true,
+    "summary_not_on_page_1": true,
+    "byline_on_page_2": false,
+    "page_2_starts_with_summary": true,
+    "page_2_top_brightness": 246.7,
+    "cover_pages": 1,
+    "page_1_bottom_brightness": 166.0,
+    "toc_pages": {
+      "s-eine-arche-namens-erde": 3,
+      "s-wir-kommen-nicht-aus-dem-universum-wir-sind-das-universum": 4,
+      "s-stanley-kubrick-und-das-sternenkind": 8,
+      "s-ridley-scott-und-das-geheimnis-der-schoepfung": 9,
+      "s-der-mensch-begegnet-sich-selbst": 10,
+      "s-eine-gemeinsame-wirklichkeit-milliarden-perspektiven": 13,
+      "s-kausalitaet-ist-nicht-dasselbe-wie-vorherbestimmung": 13,
+      "s-die-menschheit-befindet-sich-selbst-im-turing-test": 16,
+      "s-eine-gemeinsame-digitale-welt-braucht-ueberpruefbare-wahrheit": 18,
+      "s-raumzeit-die-aus-unterschieden-entsteht": 19,
+      "s-die-erstaunliche-ironie-unserer-existenz": 21,
+      "s-wir-sind-nicht-am-ende-der-geschichte": 23,
+      "s-vorstellungskraft-ist-nicht-fantasie": 24,
+      "s-das-sternenkind-blickt-zurueck": 25,
+      "s-was-belegt-ist-und-was-deutung-ist": 25,
+      "s-quellen": 26,
+      "s-weiterfuehrend-vom-autor-zenodo": 27,
+      "glossar": 27,
+      "s-bildnachweis": 29,
+      "s-entstehung": 29
+    }
+  },
+  "print_conditions": {
+    "shipped_page_as_it_is_first_page_with_margins": {
+      "pages": 29,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 246.8,
+      "cover_pages": 1
+    },
+    "letter_paper": {
+      "pages": 30,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 248.8,
+      "cover_pages": 1
+    },
+    "a4_wide_margins": {
+      "pages": 29,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 252.9,
+      "cover_pages": 1
+    },
+    "a5_paper": {
+      "pages": 41,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 250.2,
+      "cover_pages": 1
+    }
+  },
+  "viewports": {
+    "phone_portrait_390x700": {
+      "inner": [
+        390,
+        700
+      ],
+      "cover": [
+        0,
+        769
+      ],
+      "text": [
+        0,
+        367
+      ],
+      "visible_height": 700,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_320x568": {
+      "inner": [
+        320,
+        568
+      ],
+      "cover": [
+        0,
+        736
+      ],
+      "text": [
+        0,
+        367
+      ],
+      "visible_height": 568,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_frame_as_tall_as_the_page_390x3000": {
+      "inner": [
+        390,
+        3000
+      ],
+      "cover": [
+        0,
+        769
+      ],
+      "text": [
+        0,
+        367
+      ],
+      "visible_height": 640,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_frame_as_tall_as_the_page_320x3000": {
+      "inner": [
+        320,
+        3000
+      ],
+      "cover": [
+        0,
+        736
+      ],
+      "text": [
+        0,
+        367
+      ],
+      "visible_height": 520,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_844x390": {
+      "inner": [
+        844,
+        390
+      ],
+      "cover": [
+        0,
+        901
+      ],
+      "text": [
+        0,
+        197
+      ],
+      "visible_height": 390,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_667x375": {
+      "inner": [
+        667,
+        375
+      ],
+      "cover": [
+        0,
+        819
+      ],
+      "text": [
+        0,
+        248
+      ],
+      "visible_height": 375,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    },
+    "tablet_820x1100": {
+      "inner": [
+        820,
+        1100
+      ],
+      "cover": [
+        0,
+        1128
+      ],
+      "text": [
+        0,
+        442
+      ],
+      "visible_height": 1100,
+      "screen_rule": "title_block_on_one_screen",
+      "fits_one_screen": true
+    }
+  },
+  "verdict": {
+    "cover_on_one_page_everywhere": true,
+    "cover_fits_one_screen_everywhere": true
+  }
+}
