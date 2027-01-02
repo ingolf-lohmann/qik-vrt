@@ -1,0 +1,389 @@
+{
+  "schema": "qikvrt_publication_audio_qc_v1",
+  "revision": "1.0.0",
+  "subject": {
+    "mp3_sha256": "0f387068f7bdccfaf98dd9f9d2041bba10773c03cf4c905325e1c71e5777e9eb",
+    "spoken_text_sha256": "dbe1101c99e8debce491fd4475919a7da5cc668a60ad0e6dcd42c818a31b01ae",
+    "seconds": 1630.1
+  },
+  "voice": {
+    "model": "de_DE-thorsten-high.onnx",
+    "sha256": "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1",
+    "length_scale": 1.1,
+    "noise_scale": 0.667,
+    "noise_w_scale": 0.8,
+    "retakes_allowed": 8,
+    "sentences_spoken_more_than_once": 87,
+    "pauses_seconds": {
+      "sentence": 0.42,
+      "paragraph": 0.75,
+      "before_heading": 0.9,
+      "after_heading": 0.9
+    }
+  },
+  "recogniser": {
+    "model": "Whisper turbo multilingual, int8, via sherpa-onnx 2.0.4",
+    "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+    "encoder_sha256": "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b",
+    "decoder_sha256": "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547",
+    "files_loaded": "die hier genannten Dateien; die Ersatzkopien der Sandbox waren abgeschaltet (SANDBOX_SHERPA_ONNX_WHISPER_FILES=0)",
+    "why_this_one": "Mit dem im Repository festgeschriebenen Whisper small wich an 22 schwierigen Sätzen jedes zehnte Wort ab, bei sechs verschiedenen Stimmen gleich; mit Whisper turbo an denselben Aufnahmen jedes fünfundzwanzigste. Das kleine Modell misst also vor allem sich selbst."
+  },
+  "coverage": {
+    "sentences": 404,
+    "sentences_heard": 404,
+    "words": 3890
+  },
+  "result": {
+    "sentences_with_a_difference": 28,
+    "differing_words": 34,
+    "differing_words_percent": 0.87,
+    "differences": [
+      {
+        "at_seconds": 39.37,
+        "meant": "Wer ihnen nachgeht, landet bei Ameisen und Überwachungskameras, bei einem Enzym und bei einem Gammablitz.",
+        "heard": "Wer innen nachgeht, landet bei Ameisen und Überwachungskameras bei einem Enzym und bei einem Gamma-Blitz.",
+        "differs": [
+          {
+            "meant": "ihnen",
+            "heard": "innen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 59.3,
+        "meant": "Im Wasser greift eine Hand danach.",
+        "heard": "Im Wasser greift eine Hunter nach.",
+        "differs": [
+          {
+            "meant": "hand danach",
+            "heard": "hunter nach"
+          }
+        ]
+      },
+      {
+        "at_seconds": 135.08,
+        "meant": "Leere Röhren ließen sie zu.",
+        "heard": "Leere Röhren wiesen die zu.",
+        "differs": [
+          {
+            "meant": "liessen sie",
+            "heard": "wiesen die"
+          }
+        ]
+      },
+      {
+        "at_seconds": 219.13,
+        "meant": "Drückte niemand, waren es vier Prozent.",
+        "heard": "Drückte Niemand, wachen es 4%.",
+        "differs": [
+          {
+            "meant": "waren",
+            "heard": "wachen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 281.66,
+        "meant": "Das heutige Seerecht der Vereinten Nationen sagt es so: Jeder Staat muss seine Kapitäne verpflichten, jedem zu helfen, der auf See in Lebensgefahr angetroffen wird.",
+        "heard": "Das heutige Seerecht der Vereinten Nationen sagt es so, jeder Stab muss seine Kapitäne verpflichten, jedem zu helfen, der auf See in Lebensgefahr angetroffen wird.",
+        "differs": [
+          {
+            "meant": "staat",
+            "heard": "stab"
+          }
+        ]
+      },
+      {
+        "at_seconds": 347.94,
+        "meant": "Der zweite Gedanke beginnt mit einem Wort, das wir zu eng gebrauchen: dem Wort Medien.",
+        "heard": "Der zweite Gedanke beginnt mit einem Wort, das wir zu eng gebrauchen, dem Wort Medin.",
+        "differs": [
+          {
+            "meant": "medien",
+            "heard": "medin"
+          }
+        ]
+      },
+      {
+        "at_seconds": 352.87,
+        "meant": "Gemeint seien nicht nur Film, Funk, Bücher und Internet, sagt Lohmann.",
+        "heard": "Gemeinsam nicht nur Film, Funk, Bücher und Internet, sagt Lohmann.",
+        "differs": [
+          {
+            "meant": "gemeint seien",
+            "heard": "gemeinsam"
+          }
+        ]
+      },
+      {
+        "at_seconds": 415.71,
+        "meant": "Neunzehnhundertachtundvierzig machte der Mathematiker Claude Shannon daraus eine Theorie.",
+        "heard": "1948 machte der Mathematiker Claude Schennen daraus eine Theorie.",
+        "differs": [
+          {
+            "meant": "shannon",
+            "heard": "schennen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 427.8,
+        "meant": "Und in den Kanal hinein ragt von der Seite ein Pfeil, das Rauschen.",
+        "heard": "Und in den Kanal hineinragt von der Seite ein Pfeil, das rauscht.",
+        "differs": [
+          {
+            "meant": "rauschen",
+            "heard": "rauscht"
+          }
+        ]
+      },
+      {
+        "at_seconds": 495.87,
+        "meant": "Das eigenwillige Medium.",
+        "heard": "Das eigenwillige Medium. Das eigenwillige Medium.",
+        "differs": [
+          {
+            "meant": "",
+            "heard": "das eigenwillige medium"
+          }
+        ]
+      },
+      {
+        "at_seconds": 567.72,
+        "meant": "Neunzehnhundertdreiundsiebzig stellte der Soziologe Mark Granovetter eine Behauptung auf, die zunächst verkehrt klingt: Gerade die losen Bekanntschaften seien stark.",
+        "heard": "1973 stellte der Soziologe Marc Crenowetter eine Behauptung auf, die zunächst verkehrt klingt, gerade die losen Bekanntschaften seien stark.",
+        "differs": [
+          {
+            "meant": "mark granovetter",
+            "heard": "marc crenowetter"
+          }
+        ]
+      },
+      {
+        "at_seconds": 753.67,
+        "meant": "Ohne Eiweiße, ohne Zelle verdoppelte sich ihre Menge etwa einmal in der Stunde, solange Nachschub kam.",
+        "heard": "Ohne Eiweiße, ohne Zelle vertoppelte sich ihre Menge etwa einmal in der Stunde, solange Nachschub kam.",
+        "differs": [
+          {
+            "meant": "verdoppelte",
+            "heard": "vertoppelte"
+          }
+        ]
+      },
+      {
+        "at_seconds": 792.68,
+        "meant": "Der Seestern.",
+        "heard": "Der Siehstern",
+        "differs": [
+          {
+            "meant": "seestern",
+            "heard": "siehstern"
+          }
+        ]
+      },
+      {
+        "at_seconds": 799.08,
+        "meant": "Der Ökologe Robert Paine arbeitete in den sechziger Jahren an der amerikanischen Pazifikküste.",
+        "heard": "Der Ökologe Robert Peen arbeitete in den 60er Jahren an der amerikanischen Pazifikste.",
+        "differs": [
+          {
+            "meant": "paine",
+            "heard": "peen"
+          },
+          {
+            "meant": "pazifikküste",
+            "heard": "pazifikste"
+          }
+        ]
+      },
+      {
+        "at_seconds": 833.7,
+        "meant": "In den dichten Muschelbänken, die ohne Seesterne entstehen, leben mehr als dreihundert kleine Arten.",
+        "heard": "In den dichten Muschelbänken, die ohne Seestern entstehen, leben mehr als 300 kleine Arten.",
+        "differs": [
+          {
+            "meant": "seesterne",
+            "heard": "seestern"
+          }
+        ]
+      },
+      {
+        "at_seconds": 877.23,
+        "meant": "Der Wirtschaftshistoriker Jeremiah Dittmar verglich europäische Städte.",
+        "heard": "Der Wirtschaftshistoriker Jeremiah Dikmar verglich europäische Städte.",
+        "differs": [
+          {
+            "meant": "dittmar",
+            "heard": "dikmar"
+          }
+        ]
+      },
+      {
+        "at_seconds": 929.05,
+        "meant": "In einem berühmten Film von Stanley Kubrick steht eines Morgens ein schwarzer Quader vor einer Horde Vormenschen.",
+        "heard": "In einem berühmten Film von Stanley Kopreek steht eines Morgens ein schwarzer Quader vor einer Horde Vormenschen.",
+        "differs": [
+          {
+            "meant": "kubrick",
+            "heard": "kopreek"
+          }
+        ]
+      },
+      {
+        "at_seconds": 940.86,
+        "meant": "Den Roman dazu schrieb Arthur Clarke.",
+        "heard": "Den Roman dazu schrieb Arthur Clark.",
+        "differs": [
+          {
+            "meant": "clarke",
+            "heard": "clark"
+          }
+        ]
+      },
+      {
+        "at_seconds": 969.6,
+        "meant": "Er löst aus, was in den Vormenschen schon angelegt war.",
+        "heard": "Er löst aus, was in den Vormännischen schon angelegt war.",
+        "differs": [
+          {
+            "meant": "vormenschen",
+            "heard": "vormännischen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1019.48,
+        "meant": "Nach Newton gibt es keine Wirkung ohne Gegenwirkung.",
+        "heard": "Nach Nuten gibt es keine Wirkung ohne Gegenwirkung.",
+        "differs": [
+          {
+            "meant": "newton",
+            "heard": "nuten"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1029.51,
+        "meant": "Und jeder technische Katalysator altert, weil Hitze und Verunreinigungen ihm zusetzen.",
+        "heard": "und jeder technische Katalysator altert, weil Hitze und Verunreinigungen ihn zusetzen.",
+        "differs": [
+          {
+            "meant": "ihm",
+            "heard": "ihn"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1087.68,
+        "meant": "Schreibt man sie in Metern, stehen hinter dem Komma vierunddreißig Nullen, bevor die erste andere Ziffer kommt.",
+        "heard": "Schreibt man sie in Metern, stehen hinter dem,34 Nullen, bevor die erste andere Ziffer kommt.",
+        "differs": [
+          {
+            "meant": "komma",
+            "heard": ""
+          }
+        ]
+      },
+      {
+        "at_seconds": 1158.74,
+        "meant": "Max Planck suchte um neunzehnhundert nach Maßeinheiten, die niemand festlegen muss.",
+        "heard": "Max Planck suchte um 1900 Nachmarseinheiten, die niemand festlegen muss.",
+        "differs": [
+          {
+            "meant": "nach masseinheiten",
+            "heard": "nachmarseinheiten"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1178.84,
+        "meant": "Hier berühren sich zwei Sätze, zwischen denen mehr als hundert Jahre liegen.",
+        "heard": "Hier berühren sich zwei Sätze zwischen den mehr als 100 Jahre liegen.",
+        "differs": [
+          {
+            "meant": "denen",
+            "heard": "den"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1362.96,
+        "meant": "Eine Annahme beim Namen zu nennen, macht einen Satz also nicht kleiner.",
+        "heard": "Eine Annahme beim Namen zu nennen, macht einen Satz also nicht klein.",
+        "differs": [
+          {
+            "meant": "kleiner",
+            "heard": "klein"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1373.81,
+        "meant": "Wer sie öffnen will, weiß jetzt, woran er rütteln muss.",
+        "heard": "Wer sie öffnen will, weiß jetzt, woran er rücken muss.",
+        "differs": [
+          {
+            "meant": "rütteln",
+            "heard": "rücken"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1560.55,
+        "meant": "Zweitens.",
+        "heard": "2.",
+        "differs": [
+          {
+            "meant": "zweitens",
+            "heard": "zwei"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1574.4,
+        "meant": "Drittens.",
+        "heard": "3.",
+        "differs": [
+          {
+            "meant": "drittens",
+            "heard": "drei"
+          }
+        ]
+      }
+    ]
+  },
+  "accepted_spellings": [
+    "davis = davies",
+    "eins eins zwei = einhundertzwölf",
+    "ersten = eins",
+    "erstens = eins",
+    "erster = eins",
+    "euklid = euclid",
+    "grafik = graphik",
+    "grafiken = graphiken",
+    "hubble = habel",
+    "hubble = hubbel",
+    "hubble = huble",
+    "hundert = einhundert",
+    "hundertachtzig = einhundertachtzig",
+    "hundertsechs = einhundertsechs",
+    "hundertsechsundzwanzigtausend = einhundertsechsundzwanzigtausend",
+    "inferenzhorizont = inferenz horizont",
+    "kilometer = km",
+    "lineweaver = leinweaver",
+    "nachthimmel = nacht himmel",
+    "neuneinhalb = neunkommafünf",
+    "neunzehnten = neunzehn",
+    "paragrafen = paragraphen",
+    "penzias = pensias",
+    "philpot = philpott",
+    "qik vrt = qikvrt",
+    "tracey = tracy",
+    "zweiter = zwei"
+  ],
+  "not_established": [
+    "Gehört hat eine Maschine, kein Mensch. Eine Abweichung zeigt, wo die Erkennung etwas anderes schrieb; ob ein Mensch die Stelle versteht, entscheidet erst das Ohr.",
+    "Keine Aussage über Betonung, Sprechmelodie oder Hörgenuss."
+  ]
+}

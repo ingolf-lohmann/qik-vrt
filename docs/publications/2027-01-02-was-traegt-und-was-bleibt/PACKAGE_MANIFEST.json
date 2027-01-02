@@ -1,0 +1,90 @@
+{
+  "_license": {
+    "classification": "machine_readable_publication_metadata",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_package_manifest_v1",
+  "publication_id": "qikvrt-was-traegt-und-was-bleibt-20270102-v1",
+  "state": "CANDIDATE_NOT_PUBLISHED",
+  "zenodo": {
+    "published": false,
+    "doi": null
+  },
+  "revision": "1.0.0",
+  "note": "build/ wird nicht hochgeladen. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
+  "files": [
+    {
+      "name": "AUDIO_QC.json",
+      "bytes": 12745,
+      "sha256": "094266d4d97e32167a6c3a7187882498873c0287b32632147e14e9a465907077"
+    },
+    {
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
+    },
+    {
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 9900,
+      "sha256": "b41b587f60c8d58a9a02bbbe4c91fad76b87eb596997cef1af24506c31b1bec0"
+    },
+    {
+      "name": "LAYOUT_QC.json",
+      "bytes": 5011,
+      "sha256": "cd1c10b4d7703590f1b9eeb428e4150bd9fd3129c70b7700908212c401f05f68"
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1081,
+      "sha256": "21a82df794c04c253cb4af91a2a16ee478e537599603562d8fab9a4fdfac8196"
+    },
+    {
+      "name": "README.md",
+      "bytes": 2766,
+      "sha256": "f214c00335d5b1e28156e7a19981fa26ed5f2619ab8b1a0b86eebcd7932c23d1"
+    },
+    {
+      "name": "REVISION_LOG.json",
+      "bytes": 1727,
+      "sha256": "4216d74679b4e1ea835313b615e4043cfad8865628df983c3dc4493cdde0cea2"
+    },
+    {
+      "name": "Was_traegt_und_was_bleibt_2027-01-02.pdf",
+      "bytes": 1245269,
+      "sha256": "aec2fc138ae082c0d57ee80b4815cfc267c4bbc8f091ffdd59fcc3b372449b18"
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "bytes": 4780,
+      "sha256": "027edb3a77ce8576877260e1997b43549a247cc623102363530781d8b1e7622d"
+    },
+    {
+      "name": "hoerfassung.html",
+      "bytes": 838264,
+      "sha256": "a238b520fd43693fa4960a435030371a0653464498260a309f9f098fb8a71cfd"
+    },
+    {
+      "name": "hoerfassung.md",
+      "bytes": 26036,
+      "sha256": "dbe1101c99e8debce491fd4475919a7da5cc668a60ad0e6dcd42c818a31b01ae"
+    },
+    {
+      "name": "hoerfassung.mp3",
+      "bytes": 19561117,
+      "sha256": "0f387068f7bdccfaf98dd9f9d2041bba10773c03cf4c905325e1c71e5777e9eb"
+    },
+    {
+      "name": "index.html",
+      "bytes": 1489873,
+      "sha256": "0978b9e23c1f4e9317ca7c47fe13304fce689c826f968d05e86a44ce1dd7b255"
+    },
+    {
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
+    }
+  ]
+}

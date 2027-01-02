@@ -1,0 +1,217 @@
+{
+  "schema": "qikvrt_publication_layout_qc_v1",
+  "revision": "1.0.0",
+  "subject": {
+    "index_html_sha256": "0978b9e23c1f4e9317ca7c47fe13304fce689c826f968d05e86a44ce1dd7b255",
+    "pdf_sha256": "aec2fc138ae082c0d57ee80b4815cfc267c4bbc8f091ffdd59fcc3b372449b18"
+  },
+  "tools": {
+    "browser": "Google Chrome for Testing 159.0.8154.112",
+    "pdf": "poppler pdfinfo, pdftotext, pdftoppm"
+  },
+  "pdf": {
+    "pages": 28,
+    "title_on_page_1": true,
+    "byline_on_page_1": true,
+    "summary_not_on_page_1": true,
+    "byline_on_page_2": false,
+    "page_2_starts_with_summary": true,
+    "page_2_top_brightness": 242.3,
+    "cover_pages": 1,
+    "page_1_bottom_brightness": 11.6,
+    "toc_pages": {
+      "s01-ein-seil-zwei-haende": 4,
+      "s02-neun-von-zehn": 5,
+      "s03-haende-die-ein-herz-ersetzen": 6,
+      "s04-die-aelteste-pflicht": 7,
+      "s05-was-dazwischen-liegt": 8,
+      "s06-das-rauschen": 9,
+      "s07-das-eigenwillige-medium": 10,
+      "s08-die-schwachen-faeden": 11,
+      "s09-der-stein-im-fluss": 12,
+      "s10-der-stein-der-sich-selbst-macht": 13,
+      "s11-der-seestern": 14,
+      "s12-blei-und-tinte": 14,
+      "s13-der-schwarze-quader": 15,
+      "s14-der-unbewegte-beweger": 15,
+      "s15-das-kleinste-womit-wir-rechnen": 16,
+      "s16-fuer-alle-zeiten": 18,
+      "s17-was-ein-beweis-leisten-kann": 18,
+      "s18-ein-dreieck-mit-drei-rechten-winkeln": 20,
+      "s19-mensch-und-maschine": 20,
+      "s20-die-schnittmenge": 21,
+      "s21-drei-pruefsteine": 21,
+      "glossar": 22,
+      "quellen": 25,
+      "literatur": 26,
+      "angaben": 27
+    }
+  },
+  "print_conditions": {
+    "shipped_page_as_it_is_first_page_with_margins": {
+      "pages": 28,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.3,
+      "cover_pages": 1
+    },
+    "letter_paper": {
+      "pages": 30,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.2,
+      "cover_pages": 1
+    },
+    "a4_wide_margins": {
+      "pages": 30,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 248.2,
+      "cover_pages": 1
+    },
+    "a5_paper": {
+      "pages": 40,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.1,
+      "cover_pages": 1
+    }
+  },
+  "viewports": {
+    "phone_portrait_390x700": {
+      "inner": [
+        390,
+        700
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        264,
+        585
+      ],
+      "visible_height": 700,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_320x568": {
+      "inner": [
+        320,
+        568
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        222,
+        480
+      ],
+      "visible_height": 568,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_frame_as_tall_as_the_page_390x3000": {
+      "inner": [
+        390,
+        3000
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        264,
+        585
+      ],
+      "visible_height": 640,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_small_frame_as_tall_as_the_page_320x3000": {
+      "inner": [
+        320,
+        3000
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        222,
+        480
+      ],
+      "visible_height": 520,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_844x390": {
+      "inner": [
+        844,
+        390
+      ],
+      "cover": [
+        0,
+        390
+      ],
+      "text": [
+        250,
+        390
+      ],
+      "visible_height": 390,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "phone_landscape_667x375": {
+      "inner": [
+        667,
+        375
+      ],
+      "cover": [
+        0,
+        375
+      ],
+      "text": [
+        237,
+        375
+      ],
+      "visible_height": 375,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    },
+    "tablet_820x1100": {
+      "inner": [
+        820,
+        1100
+      ],
+      "cover": [
+        0,
+        736
+      ],
+      "text": [
+        393,
+        736
+      ],
+      "visible_height": 1100,
+      "screen_rule": "cover_on_one_screen",
+      "fits_one_screen": true
+    }
+  },
+  "verdict": {
+    "cover_on_one_page_everywhere": true,
+    "cover_fits_one_screen_everywhere": true
+  }
+}
