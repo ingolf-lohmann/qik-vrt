@@ -1,0 +1,130 @@
+{
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "claim_count": 13,
+  "classes": [
+    "FORECAST",
+    "INTERPRETATIVE",
+    "PLANNED",
+    "SOURCE_BOUND",
+    "TEXTBOOK"
+  ],
+  "claims": [
+    {
+      "claim_id": "MB-01",
+      "statement": "In rund vierhundert Jahren hat der Mensch sein beschriebenes Weltgebiet auf einen mitbewegten Radius von etwa 46 Milliarden Lichtjahren erweitert.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Nach der Kartierung von Gott u. a. (2005) und den Planck-Ergebnissen (2018).",
+      "sources": [
+        "LIT-gott",
+        "LIT-planck"
+      ]
+    },
+    {
+      "claim_id": "MB-02",
+      "statement": "Die Lichtgeschwindigkeit ist die feste Obergrenze jeder kausalen Übertragung von Ursache und Wirkung.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Grundpostulat der speziellen Relativitätstheorie (Einstein 1905).",
+      "sources": [
+        "LIT-einstein"
+      ]
+    },
+    {
+      "claim_id": "MB-03",
+      "statement": "Jenseits des Hubble-Radius entfernen sich Galaxien allein durch die Ausdehnung des Raums schneller als das Licht, ohne die Relativitätstheorie zu verletzen und ohne ein Signal zu überholen.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Nach Davis und Lineweaver (2004).",
+      "sources": [
+        "LIT-davis"
+      ]
+    },
+    {
+      "claim_id": "MB-04",
+      "statement": "Das älteste Licht wurde rund 380 000 Jahre nach dem Urknall frei; das Universum ist rund 13,8 Milliarden Jahre alt; die Grenze des je Beobachtbaren liegt bei rund 62 Milliarden Lichtjahren.",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Planck 2018 (Alter, ältestes Licht) und Gott u. a. 2005 (künftige Sichtbarkeitsgrenze).",
+      "sources": [
+        "LIT-planck",
+        "LIT-gott"
+      ]
+    },
+    {
+      "claim_id": "MB-05",
+      "statement": "Die rechnerische Größe von rund 50 Millionen c für das Wachstum des Erkenntnishorizonts ist eine Buchhaltungsgröße, kein Transport und keine Geschwindigkeit im physikalischen Sinn.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Einordnung des Autors; eine Division von Strecke durch Zeit, keine gemessene Bewegung.",
+      "sources": []
+    },
+    {
+      "claim_id": "MB-06",
+      "statement": "Ein Beobachter kann neue Daten nur aus seinem Rückwärtslichtkegel schöpfen; was außerhalb liegt, erreicht ihn nicht.",
+      "classification": "TEXTBOOK",
+      "boundary": "Lehrbuchwissen der Relativitätstheorie (Lichtkegel, Minkowski 1909).",
+      "sources": [
+        "LIT-minkowski"
+      ]
+    },
+    {
+      "claim_id": "MB-07",
+      "statement": "Aus bereits vorliegenden Daten lassen sich Aussagen über prinzipiell unbeobachtbare Bereiche gewinnen: das Innere Schwarzer Löcher, Gebiete jenseits des Horizonts, der frühe Kosmos.",
+      "classification": "TEXTBOOK",
+      "boundary": "Lehrbuchwissen; die Beispiele sind Standard, nicht einzeln nachgeschlagen.",
+      "sources": []
+    },
+    {
+      "claim_id": "MB-08",
+      "statement": "These: Die Lichtgeschwindigkeit begrenzt die Aufnahme neuer Daten, nicht die Reichweite der Schlüsse aus bereits vorliegenden.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Erkenntnistheoretische These des Autors; mit dem Lichtkegel verträglich, aber kein physikalischer Satz.",
+      "sources": []
+    },
+    {
+      "claim_id": "MB-09",
+      "statement": "Grenze der These: Reichweite ist nicht Rechtfertigung; jenseits der Evidenz trägt nur die Annahme, vor allem das kosmologische Prinzip, dessen Risiko mit der kausalen Entfernung wächst.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Einordnung des Autors; das kosmologische Prinzip ist eine bewährte Annahme, für das prinzipiell Unbeobachtbare aber unentscheidbar.",
+      "sources": []
+    },
+    {
+      "claim_id": "MB-10",
+      "statement": "Dieselbe Unterscheidung zwischen Erreichen und Erfassen ist im Kern von QIK-VRT formal bewiesen (Sätze PCI_T20 bis PCI_T24, im Hauptstand).",
+      "classification": "SOURCE_BOUND",
+      "boundary": "Verweist auf das bewiesene Ergebnis im Arbeitsauftrag #1082; in diesem Essay nicht erneut bewiesen.",
+      "sources": [
+        "SRC-qikvrt-1082"
+      ]
+    },
+    {
+      "claim_id": "MB-11",
+      "statement": "Vorschlag: In einer durchgängig deterministischen, von außen gemessenen Rechenwelt lässt sich messen, wie weit gerechtfertigte Schlüsse über den Datenhorizont hinausreichen und ob der Fehler mit der kausalen Entfernung wächst.",
+      "classification": "PLANNED",
+      "boundary": "Forschungsvorhaben, kein Ergebnis; am Artefakt gedacht (Kontext Anspruch A1), ohne Aussage über die Natur.",
+      "sources": [
+        "SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-12",
+      "statement": "Die drei Horizonte (Datenhorizont, Inferenzhorizont, Gewährleistungsgefälle) sind ein Ordnungsvorschlag des Autors, kein etabliertes Fachkonzept.",
+      "classification": "INTERPRETATIVE",
+      "boundary": "Begriffsbildung dieses Essays.",
+      "sources": []
+    },
+    {
+      "claim_id": "MB-13",
+      "statement": "Drei Prognosen mit Prüfsteinen zu Erkenntnishorizont, Gewährleistung und virtueller Messung.",
+      "classification": "FORECAST",
+      "boundary": "Erwartungen, keine Befunde; jede nennt, woran sie scheitern würde.",
+      "sources": []
+    }
+  ],
+  "sources": {
+    "LIT-einstein": "Einstein, A. (1905): Zur Elektrodynamik bewegter Körper. Annalen der Physik 17, 891–921 (geprüft).",
+    "LIT-minkowski": "Minkowski, H. (1909): Raum und Zeit. Physikalische Zeitschrift 10, 104–111 (aus dem Gedächtnis).",
+    "LIT-gott": "Gott, J. R. III u. a. (2005): A Map of the Universe. The Astrophysical Journal 624, 463 (arXiv:astro-ph/0310571) (geprüft).",
+    "LIT-davis": "Davis, T. M.; Lineweaver, C. H. (2004): Expanding Confusion. Publications of the Astronomical Society of Australia 21 (1), 97–109, https://doi.org/10.1071/AS03040 (geprüft).",
+    "LIT-planck": "Planck Collaboration (2020): Planck 2018 results. VI. A&A 641, A6, https://doi.org/10.1051/0004-6361/201833910 (geprüft).",
+    "SRC-qikvrt-1082": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+    "SRC-qikvrt-physics-release": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/QIKVRT_PHYSICS_RELEASE_20261222.md"
+  }
+}

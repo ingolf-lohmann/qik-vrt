@@ -24,20 +24,41 @@ concurrency:
 jobs:
   sync:
     if: >-
-      github.repository == 'ingolf-lohmann/qik-vrt' &&
+      github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' &&
       !(github.event_name == 'workflow_run' && contains(fromJSON('["cancelled","skipped"]'), github.event.workflow_run.conclusion)) && (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["QIKVRT requested review executor","QIKVRT required code-owner review","QIK-VRT backlog executor"]'), github.event.workflow_run.name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      actions: write # starts the tests of the synchronized head (a token push starts none)
-      contents: write # pushes the regenerated integrity files and asks GitHub to update the branch
-      pull-requests: write # update-branch
+      contents: read
     steps:
+      - name: Check publication configuration before checkout
+        env:
+          APP_ID_PRESENT: ${{ vars.QIKVRT_RULESET_APP_ID != '' }}
+          KEY_PRESENT: ${{ secrets.QIKVRT_RULESET_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$APP_ID_PRESENT" != true ] || [ "$KEY_PRESENT" != true ]; then
+            echo "::error::PUBLICATION_APP_UNAVAILABLE PR Sync requires the repository installation"
+            exit 1
+          fi
+      - name: Mint repository-scoped publication token
+        id: publisher
+        if: github.repository == 'ingolf-lohmann/qik-vrt' && github.ref == 'refs/heads/main' && vars.QIKVRT_RULESET_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.QIKVRT_RULESET_APP_ID }}
+          private-key: ${{ secrets.QIKVRT_RULESET_APP_PRIVATE_KEY }}
+          owner: ingolf-lohmann
+          repositories: qik-vrt
+          permission-pull-requests: write
+          permission-contents: write
+          permission-checks: read # reads commit check runs before choosing a PR
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          token: ${{ steps.publisher.outputs.token }}
           fetch-depth: 0
       - name: Bring the next pull request in queue order up to main
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          QIKVRT_SYNC_APP: ${{ steps.publisher.outputs.token != '' }}
         run: python3 -B tools/qikvrt_pr_sync.py step
