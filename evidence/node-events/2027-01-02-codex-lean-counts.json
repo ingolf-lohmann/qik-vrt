@@ -1,0 +1,32 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_node_event_readback_v1",
+ "policy": "policy/NODE_EVENT_SIGNAL_V1.json",
+ "observed_utc": "2027-01-02T15:52:06Z",
+ "since_utc": "2027-01-02T13:52:06Z",
+ "asked": {
+  "node": "codex",
+  "terms": [],
+  "claim": "Codex (vom Owner am 02.01.2027, 16:41 MEZ übermittelt; 16:46 und 16:49 MEZ: von Codex vor wenigen Minuten ins Repository geschrieben): Lean 4.19 hat die drei Zählungen und die Grenze des Suchbereichs geprüft; Gegenprobe mit einem entfernten der sechs Muster abgewiesen; Beleg gilt für die ganzzahlige Modellrechnung; kosmische Frequenz davon getrennt."
+ },
+ "refs_listed_by_the_authority": 5608,
+ "events_in_window": 23,
+ "newest_event_per_node": {
+  "claude": "2027-01-02T16:43:01+01:00",
+  "authority-automation": "2027-01-02T15:33:03+00:00"
+ },
+ "verdict": "NO_REPOSITORY_EVENT",
+ "events": [],
+ "acknowledgement": {
+  "state": "EFFECT_NACK",
+  "reason": "NO_EFFECT_CHECKABLE_RECEPTION",
+  "meaning": "No ref of the Authority moved in the window carries the claimed write. The work is neither confirmed nor refuted; it is not an event for other nodes until a ref points to it.",
+  "owed_by_the_writer": "a ref in the Authority and a report with locator: repository, ref, commit, path"
+ }
+}
