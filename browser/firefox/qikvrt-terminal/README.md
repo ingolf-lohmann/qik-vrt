@@ -81,6 +81,9 @@ an account or authorize repository writes or protected effects.
 
 - Public GitHub observation is read-only.
 - The reference EFFECT_ACK bridge is loopback-only on port 8771.
+  The manifest grants loopback without a port (`http://127.0.0.1/*`, `http://localhost/*`): Firefox match
+  patterns carry no port, and a port-bound entry grants no access to the bridge (measured 2027-01-01,
+  Firefox 162.0.2). The port stays bound in `ALLOWED_BACKENDS` of `background.js`.
 - Audio/video access requires an explicit browser permission and user gesture.
 - Captured media remains local until explicit Prepare.
 - Prepare never authorizes or executes the protected effect.

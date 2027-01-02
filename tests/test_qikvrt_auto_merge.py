@@ -142,7 +142,7 @@ class AfterTheMerge(unittest.TestCase):
     def test_everything_a_push_would_have_started_is_started(self):
         """A merge with GITHUB_TOKEN raises no push event; without this main has no test run of its own."""
         text = (Path(__file__).resolve().parents[1] / ".github/workflows/qikvrt_auto_merge.yml").read_text(encoding="utf-8")
-        for workflow in ("qikvrt_self_development.yml", "qikvrt_backlog_executor.yml", "qikvrt_ci.yml"):
+        for workflow in ("qikvrt_self_development.yml", "qikvrt_backlog_executor.yml", "qikvrt_workflow_executor.yml", "qikvrt_ci.yml"):
             step = next(s for s in text.split("      - name: ") if f"{workflow}/dispatches" in s)
             self.assertIn("steps.merge.outputs.merged == 'true'", step)
             self.assertIn("-f ref=main", step)
@@ -172,12 +172,12 @@ class OneSlot(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", self.TEXT)
         job = int(re.search(r"(?m)^ {4}timeout-minutes: (\d+)", self.TEXT).group(1))
         limits = [self.limit(step) for step in self.steps()]
-        self.assertEqual(limits, [5, 75, 5, 5, 5])
+        self.assertEqual(limits, [5, 75, 5, 5, 5, 5])
         self.assertIn("qikvrt_auto_merge.py execute", self.steps()[1])
         self.assertLessEqual(sum(limits) + 5, job)      # room for what GitHub does before and after the steps
 
     def test_what_follows_a_merge_runs_although_the_merge_step_ended_with_a_hold(self):
-        checkout, merge, develop, wake, test = self.steps()
+        checkout, merge, develop, wake, intake, test = self.steps()
         self.assertIsNone(self.condition(checkout))
         self.assertIsNone(self.condition(merge))                 # without the checkout there is nothing to run
         self.assertEqual(self.condition(develop), "${{ !cancelled() && steps.merge.outputs.merged == 'true' }}")
@@ -186,6 +186,8 @@ class OneSlot(unittest.TestCase):
                                                "|| steps.merge.outputs.owed_ci == 'true') }}")
         for name in ("merged", "owed_executor", "owed_main"):       # what the step's own script decides on
             self.assertIn(f"          {name.upper()}: ${{{{ steps.merge.outputs.{name} }}}}\n", wake)
+        self.assertEqual(self.condition(intake), "${{ !cancelled() && (steps.merge.outputs.merged == 'true' "
+                                                 "|| steps.merge.outputs.owed_executor == 'true') }}")
         self.assertEqual(self.condition(test), "${{ !cancelled() && steps.wake.outcome != 'failure' && "
                                                "(steps.merge.outputs.merged == 'true' || steps.merge.outputs.owed_ci == 'true') }}")
 
@@ -218,7 +220,7 @@ class OneSlot(unittest.TestCase):
 
     def follow_ups(self, outputs, merge="success", now=MAIN, post_fails=False):
         """What one run starts after its merge step: the three conditions as written, the wake step's script as run."""
-        _, _, develop, wake, test = self.steps()
+        _, _, develop, wake, _, test = self.steps()
         started, outcome = ["develop"] if self.decided(develop, outputs, merge) else [], "skipped"
         if self.decided(wake, outputs, merge):
             code, asked = self.wake_step(outputs, now, post_fails)
@@ -267,13 +269,53 @@ class OneSlot(unittest.TestCase):
         self.assertEqual(self.follow_ups({}, merge="failure"), [])            # nothing read, nothing started
         self.assertEqual(self.follow_ups({}, merge="skipped"), [])            # the checkout failed
 
+    INTAKE = f"api -X POST repos/{REPO}/actions/workflows/qikvrt_workflow_executor.yml/dispatches -f ref=main -f inputs[task_mode]=executor"
+
+    def intake_step(self, changed, now=MAIN, files_fail=False, workflow=None):
+        """The intake step's own script, run as the runner runs it, against the push paths the workflow really has."""
+        script = re.search(r"(?m)^ {8}run: \|\n((?: {10}.*(?:\n|$))+)", self.steps()[4]).group(1)
+        script = "\n".join(line[10:] for line in script.splitlines())
+        name = ".github/workflows/qikvrt_workflow_executor.yml"
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / name).parent.mkdir(parents=True)
+            (Path(folder) / name).write_text((ROOT / name).read_text(encoding="utf-8") if workflow is None else workflow, encoding="utf-8")
+            gh = Path(folder) / "gh"
+            gh.write_text('#!/bin/sh\necho "$*" >> "$ASKED"\ncase "$*" in\n  *"-X POST"*) ;;\n'
+                          '  *git/ref/heads/main*) [ -n "$NOW" ] && echo "$NOW" ;;\n'
+                          '  *"commits/$NOW?"*) [ -z "$FILES_FAIL" ] && printf "%s" "$CHANGED" ;;\nesac\n', encoding="utf-8")
+            gh.chmod(0o755)
+            env = {"PATH": folder + os.pathsep + os.environ["PATH"], "ASKED": str(Path(folder) / "asked"), "NOW": now,
+                   "CHANGED": "\n".join(changed), "FILES_FAIL": "1" if files_fail else "", "GITHUB_REPOSITORY": REPO}
+            done = subprocess.run(["bash", "-e", "-c", script], env=env, cwd=folder, capture_output=True, text=True, timeout=60)
+            asked = Path(env["ASKED"])
+            return done.returncode, [a for a in (asked.read_text(encoding="utf-8").splitlines() if asked.exists() else []) if "POST" in a]
+
+    def test_the_intake_is_woken_once_by_what_its_own_push_paths_name_and_by_nothing_else(self):
+        """30.12.2026: #1065 changed the contract, the repository merged it, and the workflow reading it did not run."""
+        of_1065 = ["REPOSITORY_FILE_MANIFEST.json", "SHA256SUMS.txt", "state/autonomy/WORKFLOW_EXECUTOR_MESH_CONTRACT_V1.json",
+                   "tests/test_qikvrt_workflow_executor_mesh_contract.py", "tools/qikvrt_workflow_executor.py"]
+        self.assertEqual(self.intake_step(of_1065), (0, [self.INTAKE]))
+        self.assertEqual(self.intake_step(["personal/ingolf-lohmann/reminders/a/b.json"]), (0, [self.INTAKE]))     # a ** entry
+        self.assertEqual(self.intake_step(["docs/AI", "AI_CONTEXT.json", "tools/x.py", "AI.md"]), (0, []))      # whole paths only
+        self.assertEqual(self.intake_step([]), (0, []))
+
+    def test_an_intake_that_cannot_be_judged_starts_nothing_and_is_a_failed_step(self):
+        contract = ["state/autonomy/WORKFLOW_EXECUTOR_MESH_CONTRACT_V1.json"]
+        for unread in ({"now": ""}, {"files_fail": True}, {"workflow": "on:\n  workflow_dispatch:\njobs:\n"}):
+            code, posted = self.intake_step(contract, **unread)
+            self.assertEqual((code != 0, posted), (True, []), unread)
+
+    def test_a_failed_intake_step_does_not_hold_up_the_test_of_main(self):
+        self.assertNotIn("        id:", self.steps()[4])        # no condition can name it
+        self.assertLess(self.TEXT.index("qikvrt_workflow_executor.yml/dispatches"), self.TEXT.index("qikvrt_ci.yml/dispatches"))
+
     def test_the_test_of_main_is_the_evidence_and_is_started_last_and_not_after_a_failed_wake(self):
         """owed() reads the test run as the sign that the wake was given. That holds only in this order."""
         wake, test = self.TEXT.index("qikvrt_backlog_executor.yml/dispatches"), self.TEXT.index("qikvrt_ci.yml/dispatches")
         self.assertLess(self.TEXT.index("qikvrt_self_development.yml/dispatches"), wake)
         self.assertLess(wake, test)
         self.assertIn("        id: wake\n", self.steps()[3])
-        self.assertIn("steps.wake.outcome != 'failure'", self.steps()[4])
+        self.assertIn("steps.wake.outcome != 'failure'", self.steps()[5])
 
     def test_the_tool_only_reads_what_is_owed_and_starts_none_of_it(self):
         """Who starts the executor stays written in the workflow, where the Owner's two guards read it."""
