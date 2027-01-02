@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wertzuwachs · QIK-VRT Delivery-Dashboard</title>
+  <meta name="description" content="Öffentliches, selbstaktualisierendes React-Delivery-Dashboard: maschinengeprüfter Wertzuwachs der QIK-VRT Spacetime-Bridge-Formalisierung, live aus dem Repository-Zustand.">
+  <meta property="og:title" content="QIK-VRT Wertzuwachs">
+  <meta property="og:description" content="Maschinengeprüfte Deliveries mit Repository-Evidenz — jederzeit öffentlich einsehbar, selbstaktualisierend.">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://raumzeitterminal.de/wertzuwachs/">
+  <link rel="stylesheet" href="../assets/css/qikvrt.css">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<header class="topbar">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="QIK-VRT Start"><span class="logo">Q</span><span>QIK-VRT<br><small>Trust Mesh</small></span></a>
+    <nav class="navlinks" aria-label="Hauptnavigation">
+      <a href="/">Startseite</a><a href="/#produkt">Produkt</a><a href="/publications/">Publikationen</a><a href="https://github.com/ingolf-lohmann/qik-vrt">Repository</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section id="top" class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Delivery-Dashboard · maschinengeprüfter Wertzuwachs · React, selbstaktualisierend</span>
+    <h1>Wertzuwachs wird <span class="grad">prüfbar</span>.</h1>
+    <p class="lead">Worin der Zuwachs am Produkt besteht und wie groß er ist — an der formalen Grundlage der QIK-VRT Spacetime-Bridge. Die Kennzahlen werden bei jedem internen Delivery aus dem echten Repository-Zustand neu erzeugt (serverseitig) und von dieser React-Oberfläche periodisch nachgeladen (clientseitig).</p>
+    <p class="notice"><strong>Evidenzgrenze:</strong> Ein Kernel-Check belegt einen Satz relativ zu Mathlibs Definitionen und Axiomen (Lean 4.19.0 + Mathlib v4.19.0), ohne <code>sorry</code>/<code>admit</code>, Axiom-Audit nur <code>propext, Classical.choice, Quot.sound</code>. Keine Produkt-, Sicherheits-, Rechts- oder Physikzertifizierung.</p>
+  </div>
+</section>
+<section class="section">
+  <div class="wrap">
+    <div id="root" role="region" aria-live="polite" aria-label="Wertzuwachs-Kennzahlen">
+      <p class="mini">Lade aktuellen Stand …</p>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="footer"><div class="wrap"><p><strong>QIK-VRT Trust Mesh</strong> — Forschungsprototyp für Wirkungshaltepunkte und Repository-Evidenz.</p><p class="mini">Formale Nachweise gelten für ihre benannten Modellaussagen; ein allgemeiner Produkt- oder Physiknachweis folgt daraus nicht. Keine Rechtsberatung, Zertifizierung oder Token-Verarbeitung.</p></div><p class="mini">Verantwortlich i.S.d. Presserechts (ViSdP): Ingolf Lohmann · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/barrierefreiheit/">Barrierefreiheit</a> · Inhalte, soweit nicht Quellcode: <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.de" rel="license">CC BY-NC-ND 4.0</a> © 2026 Ingolf Lohmann.</p></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js" crossorigin></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+<script>
+(function () {
+  var h = React.createElement;
+  var DOT = { kernelChecked: "#1D9E75", openFormalObligation: "#EF9F27", interpretiveClaim: "#B3B3B3", formalizedModelStatement: "#378ADD" };
+  var REFRESH_MS = 300000;
+  var REPO = "ingolf-lohmann/qik-vrt";
+  var PKG = "formalization/QIKVRT_SpacetimeBridge_Mathlib_v1/QIKVRTSpacetimeBridgeMathlib";
+  var LABEL_PR = { measureVolumeScalingBridgeEvidence: 1109, poissonProbabilityModelNormalizationEvidence: 1110, spatialPoissonRateVolumeScalingEvidence: 1111, poissonFullSupportEvidence: 1116 };
+  var STATUS_LABEL = { kernelChecked: "kernel-geprüft", openFormalObligation: "offene Verpflichtung", formalizedModelStatement: "formalisierte Modellaussage", interpretiveClaim: "interpretativ" };
+
+  function computeFromSources(files, commit) {
+    var evRe = /def\s+(\w+Evidence)\s*:\s*EvidenceStatus\s*:=\s*\.(\w+)/g;
+    var thRe = /(^|\n)(?:theorem|lemma)\s+(\w+)/g;
+    var evidence = [], theorems = 0, seen = {};
+    files.forEach(function (text) {
+      var m; while ((m = evRe.exec(text))) { if (!seen[m[1]]) { seen[m[1]] = 1; var e = { name: m[1], status: m[2], status_label: STATUS_LABEL[m[2]] || m[2] }; if (LABEL_PR[m[1]]) e.pr = LABEL_PR[m[1]]; evidence.push(e); } }
+      var t; while ((t = thRe.exec(text))) theorems++;
+    });
+    var counts = {}; evidence.forEach(function (e) { counts[e.status] = (counts[e.status] || 0) + 1; });
+    evidence.sort(function (a, b) { return (a.status !== "kernelChecked") - (b.status !== "kernelChecked") || a.name.localeCompare(b.name); });
+    return { source: "live", source_commit: commit, generated_at: new Date().toISOString().slice(0, 19) + "Z",
+      kernel_checked: counts.kernelChecked || 0, open_obligations: counts.openFormalObligation || 0,
+      theorems_in_package: theorems, evidence: evidence };
+  }
+
+  function fetchLive() {
+    var base = "https://api.github.com/repos/" + REPO;
+    return fetch(base + "/commits/main", { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { if (!r.ok) throw new Error("API " + r.status); return r.json(); })
+      .then(function (c) {
+        var commit = c.sha;
+        return fetch(base + "/contents/" + PKG + "?ref=main", { headers: { Accept: "application/vnd.github+json" } })
+          .then(function (r) { if (!r.ok) throw new Error("API " + r.status); return r.json(); })
+          .then(function (list) {
+            var leans = list.filter(function (f) { return f.type === "file" && /\.lean$/.test(f.name) && f.download_url; });
+            return Promise.all(leans.map(function (f) { return fetch(f.download_url).then(function (r) { return r.text(); }); }))
+              .then(function (texts) { return computeFromSources(texts, commit); });
+          });
+      });
+  }
+
+  function fetchSnapshot() {
+    return fetch("data.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { d.source = "snapshot"; return d; });
+  }
+
+  function Metric(key, label, value) {
+    return h("div", { key: key }, h("strong", null, String(value)), h("span", null, label));
+  }
+
+  function EvidenceRow(e) {
+    var link = e.pr ? h("a", { href: "https://github.com/ingolf-lohmann/qik-vrt/pull/" + e.pr }, "#" + e.pr) : h("span", { className: "mini" }, "—");
+    return h("tr", { key: e.name },
+      h("td", { style: { padding: "6px 8px" } },
+        h("span", { "aria-hidden": "true", style: { display: "inline-block", width: "9px", height: "9px", borderRadius: "50%", marginRight: "8px", background: DOT[e.status] || "#B3B3B3" } }),
+        h("code", { style: { overflowWrap: "anywhere" } }, e.name)),
+      h("td", { style: { padding: "6px 8px" } }, h("span", { className: "pill" }, e.status_label || e.status)),
+      h("td", { style: { padding: "6px 8px", textAlign: "right" } }, link));
+  }
+
+  function Dashboard() {
+    var st = React.useState(null), data = st[0], setData = st[1];
+    var es = React.useState(null), err = es[0], setErr = es[1];
+    var load = React.useCallback(function () {
+      fetchLive()
+        .then(function (d) { setData(d); setErr(null); })
+        .catch(function () { return fetchSnapshot().then(function (d) { setData(d); setErr(null); }); })
+        .catch(function (e) { setErr(String(e.message || e)); });
+    }, []);
+    React.useEffect(function () { load(); var id = setInterval(load, REFRESH_MS); return function () { clearInterval(id); }; }, [load]);
+
+    if (err && !data) return h("p", { className: "notice" }, "Stand derzeit nicht ladbar: " + err);
+    if (!data) return h("p", { className: "mini" }, "Lade aktuellen Stand …");
+
+    var commit = (data.source_commit || "").slice(0, 10);
+    var kpis = h("div", { className: "kpi" },
+      Metric("kc", "Evidenzbausteine kernel-geprüft", data.kernel_checked),
+      Metric("th", "maschinengeprüfte Sätze", data.theorems_in_package),
+      Metric("ad", "auditierte Deklarationen", data.audited_declarations),
+      Metric("op", "offene Verpflichtungen", data.open_obligations));
+
+    var rows = (data.evidence || []).map(EvidenceRow);
+    var table = h("div", { className: "card" },
+      h("table", { style: { width: "100%", borderCollapse: "collapse" } },
+        h("thead", null, h("tr", null,
+          h("th", { style: { textAlign: "left", padding: "6px 8px" } }, "Evidenz-Label"),
+          h("th", { style: { textAlign: "left", padding: "6px 8px" } }, "Status"),
+          h("th", { style: { textAlign: "right", padding: "6px 8px" } }, "PR"))),
+        h("tbody", null, rows)));
+
+    var srcLabel = data.source === "live" ? "live aus main (GitHub-API)" : "Snapshot (Fallback data.json)";
+    var meta = h("p", { className: "mini", style: { marginTop: "0.75rem" } },
+      "Quelle: ", srcLabel, " · ", h("a", { href: "https://github.com/ingolf-lohmann/qik-vrt/commits/main" }, "main"),
+      " ", h("code", null, commit), " · Stand ", String(data.generated_at || "").replace("T", " "),
+      " · aktualisiert automatisch alle ", String(Math.round(REFRESH_MS / 60000)), " min.",
+      err ? h("span", { style: { color: "#EF9F27" } }, " (letzter Abruf fehlgeschlagen, zeige vorigen Stand)") : null);
+
+    var refresh = h("p", { style: { marginTop: "0.5rem" } },
+      h("button", { className: "btn", type: "button", onClick: load }, "Jetzt live aus main neu berechnen"));
+
+    return h("div", null, kpis, h("div", { style: { height: "1rem" } }), table, meta, refresh);
+  }
+
+  ReactDOM.createRoot(document.getElementById("root")).render(h(Dashboard));
+})();
+</script>
+</body>
+</html>
