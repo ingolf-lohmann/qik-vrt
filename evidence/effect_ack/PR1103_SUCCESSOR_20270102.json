@@ -1,0 +1,21 @@
+{
+  "causal_binding": "EFFECT_ACK_CONTINUE for the #1103 integration yields exactly one next obligation: the independent owner-principal governance approval that the CONTINUE state withholds release on.",
+  "created_utc": "2027-01-02T05:50:00Z",
+  "evidence_refs": [
+    "sha256:710cef73eb4a372b4b8c9b549bbd23f8ae98a302b2414ff13d36160943afe9af",
+    "sha256:5de2215d668d0c8a79a53e51449f3ba592e21153e8edf879ef61a76bda96e251"
+  ],
+  "note": "This record makes the CONTINUE->successor link explicit and persistent. The chain terminates at the owner-governance step, which is irreducibly the owner's act; the mirror has executed every non-governance obligation.",
+  "predecessor_eap": "evidence/effect_ack/PR1103_INTEGRATION_EAP_20270102.json (EFFECT_ACK_CONTINUE)",
+  "predecessor_protocol_hash": "sha256:d93796c18609b...(see EAP record)",
+  "schema": "qikvrt_effect_successor_v1",
+  "successor_obligation": {
+    "acceptance": "gate context 'required code-owner review' satisfied by an INDEPENDENT principal review (not the automated requested-review executor), then #1106 integrated; EAP transition re-evaluated -> DONE or recursive CONTINUE",
+    "execution_owner": "owner OR a distinct admitted independent cognition (NOT this authoring session)",
+    "executor_tracking": "tracked as a required-evidence item; the executor surfaces it until satisfied (class blocked_on_independent_governance)",
+    "id": "GOV-INDEP-1103-1106",
+    "obligation_preservation": "carries the open_questions and required_evidence_refs of the EAP record unchanged",
+    "policy": "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json: promotion_requires_current_review = OWNER_PRINCIPAL_REVIEW_OR_INDEPENDENT_NATIVE_APPROVAL; review_executor success != independent approval; impersonation FORBIDDEN",
+    "required": "record an OWNER_PRINCIPAL_REVIEW or an INDEPENDENT_NATIVE_APPROVAL (reviewer != author; not impersonated, not fabricated) bound to #1103 head 81dd607f (merged 1ba78837) and #1106 head 20b50f3c8249c3a4a5f81c28ff1688a47d36c9f1 (tree 1851a9c93e16317b8a5df989f0a565b6156e690c)"
+  }
+}
