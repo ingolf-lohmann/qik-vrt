@@ -13,15 +13,15 @@
   "candidate_files": [
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
-      "bytes": 2226758,
-      "sha256": "4bb3091a3762742cec8c1d82817dcd14f316f15828c753068b8921ca651a9141",
-      "git_blob_sha1": "80c1b79c0989a2d8aa9094221003e11e36f031b3"
+      "bytes": 2385557,
+      "sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212",
+      "git_blob_sha1": "769e2ad6aeca543401ed1cd6c9f387a295067f19"
     },
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
-      "bytes": 714597,
-      "sha256": "8bfc4ca618f889b2412010200d42c9ccc41c9b87ab1d07411b9a0b3797b3ca80",
-      "git_blob_sha1": "9362280fa10b4f97c0e26626063cce45dd86e902"
+      "bytes": 723329,
+      "sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2",
+      "git_blob_sha1": "0f739d5387de022769ad22692828a39f2a868e59"
     },
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
@@ -55,21 +55,21 @@
     },
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
-      "bytes": 489932,
-      "sha256": "9589a5cbc664133bc758c32001b13d33cfe2e4776a56be17d2e8a39ebeca0e8e",
-      "git_blob_sha1": "4a008b200b643bdfc87a81d40e2f43f70d3018f4"
+      "bytes": 490024,
+      "sha256": "4bb5660b3e50a1dd1fdead133ea60d6791daccf6d269de4f9fec17d84fb19074",
+      "git_blob_sha1": "98bb4b7dee30ad93d2b4d12ee5519fc86ec469c2"
     },
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
-      "bytes": 33410,
-      "sha256": "55e8649cfbb7622172e3f92ddd60ad79622eb507117aaa0a379b9efdc59564ef",
-      "git_blob_sha1": "c2b121a60f36d87d33d21e898e73b00ea8b6b442"
+      "bytes": 34395,
+      "sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe",
+      "git_blob_sha1": "77648e23a666df250d233881eaaf52ddacd8c42e"
     },
     {
       "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
-      "bytes": 16169292,
-      "sha256": "32d6a98c165155569001945b53af17ddeda56870e401a8999f39c1265dcf375b",
-      "git_blob_sha1": "aa3840593730cd68dafacf3955938aed027a1d77"
+      "bytes": 25461238,
+      "sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b",
+      "git_blob_sha1": "613dc0691e2890b83157417a213838f92e869791"
     }
   ],
   "changed_claim_ids": [],
@@ -79,8 +79,8 @@
     "candidate_returned_to_owner": true,
     "owner_name": "Ingolf Lohmann",
     "owner_type": "NATURAL_PERSON",
-    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate delivered as file card Sternenkinder_Zenodo_Kandidat_20261229.zip (SHA-256 38964cc049801e0e74b0943f69dd4932aee9ecd2b39bb0de71947ec160e01629; all ten candidate files and eight accompanying files); reading version and listening version were also shown to him earlier in the same conversation as pages and as hoerfassung.mp3; after the return only the accompanying CLAIM_MATRIX.json was amended (evidence identifiers added to its sources lists), the ten candidate files are unchanged",
-    "returned_at": "2026-12-29T15:59:55+00:00",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate of version 1.1.0 delivered as file card Wir sind alle Sternenkinder - Kandidat 1.1.0.zip (SHA-256 c43df301ab65c1a4b7bcb266179883a8094233002897f0a7967fddd3df53a403; the 10 candidate files and 23 accompanying files as listed by PACKAGE_MANIFEST.json at main 8e4a573def403e7a1e09326595dd45199a47a441). PDF and MP3 of this version had been delivered in the same conversation earlier on the same day; the visible notice of the changes against 1.0.0 is the section 'Fassung 1.1.0' of README.md in the archive. The time is the session clock read immediately after the delivery call returned. Whether he has opened the files is not known to the session. After the return only accompanying files were written or amended: this receipt, PACKAGE_MANIFEST.json, MACHINE_PROOF_BUNDLE.json, and in README.md the one paragraph on the release of 1.1.0. The candidate files are unchanged.",
+    "returned_at": "2027-01-02T05:23:31+00:00",
     "visible_change_notice_returned": false
   }
 }
