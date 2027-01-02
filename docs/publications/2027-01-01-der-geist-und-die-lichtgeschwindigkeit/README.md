@@ -38,3 +38,7 @@ Fassung 1.2.0 (Owner, 02.01.2027, 12:07 MEZ; Gründe in `REVISION_LOG.json`): Di
 ## Vor einer Veröffentlichung
 
 Der Autor entscheidet über Lizenz, Metadaten und Zeitpunkt. Die Ablage im Repository und der autonome Transport nach Zenodo folgen dem für die anderen Essays vorgesehenen Verfahren und brauchen die Freigabe des Autors für genau diesen Kandidaten sowie einen von Zenodo angenommenen Zugang.
+
+## Rückgabe und Maschinenbeweis der Fassung 1.2.0
+
+Seit dem 02.01.2027 liegen Quellenbindung, Belegrücklesung, Grenztests, `PREPUBLICATION_RETURN_RECEIPT.json` und `MACHINE_PROOF_BUNDLE.json` im Paket (Rückgabe an den Autor am 02.01.2027, 13:09:02 UTC). `CLAIM_MATRIX.json` führt die Klassen jetzt im Vokabular der Policy v2; die Aussagen sind unverändert. Die Freigabe des Owners, die Autorisierung und der Veröffentlichungsauftrag fehlen noch; sie entstehen mit der einen Freigabe für die ganze Pipeline (Backlog ZP6). Veröffentlicht ist nichts.

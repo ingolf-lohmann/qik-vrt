@@ -1,0 +1,33 @@
+{
+ "_license": {
+  "classification": "machine_readable_claim_matrix",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_essay_evidence_readback_v1",
+ "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+ "observed_on": "2027-01-02",
+ "observed_by": "Claude-Sitzung (Anthropic) auf Anweisung des Autors; ein Beobachter, keine unabhängige Wiederholung",
+ "literature": {
+  "id": "EV-literature-note",
+  "what": "Der Essay selbst vermerkt im Abschnitt Literatur, dass Zeitschrift, Band, Seiten und DOI von fünf der sechs Angaben am 01.01.2027 gegen Verlags-, Register- oder Archivseiten geprüft wurden",
+  "limit": "Vermerk einer früheren Sitzung, hier nicht wiederholt. Belegt bibliografische Angaben, nicht den Inhalt, den der Essay den Arbeiten zuschreibt. Minkowski 1909 ist nicht geprüft"
+ },
+ "audio": {
+  "id": "EV-audio-qc",
+  "what": "AUDIO_QC.json der Fassung 1.2.0: Hörfassung maschinell zurückgehört, 9 von 1978 Wörtern weichen ab (0,46 %)",
+  "limit": "Maschinelle Erkennung, kein menschliches Abhören"
+ },
+ "layout": {
+  "id": "EV-layout-qc",
+  "what": "LAYOUT_QC.json der Fassung 1.2.0: PDF mit 13 Seiten, Prüfungen des Qualitätstors bestanden (tests/test_publication_quality_gate.py)",
+  "limit": "Prüft Form, nicht Inhalt"
+ },
+ "package": {
+  "id": "EV-package",
+  "what": "verify_package.py: alle Dateien des Pakets stimmen mit PACKAGE_MANIFEST.json überein",
+  "limit": "Prüft Bytes gegen das Manifest desselben Pakets"
+ }
+}

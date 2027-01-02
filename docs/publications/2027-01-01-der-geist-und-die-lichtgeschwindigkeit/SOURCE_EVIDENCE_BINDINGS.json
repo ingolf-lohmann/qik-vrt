@@ -1,0 +1,57 @@
+{
+ "_license": {
+  "classification": "machine_readable_claim_matrix",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_source_evidence_bindings_v1",
+ "sources": [
+  {
+   "id": "SRC-owner-instructions-20270101",
+   "locator": "Fragen und Anweisungen von Ingolf Lohmann im Claude-Chat am 01.01.2027 und am 02.01.2027 (12:07 MEZ: Überarbeitung; REVISION_LOG.json)",
+   "access": "Thema, Thesen und Auftrag des Essays"
+  },
+  {
+   "id": "LIT-einstein",
+   "locator": "Einstein, A. (1905): Zur Elektrodynamik bewegter Körper. Annalen der Physik 322 (10), 891–921. https://doi.org/10.1002/andp.19053221004",
+   "access": "Zeitschrift, Band, Seiten und DOI am 01.01.2027 gegen Verlags-, Register- oder Archivseiten geprüft (Angabe des Essays, Abschnitt Literatur); die Arbeit wurde dafür nicht gelesen"
+  },
+  {
+   "id": "LIT-minkowski",
+   "locator": "Minkowski, H. (1909): Raum und Zeit. Physikalische Zeitschrift 10, 104–111.",
+   "access": "nicht geprüft; die Angabe stammt nach dem Essay aus dem Gedächtnis des Sprachmodells"
+  },
+  {
+   "id": "LIT-gott",
+   "locator": "Gott, J. R. III; Jurić, M.; Schlegel, D. u. a. (2005): A Map of the Universe. The Astrophysical Journal 624 (2), 463–484. https://doi.org/10.1086/428890 (arXiv:astro-ph/0310571)",
+   "access": "Zeitschrift, Band, Seiten und DOI am 01.01.2027 gegen Verlags-, Register- oder Archivseiten geprüft (Angabe des Essays, Abschnitt Literatur); die Arbeit wurde dafür nicht gelesen"
+  },
+  {
+   "id": "LIT-davis",
+   "locator": "Davis, T. M.; Lineweaver, C. H. (2004): Expanding Confusion. Publications of the Astronomical Society of Australia 21 (1), 97–109. https://doi.org/10.1071/AS03040",
+   "access": "Zeitschrift, Band, Seiten und DOI am 01.01.2027 gegen Verlags-, Register- oder Archivseiten geprüft (Angabe des Essays, Abschnitt Literatur); die Arbeit wurde dafür nicht gelesen"
+  },
+  {
+   "id": "LIT-planck",
+   "locator": "Planck Collaboration (2020): Planck 2018 results. VI. Cosmological parameters. Astronomy & Astrophysics 641, A6. https://doi.org/10.1051/0004-6361/201833910",
+   "access": "Zeitschrift, Band, Seiten und DOI am 01.01.2027 gegen Verlags-, Register- oder Archivseiten geprüft (Angabe des Essays, Abschnitt Literatur); die Arbeit wurde dafür nicht gelesen"
+  },
+  {
+   "id": "SRC-qikvrt-1082",
+   "locator": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+   "access": "Arbeitsauftrag im Repository; der Essay verweist darauf und beweist nichts erneut"
+  },
+  {
+   "id": "SRC-qikvrt-physics-release",
+   "locator": "https://github.com/ingolf-lohmann/qik-vrt/blob/main/docs/QIKVRT_PHYSICS_RELEASE_20261222.md",
+   "access": "Dokument im Repository; Kontext des Vorhabens"
+  }
+ ],
+ "not_retrieved": [
+  "Die zitierten Fachaufsätze selbst: geprüft wurden nach Angabe des Essays nur Register-, Verlags- und Archivseiten; Minkowski 1909 gar nicht",
+  "Eine Begutachtung der Thesen des Autors: es gibt keine",
+  "Die Prüfung der Literaturangaben wurde von der Sitzung, die diese Bindung schrieb, nicht wiederholt"
+ ]
+}

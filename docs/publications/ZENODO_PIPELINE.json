@@ -13,7 +13,7 @@
   "zenodo_packages": 19,
   "zenodo_published": 0,
   "zenodo_ready_for_publisher": 4,
-  "zenodo_returned_with_verified_proof_awaiting_release": 6,
+  "zenodo_returned_with_verified_proof_awaiting_release": 7,
   "zenodo_chain_incomplete": 11,
   "zenodo_candidate_without_metadata": 4,
   "internet_drafts_published": 5,
@@ -179,15 +179,13 @@
    "metadata_file": "ZENODO_METADATA.json",
    "metadata_sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e",
    "chain": {
-    "return_receipt": null,
-    "machine_proof": null,
+    "return_receipt": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae",
+    "machine_proof": "d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
     "owner_authorization": null,
     "publish_request": null
    },
-   "machine_proof_verdict": null,
+   "machine_proof_verdict": "verified",
    "missing": [
-    "return_receipt",
-    "machine_proof",
     "owner_authorization",
     "publish_request"
    ]
