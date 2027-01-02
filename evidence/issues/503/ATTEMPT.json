@@ -2,17 +2,17 @@
   "EFFECT_ACK_DONE": false,
   "artifacts": {
     "ANSWER.md": "28bba5b8db1e3be813f9f528171228cba676f83c8ec1cd28bbd03217e46d9280",
-    "CONTEXT.md": "a2361de98edea3aeb7bda5a542d3ad3290061bf84496b85fe447945a70e13ffb",
-    "REQUEST.json": "46d5e4dcdd3a1642ca50a283a7abd1fedef2412ff0daf260d08a031b805416e2",
-    "REQUEST.sha256": "e06e487654ba4ac70286a877b0cc9a84af2c0b7eebf9fed3ce95e179f4bcdb54",
-    "STATUS.json": "90ad61919e12b80ab72f9ed6f42cb8aa04f4fdde78279392c824e619270a189f"
+    "CONTEXT.md": "1d4edafe88a7bf6476be158b4a73fca2994c29efcb3138cd9b84bbfbc647dddd",
+    "REQUEST.json": "62dea34e0bfdfff642353ae67fcbe493a306a1a37bfee2644454774cc66f05b0",
+    "REQUEST.sha256": "5aa9d7351f5f597ab2ccdabb43762b599ee9e7ec45850fe870fa9d66dcdaffd6",
+    "STATUS.json": "5d33aff7c5d64598d2d7c76aa3fcf14020dcf005b2b2d2961dc232d3147b9851"
   },
   "automatic_issue_close": false,
   "automatic_merge": false,
   "execute": true,
-  "fingerprint": "b8b4c17827279eca5f3083a4e50b6362eca05c77368dcbf2deb1f6daa8a1f3b8",
+  "fingerprint": "14ccf01417b2f4591a2df71eb2e47a8d3e583921a7857c15f6d2178943a0b870",
   "inputs": {
-    "context_sha256": "a2361de98edea3aeb7bda5a542d3ad3290061bf84496b85fe447945a70e13ffb",
+    "context_sha256": "1d4edafe88a7bf6476be158b4a73fca2994c29efcb3138cd9b84bbfbc647dddd",
     "processor_blobs": {
       ".github/workflows/issue-agent-backlog-resume.yml": "7351f28c9bfdc4a312174581e2da0fd32eba3b28652ec8e2e0636fabfd5cd5a7",
       ".github/workflows/issue-autonomous-processing.yml": "dbfe303036671ad1ed70bda8da6d80aeec2d3783f2eaa7ba5b1da82baba80319",
@@ -29,7 +29,7 @@
     "request_sha256": "9472fbce07875107263fa465fa0e8de6c5283c9045129132928abf571339c677"
   },
   "issue_number": 503,
-  "previous_branch_head": "675c077f5f5b465049aedd283f0b72a7f5829ab4",
+  "previous_branch_head": "a2dc1b9fe83d835a743ed141e98cb3bcbf16f5c9",
   "processing_status": "BLOCK",
   "reason": "NEW_CAUSAL_INPUT",
   "recorded": true,
