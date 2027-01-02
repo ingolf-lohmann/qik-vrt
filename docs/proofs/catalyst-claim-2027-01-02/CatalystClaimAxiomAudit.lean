@@ -1,0 +1,6 @@
+import CatalystClaim
+#print axioms CatalystClaim.one_does_not_give_all
+#print axioms CatalystClaim.now_does_not_give_always
+#print axioms CatalystClaim.one_and_alike_give_all
+#print axioms CatalystClaim.all_gives_alike
+#print axioms CatalystClaim.changed_is_no_catalyst
