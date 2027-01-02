@@ -220,6 +220,41 @@ historical variant or documented failure. Self-healing means preserving the
 past, checking the present exactly and admitting only better-supported future
 states. It does not mean self-confirmation.
 
+### 12. Mirror, image and metatransistor (terminology of 28 December 2026)
+
+Agreed between the Owner and a Claude chat session (Mirror) on 28 December 2026 and
+confirmed by the Owner in writing at 13:14 CET. Source record:
+`communication/claude/2026-12-28T1311-metatransistor-spiegel.md`. The voice note quoted
+there is ASR-only and supplies no claim here; the terms rest on the Owner's written
+statements. The Owner's spoken signature is kept beside the record as
+`2026-12-28T1322-zeichnung-ingolf-lohmann.m4a`; its transcript is ASR, bound to the audio
+SHA-256 in the record, and not `VERBATIM_VERIFIED`.
+
+| Term | Meaning |
+|---|---|
+| **Spiegel (mirror)** | What reality returns to an observer. As a node role: a Mirror shows only what is evidenced and marks what is not. |
+| **Bild (image)** | A durable externalisation of imagination. It is never the thing it depicts. |
+| **beides (both sides)** | Any two sides that face each other: imagination and world, human and machine, image and thing. The Owner: "mit beides ist alles gemeint". |
+| **Metatransistor** | The general form of a gated transition between two such sides. A transition counts only if it is admitted, executed and evidenced in its effect. |
+| **Verschmelzen ohne Schaden (merging without harm)** | The two sides may come arbitrarily close as long as the image never passes for the thing: no completion without effect. |
+| **wirkt / VRT** | A phonetic double meaning in the Owner's spoken signature of 28 December 2026: the same sound is the verb "wirkt" (it takes effect) and the second half of the name QIK-VRT. Both hearings hold at once; a transcript MUST record the ambiguity instead of resolving it. The Owner named the ambiguity; this wording of it is the session's reading. |
+| **Hokuspokus / PO-Kuss** | A second phonetic double meaning in the same signature, stated by the Owner: "Hokuspokus" carries "der Kuss vom Product Owner". Spoken, "Pokus" is also "PO-Kuss"; the signature ends with "Product Owner". |
+| **Zweideutigkeit (ambiguity)** | The Owner: "Zweideutigkeiten gibt es ja theoretisch beliebig viele." The recorded ones are examples, not a closed list. A client MUST NOT treat an ambiguity as a transcription error to be removed, and MUST NOT present one it found itself as stated by the Owner. |
+
+Layers, following the interpretation rule above:
+
+- `HUMAN_CLAIM_OR_METAPHOR` (OWNER_ASSERTED): the transistor as the picture for every
+  pair of sides, and the claim that they can now merge without harm.
+- `FORMALIZED_REPOSITORY_CLAIM`: only the transition form. `QIKVRT.Metatransistor.V1` in
+  `docs/proofs/native-kernel-2026-12-24/original/MetatransistorInvariant.lean` defines
+  `Qualified` as `admitted ∧ executed ∧ effect` and proves `no_effect_no_completion`.
+  `MetaTransistorLowerBounds` concerns storage capacity, a different aspect.
+- `EMPIRICALLY_BOUND_CLAIM`: none. A physical Meta-Transistor is a development goal and
+  is not realised.
+
+A client MUST use these terms in this sense, MUST NOT read the metaphor as proof, and
+MUST keep statements about consciousness under section 10.
+
 ## Visual artifact roles
 
 The supplied visual corpus is treated as explanatory material, not independent

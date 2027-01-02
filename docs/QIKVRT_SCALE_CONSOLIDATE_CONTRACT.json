@@ -1,0 +1,24 @@
+{
+  "schema": "qikvrt_scale_consolidate_contract_v1",
+  "generated_on": "2026-12-22",
+  "purpose": "Bind the Consolidate(Scale(S)) ≡ S invariant to the concrete universal-terminal service topology. Classifies each service as replicable (stateless) or singleton (stateful) and names the state S that consolidation must preserve.",
+  "classification_rule": "A service with a persistent named volume is STATEFUL_SINGLETON; its named volumes are the state carriers that consolidation must preserve. A service without a persistent volume is STATELESS_REPLICABLE and may be scaled horizontally.",
+  "invariant_link": "S = union of all STATEFUL_SINGLETON state carriers + the open obligations and effect evidences they hold. Scale() replicates STATELESS_REPLICABLE services and must add no state element; Consolidate() must return exactly S (see tools/qikvrt_reconfiguration_invariant.py).",
+  "honesty": "This is a design/qualification contract. It is not a running HA cluster and not a production proof of lossless consolidation. The production close is an operational step (see docs/QIKVRT_HOCHVERFUEGBARKEIT_RUNBOOK.md).",
+  "services": {
+    "qikvrt-universal-terminal": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_profile", "qikvrt_state", "qikvrt_personal_posix"], "role": "terminal + m68k runtime host"},
+    "qikvrt-gateway": {"class": "STATELESS_REPLICABLE", "state_carriers": [], "role": "nginx edge to terminal endpoints"},
+    "qikvrt-dnsd": {"class": "STATELESS_REPLICABLE", "state_carriers": [], "role": "bind9, config-driven"},
+    "qikvrt-snmpd": {"class": "STATELESS_REPLICABLE", "state_carriers": [], "role": "snmpd, config-driven"},
+    "qikvrt-smtpd": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_smtp"], "role": "mail spool"},
+    "qikvrt-sshd": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_ssh"], "role": "host keys"},
+    "qikvrt-sqld": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_postgres"], "role": "PostgreSQL"},
+    "qikvrt-mirror": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_mirror"], "role": "git mirror cache"},
+    "qikvrt-mc68000": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_personal_posix"], "role": "virtual Mega ST (qemu-m68k)"},
+    "qikvrt-edge": {"class": "STATEFUL_SINGLETON", "state_carriers": ["qikvrt_edge_data", "qikvrt_edge_config"], "role": "Caddy public TLS (profile public-tls)"}
+  },
+  "scale_operations": {
+    "STATELESS_REPLICABLE": "replicas >= 1 behind the mesh/gateway; drop static ipv4_address for replicas; load-balance; no state to consolidate.",
+    "STATEFUL_SINGLETON": "not horizontally replicated by copy; high availability requires a state-aware strategy (e.g. PostgreSQL primary/replica for qikvrt-sqld, shared/volume-backed state), and consolidation must preserve the named state carriers exactly."
+  }
+}

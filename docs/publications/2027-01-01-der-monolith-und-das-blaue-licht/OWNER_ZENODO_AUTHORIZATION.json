@@ -1,0 +1,204 @@
+{
+  "_license": {
+    "classification": "owner_effect_authorization",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_owner_authorization_v1",
+  "authorization_id": "der-monolith-und-das-blaue-licht-20270101-02",
+  "nonce": "83f493cb49c70664f1b80b5a80013b143b59d936858da84ed3b3892fc8c7fc8c",
+  "single_use": true,
+  "single_use_scope": "AUTHORITY_REPOSITORY_GLOBAL_FAIL_CLOSED",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "b535d98eeacf6c1143dfb75d1b425ecce5ede3b5",
+  "candidate_return_receipt": {
+    "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PREPUBLICATION_RETURN_RECEIPT.json",
+    "bytes": 3187,
+    "sha256": "3374a7d40bd31ceaee095bf1e31958050047085a3329f2e1c9d6444e0ca42b63",
+    "git_blob_sha": "c20940f164fb473d2d1e4c1f6ce8953c33fcbd2b"
+  },
+  "canonical_metadata_sha256": "94c77f1db7447f24e3117965a200494568ccc30787a6b2694ee13c1e583f98d4",
+  "uploads": [
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+      "name": "Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+      "bytes": 1310874,
+      "sha256": "73442b07b861ed77fa28faf023d3dac5a49ee8bd96fea5a12dd74ee25d690a55",
+      "git_blob_sha": "eb42d5c31a922702b1f66d948e17860f618c43cf"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
+      "name": "index.html",
+      "bytes": 888854,
+      "sha256": "37911d6ff3967eed075940f604f25e2b4559a40bf3044d24b3c205336964a099",
+      "git_blob_sha": "4188b9ed3d334b825ae38d0f2324fd8fa73888e9"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
+      "name": "hoerfassung.html",
+      "bytes": 835514,
+      "sha256": "ab49d224821136943039cd71fea675c7e90bce192a387ac95bd3c059593ce30d",
+      "git_blob_sha": "fa918e9fb1b3fdd467928a13874c2e121e7c1ad5"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
+      "name": "hoerfassung.md",
+      "bytes": 23574,
+      "sha256": "0bb8889bf06d9c075fb6b2f8b3c5cb37298bf26d18bbbf6e0ea4a72ff322b702",
+      "git_blob_sha": "8f4b5940ebf364c9f251bc281939cbb492028fef"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
+      "name": "hoerfassung.mp3",
+      "bytes": 17104457,
+      "sha256": "9e3348fa4814212e50fea0488060d21ed62aac9f0ea39d8da2f34f4b0e5e9ed4",
+      "git_blob_sha": "3a4c7bb3de2f6b4ff310e585b198bdb67b53b950"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 11259,
+      "sha256": "b01ce27659e7ed7029e630d3cabd2cbc34aca221d2e5960eb0c10d1120dc9be9",
+      "git_blob_sha": "bc5521e2be6270d939a4a886a6a9e897e82cccca"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_RECEIPT.json",
+      "name": "KERNEL_RECEIPT.json",
+      "bytes": 5066,
+      "sha256": "42ad8bea0183591b0564f8171f740e366c3863d92633c4d65c40b55a7ad3c37e",
+      "git_blob_sha": "8d866204daa02142d3252c53ee4c9d212d081488"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/KERNEL_EVIDENCE_BINDING_RUN.json",
+      "name": "KERNEL_EVIDENCE_BINDING_RUN.json",
+      "bytes": 1109,
+      "sha256": "e4e427ae4df12bab99cabbf907eb2d22ce5dca855ecde3569e0e6e7941be74c0",
+      "git_blob_sha": "09f39665ea1373690b092e8e66b776cf6069c553"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 4064,
+      "sha256": "984a31b613ca3d8e896259997f780ddb826de9e4659a94b3a3ea95dded703c76",
+      "git_blob_sha": "34b0871c9ec04291dcce5158f0ed4409f8936760"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 7045,
+      "sha256": "49196add7a9c69ed9efedcd0d7c4b7e3eb0859e6380a31a7dd02f10597a124d5",
+      "git_blob_sha": "da8c89fb32d1ab177087529c3e70e9532e8cd3d2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1607,
+      "sha256": "4594614c7eabe4e7af9e0291844bfbb67b736aaeddce691d476c7761e0d1c89b",
+      "git_blob_sha": "208a947d24eb4b22936597da6bc129dcfc3a4b39"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "bytes": 3187,
+      "sha256": "3374a7d40bd31ceaee095bf1e31958050047085a3329f2e1c9d6444e0ca42b63",
+      "git_blob_sha": "c20940f164fb473d2d1e4c1f6ce8953c33fcbd2b"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "bytes": 4066,
+      "sha256": "e6ebe67103dd426b2bf5ceae8b2f55da65ae207ab1cfdac98039b182bdec7195",
+      "git_blob_sha": "c7fc42cdaff9905a3503220eb7783eb8782affe1"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/PACKAGE_MANIFEST.json",
+      "name": "PACKAGE_MANIFEST.json",
+      "bytes": 5381,
+      "sha256": "37abcc312731c7e57071118783d33703d6df87219d3a4dc8a2111f53d34c77ca",
+      "git_blob_sha": "978d8827532aa3eff76d8bc0cb0494fbea4188dd"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1587,
+      "sha256": "ede9bca1b40422573249a23de7efb4d2110b455459973e3ba62fcf96ff3a007b",
+      "git_blob_sha": "abd2e07dcdb1d748d8a97f901bf7dead08593ba9"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/verify_package.py",
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha": "33ce3fd221511ce067179e816c3e3ae75e5f31db"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/LAYOUT_QC.json",
+      "name": "LAYOUT_QC.json",
+      "bytes": 4793,
+      "sha256": "9ab9fa1db142fa6a9423e51805cd5ca718bb2e9def6d2e2a4f33d7f27d8475dc",
+      "git_blob_sha": "54b3fd7d3046bbf513450699e243cf8521899f51"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/AUDIO_QC.json",
+      "name": "AUDIO_QC.json",
+      "bytes": 14382,
+      "sha256": "0bca520e060319792d5444026b70deed636c57754a00b0be9a1b4674e866b3af",
+      "git_blob_sha": "8fee61b2dc919e709322b01bb62cf060adeb0113"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/README.md",
+      "name": "README.md",
+      "bytes": 9904,
+      "sha256": "c613e232825c17ff2c08917a0172aebecf35e8f1ea666194e272a78be37617a2",
+      "git_blob_sha": "5e39bc812f9cdaf4d63d1e3bd218cd008098029d"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "bytes": 24254,
+      "sha256": "6bee6d72e502469af68e1e25db5a42f99426a9527a4f14e7f08c27e2f866e508",
+      "git_blob_sha": "193c9bdb8ec497bc8022872bdba134ecb731d90b"
+    }
+  ],
+  "machine_proof": {
+    "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/MACHINE_PROOF_BUNDLE.json",
+    "bytes": 24254,
+    "sha256": "6bee6d72e502469af68e1e25db5a42f99426a9527a4f14e7f08c27e2f866e508",
+    "git_blob_sha": "193c9bdb8ec497bc8022872bdba134ecb731d90b"
+  },
+  "authorized_effects": [
+    "ACQUIRE_REPOSITORY_REMOTE_CONSUMPTION_LOCK",
+    "CREATE_PRODUCTION_ZENODO_RECORD",
+    "UPLOAD_EXACT_AUTHORIZED_FILES",
+    "PUBLISH_PRODUCTION_ZENODO_RECORD",
+    "VERIFY_PUBLIC_BYTE_EXACT_REDOWNLOAD",
+    "PERSIST_PUBLICATION_EVIDENCE"
+  ],
+  "publication_evidence_path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/zenodo-publication.json",
+  "authorization_event": {
+    "channel": "CHAT_OWNER_ACK_NORMALIZED;OWNER_DECISION_PROVENANCE.json#sha256=2dc56be30a7fb0d1f50797d9f75ce7bc12bc8437f403533fe24a4bca6f9a12e4",
+    "authorized_at": "2027-01-02T05:27:00+00:00",
+    "decision": "AUTHORIZE_EXACT_UPLOAD",
+    "exact_statement": "AUTHORIZE_EXACT_UPLOAD authorization_id=der-monolith-und-das-blaue-licht-20270101-02 publication_id=qikvrt-der-monolith-und-das-blaue-licht-20270101-v1 return_sha256=3374a7d40bd31ceaee095bf1e31958050047085a3329f2e1c9d6444e0ca42b63 metadata_sha256=94c77f1db7447f24e3117965a200494568ccc30787a6b2694ee13c1e583f98d4 machine_proof_sha256=6bee6d72e502469af68e1e25db5a42f99426a9527a4f14e7f08c27e2f866e508",
+    "statement_sha256": "c0958d0c2d557970f0a0707682e1cf85a90b6ddc6de8b282090bd05afd47f239",
+    "principal": {
+      "name": "Ingolf Lohmann",
+      "type": "NATURAL_PERSON"
+    },
+    "candidate_return_receipt_sha256": "3374a7d40bd31ceaee095bf1e31958050047085a3329f2e1c9d6444e0ca42b63"
+  }
+}

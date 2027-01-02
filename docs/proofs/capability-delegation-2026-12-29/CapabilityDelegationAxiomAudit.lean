@@ -1,0 +1,5 @@
+import CapabilityDelegation
+#print axioms CapabilityDelegation.no_secret_transfer
+#print axioms CapabilityDelegation.delegation_delivers_without_transfer
+#print axioms CapabilityDelegation.eventually_verified
+#print axioms CapabilityDelegation.unreachable_carrier_never_executes
