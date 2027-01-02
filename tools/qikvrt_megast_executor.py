@@ -163,6 +163,8 @@ class Control:
     def __init__(self, repository: str):
         from tools import qikvrt_autonomous_self_heal as rest
         self.api = rest.GitHubREST(repository)
+        # Keep the application credential out of git, candidate builds and control writes.
+        self.pr_token = os.environ.pop("QIKVRT_PR_TOKEN", "")
         self.repository = repository
 
     ref, message = CONTROL_REF, MESSAGE
@@ -218,8 +220,46 @@ def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
     return (None, None) if commit is None else (commit, valid_state(control.load(commit)))
 
 
-def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
-    commit = control.store(valid_state(dict(state)), before)
+def succession(before: Mapping[str, Any] | None, after: Mapping[str, Any]) -> list[str]:
+    """What a successor state would take back from its predecessor; empty when it may follow.
+
+    The EMP ledger judges the same afterwards, from the history (fold: EPOCH_NOT_SUCCESSIVE, EPOCH_WENT_BACK,
+    FULFILMENT_WITHDRAWN). Here it is the condition of the write itself (Owner 30.12.2026: a later epoch is
+    admitted only if it keeps what its predecessors verified, and an interruption removes no open obligation).
+    A claim raises the epoch by one; a release keeps it; a returned lease may raise it by one. An edited
+    obligation is a new one: a receipt for another digest withdraws nothing."""
+    if before is None:
+        return [] if after["epoch"] == 1 else ["EPOCH_NOT_SUCCESSIVE"]
+    step = after["epoch"] - before["epoch"]
+    faults = (["EPOCH_WENT_BACK"] if step < 0
+              else ["EPOCH_NOT_SUCCESSIVE"] if step > 1 or (after["phase"] == "CLAIMED" and step != 1) else [])
+    for name, kept in before["receipts"].items():
+        now = after["receipts"].get(name)
+        fulfilled = kept.get("state") == "DONE"
+        if now is None:
+            faults.append(("FULFILMENT_WITHDRAWN " if fulfilled else "RECEIPT_REMOVED ") + name)
+        elif fulfilled and now.get("item_digest") == kept.get("item_digest") and now.get("state") != "DONE":
+            faults.append("FULFILMENT_WITHDRAWN " + name)
+    return faults
+
+
+def write(control: Any, before: str | None, state: Mapping[str, Any], previous: Mapping[str, Any] | None) -> str:
+    """Validate the actual CAS predecessor, not a caller's representation of it."""
+    successor = valid_state(dict(state))
+    if before is None:
+        if control.head() is not None:
+            raise Hold("SUCCESSION_REFUSED: BOOTSTRAP_REF_EXISTS")
+        predecessor = None
+    else:
+        predecessor = valid_state(control.load(before))
+        if previous is None:
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_NOT_READ")
+        if canonical(previous) != canonical(predecessor):
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_MISMATCH")
+    faults = succession(predecessor, successor)
+    if faults:
+        raise Hold("SUCCESSION_REFUSED: " + ", ".join(faults))
+    commit = control.store(successor, before)
     for wait in (*PATIENCE[:2], None):
         control.swap(before, commit)
         observed = control.head()
@@ -285,6 +325,8 @@ def _release_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str
 
 # A receipt is dated when the lease returns, minutes after its handler looked.
 ANSWER_MARGIN = dt.timedelta(minutes=15)
+# What a peer can say about an order before its result: it takes it on, or it does not.
+ORDER_READ_CAUSES = (backlog.ORDER_RECEIVED, backlog.ORDER_DECLINED)
 
 
 def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
@@ -294,6 +336,8 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
     On the comment channel the original handler judges: exact author, app and query digest.
     On the branch channel a commit newer than the receipt is enough to look again."""
     args = item.get("runner_args") or {}
+    if "loop" in args:
+        return _loop_moved(control, item, receipt)
     since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
     if args.get("delivery") and backlog.delivered(args["delivery"], lambda path: control.call("GET", path)):
         return True
@@ -301,9 +345,12 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
     if channel:
         path = f"issues/{int(channel['issue'])}/comments?since={iso(since)}&per_page=100"
         fresh = control.call("GET", path)
-        if backlog.handle_peer_binding_readback(item, {
-                "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh,
-                "api": lambda path: control.call("GET", path.removeprefix("repos/-/"))})["state"] == "DONE":
+        seen = backlog.handle_peer_binding_readback(item, {
+            "repository": "-", "peer_refs": lambda _: [], "peer_comments": lambda _: fresh,
+            "api": lambda path: control.call("GET", path.removeprefix("repos/-/"))})
+        # A receipt of the order is news once: it is recorded, and the order goes on waiting for its result.
+        # A refusal is news the same way, and so is the change from one to the other.
+        if seen["state"] == "DONE" or (seen["cause"] in ORDER_READ_CAUSES and seen["cause"] != receipt.get("cause")):
             return True
     if "order" in args or not args.get("channel"):
         return False    # an order is answered where GitHub names the writing app, nowhere else
@@ -314,6 +361,20 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
             if since < written <= now_utc():
                 return True
     return False
+
+
+def _loop_moved(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """A correction loop is folded from all bound answers, never from the fresh ones alone. News is another
+    turn, another round or another head: two answers between two runs can leave the turn where it was."""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT}), PROBE_LIMIT)
+    def mark(outcome):
+        findings = outcome.get("findings") or {}
+        loop, ack = findings.get("loop") or {}, findings.get("order_receipt") or {}
+        return (outcome.get("cause"), loop.get("round"), loop.get("head"),
+                ack.get("comment_id"), ack.get("receipt_sha256"))
+    return now["state"] == "DONE" or mark(now) != mark(receipt)
 
 
 class _Once:
@@ -349,6 +410,11 @@ def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str
 PROBE_LIMIT = 45
 def _candidates_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
     """Has a candidate arrived, or has the disposition of a known one changed (its pull request merged or closed)?"""
+    if receipt.get("cause") == "PUBLICATION_APP_UNAVAILABLE":
+        # Reassess on a real input event. A failed mint must not dispatch itself in a loop.
+        return (os.environ.get("QIKVRT_PUBLISHER_CONFIGURED") == "true"
+                and (not receipt.get("publication_hold", {}).get("configured")
+                     or not os.environ.get("QIKVRT_ORIGIN")))
     prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
     now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
         "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix))}), PROBE_LIMIT)
@@ -402,6 +468,7 @@ def queries_document(path: Path | None = None) -> str:
     return json.dumps({"schema": "qikvrt_capability_queries_v1", "owner": "Ingolf Lohmann",
                        "source": "state/autonomy/EXECUTION_CAPABILITIES_V1.json",
                        "generator": "python3 -B tools/qikvrt_megast_executor.py queries",
+                       "order_receipt": backlog.order_receipt_form(),
                        "queries": backlog.capability_queries(registry),
                        "operations": backlog.operation_requests(
                            backlog.selector.load(str(ROOT / "docs/QIKVRT_BACKLOG.json")))}, indent=1, ensure_ascii=False) + "\n"
@@ -764,24 +831,160 @@ def projection(items: Sequence[Mapping[str, Any]], state: Mapping[str, Any] | No
     ready = ready_items(items, receipts, now, nodes=nodes, limit=None)
     view = backlog.overlay(items, list(receipts.values()))
     held = bool(state) and state["phase"] == "CLAIMED" and now < parse_time(state["lease_expires_at"])
+    counts, open_now = inventory(items, receipts), classify_idle(items, receipts, now, nodes=nodes, bindings=bindings)
     return {"schema": "qikvrt_operative_projection_v1", "observed_at": iso(now), "source_head": source_head,
             "control": {"ref": CONTROL_REF, "commit": control, "epoch": (state or {}).get("epoch"),
-                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held},
+                        "phase": "CLAIMED" if held else resting_phase(items, receipts), "writer_active": held,
+                        # One writer: the claim swaps the ref from exactly this commit, or it is refused.
+                        "admission": "COMPARE_AND_SWAP_ON_CONTROL_COMMIT", "failures": (state or {}).get("failures"),
+                        "lease": None if not held else {
+                            "holder_run_id": (state.get("holder") or {}).get("run_id"),
+                            "holder_run_attempt": (state.get("holder") or {}).get("run_attempt"),
+                            "expires_at": state["lease_expires_at"],
+                            "unit": (state.get("unit") or {}).get("id") if isinstance(state.get("unit"), dict) else None}},
+            "liveness": liveness(counts, ready, held, open_now, receipts),
+            "acceptance": acceptance(counts, view, receipts, backlog.valid_done(items, list(receipts.values()))),
+            "orders": orders(items, receipts, backlog.valid_done(items, list(receipts.values()))),
             "next_step": None if not ready else {
                 "id": ready[0]["id"], "title": ready[0].get("title"), "handler": ready[0]["runner_handler"],
                 "item_digest": backlog.item_digest(ready[0])},
             "ready": [it["id"] for it in ready],
-            "inventory": inventory(items, receipts),
+            "inventory": counts,
             "fulfilled": fulfilled(items, receipts),
             "discovery": (state or {}).get("discovery"),
             "waiting": waiting_items(items, receipts, now, nodes),
             "items": {it["id"]: {"title": it.get("title"), "status": it.get("status")} for it in view},
             "execute_with": {"workflow": ".github/workflows/qikvrt_backlog_executor.yml", "event": "workflow_dispatch",
                              "ref": "main", "admission": "claim job; ACTIVE_LEASE refuses a second writer"},
-            "receipts": {k: {f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")}
-                         for k, r in sorted(receipts.items())},
-            "open": classify_idle(items, receipts, now, nodes=nodes, bindings=bindings),
+            "receipts": {k: {**{f: r.get(f) for f in ("state", "cause", "observed_at", "run_id", "attempts")},
+                             "evidence": evidence_binding(r)} for k, r in sorted(receipts.items())},
+            "open": open_now,
             "authority": False, "scheduler": False, "grants_execution": False}
+
+
+def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
+    """What a receipt is bound to, copied and never judged: the item's digest, the commit of main it was
+    made at, the mechanism, the epoch, and the EAP record with its own hash and the evidence it names."""
+    ack = receipt.get("effect_ack") if isinstance(receipt.get("effect_ack"), dict) else {}
+    protocol = ack.get("responsibility_protocol") if isinstance(ack.get("responsibility_protocol"), dict) else {}
+    text = lambda value: value if isinstance(value, str) else None
+    return {"item_digest": text(receipt.get("item_digest")), "main_head": text(receipt.get("main_head")),
+            "mechanism": text(receipt.get("mechanism")),
+            "epoch": receipt.get("epoch") if isinstance(receipt.get("epoch"), int) else None,
+            "eap_state": text(ack.get("state")), "eap_protocol_hash": text(protocol.get("protocol_hash")),
+            "eap_input_hash": text(protocol.get("input_hash")),
+            "eap_evidence_refs": (refs := [ref for ref in protocol.get("evidence_refs") or [] if isinstance(ref, str)])[:16],
+            "eap_evidence_refs_total": len(refs)}
+
+
+# Received is not answered, and refused is not answered either: each is counted under its own cause.
+NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES, *backlog.LOOP_CAUSES)
+ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
+              "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
+
+
+def acceptance(counts: Mapping[str, int], view: Sequence[Mapping[str, Any]],
+               receipts: Mapping[str, Any], counted: set[str]) -> dict[str, Any]:
+    """The closing predicate of the Owner (29 December 2026). A condition is VERIFIED only where this
+    projection itself carries the evidence; what it does not carry is NOT_VERIFIED, never assumed. Three
+    conditions have no evidence source here at all, so `done` cannot become true from this view alone.
+
+    `counted` are the obligations with a receipt that counts by the executor's own rule (DONE for their
+    present wording, `backlog.valid_done`). An obligation an author entered as done, or one whose receipt
+    belongs to an earlier wording, is done in the backlog and proven nowhere: it verifies no condition.
+    A receipt that only says EFFECT_ACK_DONE proves no effect either: its protocol has to verify and to
+    be bound to this obligation and to this evidence (`stored_completion`)."""
+    finished = [it["id"] for it in view if it.get("status") == "done"]
+    bound = [i for i in finished if i in counted and stored_completion(receipts[i])]
+    entered = [i for i in finished if i not in counted]
+    everything = counts["open"] == 0 and counts["total"] > 0
+    verdict = lambda ok, basis: {"state": "VERIFIED" if ok else "NOT_VERIFIED", "basis": basis}
+    none = verdict(False, "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION")
+    conditions = {
+        "ROOT_CAUSE_ELIMINATED": none, "INTRINSIC_CONTINUATION_VERIFIED": none,
+        "ALL_SAFETY_INVARIANTS_VERIFIED": none,
+        "EAP_VERIFIED": verdict(everything and len(bound) == len(finished),
+                                f"{len(bound)} of {len(finished)} done obligations carry an intact EAP protocol with "
+                                "EFFECT_ACK_DONE, bound to them and to their evidence, in a receipt for their present "
+                                f"wording; {counts['open']} open"),
+        "EMP_VERIFIED": verdict(False, "EMP_LEDGER_NOT_PART_OF_THIS_PROJECTION"),
+        "ALL_OBLIGATIONS_FULFILLED": verdict(everything and not entered,
+                                             f"{counts['done']} of {counts['total']} done; {len(entered)} of them "
+                                             "entered as done without a receipt of the executor that counts")}
+    return {"conditions": conditions, "done": all(conditions[name]["state"] == "VERIFIED" for name in ACCEPTANCE),
+            "missing_or_stale_evidence_counts_as": "NOT_VERIFIED"}
+
+
+ORDER_STATES = ("ORDER_PERSISTED", "DISPATCHED", "HOLDER_ACK_VERIFIED", "EXECUTION_STARTED", "RESULT_RECEIVED",
+                "INDEPENDENTLY_VERIFIED", "EFFECT_VERIFIED")
+
+
+def orders(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], counted: set[str]) -> dict[str, Any]:
+    """How far each bound order got, state by state (30 December 2026). Every state stands on evidence of its
+    own: none follows from a later or an earlier one, except that a bound result carries the order's nonce and
+    digest and so shows that the order was read. Handing over, starting and the effect have no evidence source
+    here: this repository starts no peer, a peer reports no start, and a reported result is no effect."""
+    out = {}
+    for it in items:
+        args = it.get("runner_args") or {}
+        if "order" not in args:
+            continue
+        kept = receipts.get(it["id"]) or {}
+        current = kept if kept.get("item_digest") == backlog.item_digest(it) else {}
+        findings = current.get("findings") or {}
+        result = it["id"] in counted
+        ack = findings.get("order_receipt") if current.get("cause") in (*ORDER_READ_CAUSES, *backlog.LOOP_CAUSES) else None
+        read = ack if ack and ack.get("accepts") is True else None
+        # A refusal shows that the order was read and is no acknowledgement: the state stays NOT_VERIFIED and says why.
+        refused = ack if ack and ack.get("accepts") is False else None
+        # Whoever verifies is not the peer that answered; an obligation entered as done by an author verifies nothing.
+        checks = sorted(r["id"] for r in items if it["id"] in (r.get("blocked_by") or []) and r["id"] in counted
+                        and (r.get("runner_args") or {}).get("peer") != args["peer"])
+        basis = {"ORDER_PERSISTED": "published on main with its digest",
+                 "HOLDER_ACK_VERIFIED": "bound result" if result else None if not read else
+                                        f"order receipt {read.get('comment_id')}, accepts={str(read.get('accepts')).lower()}",
+                 "RESULT_RECEIVED": f"receipt of run {current.get('run_id')}" if result else None,
+                 "INDEPENDENTLY_VERIFIED": ", ".join(checks) or None}
+        absent = {name: "NO_EVIDENCE_SOURCE_IN_THIS_PROJECTION" for name in ("DISPATCHED", "EXECUTION_STARTED", "EFFECT_VERIFIED")}
+        if refused and not result:
+            absent["HOLDER_ACK_VERIFIED"] = f"DECLINED_BY_HOLDER: order receipt {refused.get('comment_id')}, accepts=false"
+        out[it["id"]] = {"peer": args["peer"], "request_id": args["order"]["request_id"], "states": {
+            name: {"state": "VERIFIED" if basis.get(name) else "NOT_VERIFIED",
+                   "basis": basis.get(name) or absent.get(name, "NO_EVIDENCE_YET")} for name in ORDER_STATES}}
+    return out
+
+
+def liveness(counts: Mapping[str, int], ready: Sequence[Any], held: bool, open_now: Mapping[str, Any],
+             receipts: Mapping[str, Any]) -> dict[str, Any]:
+    """Makes one state visible and resolves nothing: work is open, nothing is executable, and no need for
+    a human is proven (Owner, 29 December 2026: a case for the liveness of the whole system). It names
+    what the open work waits on and which asked nodes have never answered. The selection is not touched."""
+    stalled = counts["open"] > 0 and not ready and not held
+    humans = len(open_now.get("human_interventions") or [])
+    classes: dict[str, int] = {}
+    for entry in open_now.get("obligations") or []:
+        classes[entry.get("carrier_class")] = classes.get(entry.get("carrier_class"), 0) + 1
+    # A node that has answered any question is not one "without any answer"; its open questions are
+    # counted with every other missing reply, by the cause the executor recorded.
+    answered = {key.rsplit(":", 1)[1] for key, receipt in receipts.items() if key.startswith("Q:") and receipt.get("state") == "DONE"}
+    silent: dict[str, dict[str, int]] = {}
+    unanswered: dict[str, int] = {}
+    for key, receipt in receipts.items():
+        if receipt.get("state") != "DONE" and receipt.get("cause") in NO_REPLY_CAUSES:
+            unanswered[receipt["cause"]] = unanswered.get(receipt["cause"], 0) + 1
+        if key.startswith("Q:") and receipt.get("cause") == "NO_BOUND_REPLY_ON_CHANNEL" and key.rsplit(":", 1)[1] not in answered:
+            entry = silent.setdefault(key.rsplit(":", 1)[1], {"questions": 0, "attempts": 0})
+            entry["questions"] += 1
+            entry["attempts"] += receipt.get("attempts") or 0
+    return {"continuation_required": counts["open"] > 0, "executable": len(ready), "writer_active": held,
+            "proven_human_interventions": humans,
+            "state": ("NOTHING_OPEN" if counts["open"] == 0 else "EXECUTING" if held else "EXECUTABLE" if ready
+                      else "OPEN_NOTHING_EXECUTABLE_HUMAN_NEED_PROVEN" if humans
+                      else "OPEN_NOTHING_EXECUTABLE_NO_HUMAN_NEED_PROVEN"),
+            "unresolved_liveness_case": stalled and not humans,
+            "open_by_carrier_class": dict(sorted(classes.items(), key=lambda kv: str(kv[0]))),
+            "asked_nodes_without_any_answer": dict(sorted(silent.items())),
+            "requests_without_reply_by_cause": dict(sorted(unanswered.items()))}
 
 
 PROJECTION_REF = "refs/qikvrt/megast-executor/projection"
@@ -873,7 +1076,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
                                "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
                                "resumed": True})
-        commit = write(control, before, following)
+        commit = write(control, before, following, state)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     if interrupted:
@@ -905,7 +1108,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
         following["phase"] = resting_phase(items, state["receipts"])
-    commit = write(control, before, following)
+    commit = write(control, before, following, state)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
             "holder": following.get("holder"), **following.get("unit", {})}
@@ -1203,8 +1406,6 @@ def apply_release_description(control: Any, plan: Mapping[str, Any], state: Mapp
 
 candidate = backlog.candidate
 INTEGRITY_FILES = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
-CANDIDATE_TESTS = (("qikvrt_ci.yml", lambda branch, number: {"ref": branch}),
-                   ("qikvrt_requested_review_executor.yml", lambda branch, number: {"ref": "main", "inputs": {"pr": str(number)}}))
 _GENERATE = ("import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom tools import qikvrt_integrity as i\n"
              "raise SystemExit(0 if getattr(i, sys.argv[3])(pathlib.Path(sys.argv[2])).ok else 1)")
 
@@ -1275,6 +1476,15 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             or not branch.startswith(candidate.BRANCH_PREFIX) or control.head() != plan["control"]):
         receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
         return
+    token = getattr(control, "pr_token", "")
+    if not token or not token.strip() or token == os.environ.get("GH_TOKEN"):
+        receipt["publication_hold"] = {
+            "branch": branch, "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"],
+            "required": "repository installation with pull-requests:write", "resume": "source_candidate",
+            "configured": os.environ.get("QIKVRT_PUBLISHER_CONFIGURED") == "true",
+        }
+        receipt["cause"] = "PUBLICATION_APP_UNAVAILABLE"
+        return
     applied: dict[str, Any] = {"operation": f"create refs/heads/{branch} and open its pull request", "epoch": plan["epoch"],
                                "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "branch": branch,
                                "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"]}
@@ -1340,20 +1550,22 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             f"- **Nachlesen auf main:** Verpflichtung `CAND:{int(prepared['comment'])}` ist im Backlog eingetragen\n\n"
             "Die Integritätsdateien sind neu erzeugt. Tests, Freigabetor und Integrationsschlange entscheiden wie bei jedem Pull Request.\n\n"
             "Keine unabhängige Prüfung: Der Executor hat Herkunft, Prüfsummen, Pfade und Anwendbarkeit geprüft, nicht den Inhalt.\n")
+    if late() or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    applied["trigger"] = "APP_OPEN_REQUESTED"
     try:
         control.api.call("POST", "pulls", {"title": f"candidate(#{issue}): Reparaturkandidat {int(prepared['comment'])} übernehmen",
-                                           "head": branch, "base": "main", "body": body, "draft": False})
+                                           "head": branch, "base": "main", "body": body, "draft": False},
+                         publication_token=token)
     except RuntimeError as exc:
         applied["pull_request_error"] = str(exc)[:200]
     pulls = get(f"pulls?head={repository.split('/')[0]}:{branch}&state=open&per_page=5")
     applied["confirmed"] = bool(pulls) and pulls[0]["head"]["sha"] == applied.get("commit", pulls[0]["head"]["sha"])
     if applied["confirmed"]:
         applied["pull_request"] = pulls[0]["number"]
-        for workflow, body_of in CANDIDATE_TESTS:   # a token push starts no workflow; the tests are started explicitly
-            try:
-                control.api.call("POST", f"actions/workflows/{workflow}/dispatches", body_of(branch, pulls[0]["number"]))
-            except RuntimeError as exc:
-                applied.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}"[:160])
+        if "pull_request_error" not in applied:
+            applied["trigger"] = "APP_OPENED"
     receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
 
 
@@ -1458,6 +1670,26 @@ def check_completion(result, name, digest, subject):
         raise Hold("COMPLETION_SUBJECT_MISMATCH")
 
 
+def stored_completion(receipt: Mapping[str, Any]) -> bool:
+    """The bindings of check_completion, read again from a receipt as the control state keeps it: the
+    protocol verifies (`verify_protocol`), says EFFECT_ACK_DONE for this obligation in its epoch, and names
+    exactly the evidence stored beside it. The handoff receipt itself is not kept, so its input hash is
+    not compared again; that happened once, in check_completion, before the receipt was stored."""
+    from src import qikvrt_effect_ack as eap
+    try:
+        evidence, ack = receipt["evidence"], receipt["effect_ack"]
+        p = eap.ResponsibilityProtocol.from_dict(ack["responsibility_protocol"])
+        eap.verify_protocol(p)
+        return (receipt["state"] == "DONE" and ack.get("state") == "EFFECT_ACK_DONE" and ack.get("ordinary_release") is True
+                and all(evidence.get(k) is True for k in ("verified", "origin", "context", "decision"))
+                and evidence.get("effect", {}).get("same") is True
+                and p.state is eap.EffectState.EFFECT_ACK_DONE
+                and p.input_id.endswith(f":{receipt['epoch']}:{receipt['item_id']}")
+                and p.evidence_refs == (sha256(canonical(evidence)),))
+    except (KeyError, TypeError, ValueError, AttributeError, eap.ProtocolIntegrityError):
+        return False
+
+
 def discovery_frontier(items, receipts, now, nodes, bindings):
     """Use the same admission predicates as claim, including gates and back-off."""
     view = backlog.overlay(items, list(receipts.values()))
@@ -1548,6 +1780,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "observed": result["receipt"]["cause"] not in UNOBSERVED
                               and (result["receipt"]["state"] != "DONE" or result["state"] == "DONE")}
             # who made the effect stays bound to the obligation until its readback fulfils it
+            if result["receipt"]["cause"] == "PUBLICATION_APP_UNAVAILABLE" and "publication_hold" in result["receipt"]:
+                receipts[name]["publication_hold"] = result["receipt"]["publication_hold"]
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
                 receipts[name]["applied"] = applied
@@ -1580,7 +1814,7 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                         and receipts[k]["attempts"] >= MAX_DIRECT_SUCCESSORS) for k in following_ids)
     if not verify_discovery(following, head, state["unit"]["main_head"]):
         raise Hold("DISCOVERY_INCOMPLETE")
-    commit = write(control, head, following)
+    commit = write(control, head, following, state)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
             "successor": (more or state.get("probes_owed") is True) and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
