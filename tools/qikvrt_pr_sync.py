@@ -36,6 +36,7 @@ from typing import Any, Callable, Iterator, Mapping, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from tools import qikvrt_integrity as integrity  # loaded from main before any PR checkout
 from tools import qikvrt_integration_queue as queue  # noqa: E402
 from tools.qikvrt_auto_merge import BASIS, decide, explicit_only  # noqa: E402
 
@@ -191,15 +192,18 @@ def _commit_generated(root: Path, branch: str, base: str, change: Callable[[], A
 
 
 def regenerate_integrity(root: Path) -> None:
-    done = subprocess.run([sys.executable, "-B", "tools/qikvrt_integrity.py", "generate"], cwd=root,
-                          capture_output=True, text=True, timeout=900)
-    if done.returncode:
-        raise SyncHold("INTEGRITY_GENERATE_FAILED: " + done.stderr.strip()[-300:])
+    # Never execute the candidate's Python with the publisher credentials.
+    try:
+        integrity.generate(root)
+    except (OSError, RuntimeError) as exc:
+        raise SyncHold("INTEGRITY_GENERATE_FAILED") from exc
 
 
 def step(api: Any, repository: str, root: Path, *, sync: Callable[..., dict[str, Any]] = synchronize,
          facts: Callable[..., Mapping[str, Any]] = head_facts, decide: Callable[..., Mapping[str, Any]] = decide) -> dict[str, Any]:
     """One pull request per run and one under test at a time: the queue in its order, then the others."""
+    if os.environ.get("QIKVRT_SYNC_APP") != "true" or not os.environ.get("GH_TOKEN", "").strip():
+        raise SyncHold("PUBLICATION_APP_UNAVAILABLE")
     main = queue._main(api)
     state = queue.read(api)[1]
     queued, seen = order(state), {}
@@ -242,15 +246,9 @@ def step(api: Any, repository: str, root: Path, *, sync: Callable[..., dict[str,
         outcome = sync(root, api, pr, main, regenerate_integrity)
         seen[str(number)] = outcome
         if outcome["state"] == "SYNCHRONIZED":
-            # Pushes by the workflow token start no workflow; the tests are started explicitly.
-            # The review executor is told which pull request: without a number it reads every open one (500 and more requests).
-            for workflow, body in (("qikvrt_ci.yml", {"ref": pr["head"]["ref"]}),
-                                   ("qikvrt_requested_review_executor.yml", {"ref": "main", "inputs": {"pr": str(number)}})):
-                try:
-                    api.call("POST", f"actions/workflows/{workflow}/dispatches", body)
-                except queue.ApiError as exc:
-                    outcome.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}")
-            return {"state": "SYNCHRONIZED", "pull_request": number, "head": outcome["head"], "main": main, "seen": seen}
+            # A GitHub App push starts pull_request.synchronize, including path-filtered gates.
+            return {"state": "SYNCHRONIZED", "pull_request": number, "head": outcome["head"],
+                    "main": main, "seen": seen, "trigger": "APP_SYNCHRONIZE"}
     return {"state": "WAITS_FOR_THE_ONE_UNDER_TEST" if "waits_for" in seen else "NOTHING_TO_SYNC", "main": main, "seen": seen}
 
 

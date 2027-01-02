@@ -1,0 +1,196 @@
+{
+  "schema": "qikvrt_publication_layout_qc_v1",
+  "revision": "1.1.0",
+  "subject": {
+    "index_html_sha256": "16c52cd2a11b6a5157d9f3e91bd28122e2eb30944c3ad09d987978b27d66d1bb",
+    "pdf_sha256": "082534854fda5de0dbcfdd227880615b7ce4b578d52d6aab3c69738690e0f0ea"
+  },
+  "tools": {
+    "browser": "Google Chrome for Testing 158.0.8127.107",
+    "pdf": "poppler pdfinfo, pdftotext, pdftoppm"
+  },
+  "pdf": {
+    "pages": 13,
+    "title_on_page_1": true,
+    "byline_on_page_1": true,
+    "summary_not_on_page_1": true,
+    "byline_on_page_2": false,
+    "page_2_starts_with_summary": true,
+    "page_2_top_brightness": 242.8,
+    "cover_pages": 1,
+    "page_1_bottom_brightness": 11.2,
+    "toc_pages": {
+      "s01-die-zahl-die-keine-geschwindigkeit-ist": 3,
+      "s02-dreimal-schneller-als-das-licht": 3,
+      "s03-was-das-licht-bringt-und-was-der-schluss-erreicht": 5,
+      "s04-reichweite-ist-nicht-rechtfertigung": 6,
+      "s05-erreichen-ist-nicht-erfassen": 7,
+      "s06-die-frage-an-qik-vrt": 8,
+      "s07-was-man-erwarten-darf": 9,
+      "glossar": 9,
+      "quellen": 11,
+      "literatur": 12,
+      "angaben": 12
+    }
+  },
+  "print_conditions": {
+    "shipped_page_as_it_is_first_page_with_margins": {
+      "pages": 13,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.8,
+      "cover_pages": 1
+    },
+    "letter_paper": {
+      "pages": 14,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.8,
+      "cover_pages": 1
+    },
+    "a4_wide_margins": {
+      "pages": 14,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 248.2,
+      "cover_pages": 1
+    },
+    "a5_paper": {
+      "pages": 19,
+      "title_on_page_1": true,
+      "byline_on_page_1": true,
+      "summary_not_on_page_1": true,
+      "byline_on_page_2": false,
+      "page_2_starts_with_summary": true,
+      "page_2_top_brightness": 242.1,
+      "cover_pages": 1
+    }
+  },
+  "viewports": {
+    "phone_portrait_390x700": {
+      "inner": [
+        390,
+        700
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        181,
+        585
+      ],
+      "visible_height": 700,
+      "fits_one_screen": true
+    },
+    "phone_small_320x568": {
+      "inner": [
+        320,
+        568
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        155,
+        480
+      ],
+      "visible_height": 568,
+      "fits_one_screen": true
+    },
+    "phone_frame_as_tall_as_the_page_390x3000": {
+      "inner": [
+        390,
+        3000
+      ],
+      "cover": [
+        0,
+        585
+      ],
+      "text": [
+        181,
+        585
+      ],
+      "visible_height": 640,
+      "fits_one_screen": true
+    },
+    "phone_small_frame_as_tall_as_the_page_320x3000": {
+      "inner": [
+        320,
+        3000
+      ],
+      "cover": [
+        0,
+        480
+      ],
+      "text": [
+        155,
+        480
+      ],
+      "visible_height": 520,
+      "fits_one_screen": true
+    },
+    "phone_landscape_844x390": {
+      "inner": [
+        844,
+        390
+      ],
+      "cover": [
+        0,
+        390
+      ],
+      "text": [
+        195,
+        390
+      ],
+      "visible_height": 390,
+      "fits_one_screen": true
+    },
+    "phone_landscape_667x375": {
+      "inner": [
+        667,
+        375
+      ],
+      "cover": [
+        0,
+        375
+      ],
+      "text": [
+        183,
+        375
+      ],
+      "visible_height": 375,
+      "fits_one_screen": true
+    },
+    "tablet_820x1100": {
+      "inner": [
+        820,
+        1100
+      ],
+      "cover": [
+        0,
+        736
+      ],
+      "text": [
+        299,
+        736
+      ],
+      "visible_height": 1100,
+      "fits_one_screen": true
+    }
+  },
+  "verdict": {
+    "cover_on_one_page_everywhere": true,
+    "cover_fits_one_screen_everywhere": true
+  }
+}
