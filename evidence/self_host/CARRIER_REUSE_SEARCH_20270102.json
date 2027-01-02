@@ -1,0 +1,65 @@
+{
+  "schema": "qikvrt_carrier_reuse_search_v1",
+  "verified_at": "2027-01-02T04:30:00+01:00",
+  "verifier": "claude-mirror-session (container)",
+  "method": "gh REST (git proxy) + git tree read + Microsoft 365 OneDrive connector reads",
+  "subject_pin": {
+    "source_pr": 494,
+    "source_head": "4bdda5c7534a2c4fbac224015179492a4b624b3a",
+    "run_id": 37710500668,
+    "artifact_id": 13562706664,
+    "archive_bytes": 383384043,
+    "archive_sha256": "64822d5f64709192c659ac5264e2c33265e1f494917eaab535293b344d4016a1",
+    "delivery_sha256": "bd8f5eef38a37f9b4f5a279af0390346bf6181f956f90eb83a3d69d9716dae13",
+    "image_config_digest": "sha256:a763c1e47e62a2f6b355d93cf37dca849c735c77080bf20c1b9531364cd23c4a",
+    "oci_manifest_digest": "sha256:eb5ba45fd58baeac4bd0ae76a1088d99764a90c0fa34d476f14930b2106d5459"
+  },
+  "principle": "REUSE_BEFORE_CREATE",
+  "locations_searched": [
+    {
+      "location": "github_actions_origin_run 37710500668",
+      "result": "total_count=0 (all artifacts expired by GitHub retention)",
+      "bound": "gh api runs/37710500668/artifacts"
+    },
+    {
+      "location": "repository tree (origin/main)",
+      "result": "no committed carrier bytes; no runtime/self-host/carrier-parts; DURABLE_OFFLINE_EXPORT zip digest 7af7092b… is a source-tree export, not the carrier; it re-references only the expired artifact 11521962723",
+      "bound": "git ls-tree / git grep"
+    },
+    {
+      "location": "transport cache state/work_units/QIKVRT_MAIN_CONVERGENCE_20261014_V1.json",
+      "result": "delivery parts are a DIFFERENT carrier (firefox158 runtime, external_archive_restore_sha256 e509bfa0…, ~572MB); not the pinned bytes",
+      "bound": "repo file read"
+    },
+    {
+      "location": "OneDrive durable archive 'QIK VRT Trusted Mesh Repository Storage/releases/Originalartefakte_41939852727' (run 41939852727, head d3d7efe8, archived 2026-11-28)",
+      "result": "holds a DIFFERENT, newer carrier set: S1-Container id 13376707392 sha 223d3fdc… 392038527B (213 entries); S1-Original-Carrier id 13376398975 sha bea48b87… 377733146B; plus skopeo/debian/evidence. NONE equals the pin sha 5a912ccd…. Manifest storage.byte_readback = 'BLOCKED: HTTP 403 serviceReadOnly; not verified'. Inner OCI digests (delivery_sha256/image_config_digest/oci_manifest_digest) are NOT present in any manifest.",
+      "bound": "M365 read QIKVRT-retention-41939852727-manifest.json + QIKVRT-archive-index-41939852727.json"
+    },
+    {
+      "location": "repository-wide Actions artifact scan",
+      "result": "scanned 100 of 77155 (not exhaustive; server-side digest filter unavailable); no digest/size match; brute force impractical and rate-limited",
+      "bound": "gh api actions/artifacts pagination"
+    },
+    {
+      "location": "Anthropic Library",
+      "result": "NOT CHECKABLE from this chat (library is off)",
+      "bound": "tool policy"
+    }
+  ],
+  "conclusion": {
+    "state": "PINNED_CARRIER_BYTES_UNAVAILABLE_AT_ALL_REACHED_LOCATIONS",
+    "exact_pin_recoverable": false,
+    "different_durable_carrier_present": {
+      "run_id": 41939852727,
+      "s1_container_sha256": "223d3fdc0a7dd603bb81c08348cb4461aaac3389d4fd9e452ebf11a6512e8d3c",
+      "s1_container_bytes": 392038527,
+      "identity_change_vs_pin": true,
+      "bytes_byte_verified": false,
+      "inner_oci_digests_known": false
+    },
+    "reproduction_or_repin_licensed": true,
+    "completable_in_this_session": false,
+    "why_not": "Re-pin requires inner OCI digests derived from ~392MB carrier bytes; OneDrive byte-readback is 403 serviceReadOnly (owner-scoped) and no inner-digest manifest exists; adopting run 41939852727 also changes the frozen-carrier provenance (PR494 -> new source), a governance identity change. No Docker here to reproduce the PR494 bytes byte-identically."
+  }
+}

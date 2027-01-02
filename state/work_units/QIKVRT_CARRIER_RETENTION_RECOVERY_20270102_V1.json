@@ -1,0 +1,48 @@
+{
+  "schema": "qikvrt_work_unit_v1",
+  "id": "QIKVRT_CARRIER_RETENTION_RECOVERY_20270102_V1",
+  "created_at": "2027-01-02T04:30:00+01:00",
+  "title": "S1-Carrier retention recovery (frozen container carrier no longer retrievable)",
+  "status": "open",
+  "persistent": true,
+  "continuation": "Executor-driven from backlog on each Authority head; requires no new principal prompt. Not a client timer.",
+  "causal_binding": {
+    "cause": "runtime/self-host/CONTAINER_CARRIER.json pins GitHub Actions artifact 11521962723 (run 37710500668, PR494, sha256 5a912ccd…, 382994793 B), expired by GitHub retention.",
+    "effect": "Job 'Linux S1 native terminal production and smoke' step 'Verify and reuse original PR494 Docker carrier' -> container-carrier -> GET /actions/artifacts/11521962723 = HTTP 404 -> HOLD; carrier-original.oci.tar not produced; FULL_REPOSITORY_CI FAIL.",
+    "evidence": [
+      "evidence/self_host/CARRIER_REUSE_SEARCH_20270102.json",
+      "run 53141437531 job 164563169419 step 10"
+    ]
+  },
+  "reuse_before_create_result": "PINNED_CARRIER_BYTES_UNAVAILABLE_AT_ALL_REACHED_LOCATIONS (see evidence file).",
+  "recovery_plan_ordered": [
+    {
+      "step": 1,
+      "action": "Obtain carrier bytes from the ONLY located durable copies: OneDrive run 41939852727 S1-Container (id 13376707392, sha 223d3fdc…, 5 parts) or S1-Original-Carrier (id 13376398975, sha bea48b87…).",
+      "blocker": "OneDrive byte-readback is HTTP 403 serviceReadOnly (owner-scoped); connector cannot fetch bytes from this session."
+    },
+    {
+      "step": 2,
+      "action": "Reassemble + verify outer sha, then extract to derive the inner pin fields carrier_import requires: delivery_sha256, package_manifest_sha256, image_config_digest, oci_manifest_digest (no Docker needed; pure file/sha ops)."
+    },
+    {
+      "step": 3,
+      "action": "Re-pin runtime/self-host/CONTAINER_CARRIER.json to the recovered carrier. NOTE: run 41939852727 is a DIFFERENT source than PR494 -> this is a frozen-carrier IDENTITY CHANGE requiring owner governance acknowledgement, not a silent swap."
+    },
+    {
+      "step": 4,
+      "action": "Make it retention-independent: container-artifact-split the carrier into runtime/self-host/carrier-parts and commit, so PR #1104's consumer path serves it without any GitHub/OneDrive retention dependency."
+    },
+    {
+      "step": 5,
+      "action": "Drive PR #1104 (and the inherited fix on PR #746) through full CI + owner governance review; no self-approval, no self-merge."
+    }
+  ],
+  "blocked_by": [
+    "OWNER_ONEDRIVE_BYTE_READBACK_403_SERVICEREADONLY (owner-scoped byte access to the durable archive)",
+    "OR CI reproduction of a byte-identical carrier (no Docker in this session)",
+    "OWNER_GOVERNANCE_FROZEN_CARRIER_IDENTITY_CHANGE (if adopting run 41939852727 instead of PR494)"
+  ],
+  "consumer_side_fix": "PR #1104 (claude/ci-carrier-retention-fallback): retention-independent committed-parts source + actionable HOLD; ready to serve carrier-parts once step 4 lands.",
+  "effect_ack_done": false
+}
