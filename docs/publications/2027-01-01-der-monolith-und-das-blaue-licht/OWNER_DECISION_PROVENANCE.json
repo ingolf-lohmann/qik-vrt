@@ -1,0 +1,42 @@
+{
+  "_license": {
+    "classification": "machine_readable_owner_decision_provenance",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_publication_owner_decision_normalization_v1",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "source_head": "a08cc50c837eda11ec76b27a6a72e7ab8faab7d4",
+  "owner_messages": [
+    {
+      "verbatim": "Und das Ganze muss in der Qualität vorliegen, so dass man es dann auch auf Zenodo veröffentlichen kann.",
+      "sent": "2027-01-01T12:18:00+01:00",
+      "scope": "Statement of aim for the two articles. No release of a candidate."
+    },
+    {
+      "verbatim": "ja",
+      "sent": "2027-01-01T12:49:00+01:00",
+      "scope": "Answer to the question: „Soll ich das Paket so im Repository ablegen und das Zenodo-Verfahren vom 29.12. dafür vorbereiten?“ The instruction to persist and to prepare. No release of a candidate."
+    },
+    {
+      "verbatim": "Ja, mach das bitte. Ich habe mir die Vertonung komplett angehört und das PDF überflogen. Ein Restrisiko gibt es immer, auch das ist Realität. Freigabe erteilt zum Veröffentlichen auf Zenodo.",
+      "sent": "2027-01-01T14:11:00+01:00",
+      "scope": "Answer to the question put to him after the return: „Soll genau dieser zurückgegebene Kandidat (das Archiv von 13:22 MEZ) unter deinem Namen auf Zenodo veröffentlicht werden, sodass ich deine Freigabe und den Auftrag an den Publisher im Repository eintrage?“ It covers exactly the candidate returned at 2027-01-01T12:22:43+00:00 (Der_Monolith_und_das_blaue_Licht_2027-01-01_Kandidat.zip, SHA-256 9d55449bcadefab23e2f775bcb5ff9e20597280ecffebae5fc37f14beddb7d8b; five content files with the accompanying files). Other documents are not covered. His statement that he listened to the whole recording and skimmed the PDF is his own account (OWNER_ASSERTED)."
+    }
+  ],
+  "grant_recorded_at": "2027-01-01T13:11:00+00:00",
+  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=der-monolith-und-das-blaue-licht-20270101-01 publication_id=qikvrt-der-monolith-und-das-blaue-licht-20270101-v1 return_sha256=6ae49a5a3646d3bc159607144d43cbb7f1fc14cd863b4a48e823b0a3cbffc451 metadata_sha256=128290c22b35022d92a29374854ffe4ca9a8595fdf986762349ed605c140b56f machine_proof_sha256=3ee546c6dee8a5657f21b5d0a84ff3b63cee629fd95fc7ee6979e9e428265edc",
+  "normalized_decision_is_verbatim_owner_utterance": false,
+  "basis": "Explicit approval in the Claude app of the exact candidate returned in the same conversation. The canonical line serializes that grant for the existing v2 publisher; it is not a literal Owner message or an independent GitHub APPROVED review. The session that recorded it also prepared the candidate; the decision itself is the Owner's.",
+  "new_scientific_content_approval_inferred": false,
+  "new_publication_target_inferred": false,
+  "new_generic_permission_requested": false,
+  "biometric_or_cryptographic_owner_authentication_claimed": false,
+  "platform_write_is_independent_owner_review": false
+}
