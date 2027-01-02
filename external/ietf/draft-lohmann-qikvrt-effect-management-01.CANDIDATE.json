@@ -1,0 +1,70 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2026 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_ietf_draft_candidate_v1",
+ "state": "CANDIDATE_NOT_SUBMITTED",
+ "created_utc": "2027-01-02T16:17:00Z",
+ "internet_draft": "draft-lohmann-qikvrt-effect-management-01",
+ "predecessor": "draft-lohmann-qikvrt-effect-management-00 (candidate in this repository, not submitted)",
+ "title": "Effect Management Protocol (EMP) for Human-Authorized Effects",
+ "author": "I. Lohmann",
+ "author_email": "ingolf.lohmann@live.com",
+ "document_date": "2027-01-02",
+ "intended_status": "Experimental",
+ "submission": "Individual Submission",
+ "submission_type": "IETF",
+ "datatracker_submission_performed": false,
+ "submitted": false,
+ "published": false,
+ "consensus": false,
+ "source_basis": {
+  "predecessor_candidate": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml, unchanged: its bytes are bound by release/eap-emp-specification-2026-12-28",
+  "added": "section Risk Management; requirements EMP-11 to EMP-13; two conformance behaviours; one sentence each in Implementation Status and Acknowledgements; date",
+  "instruction": "Owner, 2 January 2027, 17:15 CET: risk management belongs in the management protocol (communication/claude/2027-01-02T1715-owner-risikomanagement-emp.md)",
+  "prepared_by": "Claude (Anthropic) on the author's instruction of 2027-01-02"
+ },
+ "render": {
+  "tool": "xml2rfc 3.35.0",
+  "arguments": "--text --html --no-network",
+  "warnings": 0
+ },
+ "artifacts": {
+  "xml": {
+   "filename": "draft-lohmann-qikvrt-effect-management-01.xml",
+   "size_bytes": 35698,
+   "sha256": "d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d"
+  },
+  "txt": {
+   "filename": "draft-lohmann-qikvrt-effect-management-01.txt",
+   "size_bytes": 35824,
+   "sha256": "8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960"
+  },
+  "html": {
+   "filename": "draft-lohmann-qikvrt-effect-management-01.html",
+   "size_bytes": 98711,
+   "sha256": "7cb1c6ac131f1b776bcc28d43a31b8757558ae82951f4ece9d376970f12f1b9c"
+  }
+ },
+ "not_done": [
+  "submission to the IETF Datatracker",
+  "review by anybody but the preparer",
+  "implementation of risk records",
+  "the Datatracker takes a first submission only as revision 00: on the day of submission either 00 goes first or this text is submitted as 00"
+ ],
+ "idnits": {
+  "tool": "idnits 3.4.0",
+  "mode": "submission",
+  "errors": 0,
+  "warnings": 1,
+  "warning_codes": [
+   "UNEXPECTED_DOC_VERSION"
+  ],
+  "measured_utc": "2027-01-02T16:17:00Z",
+  "record": "external/ietf/IETF_VALIDATION.json"
+ }
+}

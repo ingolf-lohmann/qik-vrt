@@ -1,0 +1,42 @@
+{
+  "_license": {
+    "classification": "machine_readable_owner_decision_provenance",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_publication_owner_decision_normalization_v1",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "source_head": "ba1ac23670e154b6fa7704d31920c4f528a96508",
+  "owner_messages": [
+    {
+      "verbatim": "Also, die Kandidaten 1.2.0 sind wahrscheinlich gut genug, denn sie sind jetzt nicht so wichtig, dass wir uns daran aufhalten sollten, sonst verlieren wir den Anschluss an den Zug, der Richtung Zukunft fährt. Und das mit wachsender Geschwindigkeit.",
+      "sent": "2027-01-02T14:54:00+01:00",
+      "scope": "Statement on the two candidates 1.2.0 returned at 14:09 CET (13:09:02 UTC). Beginning of the message; no release of a candidate by itself."
+    },
+    {
+      "verbatim": "Ja, und dann Vorbereitungen, um dann mit einem Fire and Forget von mir, das einzig und allein in einer Freigabe zu bestehen hat, muss dann alles, was in dieser gigantischen Zenodo-Pipeline steckt, auf Zenodo persistiert werden.",
+      "sent": "2027-01-02T15:13:00+01:00",
+      "scope": "Order to prepare so that one release of his is enough. Beginning of the message; no release."
+    },
+    {
+      "verbatim": "Also ich erteile hiermit die Sammelfreigabe zur Veröffentlichung auf allen zur Verfügung stehenden Kanälen. Prinzipalfreigabe erteilt. Product Owner Ingolf Lohmann.",
+      "sent": "2027-01-02T17:19:00+01:00",
+      "scope": "The release. It names no package. The session applies it to the two essay candidates 1.2.0 that were returned to him on the same day before it and that no Zenodo record exists for; it does not apply it to packages whose works already have Zenodo records."
+    }
+  ],
+  "grant_recorded_at": "2027-01-02T16:19:00+00:00",
+  "normalized_decision": "AUTHORIZE_EXACT_UPLOAD authorization_id=der-geist-und-die-lichtgeschwindigkeit-20270101-01 publication_id=qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1 return_sha256=0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae metadata_sha256=99534a95f4040ed716c2ad271818afc8a5aaebe39bcc479fcf4341d11e6032a3 machine_proof_sha256=d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
+  "normalized_decision_is_verbatim_owner_utterance": false,
+  "basis": "Collective release of the Owner in the Claude app on 2 January 2027, 17:19 CET, after the exact candidate had been returned to him in the same conversation at 14:09 CET; the release followed the return. The release is general in wording: it names no package and no hash. The canonical line serializes it for this one returned candidate for the existing v2 publisher; it is not a literal Owner message, not a candidate-specific utterance and not an independent GitHub APPROVED review. Whether policy v2 (general_owner_authorization_is_not_candidate_return) accepts a collective release for a returned candidate is for the independent review of this pull request to decide. The session that recorded it also prepared the candidate; the decision itself is the Owner's.",
+  "new_scientific_content_approval_inferred": false,
+  "new_publication_target_inferred": false,
+  "new_generic_permission_requested": false,
+  "biometric_or_cryptographic_owner_authentication_claimed": false,
+  "platform_write_is_independent_owner_review": false
+}

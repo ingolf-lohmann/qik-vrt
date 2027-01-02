@@ -1,0 +1,25 @@
+{
+ "_license": {
+  "classification": "machine_readable_claim_matrix",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_essay_boundary_tests_v1",
+ "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+ "negative_tests": {
+  "verify_package.py bei veränderter Datei": "meldet die Datei als abweichend und endet mit Status 1",
+  "Wortlaut zur These": "Der Essay ordnet ein: „Die erkenntnistheoretische These und die drei Horizonte sind ein Vorschlag des Autors“",
+  "Wortlaut zur Messung": "Der Essay sagt: „die Messung in der virtuellen Welt ist ein Forschungsvorhaben, kein Ergebnis“",
+  "Wortlaut zum Status": "Der Essay sagt: „Keine Begutachtung, kein wissenschaftlicher Konsens, keine Aussage über die Natur.“"
+ },
+ "not_established": [
+  "Begutachtung des Essays oder der zugrunde liegenden Arbeiten des Autors",
+  "dass die erkenntnistheoretische These zutrifft",
+  "eine durchgeführte Messung in der virtuellen Welt",
+  "dass die drei Prognosen eintreffen",
+  "dass die Zahlen des Essays den zitierten Arbeiten richtig entnommen sind: die Arbeiten wurden nicht gelesen",
+  "ein erneuter Beweis der Sätze, auf die der Essay über den Arbeitsauftrag #1082 verweist"
+ ]
+}

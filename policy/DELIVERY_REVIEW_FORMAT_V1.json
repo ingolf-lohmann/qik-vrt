@@ -1,0 +1,40 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_delivery_review_format_v1",
+ "marker": "Format: qikvrt_delivery_review_v1",
+ "origin": [
+  "docs/QIKVRT_SESSION_DELIVERY_REVIEW_20270102.md (pull request 1119): the form this format is taken from",
+  "Owner, 2 January 2027, 15:43 CET: the review format holds for the dashboard and for the internal presentation, and it includes delivering all artifacts of the development pass",
+  "Owner, 2 January 2027, 15:47 CET: the question which format applies is answered by the repository itself, by hard wiring",
+  "Independent review of pull request 1124 at head a6d05aaa, relayed by the Owner on 2 January 2027, 15:52 CET: a removed artifact, a false size and a hash of 64 zeros were accepted; closed by delivery_problems and its regression tests"
+ ],
+ "applies_to": [
+  "every review document docs/QIKVRT_*DELIVERY_REVIEW*.md that carries the marker",
+  "every report of a session or node to the Owner about a development pass: the same sections in the same order, and the artifacts delivered with it"
+ ],
+ "definition_of_done": "integriert auf main und zurückgelesen",
+ "sections_in_order": [
+  "Sprint-Ziel",
+  "DONE",
+  "DOING",
+  "HOLD",
+  "Offen im Backlog",
+  "Risiken",
+  "Artefakte"
+ ],
+ "rules": [
+  "DONE lists only what is on main and was read back there",
+  "DOING names for every increment the pull request and the check that was actually run",
+  "HOLD names the blocker and who carries it",
+  "Artefakte lists every file the pass created or changed, with bytes and full SHA-256; generated integrity files and the review itself are left out. The check compares every listed file byte for byte and the list with the changes of the pass against the commit named in the line 'Basis: <sha>'; a missing, added or altered entry is refused",
+  "reviewer is not author: no self release, no self merge",
+  "no statement beyond what was checked"
+ ],
+ "checked_by": "tools/qikvrt_delivery_review.py check"
+}

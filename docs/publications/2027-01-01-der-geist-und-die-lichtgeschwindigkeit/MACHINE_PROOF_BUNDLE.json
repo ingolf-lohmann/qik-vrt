@@ -1,0 +1,343 @@
+{
+  "_license": {
+    "classification": "machine_readable_proof_bundle",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_machine_proof_bundle_v2",
+  "policy": {
+    "path": "policy/zenodo-machine-proof-policy-v2.json",
+    "sha256": "933d6322a1e294848c6385d1384ab0ec3862c8675ebe35ec2fc4cad3e0baec47",
+    "git_blob_sha1": "e9578d30d22f845e7df684128dcd9332641c00be",
+    "version": "2.0.0",
+    "id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "candidate": {
+    "primary_document_path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+    "files": [
+      {
+        "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+        "bytes": 820191,
+        "sha256": "fa511ec8da2ba9044545272ee78aba8ea2f8d52885f59f098999adc1cec06ad7",
+        "git_blob_sha1": "2feebece9e179dc2cffac63e60d614b25c2ecf6f",
+        "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+        "role": "PRIMARY"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/index.html",
+        "bytes": 857340,
+        "sha256": "a6fe3ecdb4584056d489d5947f84553d1f6de940638b87b7f6a2f38a8ded8220",
+        "git_blob_sha1": "b488c219654ae7d9c5b9aad89d13c08aa8f5e359",
+        "name": "index.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.html",
+        "bytes": 825925,
+        "sha256": "7202fabb48a73394626160253ad70665d76dc781b14c60bf434a96826a7614c7",
+        "git_blob_sha1": "120ec2a2f26053ac999d00187566c312b684fe49",
+        "name": "hoerfassung.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.md",
+        "bytes": 14025,
+        "sha256": "e1abe01454fee1a3be65273752999ef53aeb746e298e0d9367de2165bdfe9591",
+        "git_blob_sha1": "8d1422c760720d414dc42f1bdedef283bbe3e0df",
+        "name": "hoerfassung.md",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.mp3",
+        "bytes": 10143556,
+        "sha256": "ea2d343bed3d0e7435bd9262e2f7239b91df602897dd130e1b12007235236307",
+        "git_blob_sha1": "a76c7a12e7106826bd2c9bbe548c43ee4d721965",
+        "name": "hoerfassung.mp3",
+        "role": "SUPPLEMENT"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "claim_id": "MB-01",
+      "statement": "In rund vierhundert Jahren hat der Mensch sein beschriebenes Weltgebiet auf einen mitbewegten Radius von etwa 46 Milliarden Lichtjahren erweitert.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach der Kartierung von Gott u. a. (2005) und den Planck-Ergebnissen (2018).",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json#EV-literature-note"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-gott",
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-planck"
+      ]
+    },
+    {
+      "claim_id": "MB-02",
+      "statement": "Die Lichtgeschwindigkeit ist die feste Obergrenze jeder kausalen Übertragung von Ursache und Wirkung.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Grundpostulat der speziellen Relativitätstheorie (Einstein 1905).",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json#EV-literature-note"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-einstein"
+      ]
+    },
+    {
+      "claim_id": "MB-03",
+      "statement": "Jenseits des Hubble-Radius entfernen sich Galaxien allein durch die Ausdehnung des Raums schneller als das Licht, ohne die Relativitätstheorie zu verletzen und ohne ein Signal zu überholen.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Nach Davis und Lineweaver (2004).",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json#EV-literature-note"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-davis"
+      ]
+    },
+    {
+      "claim_id": "MB-04",
+      "statement": "Das älteste Licht wurde rund 380 000 Jahre nach dem Urknall frei; das Universum ist rund 13,8 Milliarden Jahre alt; die Grenze des je Beobachtbaren liegt bei rund 62 Milliarden Lichtjahren.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Planck 2018 (Alter, ältestes Licht) und Gott u. a. 2005 (künftige Sichtbarkeitsgrenze).",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json#EV-literature-note"
+      ],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-planck",
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-gott"
+      ]
+    },
+    {
+      "claim_id": "MB-05",
+      "statement": "Die rechnerische Größe von rund 50 Millionen c für das Wachstum des Erkenntnishorizonts ist eine Buchhaltungsgröße, kein Transport und keine Geschwindigkeit im physikalischen Sinn.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Einordnung des Autors; eine Division von Strecke durch Zeit, keine gemessene Bewegung.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-06",
+      "statement": "Ein Beobachter kann neue Daten nur aus seinem Rückwärtslichtkegel schöpfen; was außerhalb liegt, erreicht ihn nicht.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Lehrbuchwissen der Relativitätstheorie (Lichtkegel, Minkowski 1909). Die Quelle ist nicht geprüft.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#LIT-minkowski"
+      ]
+    },
+    {
+      "claim_id": "MB-07",
+      "statement": "Aus bereits vorliegenden Daten lassen sich Aussagen über prinzipiell unbeobachtbare Bereiche gewinnen: das Innere Schwarzer Löcher, Gebiete jenseits des Horizonts, der frühe Kosmos.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Lehrbuchwissen; die Beispiele sind Standard, nicht einzeln nachgeschlagen. Keine Quelle gebunden; als Darstellung des Autors geführt.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-08",
+      "statement": "These: Die Lichtgeschwindigkeit begrenzt die Aufnahme neuer Daten, nicht die Reichweite der Schlüsse aus bereits vorliegenden.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Erkenntnistheoretische These des Autors; mit dem Lichtkegel verträglich, aber kein physikalischer Satz.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-09",
+      "statement": "Grenze der These: Reichweite ist nicht Rechtfertigung; jenseits der Evidenz trägt nur die Annahme, vor allem das kosmologische Prinzip, dessen Risiko mit der kausalen Entfernung wächst.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Einordnung des Autors; das kosmologische Prinzip ist eine bewährte Annahme, für das prinzipiell Unbeobachtbare aber unentscheidbar.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-10",
+      "statement": "Dieselbe Unterscheidung zwischen Erreichen und Erfassen ist im Kern von QIK-VRT formal bewiesen (Sätze PCI_T20 bis PCI_T24, im Hauptstand).",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Verweist auf das bewiesene Ergebnis im Arbeitsauftrag #1082; in diesem Essay nicht erneut bewiesen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-1082"
+      ]
+    },
+    {
+      "claim_id": "MB-11",
+      "statement": "Vorschlag: In einer durchgängig deterministischen, von außen gemessenen Rechenwelt lässt sich messen, wie weit gerechtfertigte Schlüsse über den Datenhorizont hinausreichen und ob der Fehler mit der kausalen Entfernung wächst.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Forschungsvorhaben, kein Ergebnis; am Artefakt gedacht (Kontext Anspruch A1), ohne Aussage über die Natur.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-12",
+      "statement": "Die drei Horizonte (Datenhorizont, Inferenzhorizont, Gewährleistungsgefälle) sind ein Ordnungsvorschlag des Autors, kein etabliertes Fachkonzept.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Begriffsbildung dieses Essays.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-13",
+      "statement": "Drei Prognosen mit Prüfsteinen zu Erkenntnishorizont, Gewährleistung und virtueller Messung.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Erwartungen, keine Befunde; jede nennt, woran sie scheitern würde.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20270101"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json",
+      "sha256": "6bca06ddbede46962819ce7f164525118e3c921780e1ff2d332a01b4129cab57",
+      "git_blob_sha1": "9b38df5d75282d3a810fe5aa457165626836473e",
+      "kind": "CLAIM_MATRIX"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json",
+      "sha256": "948b07cc826faaea1894234039c2489308b4442ff68d97756933846e0e22adc8",
+      "git_blob_sha1": "3e47d7efd21fa800e48a511990c7c34ebb3c6113",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json",
+      "sha256": "f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63",
+      "git_blob_sha1": "90897646bfa7a7b9770f64a1dfbafca5a9edebdd",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json",
+      "sha256": "0cc70aa2fdcd18770a8fa05f19274348f34d6cc2865723bb33a675bc22deec23",
+      "git_blob_sha1": "0c026ce6643986e7b5a7590429242c8bcc3a34ba",
+      "kind": "BOUNDARY_TEST"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json",
+      "sha256": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae",
+      "git_blob_sha1": "f7f02d9dc53933bdc01a7bff989dbbba5ee90a43",
+      "kind": "RETURN_RECEIPT"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/ZENODO_METADATA.json",
+      "sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e",
+      "git_blob_sha1": "3d513d2a11e52a898409fd1e3c36f445f74b366d",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json",
+      "sha256": "434411b178aec9f05c703524d6a7ba5f484afe95868c20a92905afd79e1245e5",
+      "git_blob_sha1": "e44fb5c4857d569703e7419c7a78435be549e097",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LICENSE_NOTICE.md",
+      "sha256": "3f9df4f79308e7467b7b65bef7cd225d70c01586cbbf36d086a3307f8819f0cd",
+      "git_blob_sha1": "3a5aece2fff2ad07a2744cf9f84545ecfad739b2",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/verify_package.py",
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha1": "33ce3fd221511ce067179e816c3e3ae75e5f31db",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CC-BY-NC-ND-4.0.txt",
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha1": "cfe676c541842bd2b766787b1f6983e063a1eee2",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LAYOUT_QC.json",
+      "sha256": "b70335539e348b1928041804c98f71c5401ea4708014eaa8c01220bcfe120b1e",
+      "git_blob_sha1": "2a27d5c65bcaee699954c702bca5a169b453daab",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/AUDIO_QC.json",
+      "sha256": "75bc35871076a81db6d2b67fd381d4efc8232bab2a6da8d67202a5d9c5be83ec",
+      "git_blob_sha1": "208161a7d32d76a8dc40fd0decf7a3a6fec43b33",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md",
+      "sha256": "469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794",
+      "git_blob_sha1": "9a99e6273f02d31c378863b95997f3dd6d5bc51b",
+      "kind": "OTHER"
+    }
+  ],
+  "prepublication_return": {
+    "content_changed": false,
+    "candidate_returned_to_owner": true,
+    "receipt_path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json",
+    "change_notice_path": null
+  },
+  "gates": {
+    "all_claims_dispositioned": true,
+    "all_references_resolve": true,
+    "candidate_frozen": true,
+    "formal_claims_have_kernel_receipts": true,
+    "open_claims_not_worded_as_facts": true,
+    "proof_bundle_in_upload_fileset": true,
+    "returned_bytes_equal_upload_bytes": true
+  },
+  "completion_claims": {
+    "machine_proof_complete": true,
+    "zenodo_upload_authorized": true
+  }
+}

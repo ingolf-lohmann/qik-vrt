@@ -19,8 +19,8 @@
     },
     {
       "name": "CLAIM_MATRIX.json",
-      "bytes": 6447,
-      "sha256": "7c04c41c79c5cba7a90afaa1fa86d97c1dbefbe65428c75a4d4044fd49ac38f7"
+      "bytes": 6331,
+      "sha256": "6bca06ddbede46962819ce7f164525118e3c921780e1ff2d332a01b4129cab57"
     },
     {
       "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
@@ -39,8 +39,8 @@
     },
     {
       "name": "README.md",
-      "bytes": 3823,
-      "sha256": "2f6e9711a7c4a5d51cea85d47e2eb54ee7b729a9cc760a2430ebde0efac4166a"
+      "bytes": 4380,
+      "sha256": "469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794"
     },
     {
       "name": "REVISION_LOG.json",
@@ -76,6 +76,21 @@
       "name": "verify_package.py",
       "bytes": 1083,
       "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
+    },
+    {
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 3181,
+      "sha256": "f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63"
+    },
+    {
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 1625,
+      "sha256": "948b07cc826faaea1894234039c2489308b4442ff68d97756933846e0e22adc8"
+    },
+    {
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1359,
+      "sha256": "0cc70aa2fdcd18770a8fa05f19274348f34d6cc2865723bb33a675bc22deec23"
     }
   ],
   "revision": "1.2.0",

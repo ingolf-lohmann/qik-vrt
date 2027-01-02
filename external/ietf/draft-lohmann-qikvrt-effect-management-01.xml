@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Candidate revision -00, prepared on 28 December 2026 from the author's
+  candidate of 10 November 2026 (docs/protocols, pull request 730 of
+  ingolf-lohmann/qik-vrt) and from the implementation named in Section 13.
+  The IETF Datatracker and archive, not this comment, determine whether a
+  revision has been submitted and its publication status.
+-->
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude"
+     version="3"
+     ipr="trust200902"
+     category="exp"
+     submissionType="IETF"
+     docName="draft-lohmann-qikvrt-effect-management-01"
+     tocInclude="true"
+     tocDepth="3"
+     symRefs="true"
+     sortRefs="true">
+  <front>
+    <title abbrev="QIK-VRT Effect Management">Effect Management Protocol (EMP) for Human-Authorized Effects</title>
+    <seriesInfo name="Internet-Draft" value="draft-lohmann-qikvrt-effect-management-01"/>
+    <author initials="I." surname="Lohmann" fullname="Ingolf Lohmann">
+      <organization>Independent Researcher</organization>
+      <address>
+        <email>ingolf.lohmann@live.com</email>
+      </address>
+    </author>
+    <date year="2027" month="January" day="2"/>
+    <area>Applications and Real-Time</area>
+    <keyword>effect management</keyword>
+    <keyword>obligation ledger</keyword>
+    <keyword>single writer</keyword>
+    <keyword>fencing</keyword>
+    <keyword>fail closed</keyword>
+
+    <abstract>
+      <t>An effect acknowledgement establishes whether one effect was independently verified.  It does not establish that every authorized objective is still accounted for, that an objective is pursued at all, or that it is fulfilled at most once across crashes and successors.  This document defines the Experimental Effect Management Protocol (EMP), which manages human-authorized obligations from admission through execution, independent observation and recovery to a verified completion.</t>
+      <t>EMP complements the QIK-VRT Effect Acknowledgement Protocol (EAP) and does not replace it: an obligation is fulfilled only by a valid EFFECT_ACK_DONE record bound to exactly that obligation.  This document specifies the obligation envelope and its identity, the lifecycle, the single-writer control record with epoch and lease, receipts, the handling of effects that change external state, the continuation rule, and the ledger that accounts for every obligation.</t>
+      <t>This document does not define a network transport, does not make a blocked obligation complete, and does not establish the truth of external evidence.</t>
+    </abstract>
+    <note>
+      <name>Status of this Candidate</name>
+      <t>This document is formatted as an Internet-Draft.  At its date it has not been submitted to the IETF Datatracker.  The boilerplate that follows is produced by the document format and does not assert a submission.</t>
+    </note>
+  </front>
+
+  <middle>
+    <section anchor="introduction">
+      <name>Introduction</name>
+      <t>The Effect Acknowledgement Protocol <xref target="EAP"/> separates technical receipt from authorization for a downstream effect.  Its record answers a local question: may this one information unit take effect, and was this one effect independently observed?</t>
+      <t>A system that pursues objectives on behalf of a human needs answers that no single acknowledgement contains:</t>
+      <ul>
+        <li>Is every admitted objective still accounted for after a crash, a restart or a change of executor?</li>
+        <li>Is somebody pursuing it, or is it waiting, and for what exactly?</li>
+        <li>Was it fulfilled at most once, and was nothing executed again after its fulfilment?</li>
+        <li>Does a blocked objective hold back objectives that do not depend on it?</li>
+      </ul>
+      <t>EMP defines the management lifecycle that answers these questions while human decision authority and fail-closed semantics are retained.</t>
+      <section anchor="goals">
+        <name>Goals</name>
+        <ul>
+          <li>Every authorized obligation has exactly one durable identity and exactly one of the states defined in <xref target="lifecycle"/>.</li>
+          <li>At most one executor acts at a time, and a stale executor cannot write.</li>
+          <li>Completion is never asserted by the executor.  It follows only from an independently verified EAP record for exactly this obligation.</li>
+          <li>A blocked obligation blocks only what causally depends on it.</li>
+          <li>The complete history can be re-evaluated by a party that does not trust the executor.</li>
+        </ul>
+      </section>
+      <section anchor="non-goals">
+        <name>Non-Goals</name>
+        <ul>
+          <li>EMP does not define a network wire format or transport.  It defines records and processing rules; <xref target="open-issues"/> lists what an interoperable wire profile still needs.</li>
+          <li>EMP does not authenticate the principal.  It requires a reference to an authorization and leaves its verification to the deployment.</li>
+          <li>EMP does not decide what is true.  It decides what is accounted for.</li>
+        </ul>
+      </section>
+    </section>
+
+    <section anchor="conventions">
+      <name>Conventions and Definitions</name>
+      <t>The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when, they appear in all capitals, as shown here.</t>
+      <dl>
+        <dt>Principal</dt>
+        <dd>The human authority that specifies objectives and authorizes effects.</dd>
+        <dt>Obligation</dt>
+        <dd>One objective in one exact version: a desired effect together with a measurable acceptance predicate.  The author's earlier candidate uses the word "objective" for the same thing.</dd>
+        <dt>Catalogue</dt>
+        <dd>The authoritative, versioned set of obligation envelopes.</dd>
+        <dt>Executor</dt>
+        <dd>The component that performs delegated actions for the obligations of one unit.</dd>
+        <dt>Verifier</dt>
+        <dd>A component, independent of the executor's execution environment, that observes the result again and evaluates the EAP gate.</dd>
+        <dt>Manager</dt>
+        <dd>The component that folds the history of control records into the ledger.</dd>
+        <dt>Unit</dt>
+        <dd>The set of obligations that one executor has claimed for one epoch.</dd>
+        <dt>Epoch</dt>
+        <dd>A strictly increasing integer that identifies one admission of a writer.  It is the fencing token.</dd>
+        <dt>Lease</dt>
+        <dd>The bounded time for which the holder of an epoch may write.</dd>
+        <dt>Control record</dt>
+        <dd>The single durable record that holds epoch, phase, holder, lease, unit and receipts.</dd>
+        <dt>Receipt</dt>
+        <dd>The durable outcome of one attempt on one obligation.</dd>
+        <dt>Premise</dt>
+        <dd>Everything an attempt's outcome depended on: the obligation's version, the executing mechanism and the observed outside condition.</dd>
+      </dl>
+    </section>
+
+    <section anchor="architecture">
+      <name>Architecture and Relation to EAP</name>
+      <t>EMP places four roles around one control record:</t>
+      <artwork type="ascii-art"><![CDATA[
+Principal --authorizes--> Catalogue (obligation envelopes)
+                              |
+                              v
+  +----------- Control record (epoch, lease) -----------+
+  |                                                     |
+claim --> execute --> verify --> release             manage
+(admit    (act or     (observe   (persist            (fold the
+ one       prepare)    again,     receipts,           history
+ writer)               EAP gate)  return lease)       into the
+                                                      ledger)
+]]></artwork>
+      <t>The executor proposes outcomes.  The verifier decides, per obligation, by evaluating the EAP state-selection algorithm on its own observation.  Only an outcome for which EAP selects EFFECT_ACK_DONE becomes a completion.  The manager re-verifies every stored EAP record before it counts an obligation as fulfilled.</t>
+      <t>EMP therefore uses EAP in two places and adds nothing to its record: at verification (<xref target="receipts"/>) and at accounting (<xref target="ledger"/>).</t>
+    </section>
+
+    <section anchor="envelope">
+      <name>Obligation Envelope</name>
+      <t>An obligation envelope MUST bind:</t>
+      <ul>
+        <li>a unique identifier;</li>
+        <li>the principal and a reference to the authorization;</li>
+        <li>the target and a measurable acceptance predicate;</li>
+        <li>the permitted operations, and the prohibited operations where the deployment distinguishes them;</li>
+        <li>the policy version or gate under which it may run;</li>
+        <li>its dependencies on other obligations.</li>
+      </ul>
+      <t>An envelope SHOULD additionally bind resource bounds, a deadline and revocation conditions.  Optional dependencies and a compensation plan, if present, MUST be explicitly typed.</t>
+      <t>Missing authorization MUST prevent effectful execution.</t>
+      <section anchor="identity">
+        <name>Obligation Identity</name>
+        <t>The obligation digest is the SHA-256 of a deterministic JSON serialization <xref target="RFC8259"/> of the envelope with object members sorted by name and without insignificant whitespace, excluding the member that carries the completion status.</t>
+        <t>The pair of identifier and obligation digest is the obligation identity.  It serves as the idempotency key.  Any change of the envelope other than its completion status produces a new obligation; receipts of the old version MUST NOT be applied to the new one.</t>
+      </section>
+    </section>
+
+    <section anchor="lifecycle">
+      <name>Lifecycle</name>
+      <t>The conceptual states are:</t>
+      <dl>
+        <dt>PROPOSED</dt><dd>Present in the catalogue without authorization.</dd>
+        <dt>AUTHORIZED</dt><dd>Authorized; its gate and dependencies may still hold it.</dd>
+        <dt>PLANNED</dt><dd>Selected into a unit by a claim.</dd>
+        <dt>EXECUTING</dt><dd>The executor acts or prepares an effect.</dd>
+        <dt>OBSERVING</dt><dd>The verifier observes the result again.</dd>
+        <dt>REPAIRING</dt><dd>An attempt ended without completion and a further attempt is admissible.</dd>
+        <dt>BLOCKED</dt><dd>No attempt is admissible until a named premise changes.</dd>
+        <dt>VERIFIED</dt><dd>Fulfilled: a valid EFFECT_ACK_DONE record for exactly this obligation exists.</dd>
+        <dt>ABORTED</dt><dd>Withdrawn or revoked by the principal.</dd>
+      </dl>
+      <t>A transition to VERIFIED MUST require independent acknowledgement of the acceptance predicate through EAP.  BLOCKED MUST record the blocking cause, an unblock predicate and the next safe action.  BLOCKED is not VERIFIED.  Revocation MUST prevent subsequent unauthorized execution.</t>
+      <t>One pass through PLANNED, EXECUTING and OBSERVING is one epoch (<xref target="control"/>).  Its durable result is a receipt (<xref target="receipts"/>); REPAIRING and BLOCKED are the two readings of a receipt that is not a completion, distinguished by the continuation rule (<xref target="continuation"/>).</t>
+    </section>
+
+    <section anchor="control">
+      <name>Single Writer: Epoch, Lease and Fencing</name>
+      <t>The control record MUST be stored such that it can be replaced only by a compare-and-swap that names its exact predecessor.  Every state of the control record is retained; the sequence of states is the history.</t>
+      <t>The control record contains at least: a schema identifier, the epoch, the phase, and the receipts.  In phase CLAIMED it additionally contains the holder, the lease expiry and the unit, which maps each claimed obligation identifier to its obligation digest and names the exact version of the catalogue the unit was selected from.</t>
+      <section anchor="claim">
+        <name>Claim</name>
+        <t>A claimant reads the control record.  If the phase is CLAIMED, the lease has not expired and the holder has not demonstrably ended, the claimant MUST NOT write.</t>
+        <t>Otherwise the claimant selects the obligations that are ready (<xref target="continuation"/>).  If none is ready it MUST NOT create an epoch for work.  If some are ready it writes, by compare-and-swap on the exact predecessor, a control record with the epoch increased by exactly one, phase CLAIMED, itself as holder, a lease expiry, and the unit.</t>
+        <t>If two claimants compete, the compare-and-swap admits one.  The other MUST treat its attempt as not admitted.</t>
+      </section>
+      <section anchor="recovery">
+        <name>Recovery and Succession</name>
+        <t>A control record in phase CLAIMED whose lease has expired, or whose holder has ended, belongs to an interrupted unit.  A successor takes over with a higher epoch.  It SHOULD resume the interrupted unit itself, with the same obligations and digests, so that obligation identity holds across the interruption.  A unit that keeps being interrupted MUST NOT be resumed without bound; after a bounded number of resumptions its obligations are selected anew and separately.</t>
+      </section>
+      <section anchor="fencing">
+        <name>Fencing</name>
+        <t>Every write by an executor, and every effect it makes on external state, MUST be conditional on the control record still being exactly the one the executor's claim produced.  A writer that presents an older epoch MUST be rejected.  The lease MUST exceed the longest time the steps of one epoch can take, and an effect MUST NOT be started when the remaining lease is shorter than a declared margin.</t>
+      </section>
+      <section anchor="release">
+        <name>Release</name>
+        <t>The holder ends its epoch by writing, by compare-and-swap, a control record with the same epoch, a resting phase, and the receipts of this epoch merged into the receipts kept so far.  Release MUST happen also after a failure of execution or verification; outcomes that were verified before the failure MUST be preserved.</t>
+      </section>
+    </section>
+
+    <section anchor="receipts">
+      <name>Receipts and Completion</name>
+      <t>A receipt MUST bind: the obligation identifier and obligation digest, the epoch, the outcome state, a cause, the time of observation, the number of attempts on this obligation version, the findings, the verifier's evidence, and the EAP record produced for it.  It SHOULD bind the identity of the executing mechanism and of the execution environment.</t>
+      <t>The outcome state of a receipt is one of DONE, ATTEMPTED and REFUSED.</t>
+      <t>The verifier MUST compute the outcome independently:</t>
+      <ol>
+        <li>It establishes the origin of the execution, for example by the content digest of the execution environment read from an independent source.</li>
+        <li>It establishes the context: the executed obligation is the claimed one, by digest.</li>
+        <li>It recomputes the admission decision the executor reported.</li>
+        <li>It observes the subject again and compares the result with the executor's findings.</li>
+        <li>It evaluates the EAP state-selection algorithm with these four results as inputs and with an input identifier that contains the protocol root, the epoch and the obligation identifier.</li>
+      </ol>
+      <t>A receipt is DONE if and only if all four results hold and EAP selects EFFECT_ACK_DONE.  In every other case the EAP record states EFFECT_ACK_CONTINUE, EFFECT_NACK, EFFECT_ACK_ISOLATE or EFFECT_ACK_BLOCK and the receipt is not a completion.</t>
+      <t>An outcome that the executor reported as DONE and the verifier did not confirm MUST be recorded as not observed (<xref target="continuation"/>).</t>
+    </section>
+
+    <section anchor="effects">
+      <name>Effects on External State</name>
+      <t>An obligation whose fulfilment requires a change outside the control record is processed in four separate steps:</t>
+      <ol>
+        <li>Prepare.  The executor only reads.  It records exactly what would be changed, bound to the identity of the subject before the change.</li>
+        <li>Confirm.  The verifier finds the same preparation again, independently.</li>
+        <li>Apply.  Under the lease of the same epoch, and only for a confirmed preparation, the holder makes the change.  It records the intended operation before it issues it.</li>
+        <li>Read back.  A later epoch observes the changed subject.  Only this observation, verified as in <xref target="receipts"/>, fulfils the obligation.</li>
+      </ol>
+      <t>Each kind of external change MUST be an explicitly admitted operation with its own authorization and its own observation contract.  A catalogue entry alone MUST NOT grant a write.</t>
+      <t>After an ambiguous answer to an issued change, the holder MUST only read.  It MUST NOT issue the change a second time within the epoch.  A change that somebody else has made, or a subject that differs from the prepared one, MUST NOT be overwritten.</t>
+    </section>
+
+    <section anchor="continuation">
+      <name>Continuation</name>
+      <t>An obligation is ready when it is authorized, its gate is open, its dependencies are VERIFIED, an executor with the required capability exists, and one of the following holds:</t>
+      <ul>
+        <li>no receipt exists for its current obligation digest;</li>
+        <li>its last receipt records an applied effect that awaits its read-back;</li>
+        <li>its last receipt records that nothing was observed (a fault, a timeout, an interruption, or an unconfirmed outcome), and the bound of <xref target="bounds"/> is not exhausted;</li>
+        <li>the premise of its last receipt has changed: the executing mechanism is another one, or a read-only probe of the outside condition finds another outcome than the receipt recorded.</li>
+      </ul>
+      <t>Elapsed time alone MUST NOT make an obligation ready.  An unchanged failed attempt is not progress, and repeating it is not a retry strategy.</t>
+      <t>A probe only admits a new attempt.  It MUST NOT produce a result.</t>
+      <section anchor="isolation">
+        <name>Isolation of Blocked Obligations</name>
+        <t>If obligation A is blocked, obligation B does not depend on A, and B is ready, then B MUST be executed.  A fault, a timeout or an oversized result of one obligation MUST cost only that obligation's result; results that are finished MUST proceed to verification.  Prerequisites that are shared by all obligations, such as the lease, the fencing check and the execution environment, still stop all.</t>
+      </section>
+      <section anchor="bounds">
+        <name>Bounds</name>
+        <t>Retries MUST be bounded and MUST NOT bypass a gate.  An implementation MUST bound the number of direct successors that follow an attempt without observation, and MUST then wait for a changed premise.</t>
+      </section>
+      <section anchor="discovery">
+        <name>Discovery after Completion</name>
+        <t>Every epoch that produces a new verified completion MUST, in the same state transition, determine again which obligations have become possible or due, from the state that includes this completion.  The determination MAY be empty.  It grants no execution right; execution starts only through a claim.</t>
+      </section>
+      <section anchor="idle">
+        <name>Resting Phases</name>
+        <t>A control record that is not CLAIMED states whether obligations remain open.  While any obligation is open, the resting phase MUST NOT state that nothing is to be done.  For every open obligation that is not ready, an implementation MUST be able to name what is missing: a gate, an authorization, a dependency, or a capability, and for a capability whether a known authorized party provides it.</t>
+      </section>
+    </section>
+
+    <section anchor="ledger">
+      <name>Ledger</name>
+      <t>The manager folds the complete history of control records, in order, into a ledger with its own durable, compare-and-swap protected record.  It MUST NOT use the executor's statements about completion; it verifies every stored EAP record again.</t>
+      <t>The ledger holds one entry per obligation identity with state OPEN or FULFILLED, the epochs that claimed it, the epochs that were interrupted, and for a fulfilled entry the epoch and the hash of the EAP record.</t>
+      <t>An entry becomes FULFILLED when a receipt for exactly this obligation identity has state DONE and carries an intact EAP record in state EFFECT_ACK_DONE whose input identifier names this epoch and this obligation.</t>
+      <t>The manager MUST record a violation, and MUST NOT silently repair it, when it finds:</t>
+      <dl>
+        <dt>EPOCH_NOT_SUCCESSIVE</dt><dd>a claim whose epoch is not the predecessor's plus one;</dd>
+        <dt>EPOCH_WENT_BACK</dt><dd>a state with a lower epoch than one already seen;</dd>
+        <dt>DONE_WITHOUT_VALID_EAP</dt><dd>a receipt in state DONE without an intact EAP record for this obligation;</dd>
+        <dt>EXECUTED_AFTER_FULFILMENT</dt><dd>a claim that contains an obligation identity that is already FULFILLED;</dd>
+        <dt>FULFILLED_TWICE</dt><dd>a second completion of the same obligation identity in another epoch;</dd>
+        <dt>FULFILMENT_WITHDRAWN</dt><dd>a later state in which a fulfilled obligation identity is no longer DONE;</dd>
+        <dt>INVALID_COMPLETION_DISCOVERY</dt><dd>a completion without the determination required by <xref target="discovery"/>.</dd>
+      </dl>
+    </section>
+
+    <section anchor="risk">
+      <name>Risk Management</name>
+      <t>A risk is a named way in which an authorized effect can fail or can cause an effect that was not wanted.  Naming a risk is part of managing an effect; it is not a reason to leave the effect undone.</t>
+      <t>An executor that identifies a risk for an obligation writes a risk record before the effectful step.  The record is bound to the obligation identity and holds:</t>
+      <dl>
+        <dt>risk</dt><dd>an identifier and one statement of what can go wrong;</dd>
+        <dt>countermeasure</dt><dd>what is done to make the risk less likely or its outcome smaller, or the statement that none is taken;</dd>
+        <dt>detection</dt><dd>the observation by which the occurrence of the risk is recognized after the step;</dd>
+        <dt>acceptance</dt><dd>who accepted the remaining risk: the executor within its authorization, or the principal;</dd>
+        <dt>outcome</dt><dd>after the step, NOT_OCCURRED or OCCURRED, from independently observed state, and for OCCURRED the lesson that was drawn.</dd>
+      </dl>
+      <t>An executor MAY accept a risk itself when the worst outcome it names can be reversed within the executor's authorization.  A risk whose worst outcome is irreversible, or lies outside that authorization, is accepted only by the principal (EMP-8).  A countermeasure MUST NOT bypass a safety or governance gate (EMP-5).</t>
+      <t>When a risk has occurred, the failure evidence required by EMP-9 and the lesson are written as a successor record; the earlier record is not rewritten.  The same step is not retried before the countermeasure has been revised in view of that lesson.</t>
+      <t>A report of the executor to the principal that names a risk names, in the same place, the countermeasure and who accepted the risk.</t>
+    </section>
+
+    <section anchor="requirements">
+      <name>Normative Requirements</name>
+      <ol>
+        <li>EMP-1: An executor MUST NOT act outside the principal's authorization.</li>
+        <li>EMP-2: Success MUST NOT be asserted unless the acceptance predicate and EAP verification both hold against independently observed state.</li>
+        <li>EMP-3: Implementations MUST durably journal transitions, use the obligation identity as idempotency key, and reject stale writers by fencing.</li>
+        <li>EMP-4: Implementations MUST preserve causally relevant evidence and MUST distinguish proposed, attempted, observed and verified states.</li>
+        <li>EMP-5: Retries MUST be bounded and MUST NOT bypass safety or governance gates.</li>
+        <li>EMP-6: A blocked dependency MUST NOT block independent ready obligations.</li>
+        <li>EMP-7: Cancellation and revocation MUST be checked before effectful execution and at defined checkpoints.</li>
+        <li>EMP-8: Irreversible operations MUST have explicit principal authorization.</li>
+        <li>EMP-9: Failure evidence MUST be preserved for causal diagnosis; a correction MUST NOT be accepted without it.</li>
+        <li>EMP-10: A generated statement, a successful API response or a stored commit MUST NOT be treated as proof of the desired effect.</li>
+        <li>EMP-11: An executor that identifies a risk MUST record it with its countermeasure before the effectful step.  The identification of a risk alone MUST NOT stop work on a ready obligation.</li>
+        <li>EMP-12: The acceptance of a risk MUST be attributable.  An executor MUST NOT accept a risk whose worst outcome is irreversible or outside its authorization.</li>
+        <li>EMP-13: When a risk has occurred, the evidence and the lesson MUST be recorded as a successor record, and the countermeasure MUST be revised before the same step is retried.</li>
+      </ol>
+    </section>
+
+    <section anchor="conformance">
+      <name>Conformance Requirements</name>
+      <t>A conforming implementation demonstrates at least the following behaviours by tests that can fail:</t>
+      <ul>
+        <li>of two concurrent claims exactly one is admitted;</li>
+        <li>a writer with a stale epoch, or after its control record was replaced, is rejected;</li>
+        <li>an interrupted unit is taken over with the same obligation identities, and no outcome that was already verified is lost;</li>
+        <li>a duplicate start event causes at most one effect;</li>
+        <li>an unchanged blocked obligation is not executed again, and an independent ready obligation proceeds beside it;</li>
+        <li>an ambiguous answer to an issued external change is followed by reads only;</li>
+        <li>a receipt in state DONE without a valid EAP record is reported as a violation;</li>
+        <li>only EAP verification permits VERIFIED;</li>
+        <li>a step with an identified risk is not executed without a risk record, and is not left unexecuted for the risk alone;</li>
+        <li>a risk that has occurred leaves a successor record with its lesson before the step is retried.</li>
+      </ul>
+    </section>
+
+    <section anchor="implementation-status">
+      <name>Implementation Status</name>
+      <t>This section records the status of known implementations at the time of writing, as suggested by <xref target="RFC7942"/>.  It is not a statement of conformance by an independent party.</t>
+      <t>One implementation exists, in the public repository <xref target="QIKVRT-REPO"/>, by the author with implementation contributions by AI assistants that the source files name.  It is licensed for non-commercial use.</t>
+      <ul>
+        <li>Executor with the steps claim, execute, verify and release, the effect steps of <xref target="effects"/> and the continuation rule of <xref target="continuation"/>: tools/qikvrt_megast_executor.py.  The control record is a chain of commits behind the Git reference refs/qikvrt/megast-executor/control, replaced by an atomic reference update that names the predecessor.</li>
+        <li>Manager and ledger of <xref target="ledger"/>: tools/qikvrt_megast_effect_management.py, reference refs/qikvrt/megast-effect-management/ledger.</li>
+        <li>EAP reference state machine used for verification and accounting: src/qikvrt_effect_ack.py.</li>
+        <li>Catalogue: docs/QIKVRT_BACKLOG.json and obligations derived from a capability register.</li>
+        <li>Tests of the behaviours of <xref target="conformance"/>: tests/test_qikvrt_megast_executor.py, tests/test_qikvrt_megast_rehearsal.py, tests/test_causal_blocker_isolation.py, tests/test_event_driven_continuation.py, tests/test_qikvrt_release_description_effect.py and tests/test_source_candidate.py.</li>
+      </ul>
+      <t>The implementation runs on hosted continuous-integration runners, started by repository events.  At the date of this document its history contains more than one hundred epochs.</t>
+      <t>Known limits of this implementation:</t>
+      <ul>
+        <li>The envelope carries no deadline, no resource bounds and no per-obligation revocation condition.  Revocation is made by changing the completion status or the gate of the catalogue entry.</li>
+        <li>The principal is named, not cryptographically authenticated.</li>
+        <li>Two kinds of external change are admitted: the correction of one release description, and the creation of one branch with its pull request from a qualified repair candidate.</li>
+        <li>No second, independent implementation exists.  Interoperability is therefore not demonstrated.</li>
+        <li>Operation on the author's own production host is not verified.</li>
+      </ul>
+      <t>Risk records (<xref target="risk"/>, EMP-11 to EMP-13) are not implemented at the time of writing.</t>
+    </section>
+
+    <section anchor="security">
+      <name>Security Considerations</name>
+      <t>EMP concentrates authority in the control record.  Whoever can replace it without the compare-and-swap discipline, or can delete its history, can forge both progress and completion.  Deployments MUST restrict who may write the control record and the ledger, and SHOULD retain at least one hash of the ledger outside the system that writes it.</t>
+      <t>The fencing token protects against a stale writer, not against a malicious current one.  Separation of the roles of <xref target="architecture"/> across independently controlled environments is what makes the verifier's observation independent; if executor and verifier share a compromised environment, EMP records a consistent falsehood.</t>
+      <t>The preparation of an external change is data.  It MUST be judged, not executed, by the component that holds write authority.</t>
+      <t>A lease is a statement about time.  Clock error between the holder and a claimant can admit two writers; the fencing check at every write is what prevents their effects, and it MUST NOT be omitted on the assumption that the lease suffices.</t>
+      <t>Implementations need least-privilege delegation, replay prevention, integrity-bound evidence, bounded retries and revocation.  The security considerations of <xref target="EAP"/> apply to every EAP record that EMP stores.</t>
+    </section>
+
+    <section anchor="privacy">
+      <name>Privacy Considerations</name>
+      <t>Receipts and findings are retained indefinitely by design.  Deployments MUST NOT place personal data, credentials or secret material into envelopes, findings or evidence, and SHOULD bound the size of findings.  Systems that act for a natural person additionally require purpose limitation, consent and data minimization.</t>
+    </section>
+
+    <section anchor="iana">
+      <name>IANA Considerations</name>
+      <t>This document has no IANA actions.</t>
+    </section>
+
+    <section anchor="open-issues">
+      <name>Open Issues</name>
+      <t>Future versions need: a canonical wire encoding and message set, an error registry, an authentication and delegation profile for the principal, an exact binding to a published EAP version and its cryptographic evidence binding, a formal threat model, test vectors, a machine-readable schema, and an independently developed second implementation.</t>
+    </section>
+
+    <section anchor="acknowledgements">
+      <name>Acknowledgements</name>
+      <t>The requirements EMP-1 to EMP-10 and the lifecycle states are taken from the author's candidate of 10 November 2026.  The section on risk management and the requirements EMP-11 to EMP-13 were added on the author's instruction of 2 January 2027.  The text of this revision was prepared with the AI assistant Claude (Anthropic) on the author's instruction, from that candidate and from the implementation named in <xref target="implementation-status"/>.</t>
+    </section>
+  </middle>
+
+  <back>
+    <references>
+      <name>References</name>
+      <references>
+        <name>Normative References</name>
+        <reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119">
+          <front>
+            <title>Key words for use in RFCs to Indicate Requirement Levels</title>
+            <author initials="S." surname="Bradner" fullname="Scott Bradner"/>
+            <date year="1997" month="March"/>
+          </front>
+          <seriesInfo name="BCP" value="14"/>
+          <seriesInfo name="RFC" value="2119"/>
+          <seriesInfo name="DOI" value="10.17487/RFC2119"/>
+        </reference>
+        <reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174">
+          <front>
+            <title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
+            <author initials="B." surname="Leiba" fullname="Barry Leiba"/>
+            <date year="2017" month="May"/>
+          </front>
+          <seriesInfo name="BCP" value="14"/>
+          <seriesInfo name="RFC" value="8174"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8174"/>
+        </reference>
+        <reference anchor="RFC8259" target="https://www.rfc-editor.org/info/rfc8259">
+          <front>
+            <title>The JavaScript Object Notation (JSON) Data Interchange Format</title>
+            <author initials="T." surname="Bray" fullname="Tim Bray" role="editor"/>
+            <date year="2017" month="December"/>
+          </front>
+          <seriesInfo name="STD" value="90"/>
+          <seriesInfo name="RFC" value="8259"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8259"/>
+        </reference>
+        <reference anchor="EAP" target="https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/03/">
+          <front>
+            <title>QIK-VRT Effect Acknowledgement: Separating Receipt from Authorization for Downstream Effect</title>
+            <author initials="I." surname="Lohmann" fullname="Ingolf Lohmann"/>
+            <date year="2026" month="August" day="2"/>
+          </front>
+          <seriesInfo name="Internet-Draft" value="draft-lohmann-qikvrt-effect-ack-03"/>
+          <refcontent>Work in Progress</refcontent>
+        </reference>
+      </references>
+      <references>
+        <name>Informative References</name>
+        <reference anchor="RFC7942" target="https://www.rfc-editor.org/info/rfc7942">
+          <front>
+            <title>Improving Awareness of Running Code: The Implementation Status Section</title>
+            <author initials="Y." surname="Sheffer" fullname="Yaron Sheffer"/>
+            <author initials="A." surname="Farrel" fullname="Adrian Farrel"/>
+            <date year="2016" month="July"/>
+          </front>
+          <seriesInfo name="BCP" value="205"/>
+          <seriesInfo name="RFC" value="7942"/>
+          <seriesInfo name="DOI" value="10.17487/RFC7942"/>
+        </reference>
+        <reference anchor="QIKVRT-REPO" target="https://github.com/ingolf-lohmann/qik-vrt">
+          <front>
+            <title>QIK-VRT repository</title>
+            <author initials="I." surname="Lohmann" fullname="Ingolf Lohmann"/>
+            <date year="2026"/>
+          </front>
+        </reference>
+      </references>
+    </references>
+  </back>
+</rfc>

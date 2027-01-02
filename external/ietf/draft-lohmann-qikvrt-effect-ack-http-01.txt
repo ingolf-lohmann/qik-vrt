@@ -1,0 +1,336 @@
+
+
+
+
+Network Working Group                                         I. Lohmann
+Internet-Draft                                    Independent Researcher
+Intended status: Experimental                             17 August 2026
+Expires: 18 February 2027
+
+
+            Effect Acknowledgement for HTTP and Web Linking
+                draft-lohmann-qikvrt-effect-ack-http-01
+
+Abstract
+
+   This document defines an Experimental HTTP binding for the QIK-VRT
+   Effect Acknowledgement protocol.  It introduces two Structured Fields
+   and a Web Linking relation for capability discovery, preparation of a
+   protected effect, validation of a full responsibility record, and
+   exact-bound commit.
+
+   Revision -01 makes explicit that protocol sequence is not itself
+   evidence of causality.  A protected effect is released only from
+   explicitly bound authority, evidence and causal dependencies;
+   serialization is an implementation projection of that causal
+   structure.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 18 February 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 1]
+
+Internet-Draft             EFFECT_ACK for HTTP               August 2026
+
+
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   2
+   2.  Conventions and Requirements  . . . . . . . . . . . . . . . .   2
+   3.  Causality, Serialization and Metagrammar Binding  . . . . . .   3
+   4.  Capability Discovery  . . . . . . . . . . . . . . . . . . . .   3
+   5.  Effect-Ack-Request Field  . . . . . . . . . . . . . . . . . .   3
+   6.  Effect-Ack Field  . . . . . . . . . . . . . . . . . . . . . .   4
+   7.  Prepare and Commit Transaction  . . . . . . . . . . . . . . .   4
+   8.  Backward Compatibility and HTML Integration . . . . . . . . .   5
+   9.  Browser and Terminal Considerations . . . . . . . . . . . . .   5
+   10. Security Considerations . . . . . . . . . . . . . . . . . . .   5
+   11. Privacy Considerations  . . . . . . . . . . . . . . . . . . .   5
+   12. IANA Considerations . . . . . . . . . . . . . . . . . . . . .   5
+   13. Normative References  . . . . . . . . . . . . . . . . . . . .   6
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .   6
+
+1.  Introduction
+
+   HTTP success, transport acknowledgement, successful parsing and
+   application return values do not establish authorization for an
+   external effect.  The EFFECT_ACK core protocol separates those
+   concepts.  This document maps that gate to HTTP without changing HTTP
+   method semantics.
+
+   The binding uses Structured Field Values for HTTP [RFC9651] and Web
+   Linking [RFC8288].  The same link relation can be represented in the
+   HTTP Link field or by an HTML link element.
+
+2.  Conventions and Requirements
+
+   The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD,
+   SHOULD NOT, RECOMMENDED, NOT RECOMMENDED, MAY, and OPTIONAL are to be
+   interpreted as described in BCP 14 [RFC2119] [RFC8174] when, and only
+   when, they appear in all capitals.
+
+   This document assumes the five-state EFFECT_ACK model: EFFECT_NACK,
+   EFFECT_ACK_CONTINUE, EFFECT_ACK_DONE, EFFECT_ACK_ISOLATE and
+   EFFECT_ACK_BLOCK.  Only a fresh, authenticated and independently
+   validated EFFECT_ACK_DONE record can be eligible for ordinary
+   release.
+
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 2]
+
+Internet-Draft             EFFECT_ACK for HTTP               August 2026
+
+
+3.  Causality, Serialization and Metagrammar Binding
+
+   An implementation MUST NOT infer causal authorization from message
+   order, wall-clock order, source-text order, transport completion, or
+   a successful status code alone.  Sequence can record order; it is not
+   by itself proof of a causal dependency or authority.
+
+   A deployment that represents protected work as a directed causal
+   graph MAY serialize causally independent operations in any
+   deterministic topological order consistent with the explicit
+   dependency edges.  Parallel or distributed execution MAY use another
+   topological projection of the same graph.  Such projection MUST
+   preserve all bound non-commutative effects, authority constraints,
+   lease constraints, exact-version constraints and Effect-Ack
+   dependencies.
+
+   Where a deployment uses a QIK-VRT metagrammar envelope, the
+   responsibility-record digest SHOULD bind canonical bytes for
+   operation identifier, resource binding, exact version identifiers,
+   intent, authority, evidence, state, effect, next action and proof.
+   Generic HTTP implementations are not required to understand that
+   metagrammar.
+
+   A DONE result obtained before execution is an authorization-state
+   record, not post-effect evidence.  After a protected effect, a
+   deployment claiming observed completion MUST obtain a distinct post-
+   effect observation.  Transport acknowledgement MUST NOT be
+   substituted for that observation.
+
+4.  Capability Discovery
+
+   An origin supporting this profile SHOULD advertise an effect-ack link
+   relation.  Discovery is metadata only and never authorizes an effect.
+
+   Link: </.well-known/effect-ack>; rel="effect-ack"; type="application/json"
+
+   <link rel="effect-ack" href="/.well-known/effect-ack" type="application/json">
+
+   A fail-closed client MUST establish support before sending a
+   protected operation in prepare mode.
+
+5.  Effect-Ack-Request Field
+
+   Effect-Ack-Request is a Structured Dictionary.  Version 1 defines v
+   (Integer), mode (Token: prepare or commit), token (Byte Sequence,
+   required for commit), and hash (Byte Sequence, the SHA-256 digest of
+   the canonical responsibility record, required for commit).
+
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 3]
+
+Internet-Draft             EFFECT_ACK for HTTP               August 2026
+
+
+   Effect-Ack-Request: v=1, mode=prepare
+   Effect-Ack-Request: v=1, mode=commit, token=:AQIDBAUGBwgJCgsMDQ4PEA==:, hash=:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=:
+
+   A server receiving prepare MUST NOT execute the protected effect.
+
+6.  Effect-Ack Field
+
+   Effect-Ack is a Structured Dictionary.  Version 1 defines v, state
+   (nack, continue, done, isolate or block), hash, and an optional
+   single-use token.
+
+   The compact field does not replace the full responsibility record.  A
+   consumer MUST obtain and independently validate the exact record
+   before commit.
+
+7.  Prepare and Commit Transaction
+
+   1.  The client discovers the profile and classifies the proposed
+       operation as protected.
+
+   2.  The client sends the exact proposed operation with mode=prepare;
+       the protected effect MUST NOT occur.
+
+   3.  The server evaluates the request.  A non-DONE result does not
+       release the effect.
+
+   4.  For DONE the server MAY issue a short-lived single-use token
+       bound to effective request target, method, request-content
+       digest, policy digest, responsible principal, record hash and
+       expiration.
+
+   5.  The client independently validates the full responsibility
+       record.
+
+   6.  The client repeats the exact operation with mode=commit, token
+       and record hash.
+
+   7.  The server atomically revalidates freshness, single use, request
+       equivalence, policy, record integrity and DONE state.  Only then
+       MAY the effect occur.
+
+   8.  After execution, the deployment SHOULD expose a post-effect
+       observation bound to the actual resulting state.  A successful
+       HTTP response alone is not post-effect proof.
+
+
+
+
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 4]
+
+Internet-Draft             EFFECT_ACK for HTTP               August 2026
+
+
+8.  Backward Compatibility and HTML Integration
+
+   The extension is opt-in.  Generic recipients can ignore unknown
+   fields.  A fail-closed client MUST NOT send a protected operation
+   merely hoping the extension will be understood.
+
+   No new HTML element or parser behavior is defined.  Ordinary HTML
+   link can express the effect-ack relation.  Its presence is discovery
+   evidence only and MUST NOT be interpreted as DONE.
+
+9.  Browser and Terminal Considerations
+
+   A browser extension can discover the link relation, keep protected
+   requests in prepare state, validate a returned record, and issue
+   commit only after DONE.
+
+   Audio, video and screen capture remain Web-platform permission
+   events.  Media MUST NOT be silently captured or transmitted, and
+   local preview, submitted input, prepared effect and committed effect
+   MUST remain distinguishable.
+
+   A terminal reflecting observations back into an autonomous system
+   MUST treat reflection as input evidence, not implicit authority.  Any
+   new productive action begins a new protected operation and Effect-Ack
+   lifecycle.
+
+10.  Security Considerations
+
+   Threats include forged DONE assertions, token theft, replay, request
+   substitution, downgrade, stale record reuse, policy substitution,
+   alternate-path bypass, confused deputies and compromised evaluators.
+   Commit tokens MUST be unguessable, single-use, short-lived and exact-
+   request bound.  HTTP Message Signatures [RFC9421] MAY be used to bind
+   relevant HTTP components.
+
+11.  Privacy Considerations
+
+   Responsibility records can expose principals, policy identifiers and
+   evidence references.  Implementations SHOULD minimize metadata and
+   retain media locally until explicit submission.
+
+12.  IANA Considerations
+
+   IANA is requested to add provisional HTTP Field Name registrations
+   for Effect-Ack and Effect-Ack-Request, both Structured Dictionaries,
+   and to register the Web Link relation effect-ack for an endpoint or
+   representation exposing EFFECT_ACK capability information or a
+   responsibility record bound to the link context.
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 5]
+
+Internet-Draft             EFFECT_ACK for HTTP               August 2026
+
+
+13.  Normative References
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/info/rfc2119>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/info/rfc8174>.
+
+   [RFC8288]  Nottingham, M., "Web Linking", RFC 8288,
+              DOI 10.17487/RFC8288, October 2017,
+              <https://www.rfc-editor.org/info/rfc8288>.
+
+   [RFC9110]  Fielding, R., Ed., Nottingham, M., Ed., and J. Reschke,
+              Ed., "HTTP Semantics", STD 97, RFC 9110,
+              DOI 10.17487/RFC9110, June 2022,
+              <https://www.rfc-editor.org/info/rfc9110>.
+
+   [RFC9421]  Backman, A., Ed., Richer, J., Ed., and M. Sporny, "HTTP
+              Message Signatures", RFC 9421, DOI 10.17487/RFC9421,
+              February 2024, <https://www.rfc-editor.org/info/rfc9421>.
+
+   [RFC9651]  Nottingham, M. and P. Kamp, "Structured Field Values for
+              HTTP", RFC 9651, DOI 10.17487/RFC9651, September 2024,
+              <https://www.rfc-editor.org/info/rfc9651>.
+
+Author's Address
+
+   Ingolf Lohmann
+   Independent Researcher
+   Email: ingolf.lohmann@live.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lohmann                 Expires 18 February 2027                [Page 6]

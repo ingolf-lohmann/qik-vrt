@@ -1,0 +1,86 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "bytes": 2385790,
+      "sha256": "3539befe7dc4eb8012a885b87943e43818a762a8a39c80072a9f5acb02204165",
+      "git_blob_sha1": "5a9982d9600969e070e41cc423692562039f2342"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
+      "bytes": 723491,
+      "sha256": "a73e3c1b3393f7e8ae5e541492f9be01e050389b9ceecd9e98cfd5a3a68fef21",
+      "git_blob_sha1": "916507dfde1f0c50f057161db6f65581d302ee38"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
+      "bytes": 81253,
+      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
+      "git_blob_sha1": "06f03deed2c562663bde125e70c7b56e3bb40dd1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pale-blue-dot.jpg",
+      "bytes": 67974,
+      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
+      "git_blob_sha1": "dd65c6fdd65e1d28c1784dd08c155093a8ad37e7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pillars.jpg",
+      "bytes": 741552,
+      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
+      "git_blob_sha1": "a7503a0ad2dd7c393c7f1bc5860ecac72e104994"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/crab.jpg",
+      "bytes": 396726,
+      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
+      "git_blob_sha1": "ba67968dd5636cbfab31f25a4b5a617281205cd0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/blue-marble.jpg",
+      "bytes": 236702,
+      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
+      "git_blob_sha1": "065b7a21293bd9c740a3559799bb630af99425b1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
+      "bytes": 490024,
+      "sha256": "4bb5660b3e50a1dd1fdead133ea60d6791daccf6d269de4f9fec17d84fb19074",
+      "git_blob_sha1": "98bb4b7dee30ad93d2b4d12ee5519fc86ec469c2"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
+      "bytes": 34387,
+      "sha256": "60a318b2a600d2d1e702e658a9c785ed24ca10eea710d9a5e2b622e618751078",
+      "git_blob_sha1": "8e0e6d3d988db7e64845ab9755f5b2477a1433a7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
+      "bytes": 25536157,
+      "sha256": "347f26ecd4f44a7cf79d633b1dfe81854de793d0c842a9aeaac1c5db3aa0c743",
+      "git_blob_sha1": "74648f110b7adcf1830fad8c4c059fb25d62edf7"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "CLAUDE_CHAT_SENDUSERFILE;record=https://github.com/ingolf-lohmann/qik-vrt/pull/1118#issuecomment (zip sha256 f18f3f4cfbf4ce7f562fb38810b92e2898422c9b2f4f861cf73c1c39cbdd680f)",
+    "returned_at": "2027-01-02T13:09:02+00:00",
+    "visible_change_notice_returned": false
+  }
+}

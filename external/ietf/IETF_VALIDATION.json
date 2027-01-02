@@ -1,0 +1,217 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_ietf_validation_v1",
+ "measured_utc": "2027-01-02T14:25:00Z",
+ "measured_by": "Claude session (Anthropic), container of the chat session; network: datatracker.ietf.org and www.ietf.org reachable (HTTP 200)",
+ "datatracker_readback": {
+  "url": "https://datatracker.ietf.org/api/v1/doc/document/?name__startswith=draft-lohmann",
+  "documents": [
+   {
+    "name": "draft-lohmann-qikvrt-effect-ack",
+    "rev": "03",
+    "time": "2026-08-02",
+    "expires": "2027-02-03"
+   },
+   {
+    "name": "draft-lohmann-qikvrt-epistemic-status",
+    "rev": "00",
+    "time": "2026-10-06",
+    "expires": "2027-04-09"
+   }
+  ],
+  "not_on_datatracker": [
+   "draft-lohmann-qikvrt-effect-ack-http",
+   "draft-lohmann-qikvrt-effect-management",
+   "draft-lohmann-qikvrt-local-change-time",
+   "draft-lohmann-qikvrt-temporal-provenance"
+  ]
+ },
+ "findings": [
+  "All five candidates render with xml2rfc without error and pass idnits in submission mode with 0 errors; every candidate carries the warning DOC_DATE_IN_PAST, so the date has to be set on the day of submission, which changes the bytes.",
+  "external/ietf/draft-lohmann-qikvrt-epistemic-status-00.xml (sha256 c5e02a1516e7a4a91be7e8e6458ff35e06c558ae55321c22438b30624fc88a8b) is not byte-identical to the XML in the IETF archive; the archive bytes are under external/ietf/archive/.",
+  "draft-lohmann-qikvrt-effect-ack-03 expires on 2027-02-03.",
+  "draft-lohmann-qikvrt-effect-management-01 (risk management, EMP-11 to EMP-13; measured 2027-01-02T16:17Z) carries the warning UNEXPECTED_DOC_VERSION: revision 00 is not on the Datatracker."
+ ],
+ "not_done": [
+  "submission of any candidate to the IETF Datatracker",
+  "review by anybody but the measuring session"
+ ],
+ "documents": {
+  "draft-lohmann-qikvrt-effect-ack-00": {
+   "xml_sha256": "c8916b169115273f75284c0f50bc84137c23a8481b78b587a434abb6deaac3be",
+   "ietf_archive": {
+    "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-00.xml",
+    "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-00.txt",
+    "http_status": 200,
+    "txt_sha256": "40a9c239ff6400e957e5bdbde4f199e5856277b3370bcee87c890cd7ed18a55c",
+    "byte_identical_to": "external/ietf/archive/"
+   }
+  },
+  "draft-lohmann-qikvrt-effect-ack-01": {
+   "xml_sha256": "13ff9ace408d82eaea88127343883d888795efd25e7a01d0bbee5b862e9f954b",
+   "ietf_archive": {
+    "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-01.xml",
+    "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-01.txt",
+    "http_status": 200,
+    "txt_sha256": "ad8af57390beeb9a1316e3940b9f75c2334834376288f6f1ab018e10b0b87b16",
+    "byte_identical_to": "external/ietf/archive/"
+   }
+  },
+  "draft-lohmann-qikvrt-effect-ack-02": {
+   "xml_sha256": "8c50e9352b219b62e780beeb9909b70a9a46bb4e8ceb8bb5bce0665628c016e1",
+   "ietf_archive": {
+    "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-02.xml",
+    "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-02.txt",
+    "http_status": 200,
+    "txt_sha256": "45b70202c780f07bac6e825b8484aa5ccea6510b020036846720f1216723a5cc",
+    "byte_identical_to": "external/ietf/archive/"
+   }
+  },
+  "draft-lohmann-qikvrt-effect-ack-03": {
+   "xml_sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+   "ietf_archive": {
+    "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml",
+    "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt",
+    "http_status": 200,
+    "txt_sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+    "byte_identical_to": "external/ietf/archive/"
+   }
+  },
+  "draft-lohmann-qikvrt-effect-ack-04": {
+   "xml_sha256": "8ac50e002448fbe86105194248325cb34313012d0dcc444a0cd2165e1f408b0e",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --no-network",
+    "exit_code": 0,
+    "text_sha256": "2e598a0b00b672c48f48a4678356e1c18cff539f300500675ee584fa43e0f830"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning_codes": [
+     "DOC_DATE_IN_PAST"
+    ]
+   }
+  },
+  "draft-lohmann-qikvrt-effect-ack-http-01": {
+   "xml_sha256": "11fd502eeec40a017fab27572cb8e4cd59b6d0e1e4c68769aabe5a435dc34ac2",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --no-network",
+    "exit_code": 0,
+    "text_sha256": "8df6e84f03d2f4b235c124a361ed1bf10ed4167da11599fd4ff76f8135c75a3c"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 6,
+    "warning_codes": [
+     "ARTWORK_TOO_WIDE",
+     "DOC_DATE_IN_PAST",
+     "REFERENCE_NOT_USED",
+     "UNEXPECTED_DOC_VERSION"
+    ]
+   }
+  },
+  "draft-lohmann-qikvrt-effect-management-00": {
+   "xml_sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --no-network",
+    "exit_code": 0,
+    "text_sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning_codes": [
+     "DOC_DATE_IN_PAST"
+    ]
+   }
+  },
+  "draft-lohmann-qikvrt-effect-management-01": {
+   "xml_sha256": "d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --html --no-network",
+    "exit_code": 0,
+    "text_sha256": "8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning_codes": [
+     "UNEXPECTED_DOC_VERSION"
+    ]
+   },
+   "measured_utc": "2027-01-02T16:17:00Z"
+  },
+  "draft-lohmann-qikvrt-epistemic-status-00": {
+   "xml_sha256": "4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866",
+   "ietf_archive": {
+    "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-epistemic-status-00.xml",
+    "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-epistemic-status-00.txt",
+    "http_status": 200,
+    "txt_sha256": "ba9c16369f61f4282017bd253c4514262d1990ce8e0f89e62c58ae8ac0b9edb0",
+    "byte_identical_to": "external/ietf/archive/"
+   }
+  },
+  "draft-lohmann-qikvrt-local-change-time-00": {
+   "xml_sha256": "6ca7f8f65d2f04c3db2465c5eaccf37f9cb874900347ab50e41f20b8b31acc95",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --no-network",
+    "exit_code": 0,
+    "text_sha256": "482aeaaa9a2c31a4b985b3789daa604af8b4133d5b238e047bd441ca48c47bae"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning_codes": [
+     "DOC_DATE_IN_PAST"
+    ]
+   }
+  },
+  "draft-lohmann-qikvrt-temporal-provenance-00": {
+   "xml_sha256": "7358853bd28e9d1d5c9d1850e6050d80037ccb2d629baf4f09300d732cf33760",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --no-network",
+    "exit_code": 0,
+    "text_sha256": "fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 7,
+    "warning_codes": [
+     "DOC_DATE_IN_PAST",
+     "REFERENCE_CITED_AS_TEXT",
+     "REFERENCE_NOT_USED"
+    ]
+   }
+  }
+ }
+}

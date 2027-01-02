@@ -51,8 +51,18 @@
   }
  },
  "not_done": [
-  "idnits check",
   "submission to the IETF Datatracker",
   "review by anybody but the preparer"
- ]
+ ],
+ "idnits": {
+  "tool": "idnits 3.4.0",
+  "mode": "submission",
+  "errors": 0,
+  "warnings": 1,
+  "warning_codes": [
+   "DOC_DATE_IN_PAST"
+  ],
+  "measured_utc": "2027-01-02T14:25:00Z",
+  "record": "external/ietf/IETF_VALIDATION.json"
+ }
 }

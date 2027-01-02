@@ -1,0 +1,56 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "bytes": 820191,
+      "sha256": "fa511ec8da2ba9044545272ee78aba8ea2f8d52885f59f098999adc1cec06ad7",
+      "git_blob_sha1": "2feebece9e179dc2cffac63e60d614b25c2ecf6f"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/index.html",
+      "bytes": 857340,
+      "sha256": "a6fe3ecdb4584056d489d5947f84553d1f6de940638b87b7f6a2f38a8ded8220",
+      "git_blob_sha1": "b488c219654ae7d9c5b9aad89d13c08aa8f5e359"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.html",
+      "bytes": 825925,
+      "sha256": "7202fabb48a73394626160253ad70665d76dc781b14c60bf434a96826a7614c7",
+      "git_blob_sha1": "120ec2a2f26053ac999d00187566c312b684fe49"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.md",
+      "bytes": 14025,
+      "sha256": "e1abe01454fee1a3be65273752999ef53aeb746e298e0d9367de2165bdfe9591",
+      "git_blob_sha1": "8d1422c760720d414dc42f1bdedef283bbe3e0df"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.mp3",
+      "bytes": 10143556,
+      "sha256": "ea2d343bed3d0e7435bd9262e2f7239b91df602897dd130e1b12007235236307",
+      "git_blob_sha1": "a76c7a12e7106826bd2c9bbe548c43ee4d721965"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate of version 1.2.0 delivered as file card (zip SHA-256 ca1ad0248901bbea974d6b45c4cefa48af5792f54a422151adec45dc2498db92), recorded in the comment on pull request 1118. Whether he has opened the files is not known to the session. After the return only accompanying files were written or amended: CLAIM_MATRIX.json (classes mapped to the vocabulary of policy v2; statements unchanged), SOURCE_EVIDENCE_BINDINGS.json, EVIDENCE_READBACK.json, BOUNDARY_TESTS.json, this receipt, PACKAGE_MANIFEST.json, MACHINE_PROOF_BUNDLE.json and one paragraph of README.md. The five candidate files are unchanged.",
+    "returned_at": "2027-01-02T13:09:02+00:00",
+    "visible_change_notice_returned": false
+  }
+}

@@ -19,10 +19,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 RELEASED = {
     "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht": "der-monolith-und-das-blaue-licht-20270101-02",
-    # "Wir sind alle Sternenkinder" left this list on 02.01.2027: version 1.2.0 (Owner, 12:07 MEZ) changed the bytes that the
-    # release of 1.1.0 was bound to, so that chain was taken out of the package. It returns with the chain of 1.2.0.
+    # "Wir sind alle Sternenkinder" left this list on 02.01.2027 with version 1.2.0 and returned with the chain of 1.2.0.
+    "docs/publications/2026-12-29-wir-sind-alle-sternenkinder": "wir-sind-alle-sternenkinder-20261229-03",
+    "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit": "der-geist-und-die-lichtgeschwindigkeit-20270101-01",
 }
-RETURNED_AT, AUTHORIZED_AT = "2027-01-02T05:23:31+00:00", "2027-01-02T05:27:00+00:00"
+# return to the author, decision of the author, and the last words of the decision as they stand in the provenance
+TIMES = {
+    "der-monolith-und-das-blaue-licht-20270101-02": ("2027-01-02T05:23:31+00:00", "2027-01-02T05:27:00+00:00", ["ja", "ja"]),
+    # collective release of 02.01.2027, 17:19 MEZ, for the candidates 1.2.0 returned at 14:09 MEZ
+    "wir-sind-alle-sternenkinder-20261229-03": ("2027-01-02T13:09:02+00:00", "2027-01-02T16:19:00+00:00", None),
+    "der-geist-und-die-lichtgeschwindigkeit-20270101-01": ("2027-01-02T13:09:02+00:00", "2027-01-02T16:19:00+00:00", None),
+}
+COLLECTIVE_RELEASE = "Also ich erteile hiermit die Sammelfreigabe zur Veröffentlichung auf allen zur Verfügung stehenden Kanälen."
 
 
 class ReleasedCandidates(unittest.TestCase):
@@ -45,10 +53,16 @@ class ReleasedCandidates(unittest.TestCase):
                 receipt = json.loads((folder / "PREPUBLICATION_RETURN_RECEIPT.json").read_text(encoding="utf-8"))
                 self.assertEqual(authorization["authorization_id"], authorization_id)
                 self.assertTrue(authorization["single_use"])
-                self.assertEqual((receipt["return"]["returned_at"], authorization["authorization_event"]["authorized_at"]), (RETURNED_AT, AUTHORIZED_AT))
-                self.assertLess(RETURNED_AT, AUTHORIZED_AT)
+                returned_at, authorized_at, last_words = TIMES[authorization_id]
+                self.assertEqual((receipt["return"]["returned_at"], authorization["authorization_event"]["authorized_at"]), (returned_at, authorized_at))
+                self.assertLess(returned_at, authorized_at)
                 provenance = json.loads((folder / "OWNER_DECISION_PROVENANCE.json").read_text(encoding="utf-8"))
-                self.assertEqual([m["verbatim"] for m in provenance["owner_messages"]][-2:], ["ja", "ja"])
+                if last_words is not None:
+                    self.assertEqual([m["verbatim"] for m in provenance["owner_messages"]][-2:], last_words)
+                else:                                            # a collective release is named as what it is
+                    self.assertTrue(provenance["owner_messages"][-1]["verbatim"].startswith(COLLECTIVE_RELEASE))
+                    self.assertIn("names no package", provenance["owner_messages"][-1]["scope"])
+                    self.assertIn("general in wording", provenance["basis"])
                 self.assertFalse(provenance["normalized_decision_is_verbatim_owner_utterance"])
                 self.assertFalse((folder / "zenodo-publication.json").exists(), "a publication record would end this test's subject")
 

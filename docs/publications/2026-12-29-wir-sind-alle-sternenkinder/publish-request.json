@@ -1,0 +1,278 @@
+{
+  "schema": "qikvrt_zenodo_publication_manifest_v2",
+  "state": "publish",
+  "confirm": "PUBLISH_TO_PRODUCTION_ZENODO",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "ba1ac23670e154b6fa7704d31920c4f528a96508",
+  "metadata": {
+    "title": "Wir sind alle Sternenkinder – Die erstaunliche Geschichte einer kosmischen Arche, deren Bewohner begonnen haben, über ihre eigene Schöpfung nachzudenken",
+    "upload_type": "publication",
+    "publication_type": "other",
+    "publication_date": "2026-12-29",
+    "version": "1.2.0",
+    "language": "deu",
+    "access_right": "open",
+    "license": "cc-by-nc-nd-4.0",
+    "prereserve_doi": true,
+    "creators": [
+      {
+        "name": "Lohmann, Ingolf"
+      }
+    ],
+    "description": "Illustrierter Essay über die kosmische Herkunft des Menschen, die Filme von Stanley Kubrick und Ridley Scott und die Frage, was es bedeutet, dass aus menschlicher Kognition künstliche kognitive Systeme hervorgegangen sind. Der Text führt von der Entstehung der Elemente über Leben und Kognition zur These, dass sich heute die Menschheit selbst in einem Turing-Test befindet, und stellt das Prinzip der überprüfbaren Anschlussfähigkeit aus dem Projekt QIK-VRT vor. Der Datensatz enthält die Lesefassung als PDF und als eigenständige HTML-Seite mit fünf Fotos und sieben Grafiken, eine Hörfassung als Text und als Tonaufnahme mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage. Unterschieden werden gemessene und belegte Aussagen, rekonstruierte Zusammenhänge, Deutungen des Autors, Forschungsbehauptungen des Autors und offene Fragen. Nicht beansprucht werden: Begutachtung, unabhängige Bestätigung der Forschungsbehauptungen zu virtueller Raumzeit und zur „Weltformel des Bewusstseins“ oder wissenschaftlicher Konsens darüber. English: An illustrated essay on the cosmic origin of humankind, the films of Stanley Kubrick and Ridley Scott, and artificial cognition, with a listening version and a machine-readable classification of every claim. The author's research claims are marked as such; no peer review and no independent confirmation is claimed.",
+    "keywords": [
+      "QIK-VRT",
+      "Sternenkinder",
+      "Nukleosynthese",
+      "Kognition",
+      "künstliche Intelligenz",
+      "Turing-Test",
+      "Stanley Kubrick",
+      "Ridley Scott",
+      "emergente Raumzeit",
+      "Kausalmengen",
+      "Vorstellungskraft",
+      "Anschlussfähigkeit",
+      "Wissenschaftskommunikation",
+      "Essay",
+      "Hörfassung"
+    ],
+    "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Idee, These und Text stammen vom Autor; bei Ausarbeitung und Redaktion haben die KI-Systeme ChatGPT (OpenAI) und Claude (Anthropic) mitgewirkt, die sieben Grafiken hat Claude nach den genannten Quellen gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts, Stimmmodell de_DE-thorsten-high; das Modell ist ein Werk Dritter und nicht Teil des Datensatzes) und steht wie der Text unter CC BY-NC-ND 4.0. Die fünf Fotos stammen von NASA, ESA und Partnern und fallen nicht unter die Lizenz dieses Datensatzes; siehe LICENSE_NOTICE.md. Literaturangaben wurden von der bearbeitenden Sitzung aus dem Gedächtnis gesetzt und anhand des DOI-Registers geprüft; die Arbeiten selbst wurden nicht geöffnet. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false.",
+    "related_identifiers": [
+      {
+        "identifier": "10.5281/zenodo.22907017",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21804398",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21888129",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21731491",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21488115",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21711192",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.22283395",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21500321",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.5281/zenodo.21515073",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1051/0004-6361/201833910",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1016/0016-7037(56)90036-9",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1144/GSL.SP.2001.190.01.14",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1103/RevModPhys.29.547",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1126/science.aau9540",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1098/rstb.2006.1834",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1038/nature22336",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1093/mind/LIX.236.433",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1103/PhysRevLett.59.521",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1063/1.523436",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "https://github.com/ingolf-lohmann/qik-vrt/tree/main/docs/publications/2026-12-29-wir-sind-alle-sternenkinder",
+        "relation": "isSupplementedBy",
+        "scheme": "url"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+      "git_blob_sha": "5a9982d9600969e070e41cc423692562039f2342"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
+      "name": "index.html",
+      "git_blob_sha": "916507dfde1f0c50f057161db6f65581d302ee38"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
+      "name": "earthrise.jpg",
+      "git_blob_sha": "06f03deed2c562663bde125e70c7b56e3bb40dd1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pale-blue-dot.jpg",
+      "name": "pale-blue-dot.jpg",
+      "git_blob_sha": "dd65c6fdd65e1d28c1784dd08c155093a8ad37e7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pillars.jpg",
+      "name": "pillars.jpg",
+      "git_blob_sha": "a7503a0ad2dd7c393c7f1bc5860ecac72e104994"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/crab.jpg",
+      "name": "crab.jpg",
+      "git_blob_sha": "ba67968dd5636cbfab31f25a4b5a617281205cd0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/blue-marble.jpg",
+      "name": "blue-marble.jpg",
+      "git_blob_sha": "065b7a21293bd9c740a3559799bb630af99425b1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
+      "name": "hoerfassung.html",
+      "git_blob_sha": "98bb4b7dee30ad93d2b4d12ee5519fc86ec469c2"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
+      "name": "hoerfassung.md",
+      "git_blob_sha": "8e0e6d3d988db7e64845ab9755f5b2477a1433a7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
+      "name": "hoerfassung.mp3",
+      "git_blob_sha": "74648f110b7adcf1830fad8c4c059fb25d62edf7"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "git_blob_sha": "caee6d05327aa88f3f407175c6cd8b520a6b4ca4"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "git_blob_sha": "ab87f892a88ee36d11adb3928909b97d99e16782"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "git_blob_sha": "5a511be562538ebab42d0fd2eaabb0a1f4c417d0"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "git_blob_sha": "d6c7f456d78bd8ca7fe9a089d009858a86093155"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "git_blob_sha": "a2cdeb58a3db10bd209842c316e02876d55e4352"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "git_blob_sha": "e07a464f8cc055183521ccbf09f810716366e58d"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json",
+      "name": "PACKAGE_MANIFEST.json",
+      "git_blob_sha": "9c77e02dfb02a2bd030e4e9683931853c867f108"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "git_blob_sha": "bc182feb04c0f9a92d6b031e476b3266dd5f99a1"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/verify_package.py",
+      "name": "verify_package.py",
+      "git_blob_sha": "33ce3fd221511ce067179e816c3e3ae75e5f31db"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LAYOUT_QC.json",
+      "name": "LAYOUT_QC.json",
+      "git_blob_sha": "2583dd1d43a17d273b6f8b3e4a59b1685dbc8718"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/AUDIO_QC.json",
+      "name": "AUDIO_QC.json",
+      "git_blob_sha": "c3efcc899102732b98a7564a1c6a626f561c9623"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md",
+      "name": "README.md",
+      "git_blob_sha": "c249570cde8a0bef5d5df16e62b54980ef97d7bb"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "git_blob_sha": "5bca26218f090f6450f6989a4222949b1656323d"
+    }
+  ],
+  "machine_proof": {
+    "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json",
+    "git_blob_sha": "5bca26218f090f6450f6989a4222949b1656323d",
+    "policy_id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "owner_authorization": {
+    "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/OWNER_ZENODO_AUTHORIZATION.json",
+    "bytes": 10390,
+    "sha256": "81f210ea82af325e3e19ffd2090e5bf0a4e4248661fae3e945c06d3586628e0e",
+    "git_blob_sha": "d0af501da07bb67b35709d57d1caea8e7b72b5de"
+  },
+  "evidence_path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/zenodo-publication.json"
+}

@@ -1,0 +1,173 @@
+{
+  "schema": "qikvrt_zenodo_publication_manifest_v2",
+  "state": "publish",
+  "confirm": "PUBLISH_TO_PRODUCTION_ZENODO",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "ba1ac23670e154b6fa7704d31920c4f528a96508",
+  "metadata": {
+    "title": "Der Geist und die Lichtgeschwindigkeit – Wie der Geist erreicht, was kein Signal erreicht",
+    "upload_type": "publication",
+    "publication_type": "other",
+    "publication_date": "2027-01-01",
+    "version": "1.2.0",
+    "language": "deu",
+    "access_right": "open",
+    "license": "cc-by-nc-nd-4.0",
+    "prereserve_doi": true,
+    "creators": [
+      {
+        "name": "Lohmann, Ingolf"
+      }
+    ],
+    "description": "Illustrierter Essay darüber, warum sich der menschliche Erkenntnishorizont in wenigen hundert Jahren rechnerisch millionenfach schneller als das Licht ausgedehnt hat, ohne die Relativitätstheorie zu verletzen. Der Text trennt drei leicht verwechselte Fälle von „schneller als Licht“: die kausale Signalübertragung, die an die Lichtgeschwindigkeit gebunden bleibt (Einstein 1905); die Ausdehnung des Raums, die Galaxien überlichtschnell entfernt, ohne ein Signal zu überholen (Davis und Lineweaver 2004); und das Wachstum des beschriebenen Weltgebiets, eine Buchhaltungsgröße und keine Geschwindigkeit. Kern ist die These: Die Lichtgeschwindigkeit begrenzt die Aufnahme neuer Daten, nicht die Reichweite der Schlüsse aus bereits vorliegenden. Ihre Grenze: Reichweite ist nicht Rechtfertigung; jenseits der Evidenz trägt nur die Annahme, deren Risiko mit der kausalen Entfernung wächst. Dieselbe Trennung zwischen Erreichen und Erfassen wurde im Projekt QIK-VRT formal bewiesen (Sätze PCI_T20 bis PCI_T24). Daraus werden eine Forschungsfrage in drei messbaren Größen und drei Prognosen mit Prüfsteinen. Der Datensatz enthält die Lesefassung als PDF und als eigenständige HTML-Seite mit Titelbild, vier Abbildungen, Zahlentafel, Glossar und Literatur, eine Hörfassung als Text und als Tonaufnahme mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage. Unterschieden werden gesicherte, quellengebundene Physik, Lehrbuchwissen, erkenntnistheoretische Thesen des Autors, ein Forschungsvorhaben, Prognosen und offene Fragen. Nicht beansprucht werden: Begutachtung, unabhängige Bestätigung, wissenschaftlicher Konsens und jede Aussage über die Natur.",
+    "keywords": [
+      "Lichtgeschwindigkeit",
+      "spezielle Relativitätstheorie",
+      "Lichtkegel",
+      "beobachtbares Universum",
+      "kosmologische Expansion",
+      "Rezessionsgeschwindigkeit",
+      "Erkenntnishorizont",
+      "Inferenz",
+      "kosmologisches Prinzip",
+      "Erfassung",
+      "Kausalität",
+      "QIK-VRT",
+      "Wissenschaftskommunikation",
+      "Essay",
+      "Hörfassung"
+    ],
+    "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Idee, Thesen und Auftrag stammen vom Autor; den Text hat das KI-System Claude (Anthropic) nach seinen Vorgaben ausformuliert, die Grafiken hat Claude gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts, Stimmmodell de_DE-thorsten-high; das Modell ist ein Werk Dritter und nicht Teil des Datensatzes). Vier Literaturangaben wurden per Websuche gegen Verlags-, Register- und Archivseiten geprüft, eine stammt aus dem Gedächtnis des Sprachmodells; die Arbeiten selbst wurden nicht gelesen. Die zitierte Physik ist gesicherter Stand der Wissenschaft. Die erkenntnistheoretische These und die drei Horizonte sind ein Vorschlag des Autors, die Messung in der virtuellen Welt ein Vorhaben, kein Ergebnis. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false; STATEMENT_ABOUT_NATURE=false.",
+    "related_identifiers": [
+      {
+        "identifier": "10.1071/AS03040",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "10.1051/0004-6361/201833910",
+        "relation": "references",
+        "scheme": "doi"
+      },
+      {
+        "identifier": "arXiv:astro-ph/0310571",
+        "relation": "references",
+        "scheme": "arxiv"
+      },
+      {
+        "identifier": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+        "relation": "isSupplementedBy",
+        "scheme": "url"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "git_blob_sha": "2feebece9e179dc2cffac63e60d614b25c2ecf6f"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/index.html",
+      "name": "index.html",
+      "git_blob_sha": "b488c219654ae7d9c5b9aad89d13c08aa8f5e359"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.html",
+      "name": "hoerfassung.html",
+      "git_blob_sha": "120ec2a2f26053ac999d00187566c312b684fe49"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.md",
+      "name": "hoerfassung.md",
+      "git_blob_sha": "8d1422c760720d414dc42f1bdedef283bbe3e0df"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.mp3",
+      "name": "hoerfassung.mp3",
+      "git_blob_sha": "a76c7a12e7106826bd2c9bbe548c43ee4d721965"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "git_blob_sha": "9b38df5d75282d3a810fe5aa457165626836473e"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "git_blob_sha": "3e47d7efd21fa800e48a511990c7c34ebb3c6113"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "git_blob_sha": "90897646bfa7a7b9770f64a1dfbafca5a9edebdd"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "git_blob_sha": "0c026ce6643986e7b5a7590429242c8bcc3a34ba"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "git_blob_sha": "f7f02d9dc53933bdc01a7bff989dbbba5ee90a43"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "git_blob_sha": "3d513d2a11e52a898409fd1e3c36f445f74b366d"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json",
+      "name": "PACKAGE_MANIFEST.json",
+      "git_blob_sha": "e44fb5c4857d569703e7419c7a78435be549e097"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "git_blob_sha": "3a5aece2fff2ad07a2744cf9f84545ecfad739b2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/verify_package.py",
+      "name": "verify_package.py",
+      "git_blob_sha": "33ce3fd221511ce067179e816c3e3ae75e5f31db"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LAYOUT_QC.json",
+      "name": "LAYOUT_QC.json",
+      "git_blob_sha": "2a27d5c65bcaee699954c702bca5a169b453daab"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/AUDIO_QC.json",
+      "name": "AUDIO_QC.json",
+      "git_blob_sha": "208161a7d32d76a8dc40fd0decf7a3a6fec43b33"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md",
+      "name": "README.md",
+      "git_blob_sha": "9a99e6273f02d31c378863b95997f3dd6d5bc51b"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "git_blob_sha": "200256ab647e87893296e0bbaffa7dbee279a6e8"
+    }
+  ],
+  "machine_proof": {
+    "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json",
+    "git_blob_sha": "200256ab647e87893296e0bbaffa7dbee279a6e8",
+    "policy_id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "owner_authorization": {
+    "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/OWNER_ZENODO_AUTHORIZATION.json",
+    "bytes": 9179,
+    "sha256": "ead8136a87f544ee78f7b73b27823832439ea25f9afd4eea59ccda97f2166ce7",
+    "git_blob_sha": "0d074916ac661062296ce7d5aca5997cea2b91ff"
+  },
+  "evidence_path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/zenodo-publication.json"
+}
