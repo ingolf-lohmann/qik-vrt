@@ -1,0 +1,20 @@
+{
+  "causal_binding": "EFFECT_ACK_CONTINUE for the #1103 integration yields exactly one next obligation: the independent owner-principal governance approval that the CONTINUE state withholds release on.",
+  "created_utc": "2027-01-02T05:50:00Z",
+  "evidence_refs": [
+    "sha256:710cef73eb4a372b4b8c9b549bbd23f8ae98a302b2414ff13d36160943afe9af",
+    "sha256:5de2215d668d0c8a79a53e51449f3ba592e21153e8edf879ef61a76bda96e251"
+  ],
+  "note": "This record makes the CONTINUE->successor link explicit and persistent. The chain terminates at the owner-governance step, which is irreducibly the owner's act; the mirror has executed every non-governance obligation.",
+  "predecessor_eap": "evidence/effect_ack/PR1103_INTEGRATION_EAP_20270102.json (EFFECT_ACK_CONTINUE)",
+  "predecessor_protocol_hash": "sha256:d93796c18609b...(see EAP record)",
+  "schema": "qikvrt_effect_successor_v1",
+  "successor_obligation": {
+    "acceptance": "gate context 'required code-owner review' satisfied by an INDEPENDENT principal review (not the automated requested-review executor), then #1106 integrated; EAP transition re-evaluated -> DONE or recursive CONTINUE",
+    "execution_owner": "owner / admitted independent principal (NOT the mirror; no self-approval, no fabricated identity)",
+    "executor_tracking": "tracked as a required-evidence item; the executor surfaces it until satisfied (class blocked_on_independent_governance)",
+    "id": "GOV-INDEP-1103-1106",
+    "obligation_preservation": "carries the open_questions and required_evidence_refs of the EAP record unchanged",
+    "required": "record qikvrt-owner-principal-review-v1 by an admitted principal, bound to head 81dd607f (#1103, already merged as 1ba78837) and head 62d992f9 (#1106)"
+  }
+}

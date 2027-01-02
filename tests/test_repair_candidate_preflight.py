@@ -86,5 +86,52 @@ class ReusePreflight(unittest.TestCase):
         self.assertIn("REDUNDANT_REPAIR_CARRIER_ALREADY_DURABLE", verdict["reason"])
 
 
+class UniversalInvariant(unittest.TestCase):
+    def test_all_present_candidate_is_redundant_on_authority(self):
+        # AuthorityChecked: a candidate whose every result is already on main is redundant.
+        with self.assertRaises(c.Refused) as caught:
+            c.reuse_preflight({}, {}, lambda bid: b"", all_present=True)
+        self.assertIn("REDUNDANT_REPAIR_ALREADY_ON_AUTHORITY", str(caught.exception))
+
+    def test_invariant_runs_every_registered_probe(self):
+        # The invariant is class-independent: any registered necessity probe is consulted.
+        sentinel = {"ran": False}
+
+        def probe(results, tree, read_blob):
+            sentinel["ran"] = True
+            if results.get("tools/marker.py"):
+                raise c.Refused("REDUNDANT_REPAIR_CUSTOM_CLASS")
+
+        c.NECESSITY_PROBES.append(probe)
+        try:
+            c.reuse_preflight({"tools/other.py": b"x"}, {}, lambda bid: b"")
+            self.assertTrue(sentinel["ran"])
+            with self.assertRaises(c.Refused) as caught:
+                c.reuse_preflight({"tools/marker.py": b"x"}, {}, lambda bid: b"")
+            self.assertIn("REDUNDANT_REPAIR_CUSTOM_CLASS", str(caught.exception))
+        finally:
+            c.NECESSITY_PROBES.remove(probe)
+
+    def test_assert_not_redundant_blocks_before_creation(self):
+        # Pre-creation guard: the carrier-class redundant repair is refused before it is posted.
+        tree = {
+            c.CARRIER_PIN: ("100644", _blob(DURABLE_PIN)),
+            c.CARRIER_CONSUMER: ("100644", _blob(CONSUMER_OLD)),
+        }
+        store = {_blob(DURABLE_PIN): DURABLE_PIN, _blob(CONSUMER_OLD): CONSUMER_OLD}
+        before, after = _blob(CONSUMER_OLD), _blob(CONSUMER_WITH_ALT)
+        diff = (
+            "diff --git a/%s b/%s\n" % (c.CARRIER_CONSUMER, c.CARRIER_CONSUMER)
+            + "index %s..%s 100644\n" % (before[:7], after[:7])
+            + "--- a/%s\n+++ b/%s\n" % (c.CARRIER_CONSUMER, c.CARRIER_CONSUMER)
+            + "@@ -1,2 +1,3 @@\n"
+            + "".join("-" + ln + "\n" for ln in CONSUMER_OLD.decode().splitlines())
+            + "".join("+" + ln + "\n" for ln in CONSUMER_WITH_ALT.decode().splitlines())
+        ).encode()
+        with self.assertRaises(c.Refused) as caught:
+            c.assert_not_redundant(diff, tree, lambda bid: store[bid])
+        self.assertIn("REDUNDANT_REPAIR_CARRIER_ALREADY_DURABLE", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
