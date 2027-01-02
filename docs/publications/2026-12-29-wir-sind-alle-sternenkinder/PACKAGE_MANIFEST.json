@@ -9,149 +9,172 @@
   "schema": "qikvrt_essay_package_manifest_v1",
   "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
   "state": "CANDIDATE_RETURNED_NOT_PUBLISHED",
-  "note": "MACHINE_PROOF_BUNDLE.json bindet dieses Manifest und steht deshalb nicht darin. build/ wird nicht hochgeladen.",
+  "note": "Fassung 1.1.0. MACHINE_PROOF_BUNDLE.json, OWNER_ZENODO_AUTHORIZATION.json, publish-request.json und PREPUBLICATION_RETURN_RECEIPT.json binden die Bytes von 1.0.0 und gelten für diese Fassung nicht. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
   "zenodo": {
     "published": false,
     "doi": null
   },
   "files": [
     {
+      "name": "AUDIO_QC.json",
+      "bytes": 24162,
+      "sha256": "15a1cc0eb6983cf34d87b27b8802873569883d26783114b383ab3b356e67e82d"
+    },
+    {
       "name": "BOUNDARY_TESTS.json",
       "bytes": 1319,
-      "sha256": "4d93d2c7a7848c43cfc176eb21572ee1d27669192506f34a9fcfdf36d367c540",
-      "zenodo_upload": true
+      "sha256": "4d93d2c7a7848c43cfc176eb21572ee1d27669192506f34a9fcfdf36d367c540"
     },
     {
       "name": "CC-BY-NC-ND-4.0.txt",
       "bytes": 19127,
-      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
-      "zenodo_upload": true
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea"
     },
     {
       "name": "CLAIM_MATRIX.json",
       "bytes": 7371,
-      "sha256": "44dbba83ea0c07362ead7f8c22d7575b73d359b60c960d55ac70922382d85623",
-      "zenodo_upload": true
+      "sha256": "44dbba83ea0c07362ead7f8c22d7575b73d359b60c960d55ac70922382d85623"
     },
     {
       "name": "EVIDENCE_READBACK.json",
       "bytes": 2677,
-      "sha256": "eb57e32b1cf1f484d621bcaf721fe358e771c006e3f7925d41be32b3e6ad64e4",
-      "zenodo_upload": true
+      "sha256": "eb57e32b1cf1f484d621bcaf721fe358e771c006e3f7925d41be32b3e6ad64e4"
+    },
+    {
+      "name": "LAYOUT_QC.json",
+      "bytes": 5153,
+      "sha256": "108d45db9a8f340a5d34f335ca6aec973e32f9a90ee419a7ae561d914615b254"
     },
     {
       "name": "LICENSE_NOTICE.md",
-      "bytes": 1952,
-      "sha256": "deea419c1853074473cda836c3601ab8e4c2e0851cbb8e1592a6f6524e756845",
-      "zenodo_upload": true
+      "bytes": 2232,
+      "sha256": "56cb04811905a02e1825af3095b99521e2356cf3b089877e393386b888576d2b"
     },
     {
       "name": "PREPUBLICATION_RETURN_RECEIPT.json",
-      "bytes": 4125,
-      "sha256": "b404c76454e27a0839dc63a24bafca472ce477f718aa4f4983995ec78f225f13",
-      "zenodo_upload": true
+      "bytes": 4515,
+      "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac"
+    },
+    {
+      "name": "README.md",
+      "bytes": 8110,
+      "sha256": "9629d1d39ce97d9c34f6bb7bd3c1652ab71069b73d66e7551d0df4f363446a75"
     },
     {
       "name": "SOURCE_EVIDENCE_BINDINGS.json",
       "bytes": 3959,
-      "sha256": "b1b22a826e267c32c07fa5e67184d4b7b17bfb5771fe745bc28001cb34553c5e",
-      "zenodo_upload": true
+      "sha256": "b1b22a826e267c32c07fa5e67184d4b7b17bfb5771fe745bc28001cb34553c5e"
     },
     {
       "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
-      "bytes": 2226758,
-      "sha256": "4bb3091a3762742cec8c1d82817dcd14f316f15828c753068b8921ca651a9141",
-      "zenodo_upload": true
+      "bytes": 2385557,
+      "sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212"
     },
     {
       "name": "ZENODO_METADATA.json",
       "bytes": 5501,
-      "sha256": "0f64bff20aad60dea304dacec950b4dc57e6f5c3e2f4e811ae911387b9c51b44",
-      "zenodo_upload": true
+      "sha256": "4f9997e7ef4e961ab4b5ab48b9962416bbe4906078f38353ed1ad130bf42bdc6"
     },
     {
       "name": "blue-marble.jpg",
       "bytes": 236702,
-      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
-      "zenodo_upload": true
+      "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649"
     },
     {
       "name": "build/build_article.py",
       "bytes": 60942,
-      "sha256": "7fd13f70f3d42c929069d9428a555e71f703b3cdf608d5e745a2537792283720",
-      "zenodo_upload": false
+      "sha256": "7fd13f70f3d42c929069d9428a555e71f703b3cdf608d5e745a2537792283720"
     },
     {
       "name": "build/build_hoerfassung.py",
       "bytes": 14074,
-      "sha256": "9a9ac76c95883bac348e0f69fbe9f2cf200a8062a501339268f22caf5c9310d9",
-      "zenodo_upload": false
+      "sha256": "9a9ac76c95883bac348e0f69fbe9f2cf200a8062a501339268f22caf5c9310d9"
+    },
+    {
+      "name": "build/finalize.py",
+      "bytes": 7051,
+      "sha256": "136e9c5e6937cc197f6b56841de9a2c3be1cb4dd57c62f2efa879aa21389cd22"
+    },
+    {
+      "name": "build/hoerfassung-1.0.0.html",
+      "bytes": 489932,
+      "sha256": "9589a5cbc664133bc758c32001b13d33cfe2e4776a56be17d2e8a39ebeca0e8e"
+    },
+    {
+      "name": "build/hoerfassung.py",
+      "bytes": 2407,
+      "sha256": "32309df5b2763a5ce74eec6c2bddac0713ebbf7a39a6266fbad5a72ea244c88c"
+    },
+    {
+      "name": "build/index-1.0.0.html",
+      "bytes": 714597,
+      "sha256": "8bfc4ca618f889b2412010200d42c9ccc41c9b87ab1d07411b9a0b3797b3ca80"
     },
     {
       "name": "build/package_selfcontained.py",
       "bytes": 2888,
-      "sha256": "88645cbef5f416ff7dfe09434ce7a8dad1dc9c38f7a6d851012229a4b9b877fb",
-      "zenodo_upload": false
+      "sha256": "88645cbef5f416ff7dfe09434ce7a8dad1dc9c38f7a6d851012229a4b9b877fb"
+    },
+    {
+      "name": "build/revision.py",
+      "bytes": 8072,
+      "sha256": "9d58ba049fcd811fbe2ac37e00c580e83acde98b65d24791e917fd2e15050357"
+    },
+    {
+      "name": "build/sprechtext-1.0.0.txt",
+      "bytes": 33543,
+      "sha256": "0badbed57fad605194c2366c656e026c0cef57c28afec0d02146b4350180f43d"
     },
     {
       "name": "build/sprechtext.txt",
-      "bytes": 33543,
-      "sha256": "0badbed57fad605194c2366c656e026c0cef57c28afec0d02146b4350180f43d",
-      "zenodo_upload": false
+      "bytes": 35431,
+      "sha256": "886bf2bb108f1fc27b8c0f8885e5462d37de9862a5e1d136d9042507947d9923"
     },
     {
       "name": "crab.jpg",
       "bytes": 396726,
-      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
-      "zenodo_upload": true
+      "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336"
     },
     {
       "name": "earthrise.jpg",
       "bytes": 81253,
-      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
-      "zenodo_upload": true
+      "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85"
     },
     {
       "name": "hoerfassung.html",
-      "bytes": 489932,
-      "sha256": "9589a5cbc664133bc758c32001b13d33cfe2e4776a56be17d2e8a39ebeca0e8e",
-      "zenodo_upload": true
+      "bytes": 490024,
+      "sha256": "4bb5660b3e50a1dd1fdead133ea60d6791daccf6d269de4f9fec17d84fb19074"
     },
     {
       "name": "hoerfassung.md",
-      "bytes": 33410,
-      "sha256": "55e8649cfbb7622172e3f92ddd60ad79622eb507117aaa0a379b9efdc59564ef",
-      "zenodo_upload": true
+      "bytes": 34395,
+      "sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe"
     },
     {
       "name": "hoerfassung.mp3",
-      "bytes": 16169292,
-      "sha256": "32d6a98c165155569001945b53af17ddeda56870e401a8999f39c1265dcf375b",
-      "zenodo_upload": true
+      "bytes": 25461238,
+      "sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b"
     },
     {
       "name": "index.html",
-      "bytes": 714597,
-      "sha256": "8bfc4ca618f889b2412010200d42c9ccc41c9b87ab1d07411b9a0b3797b3ca80",
-      "zenodo_upload": true
+      "bytes": 723329,
+      "sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2"
     },
     {
       "name": "pale-blue-dot.jpg",
       "bytes": 67974,
-      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
-      "zenodo_upload": true
+      "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03"
     },
     {
       "name": "pillars.jpg",
       "bytes": 741552,
-      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
-      "zenodo_upload": true
+      "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1"
     },
     {
       "name": "verify_package.py",
       "bytes": 1083,
-      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
-      "zenodo_upload": true
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
     }
-  ]
+  ],
+  "revision": "1.1.0"
 }
