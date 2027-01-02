@@ -1,0 +1,190 @@
+{
+  "_license": {
+    "classification": "owner_effect_authorization",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_owner_authorization_v1",
+  "authorization_id": "der-geist-und-die-lichtgeschwindigkeit-20270101-01",
+  "nonce": "7ebe5d9936f1f6e4544395bff4ca8c860eddac6aaf5b825286b147dddf0f29e5",
+  "single_use": true,
+  "single_use_scope": "AUTHORITY_REPOSITORY_GLOBAL_FAIL_CLOSED",
+  "principal": {
+    "name": "Ingolf Lohmann",
+    "type": "NATURAL_PERSON"
+  },
+  "publication_id": "qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "source_head": "ba1ac23670e154b6fa7704d31920c4f528a96508",
+  "candidate_return_receipt": {
+    "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json",
+    "bytes": 2946,
+    "sha256": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae",
+    "git_blob_sha": "f7f02d9dc53933bdc01a7bff989dbbba5ee90a43"
+  },
+  "canonical_metadata_sha256": "99534a95f4040ed716c2ad271818afc8a5aaebe39bcc479fcf4341d11e6032a3",
+  "uploads": [
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "name": "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf",
+      "bytes": 820191,
+      "sha256": "fa511ec8da2ba9044545272ee78aba8ea2f8d52885f59f098999adc1cec06ad7",
+      "git_blob_sha": "2feebece9e179dc2cffac63e60d614b25c2ecf6f"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/index.html",
+      "name": "index.html",
+      "bytes": 857340,
+      "sha256": "a6fe3ecdb4584056d489d5947f84553d1f6de940638b87b7f6a2f38a8ded8220",
+      "git_blob_sha": "b488c219654ae7d9c5b9aad89d13c08aa8f5e359"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.html",
+      "name": "hoerfassung.html",
+      "bytes": 825925,
+      "sha256": "7202fabb48a73394626160253ad70665d76dc781b14c60bf434a96826a7614c7",
+      "git_blob_sha": "120ec2a2f26053ac999d00187566c312b684fe49"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.md",
+      "name": "hoerfassung.md",
+      "bytes": 14025,
+      "sha256": "e1abe01454fee1a3be65273752999ef53aeb746e298e0d9367de2165bdfe9591",
+      "git_blob_sha": "8d1422c760720d414dc42f1bdedef283bbe3e0df"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/hoerfassung.mp3",
+      "name": "hoerfassung.mp3",
+      "bytes": 10143556,
+      "sha256": "ea2d343bed3d0e7435bd9262e2f7239b91df602897dd130e1b12007235236307",
+      "git_blob_sha": "a76c7a12e7106826bd2c9bbe548c43ee4d721965"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json",
+      "name": "CLAIM_MATRIX.json",
+      "bytes": 6331,
+      "sha256": "6bca06ddbede46962819ce7f164525118e3c921780e1ff2d332a01b4129cab57",
+      "git_blob_sha": "9b38df5d75282d3a810fe5aa457165626836473e"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json",
+      "name": "EVIDENCE_READBACK.json",
+      "bytes": 1625,
+      "sha256": "948b07cc826faaea1894234039c2489308b4442ff68d97756933846e0e22adc8",
+      "git_blob_sha": "3e47d7efd21fa800e48a511990c7c34ebb3c6113"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json",
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 3181,
+      "sha256": "f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63",
+      "git_blob_sha": "90897646bfa7a7b9770f64a1dfbafca5a9edebdd"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json",
+      "name": "BOUNDARY_TESTS.json",
+      "bytes": 1359,
+      "sha256": "0cc70aa2fdcd18770a8fa05f19274348f34d6cc2865723bb33a675bc22deec23",
+      "git_blob_sha": "0c026ce6643986e7b5a7590429242c8bcc3a34ba"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json",
+      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
+      "bytes": 2946,
+      "sha256": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae",
+      "git_blob_sha": "f7f02d9dc53933bdc01a7bff989dbbba5ee90a43"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/ZENODO_METADATA.json",
+      "name": "ZENODO_METADATA.json",
+      "bytes": 3912,
+      "sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e",
+      "git_blob_sha": "3d513d2a11e52a898409fd1e3c36f445f74b366d"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json",
+      "name": "PACKAGE_MANIFEST.json",
+      "bytes": 3058,
+      "sha256": "434411b178aec9f05c703524d6a7ba5f484afe95868c20a92905afd79e1245e5",
+      "git_blob_sha": "e44fb5c4857d569703e7419c7a78435be549e097"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LICENSE_NOTICE.md",
+      "name": "LICENSE_NOTICE.md",
+      "bytes": 1464,
+      "sha256": "3f9df4f79308e7467b7b65bef7cd225d70c01586cbbf36d086a3307f8819f0cd",
+      "git_blob_sha": "3a5aece2fff2ad07a2744cf9f84545ecfad739b2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/verify_package.py",
+      "name": "verify_package.py",
+      "bytes": 1083,
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha": "33ce3fd221511ce067179e816c3e3ae75e5f31db"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CC-BY-NC-ND-4.0.txt",
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha": "cfe676c541842bd2b766787b1f6983e063a1eee2"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/LAYOUT_QC.json",
+      "name": "LAYOUT_QC.json",
+      "bytes": 4240,
+      "sha256": "b70335539e348b1928041804c98f71c5401ea4708014eaa8c01220bcfe120b1e",
+      "git_blob_sha": "2a27d5c65bcaee699954c702bca5a169b453daab"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/AUDIO_QC.json",
+      "name": "AUDIO_QC.json",
+      "bytes": 5139,
+      "sha256": "75bc35871076a81db6d2b67fd381d4efc8232bab2a6da8d67202a5d9c5be83ec",
+      "git_blob_sha": "208161a7d32d76a8dc40fd0decf7a3a6fec43b33"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md",
+      "name": "README.md",
+      "bytes": 4380,
+      "sha256": "469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794",
+      "git_blob_sha": "9a99e6273f02d31c378863b95997f3dd6d5bc51b"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json",
+      "name": "MACHINE_PROOF_BUNDLE.json",
+      "bytes": 16598,
+      "sha256": "d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
+      "git_blob_sha": "200256ab647e87893296e0bbaffa7dbee279a6e8"
+    }
+  ],
+  "machine_proof": {
+    "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json",
+    "bytes": 16598,
+    "sha256": "d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
+    "git_blob_sha": "200256ab647e87893296e0bbaffa7dbee279a6e8"
+  },
+  "authorized_effects": [
+    "ACQUIRE_REPOSITORY_REMOTE_CONSUMPTION_LOCK",
+    "CREATE_PRODUCTION_ZENODO_RECORD",
+    "UPLOAD_EXACT_AUTHORIZED_FILES",
+    "PUBLISH_PRODUCTION_ZENODO_RECORD",
+    "VERIFY_PUBLIC_BYTE_EXACT_REDOWNLOAD",
+    "PERSIST_PUBLICATION_EVIDENCE"
+  ],
+  "publication_evidence_path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/zenodo-publication.json",
+  "authorization_event": {
+    "channel": "CHAT_OWNER_ACK_NORMALIZED;OWNER_DECISION_PROVENANCE.json#sha256=84d1800649d3f264e5e88586543ff8acd8017035bb01399351b1f461448b3560",
+    "authorized_at": "2027-01-02T16:19:00+00:00",
+    "decision": "AUTHORIZE_EXACT_UPLOAD",
+    "exact_statement": "AUTHORIZE_EXACT_UPLOAD authorization_id=der-geist-und-die-lichtgeschwindigkeit-20270101-01 publication_id=qikvrt-der-geist-und-die-lichtgeschwindigkeit-20270101-v1 return_sha256=0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae metadata_sha256=99534a95f4040ed716c2ad271818afc8a5aaebe39bcc479fcf4341d11e6032a3 machine_proof_sha256=d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
+    "statement_sha256": "5125aca9ed4c5c633a06dda45413b1d650f3b9632d73ed97c6d89dfc71019e5d",
+    "principal": {
+      "name": "Ingolf Lohmann",
+      "type": "NATURAL_PERSON"
+    },
+    "candidate_return_receipt_sha256": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae"
+  }
+}

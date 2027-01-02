@@ -12,9 +12,9 @@
  "summary": {
   "zenodo_packages": 19,
   "zenodo_published": 0,
-  "zenodo_ready_for_publisher": 4,
-  "zenodo_returned_with_verified_proof_awaiting_release": 7,
-  "zenodo_chain_incomplete": 11,
+  "zenodo_ready_for_publisher": 6,
+  "zenodo_returned_with_verified_proof_awaiting_release": 5,
+  "zenodo_chain_incomplete": 9,
   "zenodo_candidate_without_metadata": 4,
   "internet_drafts_published": 5,
   "internet_drafts_not_submitted": 6
@@ -158,37 +158,31 @@
   },
   {
    "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder",
-   "state": "CHAIN_INCOMPLETE",
+   "state": "READY_FOR_PUBLISHER",
    "metadata_file": "ZENODO_METADATA.json",
    "metadata_sha256": "ab643ce47dccc4891e758aaf785161bc94a2412354d834c38cd0a60dcb151138",
    "chain": {
     "return_receipt": "60c971e4151732b6d2ac1426c03b4eae998bb8da33d77460464051494934d839",
     "machine_proof": "c7e9fd7446b0d247ec2868e47cb2e3115b29653717604458b106be6b3b2caea7",
-    "owner_authorization": null,
-    "publish_request": null
+    "owner_authorization": "81f210ea82af325e3e19ffd2090e5bf0a4e4248661fae3e945c06d3586628e0e",
+    "publish_request": "3d27147f88167ae27d1d5abe912899ccb4003b372b37ab1de19e979a57884ab8"
    },
    "machine_proof_verdict": "verified",
-   "missing": [
-    "owner_authorization",
-    "publish_request"
-   ]
+   "missing": []
   },
   {
    "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit",
-   "state": "CHAIN_INCOMPLETE",
+   "state": "READY_FOR_PUBLISHER",
    "metadata_file": "ZENODO_METADATA.json",
    "metadata_sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e",
    "chain": {
     "return_receipt": "0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae",
     "machine_proof": "d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3",
-    "owner_authorization": null,
-    "publish_request": null
+    "owner_authorization": "ead8136a87f544ee78f7b73b27823832439ea25f9afd4eea59ccda97f2166ce7",
+    "publish_request": "98004b3543f331e379cc686a1ace5a8d8216f352379a7b557e407a2f37e262c8"
    },
    "machine_proof_verdict": "verified",
-   "missing": [
-    "owner_authorization",
-    "publish_request"
-   ]
+   "missing": []
   },
   {
    "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht",
