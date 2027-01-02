@@ -106,6 +106,7 @@
   function Dashboard() {
     var st = React.useState(null), data = st[0], setData = st[1];
     var es = React.useState(null), err = es[0], setErr = es[1];
+    var as_ = React.useState(null), acc = as_[0], setAcc = as_[1];
     var load = React.useCallback(function () {
       fetchLive()
         .then(function (d) { setData(d); setErr(null); })
@@ -113,6 +114,10 @@
         .catch(function (e) { setErr(String(e.message || e)); });
     }, []);
     React.useEffect(function () { load(); var id = setInterval(load, REFRESH_MS); return function () { clearInterval(id); }; }, [load]);
+    React.useEffect(function () {
+      function la() { fetch("acceptance.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(setAcc).catch(function () {}); }
+      la(); var id = setInterval(la, REFRESH_MS); return function () { clearInterval(id); };
+    }, []);
 
     if (err && !data) return h("p", { className: "notice" }, "Stand derzeit nicht ladbar: " + err);
     if (!data) return h("p", { className: "mini" }, "Lade aktuellen Stand …");
@@ -143,7 +148,15 @@
     var refresh = h("p", { style: { marginTop: "0.5rem" } },
       h("button", { className: "btn", type: "button", onClick: load }, "Jetzt live aus main neu berechnen"));
 
-    return h("div", null, kpis, h("div", { style: { height: "1rem" } }), table, meta, refresh);
+    var accBand = acc ? h("div", { className: "card", style: { borderColor: acc.verdict === "ACCEPTED" ? "#1D9E75" : "#EF9F27", marginBottom: "1rem" } },
+      h("p", { className: "mini", style: { margin: 0 } },
+        h("strong", null, acc.verdict === "ACCEPTED" ? "Abgenommen & verfügbar" : ("Abnahme offen: " + acc.verdict)),
+        " — Deep-Link ", h("code", null, "HTTP " + acc.http_status),
+        acc.serves_spec ? ", liefert die spezifizierte Seite" : ", liefert die spezifizierte Seite NICHT",
+        " · geprüft ", String(acc.checked_at || "").replace("T", " "),
+        " · Quelle ", h("code", null, String(acc.source_commit || "").slice(0, 10)),
+        " · fortlaufend nachgeprüft")) : null;
+    return h("div", null, accBand, kpis, h("div", { style: { height: "1rem" } }), table, meta, refresh);
   }
 
   ReactDOM.createRoot(document.getElementById("root")).render(h(Dashboard));
