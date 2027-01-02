@@ -1,6 +1,6 @@
 # Der Monolith und das blaue Licht
 
-Wie man belegt, was niemand sehen kann. Essay von Ingolf Lohmann, 1. Januar 2027, Version 1.0.0.
+Wie man belegt, was niemand sehen kann. Essay von Ingolf Lohmann, 1. Januar 2027, Version 1.1.0 vom 2. Januar 2027.
 
 Persistiert auf Anweisung des Owners vom 01.01.2027, 12:49 MEZ (OWNER_ASSERTED, im Chat): „ja“ auf die Frage „Soll ich das Paket so im Repository ablegen und das Zenodo-Verfahren vom 29.12. dafür vorbereiten?“
 
@@ -8,11 +8,11 @@ Persistiert auf Anweisung des Owners vom 01.01.2027, 12:49 MEZ (OWNER_ASSERTED, 
 
 | Datei | Was sie ist |
 | --- | --- |
-| `Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf` | Lesefassung als PDF (A4, 19 Seiten) mit Titelseite, Zusammenfassung, acht Abbildungen, sechs Prognosen, Quellen und Literatur. Hauptdokument. |
+| `Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf` | Lesefassung als PDF (A4, 23 Seiten) mit Titelseite, Zusammenfassung, Inhaltsverzeichnis, acht Abbildungen, sechs Prognosen, Glossar, Quellen und Literatur mit Verweisen im Text. Hauptdokument. |
 | `index.html` | Dieselbe Lesefassung als Seite. Schriften sind eingebettet; die Seite lädt nichts von fremden Servern. |
 | `hoerfassung.md` | Sprechtext, wie er der Stimme vorgelegt wurde: Zahlen ausgeschrieben, einige Namen in Lautschrift, Grafiken in Worten. |
 | `hoerfassung.html` | Hörfassung zum Mitlesen mit Abspieler. |
-| `hoerfassung.mp3` | Tonaufnahme, 21 Minuten 19 Sekunden, synthetische Stimme. |
+| `hoerfassung.mp3` | Tonaufnahme, 23 Minuten 45 Sekunden, synthetische Stimme, in Fassung 1.1.0 neu gesprochen. |
 | `CLAIM_MATRIX.json`, `SOURCE_EVIDENCE_BINDINGS.json`, `EVIDENCE_READBACK.json`, `BOUNDARY_TESTS.json` | 19 Aussagen mit Einordnung, Quelle, Beleg und Grenze; was nicht belegt ist. |
 | `KERNEL_RECEIPT.json`, `KERNEL_EVIDENCE_BINDING_RUN.json` | Bindung der einen formal bewiesenen Aussage an den Prüflauf 53131664483; die zweite Datei ist das Artefakt dieses Laufs, Byte für Byte. |
 | `MACHINE_PROOF_BUNDLE.json`, `PREPUBLICATION_RETURN_RECEIPT.json` | Prüfbündel und Quittung über die Rückgabe des Kandidaten an den Autor, mit Zeitpunkt und Prüfsumme. |
@@ -21,6 +21,15 @@ Persistiert auf Anweisung des Owners vom 01.01.2027, 12:49 MEZ (OWNER_ASSERTED, 
 | `CC-BY-NC-ND-4.0.txt`, `LICENSE_NOTICE.md` | Lizenztext und Rechte, getrennt nach Text, Schriften, Ton und Skripten. |
 | `PACKAGE_MANIFEST.json`, `verify_package.py` | Größe und SHA-256 jeder Datei; `python3 verify_package.py` prüft sie. |
 | `build/` | Werkstattstand: Artikeltext, Seitenbau, Sprachsynthese und Einbettung. |
+
+## Fassung 1.1.0 (2. Januar 2027)
+
+Auftrag des Owners vom 02.01.2027, 00:53 MEZ: dieselbe Überarbeitung wie beim Essay „Der Geist und die Lichtgeschwindigkeit“; die überarbeitete Fassung ist die Grundlage der Freigabe für Zenodo.
+
+- Lesefassung: Die Titelseite war fest 297 mm hoch und lief auf Seite 2 über, sobald ein Druckprogramm den Rand der ersten Seite nicht auf null setzt. Jetzt bleibt sie unter vier Druckbedingungen und in sieben Bildschirmgrößen auf einer Seite (`LAYOUT_QC.json`). Neu: Inhaltsverzeichnis mit Seitenzahlen, Glossar mit 18 Begriffen, Kennungen der Quellen und der Literatur im Text, DOI und Adressen ausgeschrieben. Der Verweis auf Wikipedia zeigte auf eine Weiterleitung unter anderem Namen; Maxwell 1865 trägt jetzt seine DOI; fünf Arbeiten sind ergänzt.
+- Hörfassung: neu gesprochen. Alle 289 Sätze der fertigen MP3 wurden maschinell zurückgehört; 30 von 3343 Wörtern schrieb die Erkennung anders (0.9 %), jede Stelle steht in `AUDIO_QC.json`. Gehört hat eine Maschine, kein Mensch.
+- **Die Freigabekette von 1.0.0 gilt für 1.1.0 nicht.** `OWNER_ZENODO_AUTHORIZATION.json`, `publish-request.json`, `MACHINE_PROOF_BUNDLE.json` und `PREPUBLICATION_RETURN_RECEIPT.json` binden die Bytes von 1.0.0. Sie bleiben als Akte liegen; der Publisher lehnt sie wegen abweichender Prüfsummen ab. Für 1.1.0 sind Rückgabe, Prüfbündel, Freigabe des Owners und Auftrag neu zu erzeugen. Die Abschnitte unten beschreiben den Stand von 1.0.0.
+- Werkzeuge: `build/revision.py`, `build/hoerfassung.py`, `build/sprechtext.txt`, `build/finalize.py`; gemeinsam mit den anderen Essays `tools/qikvrt_essay_revision.py` und `tools/qikvrt_essay_audio.py`.
 
 ## Herkunft
 

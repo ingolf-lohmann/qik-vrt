@@ -21,10 +21,11 @@ PUBLICATIONS = ROOT / "docs" / "publications"
 # Packages that were built before this rule. They are not claimed to meet it. Nothing may be added here to let a
 # new package through: a new package has to carry its evidence.
 EXEMPT = {
-    "2026-12-29-wir-sind-alle-sternenkinder": "Vor der Regel entstanden (29.12.2026), seither unverändert; keine Titelseite dieser Vorlage. Nicht nachgeprüft.",
-    "2027-01-01-der-monolith-und-das-blaue-licht": "Vor der Regel entstanden; die Bytes sind an die Owner-Freigabe vom 01.01.2027 gebunden. Gleicher Befund wie beim Geist-Essay "
-                                                   "(Titelseite fest 297 mm, kein Inhaltsverzeichnis, kein Glossar). Nicht veröffentlichen, bevor eine Revision diese Prüfung besteht.",
+    "2026-12-29-wir-sind-alle-sternenkinder": "Vor der Regel entstanden (29.12.2026). Fassung 1.1.0 ist in Arbeit (Auftrag des Owners vom 02.01.2027, 00:53 MEZ); bis sie vorliegt, trägt das Paket die Belege nicht.",
 }
+# What one screen must show. A poster cover (text over one picture) must fit as a whole; where the picture follows the
+# title block, the title block must fit. Which of the two a package is held to is written into its LAYOUT_QC.json.
+SCREEN_RULES = {"cover_on_one_screen": "cover", "title_block_on_one_screen": "text"}
 PRINT_CONDITIONS = {"shipped_page_as_it_is_first_page_with_margins", "letter_paper", "a4_wide_margins", "a5_paper"}
 MIN_GLOSSARY = 12
 MAX_DIFFERING_WORDS_PERCENT = 2.0
@@ -39,6 +40,11 @@ def slug(text: str) -> str:
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         plain = plain.replace(a, b)
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+def content(page: str) -> str:
+    """The page below its head: <main> where the template has one, the body otherwise."""
+    return page.split("<main>", 1)[1] if "<main>" in page else page.split("<body", 1)[1]
 
 
 def essay_packages() -> list[pathlib.Path]:
@@ -71,7 +77,7 @@ class Layout(unittest.TestCase):
                 css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", page, flags=re.S))
                 self.assertNotIn("@page:first{margin:0}", css.replace(" ", ""))       # a cover that only fits without a margin
                 self.assertNotIn("297mm", css)                                       # a cover as high as the sheet
-                self.assertRegex(css, r"\.cover\{[^}]*break-inside:avoid")
+                self.assertRegex(css, r"\.(?:cover|hero)\{[^}]*break-inside:avoid")     # the title page of either template
                 qc = json.loads((package / "LAYOUT_QC.json").read_text(encoding="utf-8"))
                 self.assertEqual(qc["schema"], "qikvrt_publication_layout_qc_v1")
                 self.assertEqual(qc["subject"]["index_html_sha256"], sha256(package / "index.html"))
@@ -88,13 +94,15 @@ class Layout(unittest.TestCase):
                 self.assertTrue(any("as_tall_as_the_page" in name for name in qc["viewports"]))
                 for name, seen in qc["viewports"].items():
                     self.assertTrue(seen["fits_one_screen"], name)
+                    rule = seen.get("screen_rule", "cover_on_one_screen")           # records written before the second rule existed
+                    self.assertLessEqual(seen[SCREEN_RULES[rule]][1], seen["visible_height"], name)   # the measured edge, not only the flag
                     self.assertGreaterEqual(seen["text"][0], 0, name)                 # the title is never cut off at the top
                 self.assertEqual(qc["verdict"], {"cover_on_one_page_everywhere": True, "cover_fits_one_screen_everywhere": True})
 
     def test_there_is_a_table_of_contents_and_it_names_every_heading_in_order(self):
         for package, page in self.packages():
             with self.subTest(package=package.name):
-                body = page.split("<main>", 1)[1]
+                body = content(page)
                 nav = re.search(r'<nav class="toc"[^>]*>(.*?)</nav>', body, flags=re.S)
                 self.assertIsNotNone(nav)
                 self.assertLess(body.index('<nav class="toc"'), body.index("<h2"))     # before the first section
@@ -112,9 +120,9 @@ class Layout(unittest.TestCase):
     def test_there_is_a_glossary_in_alphabetical_order(self):
         for package, page in self.packages():
             with self.subTest(package=package.name):
-                glossary = re.search(r'<dl class="glossdl">(.*?)</dl>', page, flags=re.S)
+                glossary = re.search(r'<dl class="(?:glossdl|glo)">(.*?)</dl>', page, flags=re.S)
                 self.assertIsNotNone(glossary)
-                entries = re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", glossary.group(1))
+                entries = re.findall(r"<dt[^>]*>(.*?)</dt>\s*<dd>(.*?)</dd>", glossary.group(1), flags=re.S)
                 self.assertGreaterEqual(len(entries), MIN_GLOSSARY)
                 order = [slug(term) for term, _ in entries]
                 self.assertEqual(order, sorted(order))
@@ -126,7 +134,7 @@ class Layout(unittest.TestCase):
     def test_every_reference_is_cited_and_every_citation_resolves_and_can_be_read_on_paper(self):
         for package, page in self.packages():
             with self.subTest(package=package.name):
-                body = page.split("<main>", 1)[1]
+                body = content(page)
                 entries = re.findall(r'<li id="ref-([A-Z][0-9]+)">(.*?)</li>', body, flags=re.S)
                 self.assertGreaterEqual(len(entries), 4)
                 keys = [k for k, _ in entries]
