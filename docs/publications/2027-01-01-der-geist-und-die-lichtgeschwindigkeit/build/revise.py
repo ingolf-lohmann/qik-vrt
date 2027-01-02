@@ -26,7 +26,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 PACKAGE = HERE.parent
 SOURCE = HERE / "index-1.0.0.html"
 PDF = PACKAGE / "Der_Geist_und_die_Lichtgeschwindigkeit_2027-01-01.pdf"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 TITLE = "Der Geist und die Lichtgeschwindigkeit"
 BYLINE_START = "Idee und Thesen: Ingolf Lohmann."
 
@@ -73,7 +73,9 @@ CITES = [
     ("weil man dort die kausale Struktur selbst in der Hand hat.", ["Q2"]),
 ]
 CHANGES = ("Änderungen gegenüber 1.0.0: Die Titelseite bleibt in jedem Druck auf einer Seite; Inhaltsverzeichnis; Glossar erweitert und alphabetisch; "
-           "Literaturverweise im Text, mit sichtbaren Kennungen; Hörfassung neu gesprochen und Satz für Satz maschinell zurückgehört.")
+           "Literaturverweise im Text, mit sichtbaren Kennungen; Hörfassung neu gesprochen und Satz für Satz maschinell zurückgehört. "
+           "Fassung 1.2.0 vom 2. Januar 2027: Das Glossar nennt die Zahl der Sätze, auf die sich der Text beruft (sieben); die Hörfassung nannte dort fünf. "
+           "Die Hörfassung ist erneut gesprochen, schwierige Sätze bis zu neunmal, und mit den unveränderten Dateien der Erkennung zurückgehört.")
 
 EXTRA_CSS = '''
 /* revision 1.1.0 */
@@ -149,6 +151,8 @@ def revise(minutes_word: str) -> tuple[str, list[tuple[str, str, str]]]:
                       + (f'<span class="u"><a href="{u}">{esc(shown)}</a></span>' if u else "") + "</span></li>" for k, t, shown, u, ok in LITERATURE)
             + f'</ol>\n<p class="note">{esc(LIT_NOTE)}</p>\n')
     body = body[:start] + refs + body[end:]
+    # --- 1.2.0: the glossary says how many theorems the text relies on
+    body = once(body, "bewiesen in den Sätzen PCI_T20 bis PCI_T24.", "bewiesen in sieben Sätzen, PCI_T20 bis PCI_T24 mit T20a und T22a.")
     # --- the end matter
     body = once(body, "Essay, Version 1.0.0 vom 1. Januar 2027.</p>", f"Essay, Version {VERSION} vom 1. Januar 2027.</p><p><b>Fassung:</b> {esc(CHANGES)}</p>")
     body = re.sub(r"vorgelesen in rund [a-zäöüß]+ Minuten", f"vorgelesen in rund {minutes_word} Minuten", body, count=1)

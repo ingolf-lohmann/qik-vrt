@@ -64,7 +64,8 @@ ol.refs .k{font:600 .9rem/1.5 var(--label);color:var(--blue)}
 .toc{break-inside:avoid;margin-top:0}.toc .pg{display:inline}.toc a{border-bottom:1px dotted var(--rule)}}
 '''
 CHANGES = ("Fassung 1.1.0 vom 2. Januar 2027: Inhaltsverzeichnis; die Quellen sind im Text an den Stellen zitiert, die sie belegen; die Titelseite ist darauf geprüft, "
-           "in jedem Druck auf einer Seite zu bleiben; der Druck läuft auf weißem Papier statt auf einem grauen Kasten; Hörfassung neu gesprochen und Satz für Satz maschinell zurückgehört.")
+           "in jedem Druck auf einer Seite zu bleiben; der Druck läuft auf weißem Papier statt auf einem grauen Kasten; Hörfassung neu gesprochen und Satz für Satz maschinell zurückgehört. "
+           "Fassung 1.2.0 vom 2. Januar 2027: Text unverändert; die Hörfassung ist erneut gesprochen, schwierige Sätze mehrfach, und wieder Satz für Satz zurückgehört.")
 
 
 def revise(_minutes_word: str):
@@ -111,7 +112,7 @@ def revise(_minutes_word: str):
 
 
 CONFIG = dict(
-    PACKAGE=PACKAGE, SOURCE=SOURCE, PDF=PACKAGE / "Wir_sind_alle_Sternenkinder_2026-12-29.pdf", VERSION="1.1.0", TITLE="Wir sind alle Sternenkinder",
+    PACKAGE=PACKAGE, SOURCE=SOURCE, PDF=PACKAGE / "Wir_sind_alle_Sternenkinder_2026-12-29.pdf", VERSION="1.2.0", TITLE="Wir sind alle Sternenkinder",
     BYLINE_START="Von Ingolf Lohmann", REVISE=revise, COVER_SELECTOR=".hero", COVER_TEXT_SELECTOR=".hero-in", PAGE_2_STARTS="inhalt",
     # the PDF printed here is A4 with this page's own margins: there the photograph is shown whole and the title page fills the sheet
     PDF_ONLY_CSS="<style>@media print{.hero{min-height:264mm}.hero img{height:75cqw}}</style>", SCREEN_RULE="title_block_on_one_screen",

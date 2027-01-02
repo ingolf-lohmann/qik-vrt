@@ -8,8 +8,8 @@
   },
   "schema": "qikvrt_essay_package_manifest_v1",
   "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
-  "state": "CANDIDATE_RETURNED_NOT_PUBLISHED",
-  "note": "Fassung 1.1.0. MACHINE_PROOF_BUNDLE.json, OWNER_ZENODO_AUTHORIZATION.json, publish-request.json und PREPUBLICATION_RETURN_RECEIPT.json binden die Bytes von 1.0.0 und gelten für diese Fassung nicht. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
+  "state": "CANDIDATE_NOT_RETURNED_NOT_PUBLISHED",
+  "note": "Fassung 1.2.0. Die Freigabekette von 1.1.0 ist aus dem Paket entfernt und steht in der Geschichte des Repositorys (#1107); für diese Fassung gibt es noch keine. LAYOUT_QC.json und AUDIO_QC.json sind an die Bytes von index.html, PDF, hoerfassung.mp3 und hoerfassung.md gebunden.",
   "zenodo": {
     "published": false,
     "doi": null
@@ -17,8 +17,8 @@
   "files": [
     {
       "name": "AUDIO_QC.json",
-      "bytes": 24162,
-      "sha256": "15a1cc0eb6983cf34d87b27b8802873569883d26783114b383ab3b356e67e82d"
+      "bytes": 22179,
+      "sha256": "88179a9e293d0a300088a26d5f3c22599e249d2c2f88f61759c161e63c12078c"
     },
     {
       "name": "BOUNDARY_TESTS.json",
@@ -43,22 +43,22 @@
     {
       "name": "LAYOUT_QC.json",
       "bytes": 5153,
-      "sha256": "108d45db9a8f340a5d34f335ca6aec973e32f9a90ee419a7ae561d914615b254"
+      "sha256": "39803b759715a42658e77759ddee9a803ccac163b04377a3d3e5954dd7e7bacc"
     },
     {
       "name": "LICENSE_NOTICE.md",
-      "bytes": 2232,
-      "sha256": "56cb04811905a02e1825af3095b99521e2356cf3b089877e393386b888576d2b"
-    },
-    {
-      "name": "PREPUBLICATION_RETURN_RECEIPT.json",
-      "bytes": 4515,
-      "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac"
+      "bytes": 2384,
+      "sha256": "276ec3a7a1f3ee4ceade3b272600cd08ccf95c93959da2b85af966ff621034f2"
     },
     {
       "name": "README.md",
-      "bytes": 8110,
-      "sha256": "9629d1d39ce97d9c34f6bb7bd3c1652ab71069b73d66e7551d0df4f363446a75"
+      "bytes": 9666,
+      "sha256": "bc6b99ea381fd5966cd1ae779cb5b4c36396e693488cc6c15140eceab3c6717d"
+    },
+    {
+      "name": "REVISION_LOG.json",
+      "bytes": 4975,
+      "sha256": "f90e7cf55036201056d54623406256ca1c1978ae44b24afd84b12d2b49805bfb"
     },
     {
       "name": "SOURCE_EVIDENCE_BINDINGS.json",
@@ -67,13 +67,13 @@
     },
     {
       "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
-      "bytes": 2385557,
-      "sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212"
+      "bytes": 2385790,
+      "sha256": "3539befe7dc4eb8012a885b87943e43818a762a8a39c80072a9f5acb02204165"
     },
     {
       "name": "ZENODO_METADATA.json",
       "bytes": 5501,
-      "sha256": "4f9997e7ef4e961ab4b5ab48b9962416bbe4906078f38353ed1ad130bf42bdc6"
+      "sha256": "ab643ce47dccc4891e758aaf785161bc94a2412354d834c38cd0a60dcb151138"
     },
     {
       "name": "blue-marble.jpg",
@@ -91,9 +91,14 @@
       "sha256": "9a9ac76c95883bac348e0f69fbe9f2cf200a8062a501339268f22caf5c9310d9"
     },
     {
-      "name": "build/finalize.py",
+      "name": "build/finalize-1.1.0.py",
       "bytes": 7051,
       "sha256": "136e9c5e6937cc197f6b56841de9a2c3be1cb4dd57c62f2efa879aa21389cd22"
+    },
+    {
+      "name": "build/finalize.py",
+      "bytes": 6460,
+      "sha256": "be298e81c4b583db23616349786f45d9a5992e6b2c7f6236160eb537862228ad"
     },
     {
       "name": "build/hoerfassung-1.0.0.html",
@@ -102,8 +107,8 @@
     },
     {
       "name": "build/hoerfassung.py",
-      "bytes": 2407,
-      "sha256": "32309df5b2763a5ce74eec6c2bddac0713ebbf7a39a6266fbad5a72ea244c88c"
+      "bytes": 2480,
+      "sha256": "5c437db258962395a03db2218b61dab1e160ba198d6af3e86eff9c383902ac6e"
     },
     {
       "name": "build/index-1.0.0.html",
@@ -117,8 +122,8 @@
     },
     {
       "name": "build/revision.py",
-      "bytes": 8072,
-      "sha256": "9d58ba049fcd811fbe2ac37e00c580e83acde98b65d24791e917fd2e15050357"
+      "bytes": 8248,
+      "sha256": "02c668f5d3438d18d45ee2d6b1e95d8445e11a5ec7bfe7acebf05f1f2513607e"
     },
     {
       "name": "build/sprechtext-1.0.0.txt",
@@ -126,9 +131,14 @@
       "sha256": "0badbed57fad605194c2366c656e026c0cef57c28afec0d02146b4350180f43d"
     },
     {
-      "name": "build/sprechtext.txt",
+      "name": "build/sprechtext-1.1.0.txt",
       "bytes": 35431,
       "sha256": "886bf2bb108f1fc27b8c0f8885e5462d37de9862a5e1d136d9042507947d9923"
+    },
+    {
+      "name": "build/sprechtext.txt",
+      "bytes": 35584,
+      "sha256": "43ecc47d393116f5a34dc9e0e8608ddd34e806c9a27d48ce8176e6bb85628f63"
     },
     {
       "name": "crab.jpg",
@@ -147,18 +157,18 @@
     },
     {
       "name": "hoerfassung.md",
-      "bytes": 34395,
-      "sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe"
+      "bytes": 34387,
+      "sha256": "60a318b2a600d2d1e702e658a9c785ed24ca10eea710d9a5e2b622e618751078"
     },
     {
       "name": "hoerfassung.mp3",
-      "bytes": 25461238,
-      "sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b"
+      "bytes": 25536157,
+      "sha256": "347f26ecd4f44a7cf79d633b1dfe81854de793d0c842a9aeaac1c5db3aa0c743"
     },
     {
       "name": "index.html",
-      "bytes": 723329,
-      "sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2"
+      "bytes": 723491,
+      "sha256": "a73e3c1b3393f7e8ae5e541492f9be01e050389b9ceecd9e98cfd5a3a68fef21"
     },
     {
       "name": "pale-blue-dot.jpg",
@@ -176,5 +186,5 @@
       "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb"
     }
   ],
-  "revision": "1.1.0"
+  "revision": "1.2.0"
 }

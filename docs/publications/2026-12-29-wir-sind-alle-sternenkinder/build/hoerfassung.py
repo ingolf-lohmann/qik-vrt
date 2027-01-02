@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright 2027 Ingolf Lohmann. Implementation contribution: Claude (Anthropic).
-"""Listening version 1.1.0 of "Wir sind alle Sternenkinder": the data of this package for
+"""Listening version 1.2.0 (1.1.0 with more retakes and a few respellings for the voice) of "Wir sind alle Sternenkinder": the data of this package for
 tools/qikvrt_essay_audio.py. Usage: hoerfassung.py VOICE.onnx WHISPER_DIR [draft] [CACHE_DIR]"""
 import importlib.util, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-CONFIG = dict(PACKAGE=HERE.parent, TEXT=HERE / "sprechtext.txt", SHELL=HERE / "hoerfassung-1.0.0.html", TITLE="Wir sind alle Sternenkinder", VERSION="1.1.0",
+CONFIG = dict(PACKAGE=HERE.parent, TEXT=HERE / "sprechtext.txt", SHELL=HERE / "hoerfassung-1.0.0.html", TITLE="Wir sind alle Sternenkinder", VERSION="1.2.0", RETAKES=5,
               # spellings the recogniser may choose although it heard the word (meant, heard)
               ACCEPTED_MORE={("komik", "comic"), ("kilogramm", "kg"), ("clarke", "clark"), ("turing", "thuring"), ("turings", "thurings"), ("calcium", "kalzium"), ("scotts", "scots"),
                              ("kubricks", "kubriks"), ("kubricks", "kubrieks"), ("kubrick", "kubrik"), ("hal", "hall"), ("philip", "philipp"), ("turings", "tourings"),
