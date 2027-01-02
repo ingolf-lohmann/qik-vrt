@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright 2026-2027 Ingolf Lohmann.
+name: QIKVRT Dashboard Acceptance Monitor
+
+# Proves, on an open-ended schedule, that the Wertzuwachs dashboard stays
+# available at its external acceptance boundary and keeps serving the specified
+# page. The evidence is reflected in each run's summary; a non-acceptance fails
+# the job, which is the durable alarm. Read-only: no commit, no main churn.
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qikvrt-dashboard-acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Probe the published deep link and reflect acceptance evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I tools/qikvrt_dashboard_acceptance.py "$GITHUB_WORKSPACE" || true
+          verdict="$(python3 -I -c 'import json;print(json.load(open("docs/wertzuwachs/acceptance.json"))["verdict"])')"
+          {
+            echo "## Dashboard acceptance"
+            echo ""
+            echo '```json'
+            cat docs/wertzuwachs/acceptance.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "verdict=$verdict"
+          test "$verdict" = "ACCEPTED"
