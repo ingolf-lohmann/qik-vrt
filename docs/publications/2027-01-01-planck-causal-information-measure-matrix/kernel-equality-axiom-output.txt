@@ -1,0 +1,18 @@
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T15a_kernel_equality_iff_nondegenerate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T15_nullspace_equality' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T15b_symmetry_needed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T16a_even_rank_of_nondegenerate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T16_even_rank_of_nullspace_equality' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.MeasureMatrix.PCI_T16b_antisymmetry_needed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

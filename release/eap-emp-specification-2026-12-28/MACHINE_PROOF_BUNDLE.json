@@ -1,0 +1,275 @@
+{
+  "_license": {
+    "classification": "machine_readable_proof_bundle",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_machine_proof_bundle_v2",
+  "policy": {
+    "path": "policy/zenodo-machine-proof-policy-v2.json",
+    "sha256": "933d6322a1e294848c6385d1384ab0ec3862c8675ebe35ec2fc4cad3e0baec47",
+    "git_blob_sha1": "e9578d30d22f845e7df684128dcd9332641c00be",
+    "version": "2.0.0",
+    "id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "candidate": {
+    "primary_document_path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+    "files": [
+      {
+        "path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+        "bytes": 8874,
+        "sha256": "e34bf72e2113635b49d948b3429a129ab7781b378f0d33f678e67eac6798d419",
+        "git_blob_sha1": "7053e89857a255b00d6a25dfe9a28748df900a7d",
+        "name": "QIKVRT_EAP_EMP_ROUNDTRIP.md",
+        "role": "PRIMARY"
+      },
+      {
+        "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+        "bytes": 55792,
+        "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+        "git_blob_sha1": "031d5dbfc94037dffee8a1fae9a64a230e8589bc",
+        "name": "draft-lohmann-qikvrt-effect-ack-03.txt",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+        "bytes": 51131,
+        "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+        "git_blob_sha1": "8ac8d45be9fab1367629698ef6b1319710c6d2a7",
+        "name": "draft-lohmann-qikvrt-effect-ack-03.xml",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+        "bytes": 32863,
+        "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
+        "git_blob_sha1": "1c25b983bac2921407604a864eabc88eb6913f70",
+        "name": "draft-lohmann-qikvrt-effect-management-00.txt",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+        "bytes": 32798,
+        "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+        "git_blob_sha1": "f50afb1975d420341c5d3d55fd2ce7cd7f337685",
+        "name": "draft-lohmann-qikvrt-effect-management-00.xml",
+        "role": "SUPPLEMENT"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "claim_id": "EE-01",
+      "statement": "The files draft-lohmann-qikvrt-effect-ack-03.txt and .xml of this record are byte-identical with the copies in the IETF archive.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Identity of bytes on the day of reading; nothing about the content.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-ietf-readback"
+      ],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-ietf-archive-eap-03"
+      ]
+    },
+    {
+      "claim_id": "EE-02",
+      "statement": "Revision -03 of the EAP draft is an active individual Internet-Draft with intended status Experimental. It is not an RFC and not IETF consensus.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "State of the IETF Datatracker on 2026-12-28.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-ietf-readback"
+      ],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-ietf-datatracker-eap"
+      ]
+    },
+    {
+      "claim_id": "EE-03",
+      "statement": "The EMP draft specifies the obligation envelope, the lifecycle, the single-writer control record, receipts, effects on external state, the continuation rule, the ledger and the requirements EMP-1 to EMP-10.",
+      "classification": "NORMATIVE",
+      "status": "DECLARED",
+      "publication_wording": "NORMATIVE_DECLARATION",
+      "scope": "A specification by its author. It states what a conforming system has to do, not that any system does it.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instruction-20261228"
+      ]
+    },
+    {
+      "claim_id": "EE-04",
+      "statement": "The requirements EMP-1 to EMP-10 and the lifecycle states of the EMP draft are taken from the author's candidate of 10 November 2026.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Origin of these parts of the text.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-emp-candidate-20261110"
+      ]
+    },
+    {
+      "claim_id": "EE-05",
+      "statement": "At the named software state the EAP conformance tests (73) and the named EMP tests (185) pass.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "publication_wording": "EMPIRICALLY_SUPPORTED",
+      "scope": "One run in one environment on 2026-12-28. The tests show the named behaviours only.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-tests",
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-software-state"
+      ],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-06",
+      "statement": "The public history contains one complete cycle of an effect on external state: prepared, confirmed and applied in epoch 85, read back and acknowledged with EFFECT_ACK_DONE in epoch 86, and recorded as fulfilled in the ledger.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "publication_wording": "EMPIRICALLY_SUPPORTED",
+      "scope": "One obligation (REL2), one admitted kind of operation. Read from the public control record and ledger.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-effect-cycle-REL2",
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-ledger"
+      ],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-07",
+      "statement": "On 2026-12-28 the ledger covers the history through epoch 105 with 39 obligation identities, 23 of them fulfilled, and no open violation; five earlier violations are kept as withdrawn.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "publication_wording": "EMPIRICALLY_SUPPORTED",
+      "scope": "State of one ledger on one day, written by the system it accounts for.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json#EV-ledger"
+      ],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "EE-08",
+      "statement": "The EMP draft has not been submitted to the IETF, and no independent second implementation of EAP or EMP is known.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Interoperability and community review are open.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-ietf-archive-eap-03"
+      ]
+    },
+    {
+      "claim_id": "EE-09",
+      "statement": "Whether the implementation meets every requirement of the two specifications, and whether it operates on the author's own production host, is not established.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Not shown by the named tests or readings.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "release/eap-emp-specification-2026-12-28/CLAIM_MATRIX.json",
+      "sha256": "5c463cecbe4eb5c8f3e46ee5e79b35028c44c92363b5d273b7fbb0ae31f06e43",
+      "git_blob_sha1": "cab5f0f287805691a414774184d01daa194d196a",
+      "kind": "CLAIM_MATRIX"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json",
+      "sha256": "5873e3108cea03a7d5d1dd303b121119fe8e6026646e68404f229c7fb9dbe0cd",
+      "git_blob_sha1": "8e394edd26090eae0ed2f1fcebc1706cbfd74f5d",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json",
+      "sha256": "bccb18778cb9750a82f7456c755cd474fa930aed51a3e02c941b20c5f92793a2",
+      "git_blob_sha1": "29390f68afd6734329a41d5b7c7121780e644e23",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/BOUNDARY_TESTS.json",
+      "sha256": "d751b85e4296f5fe978e23eba0448502aba37e797b3d3cd87dae62e9fddc7ac8",
+      "git_blob_sha1": "9f03f985e4b1a0b16daf2749eafbb59ec7170e9c",
+      "kind": "BOUNDARY_TEST"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/PREPUBLICATION_RETURN_RECEIPT.json",
+      "sha256": "ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991",
+      "git_blob_sha1": "fe620d12117b367b9f410aca077b038fc5bc7aab",
+      "kind": "RETURN_RECEIPT"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/ZENODO_METADATA.json",
+      "sha256": "7a83de3fd2dbeca013bf49cf1eeea41dfc7ea9a10ce3516a04350ee51e92a6f9",
+      "git_blob_sha1": "e545d4bf34b74dfabf08585b76031b4e6454213b",
+      "kind": "OTHER"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/SPECIFICATION_MANIFEST.json",
+      "sha256": "c4ccb77b3e8cdf55b1119489b49a11b73f9aef248cf884953e322becb6552728",
+      "git_blob_sha1": "b2a3fa0032a95dff3531d5d38ead2c9fb4b7fa5e",
+      "kind": "OTHER"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/LICENSE_NOTICE.md",
+      "sha256": "fba6612f81060e18a5e20009b9641d8886fabcb25e7acf2c1a18199c5b624626",
+      "git_blob_sha1": "be14a921b2365b0f65a5c0224bb248e92c16e3c8",
+      "kind": "OTHER"
+    },
+    {
+      "path": "release/eap-emp-specification-2026-12-28/verify_package.py",
+      "sha256": "6bad354354b5d1715caccd1e7e5dcc34f043a095e9f5a34cd3faa65e41d5a902",
+      "git_blob_sha1": "e1160acb8c6068db4f8c4753eb8a28f24554d805",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "LICENSES/CC-BY-NC-ND-4.0.txt",
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha1": "cfe676c541842bd2b766787b1f6983e063a1eee2",
+      "kind": "OTHER"
+    }
+  ],
+  "prepublication_return": {
+    "content_changed": false,
+    "candidate_returned_to_owner": true,
+    "receipt_path": "release/eap-emp-specification-2026-12-28/PREPUBLICATION_RETURN_RECEIPT.json",
+    "change_notice_path": null
+  },
+  "gates": {
+    "all_claims_dispositioned": true,
+    "all_references_resolve": true,
+    "candidate_frozen": true,
+    "formal_claims_have_kernel_receipts": true,
+    "open_claims_not_worded_as_facts": true,
+    "proof_bundle_in_upload_fileset": true,
+    "returned_bytes_equal_upload_bytes": true
+  },
+  "completion_claims": {
+    "machine_proof_complete": true,
+    "zenodo_upload_authorized": true
+  }
+}
