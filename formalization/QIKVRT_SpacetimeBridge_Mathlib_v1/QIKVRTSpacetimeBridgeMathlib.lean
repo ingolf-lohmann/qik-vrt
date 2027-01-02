@@ -1,3 +1,5 @@
 import QIKVRTSpacetimeBridgeMathlib.RealVolumeLaw
 import QIKVRTSpacetimeBridgeMathlib.RealVolumeMeasureBridge
+import QIKVRTSpacetimeBridgeMathlib.PoissonModel
+import QIKVRTSpacetimeBridgeMathlib.RateVolumeBridge
 import QIKVRTSpacetimeBridgeMathlib.AxiomAudit

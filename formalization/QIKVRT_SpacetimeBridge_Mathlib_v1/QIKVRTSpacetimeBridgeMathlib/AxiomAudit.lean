@@ -1,5 +1,7 @@
 import QIKVRTSpacetimeBridgeMathlib.RealVolumeLaw
 import QIKVRTSpacetimeBridgeMathlib.RealVolumeMeasureBridge
+import QIKVRTSpacetimeBridgeMathlib.PoissonModel
+import QIKVRTSpacetimeBridgeMathlib.RateVolumeBridge
 
 /-!
 The audit reports kernel dependencies of both proved mathematical theorems
@@ -18,3 +20,11 @@ interpretive claim or an open obligation into a theorem.
 
 #print axioms QIKVRT.SpacetimeBridge.MathlibV1.measureVolumeScalingBridgeEvidence
 #print axioms QIKVRT.SpacetimeBridge.MathlibV1.volume_smul_realVolumeDensity
+
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poissonProbabilityModelNormalizationEvidence
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poisson_pmfReal_tsum_eq_one
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.poissonMeasure_univ_eq_one
+
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.spatialPoissonRateVolumeScalingEvidence
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.regionPoissonRate_smul
+#print axioms QIKVRT.SpacetimeBridge.MathlibV1.regionPoisson_normalized
