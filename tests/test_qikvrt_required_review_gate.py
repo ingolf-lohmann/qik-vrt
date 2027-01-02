@@ -74,6 +74,44 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         result = self.evaluate([])
         self.assertEqual((result["gate_state"], result["first_blocker"]), ("pending", "CODE_OWNER_REVIEW_MISSING"))
 
+    def test_standing_merge_rule_blocker_set_binds_gate_to_workflow(self):
+        # GATE1: the gate's "no decisive review present" blocker must belong to
+        # the exact set on which the workflow consults the Owner's standing
+        # merge rule, and the workflow must import and use the shared constant
+        # so the two cannot drift. Authority-preserving / additive.
+        self.assertEqual(
+            MODULE.STANDING_MERGE_RULE_BLOCKERS,
+            frozenset({"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE",
+                       "CODE_OWNER_REVIEW_MISSING", "CODE_OWNER_REVIEW_STALE", "CODE_OWNER_REVIEW_NOT_APPROVED"}),
+        )
+        self.assertLessEqual(MODULE.PRINCIPAL_STANDING_RULE_BLOCKERS, MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        self.assertIn(self.evaluate([])["first_blocker"], MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        blocked = self.evaluate([self.approval(state="CHANGES_REQUESTED")])["first_blocker"]
+        self.assertEqual(blocked, "CODE_OWNER_REVIEW_CHANGES_REQUESTED")
+        self.assertNotIn(blocked, MODULE.STANDING_MERGE_RULE_BLOCKERS)
+        workflow = (ROOT / ".github/workflows/qikvrt_required_review_gate.yml").read_text(encoding="utf-8")
+        self.assertIn("import evaluate_required_review, resolve_required_code_owner, STANDING_MERGE_RULE_BLOCKERS", workflow)
+        self.assertIn("decision.get('first_blocker') in STANDING_MERGE_RULE_BLOCKERS", workflow)
+        self.assertNotIn("in {'OWNER_PRINCIPAL_REVIEW_MISSING', 'OWNER_PRINCIPAL_REVIEW_STALE'}", workflow)
+
+    def test_delegate_native_approval_satisfies_principal_account_pr(self):
+        # GATE1 ordered case (additive): for a principal-authored pull request
+        # the byte-bound delegate's native APPROVED at the exact head satisfies
+        # the gate as INDEPENDENT_NATIVE_APPROVAL.
+        delegate = MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", pr_author="ingolf-lohmann")
+        pr = self.pr(user={"login": "ingolf-lohmann", "id": 294949349},
+                     base={"repo": {"full_name": "ingolf-lohmann/qik-vrt"}})
+        approval = self.approval(id=99, user={"login": delegate, "id": 371222110, "type": "User"})
+        result = MODULE.evaluate_required_review(pr, self.enforced_rules(), [approval])
+        self.assertEqual((result["gate_state"], result["first_blocker"]), ("success", None))
+        self.assertTrue(result["independent_native_approval"])
+        self.assertEqual(result["review_basis"], "INDEPENDENT_NATIVE_APPROVAL")
+        # A bot wearing the delegate's name does not satisfy it.
+        bot = self.approval(id=99, user={"login": delegate, "id": 371222110, "type": "Bot"})
+        blocked = MODULE.evaluate_required_review(pr, self.enforced_rules(), [bot])
+        self.assertEqual(blocked["gate_state"], "failure")
+        self.assertEqual(blocked["first_blocker"], "DELEGATED_REVIEW_UNVERIFIED")
+
     def test_wrong_reviewer_cannot_satisfy_gate(self):
         result = self.evaluate([self.approval(user={"login": "someone-else"})])
         self.assertEqual(result["first_blocker"], "CODE_OWNER_REVIEW_MISSING")

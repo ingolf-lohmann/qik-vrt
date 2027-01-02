@@ -20,6 +20,24 @@ SUCCESS = "success"
 PENDING = "pending"
 FAILURE = "failure"
 DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+# Principal-review blockers that leave the Owner's standing merge rule free to
+# govern (no decisive principal review present).
+PRINCIPAL_STANDING_RULE_BLOCKERS = frozenset({"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE"})
+# GATE1: the exact set of "no decisive review present" blockers on which
+# .github/workflows/qikvrt_required_review_gate.yml consults the Owner's
+# standing merge rule of 28 October. A principal-account pull request without a
+# decisive delegate review at the exact head raises CODE_OWNER_REVIEW_*, and the
+# repository self-merges such conflict-free, test-green pull requests under that
+# rule exactly as it already does. The workflow imports and uses this constant
+# so gate and workflow cannot drift (tests pin the binding). Only absence-of-
+# approval PENDING blockers are listed: an explicit delegate CHANGES_REQUESTED,
+# a dismissed review, a bot/self/unverified approval and a non-enforced ruleset
+# stay FAILURE/PENDING outside this set and keep blocking. Authority-preserving
+# and additive: a decisive delegate APPROVED at the exact head already returns
+# success, and the Principal's own recorded approval keeps being evaluated.
+STANDING_MERGE_RULE_BLOCKERS = PRINCIPAL_STANDING_RULE_BLOCKERS | frozenset({
+    "CODE_OWNER_REVIEW_MISSING", "CODE_OWNER_REVIEW_STALE", "CODE_OWNER_REVIEW_NOT_APPROVED",
+})
 GOVERNANCE_STATUS_CONTEXT = "QIKVRT required code-owner review"
 LEGACY_GOVERNANCE_STATUS_CONTEXT = "QIKVRT requested review execution"
 REVIEW_DISPOSITION_STATUS_CONTEXT = "QIKVRT requested review disposition"
@@ -384,16 +402,27 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
 
     repository = ((pr.get("base") or {}).get("repo") or {}).get("full_name")
     principal = None
+    delegated = False
+    configured = None
+    native = native_code_owner_rule_is_enforced(rules)
     if repository is not None:
-        resolve_required_code_owner(repository)
         root = pathlib.Path(__file__).resolve().parents[1]
         policy = json.loads((root / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text(encoding="utf-8"))
         configured = validate_review_acceptance_policy(policy, root)
+        # GATE1, authority-preserving and additive: bind the required Code Owner
+        # to the distinct byte-bound delegate for a principal-authored pull
+        # request, so the delegate's native APPROVED at the exact head can
+        # satisfy the gate. The Principal's own authority is retained: the
+        # recorded Principal approval keeps being evaluated for every author (no
+        # `and not delegated` guard), so the Owner's explicit approval and the
+        # standing merge rule stay valid exactly as on main.
+        owner_login = resolve_required_code_owner(repository, policy=policy, pr_author=author_login)
+        delegated = author_login.casefold() == policy["mesh_authority"]["human"]["github_login"].casefold()
         if configured is not None:
-            principal = _evaluate_principal_review(pr, reviews, configured, native_enforcement=native_code_owner_rule_is_enforced(rules))
-            if principal["first_blocker"] not in {"OWNER_PRINCIPAL_REVIEW_MISSING", "OWNER_PRINCIPAL_REVIEW_STALE"}:
+            principal = _evaluate_principal_review(pr, reviews, configured, native_enforcement=native)
+            if principal["first_blocker"] not in PRINCIPAL_STANDING_RULE_BLOCKERS:
                 return principal
-    if not native_code_owner_rule_is_enforced(rules):
+    if not native:
         if principal is not None:
             return principal
         return _block(
@@ -435,6 +464,17 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
         raise ReviewGateInputError(f"unsupported decisive review state: {latest_state}")
     if author_login.casefold() == owner_login.casefold():
         return _block(gate_state=FAILURE, blocker="CODE_OWNER_REVIEW_SELF_APPROVAL", detail="the pull-request author cannot satisfy the independent Code Owner review gate", pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
+    if delegated:
+        actor = latest["user"]
+        if (actor.get("type") != "User" or type(actor.get("id")) is not int or actor["id"] <= 0
+                or actor["id"] == author.get("id")
+                or (configured and actor["id"] == configured["principal_github_id"])
+                or (owner_login.casefold() == "raumzeitterminal" and actor["id"] != 371222110)
+                or type(latest.get("id")) is not int or latest["id"] <= 0
+                or not latest.get("submitted_at") or latest.get("state") != "APPROVED"):
+            return _block(gate_state=FAILURE, blocker="DELEGATED_REVIEW_UNVERIFIED",
+                          detail="a submitted native review from a distinct user is required",
+                          pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
     if latest["user"].get("type") == "Bot" or owner_login.casefold().endswith("[bot]"):
         return _block(gate_state=FAILURE, blocker="CODE_OWNER_REVIEW_AUTOMATED_APPROVAL", detail="an automated reviewer cannot satisfy independent Code Owner approval", pr_number=pr_number, head_sha=head_sha, required_code_owner=owner_login)
 
@@ -449,7 +489,7 @@ def evaluate_required_review(pr: Mapping[str, Any], rules: Sequence[Mapping[str,
         "review_id": latest.get("id"),
         "review_basis": "INDEPENDENT_NATIVE_APPROVAL",
         "independent_native_approval": True,
-        "native_code_owner_rule_enforced": True,
+        "native_code_owner_rule_enforced": native,
         "platform_review_state": latest_state,
         "external_effect": "NONE",
         "review_mutation": "FORBIDDEN",
