@@ -1,0 +1,430 @@
+{
+  "_license": {
+    "classification": "machine_readable_proof_bundle",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_zenodo_machine_proof_bundle_v2",
+  "policy": {
+    "path": "policy/zenodo-machine-proof-policy-v2.json",
+    "sha256": "933d6322a1e294848c6385d1384ab0ec3862c8675ebe35ec2fc4cad3e0baec47",
+    "git_blob_sha1": "e9578d30d22f845e7df684128dcd9332641c00be",
+    "version": "2.0.0",
+    "id": "qikvrt-zenodo-machine-proof-before-publication-v2"
+  },
+  "publication_id": "qikvrt-wir-sind-alle-sternenkinder-20261229-v1",
+  "candidate": {
+    "primary_document_path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+    "files": [
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+        "bytes": 2385557,
+        "sha256": "6aa30a99d0b0dd0cea31b2082ee77edea2aeedd174dd3c6a44c119e67fb1d212",
+        "git_blob_sha1": "769e2ad6aeca543401ed1cd6c9f387a295067f19",
+        "name": "Wir_sind_alle_Sternenkinder_2026-12-29.pdf",
+        "role": "PRIMARY"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/index.html",
+        "bytes": 723329,
+        "sha256": "3345e6470798c6b1631e7ad04b8b4ea323f40207067c680f0a2690b4d86f41b2",
+        "git_blob_sha1": "0f739d5387de022769ad22692828a39f2a868e59",
+        "name": "index.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/earthrise.jpg",
+        "bytes": 81253,
+        "sha256": "9116a612a63fd67c308c986e09f72608a769eb6036639e7f8d7063d6571f6c85",
+        "git_blob_sha1": "06f03deed2c562663bde125e70c7b56e3bb40dd1",
+        "name": "earthrise.jpg",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pale-blue-dot.jpg",
+        "bytes": 67974,
+        "sha256": "994392da2227975a4568f2f05751f828b30c94437c60c5889add0332e1cf4f03",
+        "git_blob_sha1": "dd65c6fdd65e1d28c1784dd08c155093a8ad37e7",
+        "name": "pale-blue-dot.jpg",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/pillars.jpg",
+        "bytes": 741552,
+        "sha256": "5f615a9e0aed1ba8254ad5eeb6add8159168d4e39ae9fce121a196a3f1ddd7f1",
+        "git_blob_sha1": "a7503a0ad2dd7c393c7f1bc5860ecac72e104994",
+        "name": "pillars.jpg",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/crab.jpg",
+        "bytes": 396726,
+        "sha256": "caf663bb68c902ca0b629681257cdc13fe431abfeda3e1a9b4e5f9596ab51336",
+        "git_blob_sha1": "ba67968dd5636cbfab31f25a4b5a617281205cd0",
+        "name": "crab.jpg",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/blue-marble.jpg",
+        "bytes": 236702,
+        "sha256": "e4dcb9d2a2718e9e520d570ca9d191b47b40c011807e251c25c7a96411f93649",
+        "git_blob_sha1": "065b7a21293bd9c740a3559799bb630af99425b1",
+        "name": "blue-marble.jpg",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.html",
+        "bytes": 490024,
+        "sha256": "4bb5660b3e50a1dd1fdead133ea60d6791daccf6d269de4f9fec17d84fb19074",
+        "git_blob_sha1": "98bb4b7dee30ad93d2b4d12ee5519fc86ec469c2",
+        "name": "hoerfassung.html",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.md",
+        "bytes": 34395,
+        "sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe",
+        "git_blob_sha1": "77648e23a666df250d233881eaaf52ddacd8c42e",
+        "name": "hoerfassung.md",
+        "role": "SUPPLEMENT"
+      },
+      {
+        "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/hoerfassung.mp3",
+        "bytes": 25461238,
+        "sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b",
+        "git_blob_sha1": "613dc0691e2890b83157417a213838f92e869791",
+        "name": "hoerfassung.mp3",
+        "role": "SUPPLEMENT"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "claim_id": "SK-01",
+      "statement": "Das Universum ist rund 13,8 Milliarden Jahre alt, die Erde rund 4,54 Milliarden Jahre.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Zahlen aus dem Wissen der Sitzung den genannten Arbeiten zugeschrieben; nur die Registereinträge wurden gelesen.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-doi-registry"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-planck-2020",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-patterson-1956",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-dalrymple-2001"
+      ]
+    },
+    {
+      "claim_id": "SK-02",
+      "statement": "Wasserstoff und Helium entstanden kurz nach dem Urknall, fast alle schwereren Elemente in Sternen und Sternexplosionen.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Wie SK-01.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-doi-registry"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-b2fh-1957",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-johnson-2019"
+      ]
+    },
+    {
+      "claim_id": "SK-03",
+      "statement": "Die Massenanteile der Elemente im menschlichen Körper und ihre Herkunft entsprechen Grafik 1; rund 90 Prozent der Körpermasse wurden in Sternen erzeugt.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Gerundete Lehrbuchwerte für 70 Kilogramm; je Element ist die wichtigste Quelle genannt.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-calendar-arithmetic"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-emsley-2011",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-johnson-2019"
+      ]
+    },
+    {
+      "claim_id": "SK-04",
+      "statement": "Die Stationen des kosmischen Kalenderjahrs (Grafik 2) und der Zeitleiste 1950 bis 2026 (Grafik 3) sind richtig datiert.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Rechnung und Daten von der Sitzung; Filmdaten aus ihrem Wissen.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-calendar-arithmetic",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-doi-registry",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-nasa-images"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-planck-2020",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-schopf-2006",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-hublin-2017",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-turing-1950",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-b2fh-1957",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-nasa-images"
+      ]
+    },
+    {
+      "claim_id": "SK-05",
+      "statement": "Die fünf Fotos zeigen, was die Bildunterschriften sagen, und stammen von den genannten Urhebern.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Beschnitten und verkleinert.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-nasa-images"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-nasa-images"
+      ]
+    },
+    {
+      "claim_id": "SK-06",
+      "statement": "Von der Elemententstehung bis zur künstlichen Kognition besteht eine Kette notwendiger Voraussetzungen (Grafik 4).",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Rekonstruktion; benennt notwendige Bedingungen und behauptet weder Ziel noch Zwangsläufigkeit.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-essay-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-07",
+      "statement": "Die Filme von Kubrick und Scott lassen sich als Fragen nach Kognition, Leben, Identität und Schöpfung lesen; der Monolith als Bild für den Funken des Bewusstseins.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Deutung des Autors; die Filme lassen die Bedeutung offen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-essay-20261229",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-08",
+      "statement": "Die Menschheit befindet sich heute selbst in einem Turing-Test (Grafik 5).",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "These des Autors.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-essay-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-09",
+      "statement": "Vorstellungskraft unterscheidet sich von Fantasie dadurch, dass ihre Bilder sich an der Wirklichkeit prüfen lassen sollen.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Arbeitsdefinition dieses Essays; der Wortlaut der Abgrenzung stammt von der Sitzung.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-10",
+      "statement": "In QIK-VRT gilt eine Aufgabe erst als erledigt, wenn ihre Wirkung unabhängig nachgeprüft wurde (Grafik 6).",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "Beschreibt das Prinzip des Repositorys; formal gezeigt ist dort die Übergangsform im Modell, nicht der Betrieb. Dieser Datensatz enthält keinen Kernel-Beleg.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-repository-merge"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-11",
+      "statement": "QIK steht für Quantität, Information, Kausalität; VRT für Virtual Reality Terminal.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "publication_wording": "SOURCE_ATTRIBUTED",
+      "scope": "QIK nach dem Titel der Zenodo-Arbeit des Autors, VRT nach seiner Antwort im Chat; die Erläuterungen dazu sind Formulierungen der Sitzung.",
+      "proof_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json#EV-zenodo-qik-title"
+      ],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-qik",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20261229"
+      ]
+    },
+    {
+      "claim_id": "SK-12",
+      "statement": "In QIK-VRT emergiert in einer deterministischen Softwarewelt eine virtuelle Raumzeit, die mathematisch an die Physik anschließt.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Erklärung des Autors über sein eigenes Modell. Nicht begutachtet, nicht unabhängig bestätigt.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20261229",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-qik",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-13",
+      "statement": "Der Rundlauf des Erkennens (Grafik 7) ist eine Weltformel des Bewusstseins.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "publication_wording": "INTERPRETATIVE_DECLARATION",
+      "scope": "Vom Autor im Essay als eigener Anspruch und nicht als Stand der Wissenschaft bezeichnet.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-instructions-20261229",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-zenodo-lohmann-roundtrip",
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-14",
+      "statement": "Ob die Konstruktion aus QIK-VRT die Raumzeit unseres Universums beschreibt.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Der Essay nennt das ausdrücklich nicht bewiesen.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-repository-state"
+      ]
+    },
+    {
+      "claim_id": "SK-15",
+      "statement": "Ob künstliche Systeme subjektives Bewusstsein besitzen können.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "publication_wording": "EXPLICITLY_OPEN",
+      "scope": "Der Essay entscheidet die Frage nicht.",
+      "proof_refs": [],
+      "evidence_refs": [],
+      "source_refs": [
+        "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json#SRC-owner-essay-20261229"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CLAIM_MATRIX.json",
+      "sha256": "44dbba83ea0c07362ead7f8c22d7575b73d359b60c960d55ac70922382d85623",
+      "git_blob_sha1": "caee6d05327aa88f3f407175c6cd8b520a6b4ca4",
+      "kind": "CLAIM_MATRIX"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/EVIDENCE_READBACK.json",
+      "sha256": "eb57e32b1cf1f484d621bcaf721fe358e771c006e3f7925d41be32b3e6ad64e4",
+      "git_blob_sha1": "ab87f892a88ee36d11adb3928909b97d99e16782",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/SOURCE_EVIDENCE_BINDINGS.json",
+      "sha256": "b1b22a826e267c32c07fa5e67184d4b7b17bfb5771fe745bc28001cb34553c5e",
+      "git_blob_sha1": "5a511be562538ebab42d0fd2eaabb0a1f4c417d0",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/BOUNDARY_TESTS.json",
+      "sha256": "4d93d2c7a7848c43cfc176eb21572ee1d27669192506f34a9fcfdf36d367c540",
+      "git_blob_sha1": "d6c7f456d78bd8ca7fe9a089d009858a86093155",
+      "kind": "BOUNDARY_TEST"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json",
+      "sha256": "8e723b23bbddc4f36edfa3a006e8805aa95498d070ca117578af8d8056ef04ac",
+      "git_blob_sha1": "4eb73ff89bf8ebf27ca641b83a9e27c1e6f428e3",
+      "kind": "RETURN_RECEIPT"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/ZENODO_METADATA.json",
+      "sha256": "4f9997e7ef4e961ab4b5ab48b9962416bbe4906078f38353ed1ad130bf42bdc6",
+      "git_blob_sha1": "5538356687cf12899419a319e1bea0bd7884e6a6",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json",
+      "sha256": "479d9d8ab3684706fe09665210eb3b0d197f339aa63da5ef6f863a3cb1e6cf4c",
+      "git_blob_sha1": "996d5c1d04915de39805517811b29bc9218f67e7",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LICENSE_NOTICE.md",
+      "sha256": "56cb04811905a02e1825af3095b99521e2356cf3b089877e393386b888576d2b",
+      "git_blob_sha1": "52261487aa2dc1ba68e1fd05cf3d4e62ae2a4176",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/verify_package.py",
+      "sha256": "105dc6d97ecbeab545b831283088be5540d2d2022e9fdf53fa3b23a04962ceeb",
+      "git_blob_sha1": "33ce3fd221511ce067179e816c3e3ae75e5f31db",
+      "kind": "SOURCE"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/CC-BY-NC-ND-4.0.txt",
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "git_blob_sha1": "cfe676c541842bd2b766787b1f6983e063a1eee2",
+      "kind": "OTHER"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/LAYOUT_QC.json",
+      "sha256": "108d45db9a8f340a5d34f335ca6aec973e32f9a90ee419a7ae561d914615b254",
+      "git_blob_sha1": "baf172f7033ee20d52c4ee7287401df6a690feec",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/AUDIO_QC.json",
+      "sha256": "15a1cc0eb6983cf34d87b27b8802873569883d26783114b383ab3b356e67e82d",
+      "git_blob_sha1": "618b2982e92535744d4866ac6f3b2afc48436e71",
+      "kind": "EVIDENCE"
+    },
+    {
+      "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md",
+      "sha256": "9629d1d39ce97d9c34f6bb7bd3c1652ab71069b73d66e7551d0df4f363446a75",
+      "git_blob_sha1": "b267caa511a167c32b06640093b463f91230a3d3",
+      "kind": "OTHER"
+    }
+  ],
+  "prepublication_return": {
+    "content_changed": false,
+    "candidate_returned_to_owner": true,
+    "receipt_path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json",
+    "change_notice_path": null
+  },
+  "gates": {
+    "all_claims_dispositioned": true,
+    "all_references_resolve": true,
+    "candidate_frozen": true,
+    "formal_claims_have_kernel_receipts": true,
+    "open_claims_not_worded_as_facts": true,
+    "proof_bundle_in_upload_fileset": true,
+    "returned_bytes_equal_upload_bytes": true
+  },
+  "completion_claims": {
+    "machine_proof_complete": true,
+    "zenodo_upload_authorized": true
+  }
+}

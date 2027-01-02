@@ -1,0 +1,137 @@
+{
+  "title": "Wir sind alle Sternenkinder – Die erstaunliche Geschichte einer kosmischen Arche, deren Bewohner begonnen haben, über ihre eigene Schöpfung nachzudenken",
+  "upload_type": "publication",
+  "publication_type": "other",
+  "publication_date": "2026-12-29",
+  "version": "1.1.0",
+  "language": "deu",
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "prereserve_doi": true,
+  "creators": [
+    {
+      "name": "Lohmann, Ingolf"
+    }
+  ],
+  "description": "Illustrierter Essay über die kosmische Herkunft des Menschen, die Filme von Stanley Kubrick und Ridley Scott und die Frage, was es bedeutet, dass aus menschlicher Kognition künstliche kognitive Systeme hervorgegangen sind. Der Text führt von der Entstehung der Elemente über Leben und Kognition zur These, dass sich heute die Menschheit selbst in einem Turing-Test befindet, und stellt das Prinzip der überprüfbaren Anschlussfähigkeit aus dem Projekt QIK-VRT vor. Der Datensatz enthält die Lesefassung als PDF und als eigenständige HTML-Seite mit fünf Fotos und sieben Grafiken, eine Hörfassung als Text und als Tonaufnahme mit synthetischer Stimme sowie eine maschinenlesbare Einordnung jeder Aussage. Unterschieden werden gemessene und belegte Aussagen, rekonstruierte Zusammenhänge, Deutungen des Autors, Forschungsbehauptungen des Autors und offene Fragen. Nicht beansprucht werden: Begutachtung, unabhängige Bestätigung der Forschungsbehauptungen zu virtueller Raumzeit und zur „Weltformel des Bewusstseins“ oder wissenschaftlicher Konsens darüber. English: An illustrated essay on the cosmic origin of humankind, the films of Stanley Kubrick and Ridley Scott, and artificial cognition, with a listening version and a machine-readable classification of every claim. The author's research claims are marked as such; no peer review and no independent confirmation is claimed.",
+  "keywords": [
+    "QIK-VRT",
+    "Sternenkinder",
+    "Nukleosynthese",
+    "Kognition",
+    "künstliche Intelligenz",
+    "Turing-Test",
+    "Stanley Kubrick",
+    "Ridley Scott",
+    "emergente Raumzeit",
+    "Kausalmengen",
+    "Vorstellungskraft",
+    "Anschlussfähigkeit",
+    "Wissenschaftskommunikation",
+    "Essay",
+    "Hörfassung"
+  ],
+  "notes": "Autor und Rechteinhaber: Ingolf Lohmann. Idee, These und Text stammen vom Autor; bei Ausarbeitung und Redaktion haben die KI-Systeme ChatGPT (OpenAI) und Claude (Anthropic) mitgewirkt, die sieben Grafiken hat Claude nach den genannten Quellen gezeichnet; im Dokument offengelegt. Die Tonaufnahme ist synthetisch (piper-tts, Stimmmodell de_DE-thorsten-high; das Modell ist ein Werk Dritter und nicht Teil des Datensatzes) und steht wie der Text unter CC BY-NC-ND 4.0. Die fünf Fotos stammen von NASA, ESA und Partnern und fallen nicht unter die Lizenz dieses Datensatzes; siehe LICENSE_NOTICE.md. Literaturangaben wurden von der bearbeitenden Sitzung aus dem Gedächtnis gesetzt und anhand des DOI-Registers geprüft; die Arbeiten selbst wurden nicht geöffnet. PEER_REVIEW=false; INDEPENDENT_CONFIRMATION=false; SCIENTIFIC_CONSENSUS=false.",
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.22907017",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21804398",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21888129",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21731491",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21488115",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21711192",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.22283395",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21500321",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.21515073",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1051/0004-6361/201833910",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1016/0016-7037(56)90036-9",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1144/GSL.SP.2001.190.01.14",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1103/RevModPhys.29.547",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1126/science.aau9540",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1098/rstb.2006.1834",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1038/nature22336",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1093/mind/LIX.236.433",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1103/PhysRevLett.59.521",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1063/1.523436",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/ingolf-lohmann/qik-vrt/tree/main/docs/publications/2026-12-29-wir-sind-alle-sternenkinder",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
+  ]
+}

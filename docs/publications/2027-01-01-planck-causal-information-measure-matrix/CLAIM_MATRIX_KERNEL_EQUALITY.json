@@ -1,0 +1,67 @@
+{
+ "schema": "qikvrt_claim_matrix_measure_matrix_v1",
+ "issue": 1082,
+ "continues": "CLAIM_MATRIX_MEASURE_MATRIX.json",
+ "input_result": {
+  "theorem": "PCI_T14_nullspace_factorization",
+  "main": "93c90dd221cf54a44a2382013f3b14277b68797f"
+ },
+ "module": "PlanckCausalInformationKernelEquality.lean",
+ "namespace": "QIKVRT.PlanckCausalInformation.MeasureMatrix",
+ "checker": {
+  "lean": "4.19.0",
+  "mathlib_rev": "c44e0c8ee63ca166450922a373c7409c5d26b00b",
+  "mathlib_tag": "v4.19.0",
+  "workflow": ".github/workflows/qikvrt_planck_causal_information_mathlib.yml"
+ },
+ "expected_axioms": [
+  "propext",
+  "Classical.choice",
+  "Quot.sound"
+ ],
+ "claims": [
+  {
+   "id": "PCI_T15a_kernel_equality_iff_nondegenerate",
+   "statement": "Für jede Faktorisierung Ω = ΦᵀKΦ: ker Φ = ker Ω genau dann, wenn K auf im Φ nicht ausgeartet ist.",
+   "hypotheses": "endliche Indexmengen, Körper ℝ. Keine Symmetrieannahme; die Antwort hängt nicht von der Wahl von K ab.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  },
+  {
+   "id": "PCI_T15_nullspace_equality",
+   "statement": "Für G = ΦᵀΦ und antisymmetrisches Ω: ker G = ker Ω genau dann, wenn Ω = ΦᵀKΦ für ein antisymmetrisches K, das auf im Φ nicht ausgeartet ist.",
+   "hypotheses": "endliche Indexmengen, Körper ℝ, Ωᵀ = −Ω. Baut auf PCI_T14 auf.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  },
+  {
+   "id": "PCI_T15b_symmetry_needed",
+   "statement": "Gegenmodell: Für Φ = (1 0) und Ω = (0 0; 1 0) gilt ker G = ker Ω, aber kein K erfüllt Ω = ΦᵀKΦ.",
+   "hypotheses": "zeigt, dass die Äquivalenz ohne Symmetrieannahme an Ω falsch ist.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  },
+  {
+   "id": "PCI_T16a_even_rank_of_nondegenerate",
+   "statement": "Ist ein antisymmetrisches K auf im Φ nicht ausgeartet, so ist der Rang von Φ gerade.",
+   "hypotheses": "endliche Indexmengen, Körper ℝ, Kᵀ = −K.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  },
+  {
+   "id": "PCI_T16_even_rank_of_nullspace_equality",
+   "statement": "Für antisymmetrisches Ω folgt aus ker G = ker Ω, dass der Rang von Φ gerade ist.",
+   "hypotheses": "endliche Indexmengen, Körper ℝ, Ωᵀ = −Ω.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  },
+  {
+   "id": "PCI_T16b_antisymmetry_needed",
+   "statement": "Gegenmodell: Für das symmetrische Ω = 1 und Φ = 1 auf einer Koordinate gilt ker G = ker Ω, und der Rang ist 1.",
+   "hypotheses": "zeigt, dass die Rangaussage die Antisymmetrie braucht.",
+   "evidence_class": "LEAN_KERNEL_CHECKED_AGAINST_MATHLIB"
+  }
+ ],
+ "not_claimed": [
+  "Keine Aussage darüber, ob ein konkretes QIK-VRT-Modell die Gleichheit der Nullräume erfüllt. Die Sätze nennen die Bedingung und ihre Folge, nicht ihr Vorliegen.",
+  "Keine Aussage über die QIK-VRT-Kernsemantik (Punkt 5 aus #1082) und keine über die Natur.",
+  "Das Ausschlusskriterium gilt nur für antisymmetrisches Ω: Dort schließt ein ungerader Rang von Φ die Gleichheit der Nullräume aus. Für symmetrisches Ω gibt es kein solches Kriterium (PCI_T16b).",
+  "Nicht ausgeartet heißt hier: Ein Vektor aus im Φ, der zu ganz im Φ K-orthogonal ist, ist null. Für antisymmetrisches K ist das dasselbe von beiden Seiten.",
+  "Punkt 7 aus #1082 (Betrag/Beitrag) ist nicht enthalten."
+ ]
+}
