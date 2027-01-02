@@ -17,7 +17,7 @@ Die Kette steht in `.github/workflows/qikvrt_ci.yml`. Gemessen am 30.12.2026 im 
 | --- | --- | --- | --- |
 | 1 Quelle geprüft | `make test`, darin `personal-firefox-boundary-test` | Job `test`: bestanden | — |
 | 2 Paket und Container ohne Browser (Profil `temdd`) | Job `container`, Ziel `production-terminal` | bestanden | — |
-| 3 Signatur von Mozilla | Job `amo_unlisted`, Quelle `browser/firefox/qikvrt-terminal` (Version 1.2.0) | hält: `AMO_JWT_ISSUER` und `AMO_JWT_SECRET` sind nicht vorhanden | `FX1` |
+| 3 Signatur von Mozilla | Job `amo_unlisted`, Quelle `browser/firefox/qikvrt-terminal` (Version 1.2.1) | hält: `AMO_JWT_ISSUER` und `AMO_JWT_SECRET` sind nicht vorhanden | `FX1` |
 | 4 Add-on installiert, aktiv, nach Neustart erhalten | Job „Reused S1 + Mozilla Release - Firefox 158 XPI admission“, Ziel `production` | übersprungen, weil keine signierte Bindung vorliegt | `FX2` |
 | 5 Abbild veröffentlicht | Job `container_publish` | übersprungen (Variable `QIKVRT_CONTAINER_PUBLISH_ENABLED` ist nicht gesetzt) | — |
 | 6 Übergabe an den ursprünglichen Linux-Host über mTLS | Job `container_deploy` | `HOLD_PROTECTED_INPUT_DELIVERY`: kein Host angesprochen, nichts ausgeliefert | `R3` bis `R3.6`, Bindung `linux-host-mtls` |
@@ -84,7 +84,41 @@ Damit ist zum ersten Mal belegt, dass das Add-on in einem echten Firefox aktiv w
 - **Er ersetzt die Signatur nicht.** Das temporäre Laden ist der Entwicklungsweg von Mozilla. Für ein dauerhaft installiertes Add-on bleibt `FX1`.
 - **Er ersetzt die Anmeldung nicht.** Ein Lauf ist von außen nicht erreichbar und vergeht mit seinem Ende; der Owner kann sich darin nicht anmelden, und eine Sitzung wird nicht hineingetragen. Dafür bleiben `FX3` und `FX4`.
 
-**Nächstes Glied auf diesem Weg (`FX0`):** dieselbe Probe als Verpflichtung des Kerns, im Lauf des Executors mit Netz und gebundener Brücke, bis Prepare, Commit und unabhängige Rücklesung vorliegen. Dafür braucht der Kern einen eigenen, zugelassenen Handler; den gibt es noch nicht.
+**Berichtigung vom 01.01.2027 (`FX0`):** Die Ursache des `HOLD` in der letzten Zeile der Tabelle war nicht das fehlende Netz. Das Manifest des Add-ons gab die Brücke mit Port frei (`http://127.0.0.1:8771/*`). Muster mit Port gewähren in Firefox keinen Zugriff. Firefox 162.0.2 verwarf die Antwort der Brücke deshalb an der Herkunftsregel (Konsole: „CORS header 'Access-Control-Allow-Origin' does not match 'https://github.com'“), und bei der Brücke kam nichts an. Die Zeile oben bleibt als Akte stehen; diese Berichtigung folgt ihr nach.
+
+Gemessen im selben Abbild unter den Grenzen des Executors, von einer Claude-Sitzung, nicht in einem Lauf des Executors:
+
+| Manifest | Netz | Ergebnis |
+| --- | --- | --- |
+| bisher, Freigabe mit Port (Add-on 1.2.0) | ohne | Prepare hält mit derselben Meldung wie am 30.12.2026; bei der Brücke 0 Ereignisse |
+| Freigabe ohne Port: `http://127.0.0.1/*`, `http://localhost/*` (Add-on 1.2.1) | ohne | Prepare und Commit laufen durch; die Brücke zeigt 1 Ereignis `TERMINAL_INPUT_ACCEPTED`, `external_effects` `NONE` |
+| Freigabe ohne Port (Add-on 1.2.1) | mit | dasselbe |
+
+Der Port bleibt in `ALLOWED_BACKENDS` von `background.js` auf 8771 gebunden; das Add-on spricht weiter nur mit dieser einen Brücke. Das Abbild enthält weiter das Add-on 1.2.0 im Startprofil; dieses Exemplar erreicht die Brücke nicht. Der Handler lädt deshalb das Add-on aus dem Checkout.
+
+**Das Glied `FX0` als Handler des Kerns:** `firefox_addon_loopback_rehearsal` in `tools/qikvrt_backlog_executor.py`, Verfahren in `tools/qikvrt_firefox_addon_rehearsal.py`. Der Handler startet die Brücke dieses Checkouts auf Loopback mit einem Zustand, der mit ihm vergeht. Er lädt das Add-on dieses Checkouts temporär in den vorhandenen Firefox, löst Prepare und Commit über die Terminal-Seite des Add-ons aus und liest danach die Brücke selbst zurück, nicht den Browser. Fertig ist er nur, wenn die Brücke genau eine angenommene lokale Terminal-Eingabe zeigt. Brücke und Browser erhalten keine Zugangswerte des Laufs. Die unabhängige Prüfung führt dasselbe mit dem Firefox des Prüfläufers aus und vergleicht Add-on, Quell-Hash und Ergebnis. Ob ein Lauf des Executors das getan hat, steht in seinem Beleg, nicht in dieser Aufstellung.
+
+## Erfahrung vom 01.01.2027: wo der Zugang riss, solange die Kette offen ist
+
+**Anlass:** Die Zenodo-Veröffentlichung `ZP3` endete in den Läufen 53162716101 und 53180156766 vor jedem Verbrauch mit `ZENODO_API_HTTP_403`. Der Owner ließ eine Claude-Sitzung den Zugang im Cloud-Browser suchen. Das ist der Weg, den `policy/QIKVRT_DIGITAL_TWIN_SSO_AUTHORITY_V1.json` als Ersatz für Single Sign-On ausschließt. Er hat nicht getragen; was dabei gemessen wurde, steht hier, damit keine Sitzung ihn wiederholt.
+
+**Gemessen** (Cloud-Browser einer Claude-Sitzung, 01.01.2027, 18:42 bis 19:20 UTC; Passwörter und Codes hat der Owner selbst eingegeben, die Sitzung hat keines gesehen):
+
+| Ort | Befund |
+| --- | --- |
+| Zenodo, Konto des Owners | Genau ein persönlicher Token, benannt `ZENODO_ACCESS_TOKEN`, mit `deposit:actions`, `deposit:write`, `user:email`. Die eigenen Einträge sind lesbar. Keine Entwickler-Anwendung registriert: Die Freigabe beim Anbieter aus `docs/QIKVRT_DELEGATED_GRANT_V1.md` ist bei Zenodo nicht eingerichtet. |
+| GitHub über REST aus der Sitzung | Der Proxy der Sitzung sperrt Geheimnisse, Variablen und Umgebungen. Benannter Blocker: `REST_ENVIRONMENT_SECRET_WRITE_OPERATION_NOT_EXPOSED`. |
+| GitHub im Browser über „Continue with Google“ | Führt zum Konto `RaumzeitTerminal`. Dieses Konto sieht in `ingolf-lohmann/qik-vrt` nur „Secrets and variables“ auf Repository-Ebene („This repository has no secrets“); `settings/environments` antwortet mit 404. |
+| Umgebung `zenodo-production` | Der Lauf erhält dort einen nicht leeren Wert für `ZENODO_ACCESS_TOKEN`; auf Repository-Ebene gibt es keinen. Der von Zenodo abgelehnte Wert liegt also in der Umgebung. Umgebungen eines Repositorys eines persönlichen Kontos verwaltet nur der Eigentümer `ingolf-lohmann`. |
+
+**Was daraus für jede Sitzung folgt:**
+
+1. Vor einem Anmeldeschritt prüfen, ob das Konto die Zielseite überhaupt erreicht. `RaumzeitTerminal` erreicht keine Umgebung.
+2. Ein gleichnamiges Repository-Geheimnis hilft nicht; der Wert der Umgebung überdeckt es. Ein anderer Name verlangte eine Änderung an `runtime/capabilities/ZENODO_PUBLICATION_CAPABILITY.json`, das den Zugang an die geschützte Umgebung bindet. Das ist eine Entscheidung des Owners, kein Ausweg einer Sitzung.
+3. Einen Token-Wert trägt keine Kognition in ein Feld. Der gültige Wert in `zenodo-production` ist ein Handgriff des Eigentümerkontos, solange `FX3`, `FX4` und `FX5` offen sind.
+4. Sitzungen teilen weder Gedächtnis noch Browser. Eine Anmeldung in einer Sitzung gilt in keiner anderen.
+
+**Was den Handgriff überflüssig machte:** die geschlossene Kette. Mit gebundenem Client (`FX3`), zurückgelesener Sitzung auf dem Host (`FX4`) und einer gebundenen Wirkung über das Add-on (`FX5`) stellt eine Kognition nur die Anforderung; der angemeldete Firefox des Owners führt sie aus. Belege des Abends: Kommentare 8288321580 und 8288901447 auf #1096.
 
 ## Grenze dieser Aufstellung
 

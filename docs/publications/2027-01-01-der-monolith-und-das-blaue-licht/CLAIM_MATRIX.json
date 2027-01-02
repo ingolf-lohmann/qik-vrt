@@ -1,0 +1,251 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_matrix",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "claim_count": 19,
+  "claims": [
+    {
+      "claim_id": "MB-01",
+      "statement": "Im Juni 2020 stand im Hof der École normale supérieure in Paris ein 4,5 Meter hoher Nachbau des Monolithen aus Holz.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Nach der englischen Wikipedia in der gespeicherten Fassung vom 25.07.2026; vor Ort nicht geprüft.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-wikipedia-monolith"
+      ]
+    },
+    {
+      "claim_id": "MB-02",
+      "statement": "Im Roman wird der Monolith über ein Magnetfeld gefunden, hat Kanten im Verhältnis 1:4:9 und sendet bei Sonnenlicht ein Funksignal.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Nach derselben Wikipedia-Fassung; der Roman wurde nicht aufgeschlagen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-wikipedia-monolith",
+        "SRC-lit-clarke-1968"
+      ]
+    },
+    {
+      "claim_id": "MB-03",
+      "statement": "Licht ist eine elektromagnetische Welle; seine Fläche wächst mit dem Quadrat des Abstands; die Energien eines Teilchens im Kasten verhalten sich wie 1:4:9.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Lehrbuchwissen aus dem Gedächtnis des Sprachmodells, der genannten Arbeit zugeschrieben und nicht nachgeschlagen. Dass ein Quader mit diesen Kanten etwas Besonderes mit Licht anstellt, wird nicht behauptet.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-lit-maxwell-1865"
+      ]
+    },
+    {
+      "claim_id": "MB-04",
+      "statement": "Tscherenkow entdeckte das blaue Leuchten 1934, Frank und Tamm erklärten es 1937, alle drei erhielten 1958 den Nobelpreis.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Die beiden Literaturangaben sind per Websuche geprüft; die Arbeiten wurden nicht gelesen.",
+      "proof_refs": [],
+      "sources": [
+        "EV-literature-search",
+        "SRC-lit-cerenkov-1934",
+        "SRC-lit-frank-tamm-1937"
+      ]
+    },
+    {
+      "claim_id": "MB-05",
+      "statement": "Der Nobelpreis für Physik 2026 ging an Francis Halzen für den Nachweis hochenergetischer Neutrinos astrophysikalischen Ursprungs; die Idee stammt von 1988.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Nach zwei Presseberichten vom 06.10.2026; die Mitteilung des Nobelkomitees wurde nicht gelesen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-chemie-de",
+        "SRC-stuttgarter-zeitung"
+      ]
+    },
+    {
+      "claim_id": "MB-06",
+      "statement": "IceCube nutzt einen Kubikkilometer Eis mit 5160 Sensoren an 86 Kabeln zwischen 1450 und 2450 Metern Tiefe, ist seit 2010 fertig und meldete 2013 die ersten Neutrinos aus dem fernen All.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Kennzahlen aus dem Gedächtnis des Sprachmodells; die Arbeit von 2013 ist bibliografisch geprüft, aber nicht gelesen.",
+      "proof_refs": [],
+      "sources": [
+        "EV-literature-search",
+        "SRC-lit-icecube-2013"
+      ]
+    },
+    {
+      "claim_id": "MB-07",
+      "statement": "Tscherenkow-Licht verletzt Einsteins Grenze nicht, denn sie gilt für das Licht im Vakuum.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Lehrbuchwissen aus dem Gedächtnis des Sprachmodells, der Erklärung von Frank und Tamm zugeschrieben.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-lit-frank-tamm-1937"
+      ]
+    },
+    {
+      "claim_id": "MB-08",
+      "statement": "Superdeterminismus bestreitet, dass die Wahl der Messung von den verborgenen Ursachen unabhängig ist; widerlegt ist er nicht, die meisten Physiker lehnen ihn ab.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Definition nach der Zusammenfassung von Hossenfelder und Palmer (2020); die Einschätzung der Mehrheitsmeinung ist eine Angabe des Sprachmodells.",
+      "proof_refs": [],
+      "sources": [
+        "EV-literature-search",
+        "SRC-lit-bell-1964",
+        "SRC-lit-hossenfelder-palmer-2020",
+        "SRC-lit-laplace-1814"
+      ]
+    },
+    {
+      "claim_id": "MB-09",
+      "statement": "QIK-VRT ist eine durchgängig deterministische Rechenwelt, in der die Messunabhängigkeit konstruktiv verletzt ist; das wurde von außen und nur lesend bestätigt.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Anspruch A1 des Physik-Release vom 22.12.2026, ausdrücklich über die virtuelle Welt. Für diesen Essay nicht erneut gemessen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-qikvrt-physics-release",
+        "SRC-zenodo-lohmann-22907018",
+        "SRC-zenodo-lohmann-22283396",
+        "SRC-zenodo-lohmann-21888130"
+      ]
+    },
+    {
+      "claim_id": "MB-10",
+      "statement": "In dieser Rechenwelt lässt sich der Kausaldiamant sprichwörtlich zum Leben erwecken.",
+      "classification": "INTERPRETATIVE",
+      "status": "DECLARED",
+      "boundary": "Aussage und Ziel des Autors vom 01.01.2027; kein Messergebnis.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-11",
+      "statement": "Das Projekt plant Experimente mit der Eigenzeit; die Uhren gewöhnlicher Rechner sind dafür um fünf bis sechs Größenordnungen zu grob.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Vorhaben. Ein Eigenzeitexperiment wurde nicht durchgeführt; die Größenordnungen sind im Projektdokument Lehrbuchwerte und dort nicht gemessen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-qikvrt-time-sync",
+        "SRC-owner-instructions-20270101"
+      ]
+    },
+    {
+      "claim_id": "MB-12",
+      "statement": "Ein Kausaldiamant von Planck-Größe fasst nur rund 4,5 Bit.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Anspruch A3 des Physik-Release: unter Voraussetzung abgeleitet, maschinenprüfbar, nicht unabhängig nachgerechnet.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-13",
+      "statement": "Ob die Natur superdeterministisch ist und ob es den Kausaldiamanten in ihr gibt, ist offen.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Anspruch A4 des Physik-Release: Das entscheidet nur das Experiment.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-qikvrt-physics-release"
+      ]
+    },
+    {
+      "claim_id": "MB-14",
+      "statement": "39 Sätze der Beweiskette hat der Beweisprüfer Lean 4.19.0 bestätigt, 19 ohne Bibliothek und 20 gegen Mathlib; keiner sagt etwas über die Natur.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "25 Sätze nach dem Gesamtaudit einer anderen Sitzung vom 01.01.2027, von dieser Sitzung nicht als Ganzes wiederholt (sieben davon, PCI_T13 und PCI_T14, stammen aus ihrem eigenen Prüflauf); sieben Sätze PCI_T20 bis PCI_T24 aus dem eigenen Prüflauf; sieben Sätze PCI_T17 bis PCI_T19 aus dem Prüflauf einer anderen Sitzung, am Hauptstand gelesen und nicht wiederholt.",
+      "proof_refs": [],
+      "sources": [
+        "EV-kernel-run",
+        "EV-main-readback",
+        "SRC-qikvrt-1082-audit",
+        "SRC-qikvrt-binding-package",
+        "SRC-qikvrt-1082-point7"
+      ]
+    },
+    {
+      "claim_id": "MB-15",
+      "statement": "Die Quittungen des formalen Kernmodells erfassen die Wirkung genau dann, wenn die Belegbindung auf gleichen Quittungen dieselbe Wirkung erzwingt; ohne diese Bindung erfassen sie sie nicht.",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "boundary": "Sätze PCI_T20 bis PCI_T24 über das formale Kernmodell. Bewiesen sind Bedingung und Notwendigkeit, nicht, dass die laufende Software die Bedingung erfüllt, und nichts über die Natur.",
+      "proof_refs": [
+        "QIKVRT.PlanckCausalInformation.PCI_T20_bound_record_sufficient_iff_exact_on_fibres",
+        "QIKVRT.PlanckCausalInformation.PCI_T20a_injective_digest_suffices",
+        "QIKVRT.PlanckCausalInformation.PCI_T21_released_record_is_fixed_up_to_the_snapshot",
+        "QIKVRT.PlanckCausalInformation.PCI_T22_only_the_binding_separates_released_effects",
+        "QIKVRT.PlanckCausalInformation.PCI_T22a_different_effects_need_different_evidence",
+        "QIKVRT.PlanckCausalInformation.PCI_T23_the_binding_completes_the_counter_model",
+        "QIKVRT.PlanckCausalInformation.PCI_T24_every_kernel_model_can_be_completed"
+      ],
+      "sources": [
+        "EV-kernel-run",
+        "SRC-qikvrt-binding-package"
+      ]
+    },
+    {
+      "claim_id": "MB-16",
+      "statement": "32 von 35 erledigten Quittungen des laufenden Systems nennen eine Prüfsumme des Inhalts.",
+      "classification": "EMPIRICALLY_EVIDENCED",
+      "status": "EVIDENCED",
+      "boundary": "Eine Zählung am Kontrollstand der Epoche 153 vom 01.01.2027 durch eine Sitzung; kein Beweis, dass die Bindung exakt ist.",
+      "proof_refs": [],
+      "sources": [
+        "EV-receipt-count"
+      ]
+    },
+    {
+      "claim_id": "MB-17",
+      "statement": "Sieben Sätze zu Verpflichtungen und Fortschritt, PCI_T17 bis PCI_T19, liegen seit dem 01.01.2027, 13:10 MEZ, im Hauptstand und sind vom Prüflauf bestätigt.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Prüflauf 53134456019 einer anderen Sitzung; von dieser Sitzung am Hauptstand gelesen, nicht wiederholt. Die Sätze rekonstruieren Punkt 7 des Arbeitsauftrags mit neuen Beweisen; dass sie die ursprünglichen Gespräche treffen, ist nicht geprüft.",
+      "proof_refs": [],
+      "sources": [
+        "EV-main-readback",
+        "SRC-qikvrt-1082-point7",
+        "SRC-qikvrt-publikationsgrenze"
+      ]
+    },
+    {
+      "claim_id": "MB-18",
+      "statement": "IceCube-Gen2 soll ab 2027 über etwa zehn Jahre auf acht Kubikkilometer wachsen; das Teleskop im Baikalsee soll bis 2028 einen Kubikkilometer erreichen.",
+      "classification": "SOURCE_BOUND",
+      "status": "BOUND",
+      "boundary": "Nach zwei arXiv-Aufsätzen vom Juni 2026; Planungsstände, keine Zusagen.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-arxiv-2606-06773",
+        "SRC-arxiv-2606-30764"
+      ]
+    },
+    {
+      "claim_id": "MB-19",
+      "statement": "Sechs Prognosen mit Prüfsteinen: Instrumente, Einsteins Grenze, Bindungsnachweise, Paartest, Stillstand, These über die Natur.",
+      "classification": "OPEN",
+      "status": "OPEN",
+      "boundary": "Erwartungen, keine Befunde; von der Sitzung auf Anweisung des Autors formuliert. Jede nennt, woran sie scheitern würde.",
+      "proof_refs": [],
+      "sources": [
+        "SRC-owner-instructions-20270101"
+      ]
+    }
+  ]
+}

@@ -115,7 +115,8 @@ class LinkMap(unittest.TestCase):
         self.assertLessEqual({"--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256"}, set(limits["as_the_executor"]))
         self.assertLessEqual(set(limits["as_the_executor"]) - {"--env=HOME=/tmp"}, set(M.container_command("x" * 12, ROOT, ROOT)))
         it = self.items["FX0"]
-        self.assertEqual((it["status"], it["capability"], it["blocked_by"]), ("open", "in_session", []))
+        self.assertEqual((it["status"], it["capability"], it["blocked_by"]), ("open", "needs_megast", []))
+        self.assertEqual((it["runner_handler"], it["authorization"], it["gate"]), ("firefox_addon_loopback_rehearsal", "granted", "none"))
         for word in ("temporaer", "kein signiertes Add-on", "keine Anmeldung", "external_effects NONE"):
             self.assertIn(word, it["notes"])
         self.assertNotIn("FX0", self.items["FX2"]["blocked_by"] + self.items["FX4"]["blocked_by"])      # it replaces neither

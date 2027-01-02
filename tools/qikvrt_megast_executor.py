@@ -163,6 +163,8 @@ class Control:
     def __init__(self, repository: str):
         from tools import qikvrt_autonomous_self_heal as rest
         self.api = rest.GitHubREST(repository)
+        # Keep the application credential out of git, candidate builds and control writes.
+        self.pr_token = os.environ.pop("QIKVRT_PR_TOKEN", "")
         self.repository = repository
 
     ref, message = CONTROL_REF, MESSAGE
@@ -218,8 +220,46 @@ def read(control: Any) -> tuple[str | None, dict[str, Any] | None]:
     return (None, None) if commit is None else (commit, valid_state(control.load(commit)))
 
 
-def write(control: Any, before: str | None, state: Mapping[str, Any]) -> str:
-    commit = control.store(valid_state(dict(state)), before)
+def succession(before: Mapping[str, Any] | None, after: Mapping[str, Any]) -> list[str]:
+    """What a successor state would take back from its predecessor; empty when it may follow.
+
+    The EMP ledger judges the same afterwards, from the history (fold: EPOCH_NOT_SUCCESSIVE, EPOCH_WENT_BACK,
+    FULFILMENT_WITHDRAWN). Here it is the condition of the write itself (Owner 30.12.2026: a later epoch is
+    admitted only if it keeps what its predecessors verified, and an interruption removes no open obligation).
+    A claim raises the epoch by one; a release keeps it; a returned lease may raise it by one. An edited
+    obligation is a new one: a receipt for another digest withdraws nothing."""
+    if before is None:
+        return [] if after["epoch"] == 1 else ["EPOCH_NOT_SUCCESSIVE"]
+    step = after["epoch"] - before["epoch"]
+    faults = (["EPOCH_WENT_BACK"] if step < 0
+              else ["EPOCH_NOT_SUCCESSIVE"] if step > 1 or (after["phase"] == "CLAIMED" and step != 1) else [])
+    for name, kept in before["receipts"].items():
+        now = after["receipts"].get(name)
+        fulfilled = kept.get("state") == "DONE"
+        if now is None:
+            faults.append(("FULFILMENT_WITHDRAWN " if fulfilled else "RECEIPT_REMOVED ") + name)
+        elif fulfilled and now.get("item_digest") == kept.get("item_digest") and now.get("state") != "DONE":
+            faults.append("FULFILMENT_WITHDRAWN " + name)
+    return faults
+
+
+def write(control: Any, before: str | None, state: Mapping[str, Any], previous: Mapping[str, Any] | None) -> str:
+    """Validate the actual CAS predecessor, not a caller's representation of it."""
+    successor = valid_state(dict(state))
+    if before is None:
+        if control.head() is not None:
+            raise Hold("SUCCESSION_REFUSED: BOOTSTRAP_REF_EXISTS")
+        predecessor = None
+    else:
+        predecessor = valid_state(control.load(before))
+        if previous is None:
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_NOT_READ")
+        if canonical(previous) != canonical(predecessor):
+            raise Hold("SUCCESSION_REFUSED: PREDECESSOR_MISMATCH")
+    faults = succession(predecessor, successor)
+    if faults:
+        raise Hold("SUCCESSION_REFUSED: " + ", ".join(faults))
+    commit = control.store(successor, before)
     for wait in (*PATIENCE[:2], None):
         control.swap(before, commit)
         observed = control.head()
@@ -296,6 +336,8 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
     On the comment channel the original handler judges: exact author, app and query digest.
     On the branch channel a commit newer than the receipt is enough to look again."""
     args = item.get("runner_args") or {}
+    if "loop" in args:
+        return _loop_moved(control, item, receipt)
     since = parse_time(receipt["observed_at"]) - ANSWER_MARGIN
     if args.get("delivery") and backlog.delivered(args["delivery"], lambda path: control.call("GET", path)):
         return True
@@ -319,6 +361,20 @@ def _peer_answered(control: Any, item: Mapping[str, Any], receipt: Mapping[str, 
             if since < written <= now_utc():
                 return True
     return False
+
+
+def _loop_moved(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
+    """A correction loop is folded from all bound answers, never from the fresh ones alone. News is another
+    turn, another round or another head: two answers between two runs can leave the turn where it was."""
+    prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
+    now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
+        "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix)), "root": ROOT}), PROBE_LIMIT)
+    def mark(outcome):
+        findings = outcome.get("findings") or {}
+        loop, ack = findings.get("loop") or {}, findings.get("order_receipt") or {}
+        return (outcome.get("cause"), loop.get("round"), loop.get("head"),
+                ack.get("comment_id"), ack.get("receipt_sha256"))
+    return now["state"] == "DONE" or mark(now) != mark(receipt)
 
 
 class _Once:
@@ -354,6 +410,11 @@ def _another_outcome(control: Any, item: Mapping[str, Any], receipt: Mapping[str
 PROBE_LIMIT = 45
 def _candidates_changed(control: Any, item: Mapping[str, Any], receipt: Mapping[str, Any]) -> bool:
     """Has a candidate arrived, or has the disposition of a known one changed (its pull request merged or closed)?"""
+    if receipt.get("cause") == "PUBLICATION_APP_UNAVAILABLE":
+        # Reassess on a real input event. A failed mint must not dispatch itself in a loop.
+        return (os.environ.get("QIKVRT_PUBLISHER_CONFIGURED") == "true"
+                and (not receipt.get("publication_hold", {}).get("configured")
+                     or not os.environ.get("QIKVRT_ORIGIN")))
     prefix = f"repos/{os.environ.get('GITHUB_REPOSITORY', 'ingolf-lohmann/qik-vrt')}/"
     now = limited(lambda: backlog.HANDLERS[item["runner_handler"]](item, {
         "repository": prefix[6:-1], "api": lambda path: control.call("GET", path.removeprefix(prefix))}), PROBE_LIMIT)
@@ -817,7 +878,7 @@ def evidence_binding(receipt: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # Received is not answered, and refused is not answered either: each is counted under its own cause.
-NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES)
+NO_REPLY_CAUSES = ("NO_BOUND_REPLY_ON_CHANNEL", "HOLDER_ACTIVE_NO_BOUND_REPLY", *ORDER_READ_CAUSES, *backlog.LOOP_CAUSES)
 ACCEPTANCE = ("ROOT_CAUSE_ELIMINATED", "INTRINSIC_CONTINUATION_VERIFIED", "ALL_SAFETY_INVARIANTS_VERIFIED",
               "EAP_VERIFIED", "EMP_VERIFIED", "ALL_OBLIGATIONS_FULFILLED")
 
@@ -872,9 +933,10 @@ def orders(items: Sequence[Mapping[str, Any]], receipts: Mapping[str, Any], coun
         current = kept if kept.get("item_digest") == backlog.item_digest(it) else {}
         findings = current.get("findings") or {}
         result = it["id"] in counted
-        read = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_RECEIVED else None
+        ack = findings.get("order_receipt") if current.get("cause") in (*ORDER_READ_CAUSES, *backlog.LOOP_CAUSES) else None
+        read = ack if ack and ack.get("accepts") is True else None
         # A refusal shows that the order was read and is no acknowledgement: the state stays NOT_VERIFIED and says why.
-        refused = findings.get("order_receipt") if current.get("cause") == backlog.ORDER_DECLINED else None
+        refused = ack if ack and ack.get("accepts") is False else None
         # Whoever verifies is not the peer that answered; an obligation entered as done by an author verifies nothing.
         checks = sorted(r["id"] for r in items if it["id"] in (r.get("blocked_by") or []) and r["id"] in counted
                         and (r.get("runner_args") or {}).get("peer") != args["peer"])
@@ -1014,7 +1076,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                          unit={"items": dict(interrupted["items"]), "main_head": interrupted["main_head"],
                                "images": list(interrupted["images"]), "recovered_from_epoch": state["epoch"],
                                "resumed": True})
-        commit = write(control, before, following)
+        commit = write(control, before, following, state)
         return {"work": True, "reason": "RESUMED", "epoch": following["epoch"], "control": commit,
                 "lease_expires_at": following["lease_expires_at"], "holder": following["holder"], **following["unit"]}
     if interrupted:
@@ -1046,7 +1108,7 @@ def claim(control: Any, items: Sequence[Mapping[str, Any]], *, run_id: int, atte
                                "images": images, "recovered_from_epoch": state["epoch"] if recovered else None})
     else:
         following["phase"] = resting_phase(items, state["receipts"])
-    commit = write(control, before, following)
+    commit = write(control, before, following, state)
     return {"work": bool(ready), "reason": "CLAIMED" if ready else "ABANDONED_LEASE_RETURNED",
             "epoch": following["epoch"], "control": commit, "lease_expires_at": following.get("lease_expires_at"),
             "holder": following.get("holder"), **following.get("unit", {})}
@@ -1344,8 +1406,6 @@ def apply_release_description(control: Any, plan: Mapping[str, Any], state: Mapp
 
 candidate = backlog.candidate
 INTEGRITY_FILES = ("REPOSITORY_FILE_MANIFEST.json", "REPOSITORY_FILE_MANIFEST.json.sha256", "SHA256SUMS.txt")
-CANDIDATE_TESTS = (("qikvrt_ci.yml", lambda branch, number: {"ref": branch}),
-                   ("qikvrt_requested_review_executor.yml", lambda branch, number: {"ref": "main", "inputs": {"pr": str(number)}}))
 _GENERATE = ("import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom tools import qikvrt_integrity as i\n"
              "raise SystemExit(0 if getattr(i, sys.argv[3])(pathlib.Path(sys.argv[2])).ok else 1)")
 
@@ -1416,6 +1476,15 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             or not branch.startswith(candidate.BRANCH_PREFIX) or control.head() != plan["control"]):
         receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
         return
+    token = getattr(control, "pr_token", "")
+    if not token or not token.strip() or token == os.environ.get("GH_TOKEN"):
+        receipt["publication_hold"] = {
+            "branch": branch, "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"],
+            "required": "repository installation with pull-requests:write", "resume": "source_candidate",
+            "configured": os.environ.get("QIKVRT_PUBLISHER_CONFIGURED") == "true",
+        }
+        receipt["cause"] = "PUBLICATION_APP_UNAVAILABLE"
+        return
     applied: dict[str, Any] = {"operation": f"create refs/heads/{branch} and open its pull request", "epoch": plan["epoch"],
                                "run_id": state["holder"]["run_id"], "at": iso(now_utc()), "branch": branch,
                                "comment": prepared["comment"], "patch_sha256": prepared["patch_sha256"]}
@@ -1481,20 +1550,22 @@ def apply_source_candidate(control: Any, plan: Mapping[str, Any], state: Mapping
             f"- **Nachlesen auf main:** Verpflichtung `CAND:{int(prepared['comment'])}` ist im Backlog eingetragen\n\n"
             "Die Integritätsdateien sind neu erzeugt. Tests, Freigabetor und Integrationsschlange entscheiden wie bei jedem Pull Request.\n\n"
             "Keine unabhängige Prüfung: Der Executor hat Herkunft, Prüfsummen, Pfade und Anwendbarkeit geprüft, nicht den Inhalt.\n")
+    if late() or control.head() != plan["control"]:
+        receipt["cause"] = "EFFECT_PREPARATION_OUTDATED"
+        return
+    applied["trigger"] = "APP_OPEN_REQUESTED"
     try:
         control.api.call("POST", "pulls", {"title": f"candidate(#{issue}): Reparaturkandidat {int(prepared['comment'])} übernehmen",
-                                           "head": branch, "base": "main", "body": body, "draft": False})
+                                           "head": branch, "base": "main", "body": body, "draft": False},
+                         publication_token=token)
     except RuntimeError as exc:
         applied["pull_request_error"] = str(exc)[:200]
     pulls = get(f"pulls?head={repository.split('/')[0]}:{branch}&state=open&per_page=5")
     applied["confirmed"] = bool(pulls) and pulls[0]["head"]["sha"] == applied.get("commit", pulls[0]["head"]["sha"])
     if applied["confirmed"]:
         applied["pull_request"] = pulls[0]["number"]
-        for workflow, body_of in CANDIDATE_TESTS:   # a token push starts no workflow; the tests are started explicitly
-            try:
-                control.api.call("POST", f"actions/workflows/{workflow}/dispatches", body_of(branch, pulls[0]["number"]))
-            except RuntimeError as exc:
-                applied.setdefault("dispatch_refused", []).append(f"{workflow}: {exc}"[:160])
+        if "pull_request_error" not in applied:
+            applied["trigger"] = "APP_OPENED"
     receipt["cause"] = EFFECT_APPLIED if applied["confirmed"] else "EFFECT_UNCONFIRMED"
 
 
@@ -1709,6 +1780,8 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                               "observed": result["receipt"]["cause"] not in UNOBSERVED
                               and (result["receipt"]["state"] != "DONE" or result["state"] == "DONE")}
             # who made the effect stays bound to the obligation until its readback fulfils it
+            if result["receipt"]["cause"] == "PUBLICATION_APP_UNAVAILABLE" and "publication_hold" in result["receipt"]:
+                receipts[name]["publication_hold"] = result["receipt"]["publication_hold"]
             applied = result["receipt"].get("applied") or (prior.get("applied") if prior and prior["item_digest"] == digest else None)
             if applied:
                 receipts[name]["applied"] = applied
@@ -1741,7 +1814,7 @@ def release(control: Any, plan: Mapping[str, Any], verification: Mapping[str, An
                         and receipts[k]["attempts"] >= MAX_DIRECT_SUCCESSORS) for k in following_ids)
     if not verify_discovery(following, head, state["unit"]["main_head"]):
         raise Hold("DISCOVERY_INCOMPLETE")
-    commit = write(control, head, following)
+    commit = write(control, head, following, state)
     return {"state": "RELEASED", "control": commit, "epoch": state["epoch"], "failures": failures,
             "done": sorted(backlog.valid_done(items, list(receipts.values()))),
             "successor": (more or state.get("probes_owed") is True) and failures < MAX_DIRECT_SUCCESSORS + backlog.MAX_ITEMS_PER_RUN}
