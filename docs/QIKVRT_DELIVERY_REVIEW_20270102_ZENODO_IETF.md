@@ -2,7 +2,7 @@
 
 Review-geeignete Darstellung des Entwicklungsdurchgangs „eine Freigabe veröffentlicht die ganze Pipeline“
 (Owner 02.01.2027, 15:13 MEZ; Wortlaut: `communication/claude/2027-01-02T1513-owner-zenodo-fire-and-forget.md`).
-Format wie `docs/QIKVRT_SESSION_DELIVERY_REVIEW_20270102.md` (PR #1119). Akzeptanzmaßstab (Definition of Done):
+Format: qikvrt_delivery_review_v1 (`policy/DELIVERY_REVIEW_FORMAT_V1.json`; Form aus `docs/QIKVRT_SESSION_DELIVERY_REVIEW_20270102.md`, PR #1119). Akzeptanzmaßstab (Definition of Done):
 **integriert auf main und zurückgelesen**. Prüfer ≠ Autor; keine Selbstfreigabe, kein Self-Merge;
 Integrität regeneriert + `verify` PASS. Erstellt von einer Claude-Sitzung; Stand des Durchgangs: Head dieses PR.
 
@@ -27,6 +27,7 @@ Freigabe ist. Der Zugang zu Zenodo und zum IETF Datatracker steht nach der Anord
 | #1124 | Sternenkinder 1.2.0: Rückgabebeleg und Maschinenbeweis | `qikvrt_zenodo_machine_proof.py`: verified, 15 Aussagen | CI läuft; nicht in main |
 | #1124 | Geist-Essay 1.2.0: Quellenbindung, Belegrücklesung, Grenztests, Rückgabebeleg, Maschinenbeweis | verified, 13 Aussagen | CI läuft; nicht in main |
 | #1124 | Backlog ZP6, IETF1, IETF2 | Backlog-Tests OK | CI läuft; nicht in main |
+| #1124 | Review-Format hart verdrahtet (`policy/DELIVERY_REVIEW_FORMAT_V1.json`, `tools/qikvrt_delivery_review.py`) | Test 4 Fälle OK | CI läuft; nicht in main |
 | #1122 | Aussagen des Owners vom 02.01. (14:53 bis 15:11 MEZ) als Quellenakte und Korpus-Abschnitt 13 | Korpus-Tests 24 OK | CI läuft; nicht in main |
 
 Stand der Pipeline am Head dieses PR: 19 Pakete, 0 veröffentlicht,
@@ -57,35 +58,40 @@ Sammelrückgabe und Sammelfreigabe (ZP6); `draft-lohmann-qikvrt-effect-ack-03` l
 
 | Datei | Art | Bytes | SHA-256 |
 |-------|-----|-------|---------|
-| `communication/claude/2027-01-02T1513-owner-zenodo-fire-and-forget.md` | neu | 2066 | `1592397378849e0b…` |
-| `docs/QIKVRT_BACKLOG.json` | geändert | 106157 | `f2519eba1a0078f8…` |
-| `docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.txt` | neu | 36240 | `fa120362d6cab1a5…` |
-| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json` | neu | 20349 | `c7e9fd7446b0d247…` |
-| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json` | geändert | 6094 | `44ad4cf97d1d5467…` |
-| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 3754 | `60c971e4151732b6…` |
-| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md` | geändert | 10145 | `512f75b39677aa9b…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json` | neu | 1359 | `0cc70aa2fdcd1877…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json` | geändert | 6331 | `6bca06ddbede4696…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json` | neu | 1625 | `948b07cc826faaea…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json` | neu | 16598 | `d057c0cfbcfcd0da…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json` | geändert | 3058 | `434411b178aec9f0…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 2946 | `0c5cd74fb9c54594…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md` | geändert | 4380 | `469907981ae76ef2…` |
-| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json` | neu | 3181 | `f983b9a8a5342300…` |
-| `docs/publications/ZENODO_PIPELINE.json` | neu | 23647 | `1ff495a069ff58fa…` |
-| `external/ietf/IETF_VALIDATION.json` | neu | 6972 | `78859bf3edb73cac…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.txt` | neu | 10145 | `40a9c239ff6400e9…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.xml` | neu | 8977 | `c8916b169115273f…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.txt` | neu | 46264 | `ad8af57390beeb9a…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.xml` | neu | 41880 | `13ff9ace408d82ea…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.txt` | neu | 49539 | `45b70202c780f07b…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.xml` | neu | 45013 | `8c50e9352b219b62…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.txt` | neu | 55792 | `999ab5f255804de1…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.xml` | neu | 51131 | `fc9da2859b1d6fc6…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.txt` | neu | 15309 | `ba9c16369f61f428…` |
-| `external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.xml` | neu | 13386 | `4527bea561c585ed…` |
-| `external/ietf/draft-lohmann-qikvrt-effect-ack-http-01.txt` | neu | 12724 | `8df6e84f03d2f4b2…` |
-| `external/ietf/draft-lohmann-qikvrt-effect-management-00.CANDIDATE.json` | geändert | 2510 | `d58667d66e0d663e…` |
-| `tests/test_qikvrt_zenodo_pipeline.py` | neu | 3177 | `7267a840cf831f0e…` |
-| `tools/qikvrt_zenodo_pipeline.py` | neu | 9416 | `b27b87b3e1d3bfb0…` |
-| `docs/QIKVRT_DELIVERY_REVIEW_20270102_ZENODO_IETF.md` | neu | (diese Datei) | (siehe Integritätsmanifest) |
+| `communication/claude/2027-01-02T1513-owner-zenodo-fire-and-forget.md` | neu | 2066 | `1592397378849e0bab992ea75bae9ae08ace486e13cbebd1602b8d917a19dc3b` |
+| `communication/claude/2027-01-02T1547-owner-hart-verdrahten-hardware.md` | neu | 2712 | `0f1457bde5b19de1c7fa7da67b0cc286560cc19ec6ee1094e565d2005af5e381` |
+| `docs/QIKVRT_BACKLOG.json` | geändert | 106157 | `f2519eba1a0078f8acc5b17f0b3902a481b4d2de247e2e5c395235e5f939eb61` |
+| `docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.txt` | neu | 36240 | `fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48` |
+| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json` | neu | 20349 | `c7e9fd7446b0d247ec2868e47cb2e3115b29653717604458b106be6b3b2caea7` |
+| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json` | geändert | 6094 | `44ad4cf97d1d5467a044d34612e88c6f1b53aff45916d7d2f61b4f0ac8105e91` |
+| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 3754 | `60c971e4151732b6d2ac1426c03b4eae998bb8da33d77460464051494934d839` |
+| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md` | geändert | 10145 | `512f75b39677aa9b9c3b390d3051f46b8a55120623362d5b46feec843f140b16` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json` | neu | 1359 | `0cc70aa2fdcd18770a8fa05f19274348f34d6cc2865723bb33a675bc22deec23` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json` | geändert | 6331 | `6bca06ddbede46962819ce7f164525118e3c921780e1ff2d332a01b4129cab57` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json` | neu | 1625 | `948b07cc826faaea1894234039c2489308b4442ff68d97756933846e0e22adc8` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json` | neu | 16598 | `d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json` | geändert | 3058 | `434411b178aec9f05c703524d6a7ba5f484afe95868c20a92905afd79e1245e5` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 2946 | `0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md` | geändert | 4380 | `469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json` | neu | 3181 | `f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63` |
+| `docs/publications/ZENODO_PIPELINE.json` | neu | 23647 | `1ff495a069ff58fa2efee419e51321ade2ae390439891da181a1f62e493cdc30` |
+| `external/ietf/IETF_VALIDATION.json` | neu | 6972 | `78859bf3edb73cacab53a134642e340f008114d91988356307b5a390977593d2` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.txt` | neu | 10145 | `40a9c239ff6400e957e5bdbde4f199e5856277b3370bcee87c890cd7ed18a55c` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.xml` | neu | 8977 | `c8916b169115273f75284c0f50bc84137c23a8481b78b587a434abb6deaac3be` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.txt` | neu | 46264 | `ad8af57390beeb9a1316e3940b9f75c2334834376288f6f1ab018e10b0b87b16` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.xml` | neu | 41880 | `13ff9ace408d82eaea88127343883d888795efd25e7a01d0bbee5b862e9f954b` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.txt` | neu | 49539 | `45b70202c780f07bac6e825b8484aa5ccea6510b020036846720f1216723a5cc` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.xml` | neu | 45013 | `8c50e9352b219b62e780beeb9909b70a9a46bb4e8ceb8bb5bce0665628c016e1` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.txt` | neu | 55792 | `999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0` |
+| `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.xml` | neu | 51131 | `fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b` |
+| `external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.txt` | neu | 15309 | `ba9c16369f61f4282017bd253c4514262d1990ce8e0f89e62c58ae8ac0b9edb0` |
+| `external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.xml` | neu | 13386 | `4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866` |
+| `external/ietf/draft-lohmann-qikvrt-effect-ack-http-01.txt` | neu | 12724 | `8df6e84f03d2f4b235c124a361ed1bf10ed4167da11599fd4ff76f8135c75a3c` |
+| `external/ietf/draft-lohmann-qikvrt-effect-management-00.CANDIDATE.json` | geändert | 2510 | `d58667d66e0d663e9b9d859c2eee498bc787c66c9171bad96837539e8282af9f` |
+| `policy/DELIVERY_REVIEW_FORMAT_V1.json` | neu | 1676 | `ff8d259211e55d3a14a54a926a7d0c63edaec4dd933f0437a216b88023e2e98c` |
+| `tests/test_qikvrt_delivery_review.py` | neu | 2403 | `d713e990018a5f74ee70bcbe123bf2f85683e1b87a90ade93a24344afe6f8fad` |
+| `tests/test_qikvrt_zenodo_pipeline.py` | neu | 3177 | `7267a840cf831f0e8a0f0cfe1ea6abf6d4bb194b855af787491ccf668a902386` |
+| `tools/qikvrt_delivery_review.py` | neu | 4073 | `ee3504dbe6e15d5dcad5d4826077236ab2f556909976e9093e7ee355e4641433` |
+| `tools/qikvrt_zenodo_pipeline.py` | neu | 9416 | `b27b87b3e1d3bfb0382974c5deff58691f8e7bc25e505a0b659b1bdf86db934d` |
+
+Dieses Review selbst ist ebenfalls Artefakt des Durchgangs; sein Hash steht im Integritätsmanifest.
