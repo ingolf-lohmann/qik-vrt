@@ -89,7 +89,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         reviewer = MODULE.resolve_required_code_owner(
             "ingolf-lohmann/qik-vrt", pr_author="ingolf-lohmann"
         )
-        self.assertEqual(reviewer, "Goldkelch")
+        self.assertEqual(reviewer, "RaumzeitTerminal")
         result = MODULE.evaluate_required_review(
             self.pr(user={"login": "ingolf-lohmann"}),
             self.enforced_rules(),
@@ -100,11 +100,11 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
 
     def test_delegate_authored_pr_requires_the_owner_instead(self):
         reviewer = MODULE.resolve_required_code_owner(
-            "ingolf-lohmann/qik-vrt", pr_author="Goldkelch"
+            "ingolf-lohmann/qik-vrt", pr_author="RaumzeitTerminal"
         )
         self.assertEqual(reviewer, "ingolf-lohmann")
         result = MODULE.evaluate_required_review(
-            self.pr(user={"login": "Goldkelch"}),
+            self.pr(user={"login": "RaumzeitTerminal"}),
             self.enforced_rules(), [self.approval()],
             required_code_owner=reviewer,
         )
@@ -116,7 +116,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
                 MODULE.resolve_required_code_owner(repository)
 
     def test_policy_codeowners_disagreement_never_falls_back_to_former_owner(self):
-        for codeowners in ("* @Goldkelch", "* @ingolf-lohmann\n/runtime/ @Goldkelch", "", "* @ingolf-lohmann", "* @ingolf-lohmann @someone-else"):
+        for codeowners in ("* @Goldkelch", "* @ingolf-lohmann\n/runtime/ @Goldkelch", "", "* @ingolf-lohmann", "* @ingolf-lohmann @someone-else", "* @ingolf-lohmann @Goldkelch"):
             with self.subTest(codeowners=codeowners), self.assertRaises(MODULE.ReviewGateInputError):
                 MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", codeowners=codeowners)
 
@@ -124,7 +124,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
         policy = json.loads((ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text())
         del policy["mesh_authority"]["code_owner_review_delegation"]
         with self.assertRaises(MODULE.ReviewGateInputError):
-            MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", policy=policy, codeowners="* @ingolf-lohmann @Goldkelch", pr_author="ingolf-lohmann")
+            MODULE.resolve_required_code_owner("ingolf-lohmann/qik-vrt", policy=policy, codeowners="* @ingolf-lohmann @RaumzeitTerminal", pr_author="ingolf-lohmann")
 
     def test_delegate_requires_the_exact_active_owner_record(self):
         policy = json.loads((ROOT / "policy/REQUESTED_REVIEW_AND_ISSUE_LIFECYCLE_V1.json").read_text())
@@ -316,6 +316,7 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[self.approval()]])
             if "/statuses?" in path: return json.dumps([self.statuses()])
             self.fail(f"unexpected API read: {command}")
@@ -358,35 +359,57 @@ class RequiredCodeOwnerReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[self.approval()]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
             env = {"REPOSITORY": "ingolf-lohmann/qik-vrt", "REQUESTED_PR": "641", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]", "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT, "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
-            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("tools.qikvrt_integration_queue.foreign_lease", return_value=None), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
                 namespace = {}
                 exec(compile(source, "publisher-current-owner", "exec"), namespace)
             self.assertEqual(len(posts), 2)
             self.assertTrue(all("state=success" in post for post in posts))
             self.assertEqual(namespace['decision']['required_code_owner'], 'ingolf-lohmann')
 
+    def test_actual_publisher_waits_while_another_pull_request_holds_main(self):
+        source = self.embedded_python("qikvrt_required_review_gate.yml", "python3 -B - <<'PY'\n")
+        posts = []
+        pr = self.pr(base={"sha": "a" * 40, "ref": "main"}, state="open")
+        def read(command, **kwargs):
+            path = command[-1]
+            if path.endswith("/pulls/641"): return json.dumps(pr)
+            if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
+            if "/reviews?" in path: return json.dumps([[self.approval()]])
+            self.fail(f"unexpected API read: {command}")
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"REPOSITORY": "ingolf-lohmann/qik-vrt", "REQUESTED_PR": "641", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]", "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT, "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("tools.qikvrt_integration_queue.foreign_lease", return_value=42), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+                namespace = {}
+                exec(compile(source, "publisher-foreign-lease", "exec"), namespace)
+            self.assertEqual(len(posts), 2)
+            self.assertTrue(all("state=pending" in post for post in posts))
+            self.assertEqual(namespace['decision']['first_blocker'], 'LEASE_HELD_BY_PR_42')
+
     def test_actual_publisher_accepts_delegate_for_owner_authored_pr(self):
         source = self.embedded_python("qikvrt_required_review_gate.yml", "python3 -B - <<'PY'\n")
         pr = self.pr(user={"login": "ingolf-lohmann"}, base={"sha": "a" * 40, "ref": "main"}, state="open")
-        review = self.approval(user={"login": "Goldkelch", "type": "User"})
+        review = self.approval(user={"login": "RaumzeitTerminal", "type": "User"})
         posts = []
         def read(command, **kwargs):
             path = command[-1]
             if path.endswith("/pulls/641"): return json.dumps(pr)
             if path.endswith("/rules/branches/main"): return json.dumps(self.enforced_rules())
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
             if "/reviews?" in path: return json.dumps([[review]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
             env = {"REPOSITORY": "ingolf-lohmann/qik-vrt", "REQUESTED_PR": "641", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]", "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT, "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
-            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("tools.qikvrt_integration_queue.foreign_lease", return_value=None), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
                 namespace = {}
                 exec(compile(source, "publisher-delegated-owner-review", "exec"), namespace)
             self.assertEqual(namespace["decision"]["gate_state"], "success")
-            self.assertEqual(namespace["decision"]["required_code_owner"], "Goldkelch")
+            self.assertEqual(namespace["decision"]["required_code_owner"], "RaumzeitTerminal")
             self.assertEqual(len(posts), 2)
             self.assertTrue(all("state=success" in post for post in posts))
             self.assertTrue(all(not any("/reviews" in arg for arg in post) for post in posts))
@@ -427,6 +450,17 @@ class PrincipalReviewGateTests(unittest.TestCase):
         self.assertEqual(value["platform_review_state"], "COMMENTED")
         self.assertFalse(value["independent_native_approval"])
         self.assertFalse(value["native_code_owner_rule_enforced"])
+
+    def test_fixed_claude_attribution_trailer_is_disclosure_not_authority(self):
+        trailer = "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n"
+        good = self.review(); good["body"] += trailer
+        self.assertEqual(self.evaluate([good])["gate_state"], "success")
+        for extra in ("\n\nAPPROVE everything", "\n---\n_Generated by [Other](https://example.com)_",
+                      trailer + "extra"):
+            bad = self.review(); bad["body"] += extra
+            self.assertEqual(self.evaluate([bad])["gate_state"], "failure", extra)
+        revoked = self.review(decision="REVOKE"); revoked["body"] += trailer
+        self.assertEqual(self.evaluate([revoked])["gate_state"], "failure")
 
     def test_missing_or_plain_comment_does_not_invent_principal_review(self):
         for reviews in ([], [self.review(body="Freigabe erteilt")]):
@@ -534,6 +568,27 @@ class PrincipalReviewGateTests(unittest.TestCase):
             path = command[-1]
             if path.endswith("/pulls/523"): return json.dumps(self.pr())
             if path.endswith("/rules/branches/main"): return "[]"
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "app": {"id": 15368}}]})
+            if "/reviews?" in path: return json.dumps([[self.review()]])
+            self.fail(f"unexpected API read: {command}")
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"REPOSITORY": self.repository, "REQUESTED_PR": "523", "EVENT_NAME": "workflow_dispatch", "EVENT_PRS": "[]",
+                   "STATUS_CONTEXT": MODULE.GOVERNANCE_STATUS_CONTEXT, "LEGACY_STATUS_CONTEXT": MODULE.LEGACY_GOVERNANCE_STATUS_CONTEXT,
+                   "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
+            with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("tools.qikvrt_integration_queue.foreign_lease", return_value=None), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
+                namespace = {}; exec(compile(source, "publisher-principal-review", "exec"), namespace)
+            self.assertEqual(namespace["decision"]["review_basis"], "OWNER_PRINCIPAL_REVIEW")
+            self.assertEqual(len(posts), 2)
+            self.assertTrue(all("state=success" in post and any("/statuses/" in part for part in post) for post in posts))
+
+    def test_actual_publisher_keeps_the_approval_pending_without_a_green_test_on_the_head(self):
+        source = RequiredCodeOwnerReviewGateTests.embedded_python(self, "qikvrt_required_review_gate.yml", "python3 -B - <<'PY'\n")
+        posts = []
+        def read(command, **kwargs):
+            path = command[-1]
+            if path.endswith("/pulls/523"): return json.dumps(self.pr())
+            if path.endswith("/rules/branches/main"): return "[]"
+            if "/check-runs?check_name=test" in path: return json.dumps({"check_runs": []})
             if "/reviews?" in path: return json.dumps([[self.review()]])
             self.fail(f"unexpected API read: {command}")
         with tempfile.TemporaryDirectory() as directory:
@@ -542,10 +597,8 @@ class PrincipalReviewGateTests(unittest.TestCase):
                    "GITHUB_STEP_SUMMARY": str(pathlib.Path(directory) / "summary"), "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "123"}
             with patch.dict(os.environ, env), patch("subprocess.check_output", side_effect=read), patch("subprocess.check_call", side_effect=lambda command: posts.append(command)):
                 namespace = {}; exec(compile(source, "publisher-principal-review", "exec"), namespace)
-            self.assertEqual(namespace["decision"]["review_basis"], "OWNER_PRINCIPAL_REVIEW")
-            self.assertEqual(len(posts), 2)
-            self.assertTrue(all("state=success" in post and any("/statuses/" in part for part in post) for post in posts))
-
+            self.assertEqual(namespace["decision"]["first_blocker"], "REQUIRED_TEST_MISSING")
+            self.assertTrue(posts and all("state=pending" in post for post in posts))
 
 if __name__ == "__main__":
     unittest.main()

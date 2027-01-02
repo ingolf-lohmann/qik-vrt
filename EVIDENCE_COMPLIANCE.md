@@ -1,3 +1,11 @@
+## Acceptance of the combined Mathlib change
+
+Check the [current PR checks](https://github.com/ingolf-lohmann/qik-vrt/pull/746/checks) against the current head of #746. Each new commit requires its own policy check, Lean build, axiom audit and repository CI. A previous run cannot certify a successor.
+
+On 2027-01-01, [Mathlib run 53141434644](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/53141434644) passed all three package checks on `eacc5b4a9925608faa8ac2cfc33a4073835a8c82`. The axiom audit covered 33 declarations. [Repository CI](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/53141437531/job/164563169419) stopped at the expired PR494 Actions artifact (HTTP 404). The integrated source uses the release asset pinned by [main](https://github.com/ingolf-lohmann/qik-vrt/blob/5ab30031311869f4e82f0f88b2f377b5dbefbfc1/runtime/self-host/CONTAINER_CARRIER.json). [The carrier step passed on that main commit](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/53236777357/job/164866870315). Its result applies only to that commit.
+
+## Earlier verification records
+
 **Record status: LAST VERIFIED PASS — exact PR #746 head `3e623848675d66a2dd6d6c4dabe3a0499b35bc35` passed the three Mathlib-extension checks in workflow [#52962665996](https://github.com/ingolf-lohmann/qik-vrt/actions/runs/52962665996) (2026-12-31). Scope remains limited to the Mathlib extension; separate general repository CI failed and no repository-wide PASS or required merge gate is claimed.**
 
 

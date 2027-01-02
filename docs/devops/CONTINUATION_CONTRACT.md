@@ -9,7 +9,7 @@ Dieser Vertrag ist der stabile Arbeitskontext über ChatGPT-Eingabe-/Ausgabe-Zyk
 3. Auftrag -> persistiertes Ereignis -> Repository-native Ausführung -> PR -> exakte native CI -> Governance -> Main -> Host-/Domain-Readback -> EFFECT_ACK sind getrennt belegte Kausalstufen.
 4. Die exakte Zieldomäne raumzeitterminal.de liefert die spezifizierte Oberfläche und einen überprüfbaren produktiven Effekt. Ohne Domain-, Host- und Effekt-Readback keine Abnahme.
 5. CI-Artefakte, Logabrufdefekte, Integritätsregeneration, Lean-Kernel-Nachweise und Veröffentlichung werden mit exaktem HEAD/TREE und eigenständigen Belegen geführt.
-6. Alle schreibenden Fortsetzungen sind repository-native, ereignisgetrieben und ohne externe/interne Timer. Stündliche ChatGPT-Aufgaben sind ausschließlich lesend.
+6. Alle schreibenden Fortsetzungen sind repository-native, ereignisgetrieben und ohne externe/interne Timer. Stündliche ChatGPT-Aufgaben sind ausschließlich lesend. Einzige Ausnahme (Owner 30.12.2026, 01:47 MEZ, als Übergang): Die bestehende QIK-VRT-Integrationsautomation darf gebundene Aufträge an `codex` lesen und in #765 beantworten; die reine CI-Beobachtung bleibt lesend; Grenzen in `state/autonomy/AUTONOMOUS_SELF_HEALING_CONTRACT_V1.json#/repository_continuation/chatgpt_bound_order_exception`. Ein Start nach Zeitplan ist kein Nachweis intrinsischer Fortsetzung.
 
 ## Deterministische Fortsetzung jedes Chat-Zyklus
 

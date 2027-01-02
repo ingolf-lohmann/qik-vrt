@@ -77,7 +77,10 @@ GITHUB_API_BASE = "https://api.github.com"
 GITHUB_TOKEN_ENVIRONMENT_VARIABLE = "GITHUB_TOKEN"
 MAX_GITHUB_RESPONSE_BYTES = 1024 * 1024
 MAX_INVENTORY_PAGES = 100
-INVENTORY_PAGE_SIZE = 100
+# 25 is the size Zenodo serves to every caller. With 100, a request Zenodo does not treat as authenticated is
+# answered 400 for its size, which hides the cause: 21 and 29 December 2026 both ended in ZENODO_API_HTTP_400.
+# With 25 a refused credential is answered as a refused credential. The bound stays 100 pages, 2500 depositions.
+INVENTORY_PAGE_SIZE = 25
 RECOVERY_PHASES = (
     "authorization_consumed",
     "create_requested",
@@ -1344,7 +1347,13 @@ def _validated_network_secrets() -> dict[str, str]:
         (GITHUB_TOKEN_ENVIRONMENT_VARIABLE, github_token),
     ):
         if len(token) < 20 or any(character.isspace() for character in token):
-            _fail(f"{name} is missing or structurally invalid")
+            # Name only the defect class; never the value, a fragment or its length.
+            defect = (
+                "empty" if not token
+                else "contains whitespace" if any(c.isspace() for c in token)
+                else "too short"
+            )
+            _fail(f"{name} is missing or structurally invalid: {defect}")
     if zenodo_token == github_token:
         _fail("GitHub and Zenodo credentials must be distinct capabilities")
     return {
@@ -1615,8 +1624,10 @@ def _validate_github_ref_response(
 
 def _canonical_github_tagger_date(raw: str) -> str:
     parsed = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    normalized = parsed.astimezone(datetime.timezone.utc).isoformat()
-    return normalized.replace("+00:00", "Z")
+    # Git tag timestamps have whole-second precision. The full decision time
+    # stays bound through the authorization statement digest in the message.
+    normalized = parsed.astimezone(datetime.timezone.utc).replace(microsecond=0)
+    return normalized.isoformat().replace("+00:00", "Z")
 
 
 def _expected_consumption_tag(

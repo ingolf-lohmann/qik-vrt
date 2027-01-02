@@ -945,7 +945,7 @@ def write_v3_activation(root, manifest_path, head_sha, tree_sha):
     manifest = json.loads(manifest_path.read_text())
     review = {"repository": publish.PRODUCTION_REPOSITORY, "pr_number": 123,
               "head_sha": head_sha, "tree_sha": tree_sha, "review_id": 456,
-              "reviewer_login": "Goldkelch", "ruleset_id": 789}
+              "reviewer_login": "RaumzeitTerminal", "ruleset_id": 789}
     contracts = publish._v3_contract_identities(root)
     statement = publish._v3_activation_statement(contracts, review)
     value = {"schema": publish.V3_ACTIVATION_SCHEMA,
@@ -976,7 +976,7 @@ class FakeV3GitHub(FakeGitHubGitData):
               "head": {"sha": review["head_sha"], "repo": {"full_name": publish.PRODUCTION_REPOSITORY}},
               "base": {"ref": "main", "repo": {"full_name": publish.PRODUCTION_REPOSITORY}}}
         native = {"id": 456, "state": "APPROVED", "commit_id": review["head_sha"],
-                  "user": {"login": "Goldkelch"}, "submitted_at": "2026-07-28T09:30:20Z"}
+                  "user": {"login": "RaumzeitTerminal"}, "submitted_at": "2026-07-28T09:30:20Z"}
         ruleset = {"id": 789, "target": "branch", "enforcement": "active", "bypass_actors": [],
                    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
                    "rules": [{"type": "pull_request", "parameters": {
@@ -986,7 +986,7 @@ class FakeV3GitHub(FakeGitHubGitData):
         if self.defect == "unmerged": pr["merged"] = False
         if self.defect == "review_head": native["commit_id"] = "0" * 40
         if self.defect == "dismissed": native["state"] = "DISMISSED"
-        if self.defect == "self_review": pr["user"]["login"] = "Goldkelch"
+        if self.defect == "self_review": pr["user"]["login"] = "RaumzeitTerminal"
         if self.defect == "unenforced": ruleset["enforcement"] = "disabled"
         if self.defect == "no_code_owner": params["require_code_owner_review"] = False
         if self.defect == "no_last_push": params["require_last_push_approval"] = False
@@ -2942,6 +2942,11 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
                         publish.publish(manifest_path, root)
                     client.assert_not_called()
 
+    def test_consumption_tag_date_has_git_second_precision(self):
+        convert = publish._canonical_github_tagger_date
+        self.assertEqual(convert("2026-10-24T14:41:42.229857+00:00"), "2026-10-24T14:41:42Z")
+        self.assertEqual(convert("2026-07-30T18:00:00+02:00"), "2026-07-30T16:00:00Z")
+
     def test_wrong_github_sha_is_blocked_before_remote_lock(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
@@ -3710,9 +3715,9 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
                 )
                 page = int(query["page"][0])
                 values = (
-                    [{"id": index} for index in range(1, 101)]
+                    [{"id": index} for index in range(1, publish.INVENTORY_PAGE_SIZE + 1)]
                     if page == 1
-                    else [{"id": 101}]
+                    else [{"id": publish.INVENTORY_PAGE_SIZE + 1}]
                 )
                 return Response(request.full_url, values)
 
@@ -3723,13 +3728,13 @@ class MachineProofBeforeZenodoTests(unittest.TestCase):
             return_value=StableOpener(),
         ):
             inventory = publish._list_all_owned_depositions(client, "z" * 32)
-        self.assertEqual([item["id"] for item in inventory], list(range(1, 102)))
+        self.assertEqual([item["id"] for item in inventory], list(range(1, publish.INVENTORY_PAGE_SIZE + 2)))
 
         class FullPageOpener:
             def open(self, request: Any, timeout: int) -> Response:
                 return Response(
                     request.full_url,
-                    [{"id": index} for index in range(1, 101)],
+                    [{"id": index} for index in range(1, publish.INVENTORY_PAGE_SIZE + 1)],
                 )
 
         with mock.patch.object(

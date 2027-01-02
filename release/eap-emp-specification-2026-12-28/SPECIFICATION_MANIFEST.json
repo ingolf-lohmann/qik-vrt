@@ -1,0 +1,143 @@
+{
+  "schema": "qikvrt_specification_manifest_v1",
+  "publication_id": "qikvrt-eap-emp-specification-20261228-v1",
+  "date": "2026-12-28",
+  "author": "Ingolf Lohmann",
+  "specifications": {
+    "EAP": {
+      "name": "draft-lohmann-qikvrt-effect-ack",
+      "revision": "03",
+      "published": "IETF archive, individual Internet-Draft, 2026-08-02",
+      "datatracker": "https://datatracker.ietf.org/doc/draft-lohmann-qikvrt-effect-ack/",
+      "later_candidate_in_repository": "draft-lohmann-qikvrt-effect-ack-04 (2026-12-22), not submitted to the IETF, not part of this record"
+    },
+    "EMP": {
+      "name": "draft-lohmann-qikvrt-effect-management",
+      "revision": "00",
+      "published": "this record; not submitted to the IETF at its date"
+    }
+  },
+  "files": [
+    {
+      "name": "draft-lohmann-qikvrt-effect-ack-03.txt",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.txt",
+      "bytes": 55792,
+      "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+      "what": "EAP, revision -03, canonical text",
+      "source": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt"
+    },
+    {
+      "name": "draft-lohmann-qikvrt-effect-ack-03.xml",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-ack-03.xml",
+      "bytes": 51131,
+      "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+      "what": "EAP, revision -03, RFCXML source",
+      "source": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml"
+    },
+    {
+      "name": "draft-lohmann-qikvrt-effect-management-00.txt",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+      "bytes": 32863,
+      "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834",
+      "what": "EMP, revision -00, text rendered by xml2rfc 3.34.0"
+    },
+    {
+      "name": "draft-lohmann-qikvrt-effect-management-00.xml",
+      "repository_path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+      "bytes": 32798,
+      "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+      "what": "EMP, revision -00, RFCXML source"
+    },
+    {
+      "name": "QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "repository_path": "release/eap-emp-specification-2026-12-28/QIKVRT_EAP_EMP_ROUNDTRIP.md",
+      "bytes": 8874,
+      "sha256": "e34bf72e2113635b49d948b3429a129ab7781b378f0d33f678e67eac6798d419",
+      "what": "The round trip, step by step, with links to working software"
+    },
+    {
+      "name": "EVIDENCE_READBACK.json",
+      "repository_path": "release/eap-emp-specification-2026-12-28/EVIDENCE_READBACK.json",
+      "bytes": 5668,
+      "sha256": "5873e3108cea03a7d5d1dd303b121119fe8e6026646e68404f229c7fb9dbe0cd",
+      "what": "What was read and run on 2026-12-28"
+    },
+    {
+      "name": "CLAIM_MATRIX.json",
+      "repository_path": "release/eap-emp-specification-2026-12-28/CLAIM_MATRIX.json",
+      "bytes": 4690,
+      "sha256": "5c463cecbe4eb5c8f3e46ee5e79b35028c44c92363b5d273b7fbb0ae31f06e43",
+      "what": "Every statement with class and limit"
+    },
+    {
+      "name": "SOURCE_EVIDENCE_BINDINGS.json",
+      "repository_path": "release/eap-emp-specification-2026-12-28/SOURCE_EVIDENCE_BINDINGS.json",
+      "bytes": 1533,
+      "sha256": "bccb18778cb9750a82f7456c755cd474fa930aed51a3e02c941b20c5f92793a2",
+      "what": "Sources"
+    },
+    {
+      "name": "BOUNDARY_TESTS.json",
+      "repository_path": "release/eap-emp-specification-2026-12-28/BOUNDARY_TESTS.json",
+      "bytes": 1265,
+      "sha256": "d751b85e4296f5fe978e23eba0448502aba37e797b3d3cd87dae62e9fddc7ac8",
+      "what": "Negative tests and what is not established"
+    },
+    {
+      "name": "ZENODO_METADATA.json",
+      "repository_path": "release/eap-emp-specification-2026-12-28/ZENODO_METADATA.json",
+      "bytes": 3083,
+      "sha256": "7a83de3fd2dbeca013bf49cf1eeea41dfc7ea9a10ce3516a04350ee51e92a6f9",
+      "what": "Metadata of the record"
+    },
+    {
+      "name": "LICENSE_NOTICE.md",
+      "repository_path": "release/eap-emp-specification-2026-12-28/LICENSE_NOTICE.md",
+      "bytes": 912,
+      "sha256": "fba6612f81060e18a5e20009b9641d8886fabcb25e7acf2c1a18199c5b624626",
+      "what": "Rights"
+    },
+    {
+      "name": "verify_package.py",
+      "repository_path": "release/eap-emp-specification-2026-12-28/verify_package.py",
+      "bytes": 1272,
+      "sha256": "6bad354354b5d1715caccd1e7e5dcc34f043a095e9f5a34cd3faa65e41d5a902",
+      "what": "Checks the files against this manifest"
+    },
+    {
+      "name": "CC-BY-NC-ND-4.0.txt",
+      "repository_path": "LICENSES/CC-BY-NC-ND-4.0.txt",
+      "bytes": 19127,
+      "sha256": "38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea",
+      "what": "Licence text"
+    }
+  ],
+  "not_listed": [
+    "SPECIFICATION_MANIFEST.json (this file)",
+    "MACHINE_PROOF_BUNDLE.json and PREPUBLICATION_RETURN_RECEIPT.json, which are made after this manifest and bind it by hash"
+  ],
+  "working_software": {
+    "repository": "https://github.com/ingolf-lohmann/qik-vrt",
+    "commit": "1d69ebd6c4de0c2ff4d680df983c54664340d4e4",
+    "tree": "4f8dc070befa1d2005f3539ecde3bffe5e9bdfc3",
+    "licence": "PolyForm Noncommercial 1.0.0 unless a file says otherwise; not granted by this record",
+    "links": {
+      "EAP reference state machine": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/src/qikvrt_effect_ack.py",
+      "EAP core in C90": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/src/effect_ack_core.c",
+      "EAP header": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/include/qikvrt/effect_ack.h",
+      "EAP conformance tests": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/tests/test_effect_ack_conformance.py",
+      "EMP executor (claim, execute, verify, release)": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/tools/qikvrt_megast_executor.py",
+      "EMP handlers": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/tools/qikvrt_backlog_executor.py",
+      "EMP ledger (manage)": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/tools/qikvrt_megast_effect_management.py",
+      "EMP admission decision": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/src/cloud_transputer/m68k_executor_admission.c",
+      "EMP catalogue": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/docs/QIKVRT_BACKLOG.json",
+      "EMP workflow": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/.github/workflows/qikvrt_backlog_executor.yml",
+      "EMP tests": "https://github.com/ingolf-lohmann/qik-vrt/blob/1d69ebd6c4de0c2ff4d680df983c54664340d4e4/tests/test_qikvrt_megast_executor.py"
+    },
+    "live_records": {
+      "control record": "https://api.github.com/repos/ingolf-lohmann/qik-vrt/git/ref/qikvrt/megast-executor/control",
+      "ledger": "https://api.github.com/repos/ingolf-lohmann/qik-vrt/git/ref/qikvrt/megast-effect-management/ledger",
+      "page": "https://ingolf-lohmann.github.io/qik-vrt/live/"
+    }
+  }
+}

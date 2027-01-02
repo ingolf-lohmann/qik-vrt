@@ -53,8 +53,8 @@ jobs:
     # per iteration (0..MAX_SUCCESSORS=4): at most 11 suites. Native PR38625640158
     # needed 17m50s already at iteration 0 and was cancelled by the old 15m limit.
     # Budget 90m for the bounded writer (~65m at measured suite times, plus margin).
-    # Non-writer paths retain 15m; all tests and terminal enforcement stay intact.
-    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 90 || 15 }}
+    # Non-writer paths have 30m: with every module included one suite took 14m (run of #980, 26.12.2026). All tests and terminal enforcement stay intact.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 90 || 30 }}
     steps:
       - name: Set up standalone Python runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -528,7 +528,9 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: qikvrt-amo-unlisted-${{ inputs.amo_readback_only && format('readback-{0}', github.run_id) || 'standard-1.1.0' }}
+      # Only a run that may sign shares the one place. GitHub keeps a single waiting run per group and cancels
+      # the rest, so ordinary runs made each other red (#959, run 51923453718).
+      group: qikvrt-amo-unlisted-${{ (inputs.amo_sign_unlisted && !inputs.amo_readback_only || (github.event_name == 'push' && github.ref == 'refs/heads/integration/515-519-521-522-20261012-eceb9b63')) && 'standard-1.1.0' || format('run-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       signed_binding: ${{ steps.sign.outputs.signed_binding }}
@@ -1436,11 +1438,12 @@ jobs:
           head="$(git rev-parse HEAD)"
           tree="$(git rev-parse HEAD^{tree})"
           epoch="$(git show -s --format=%ct HEAD)"
+          carrier_digest="$(python3 -B -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"])/"frozen-carrier/index.json"; m=json.loads(p.read_bytes())["manifests"]; assert len(m)==1, "SINGLE_FROZEN_CARRIER_MANIFEST_REQUIRED"; d=m[0]["digest"]; assert d.startswith("sha256:") and len(d)==71, "FROZEN_CARRIER_DIGEST_REQUIRED"; expected=json.loads(pathlib.Path("runtime/self-host/CONTAINER_CARRIER.json").read_bytes())["oci_manifest_digest"]; assert d==expected, "FROZEN_CARRIER_MANIFEST_PIN_MISMATCH"; assert (p.parent/"blobs/sha256"/d[7:]).is_file(), "FROZEN_CARRIER_BLOB_MISSING"; print(d)')"
           for build in 1 2; do
             docker buildx build --no-cache --platform linux/amd64 --target production-terminal \
               --file "$RUNNER_TEMP/s1-context/runtime/self-host/Dockerfile" \
               --provenance=false --sbom=false \
-              --build-context "qikvrt-frozen-carrier=oci-layout://$RUNNER_TEMP/frozen-carrier@sha256:b2c5d065f9e9253d9f9eb454a86614e94592e6a8a251b8c9b44f26295ffb59b9" \
+              --build-context "qikvrt-frozen-carrier=oci-layout://$RUNNER_TEMP/frozen-carrier@$carrier_digest" \
               --build-arg QIKVRT_PRODUCTION_IMAGE=qikvrt-frozen-carrier \
               --build-arg QIKVRT_TERMINAL_PROFILE=temdd \
               --build-arg "SOURCE_DATE_EPOCH=$epoch" \
@@ -1550,6 +1553,7 @@ jobs:
           retention-days: 30
       - name: Preserve original frozen carrier separately
         if: always()
+        id: original-carrier-upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: qikvrt-s1-original-carrier-${{ github.event.pull_request.head.sha || github.sha }}
@@ -1557,6 +1561,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Preserve exact OCI image and non-secret original evidence
+        id: container-evidence-upload
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -1568,16 +1573,31 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
-      - name: Read the actual uploaded image artifact back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: qikvrt-s1-container-${{ github.event.pull_request.head.sha || github.sha }}
-          path: ${{ runner.temp }}/container-artifact-readback
-      - name: Read the actual uploaded original carrier back
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: qikvrt-s1-original-carrier-${{ github.event.pull_request.head.sha || github.sha }}
-          path: ${{ runner.temp }}/container-artifact-readback
+      # By the exact IDs the uploads returned. Name and ID listings can lag behind a finished
+      # upload (main 22bc34c5, aaec3ac6; four runs on 2026-12-23), so each ID is fetched directly
+      # with widening gaps, 126 s in total, and compared with the digest its upload returned.
+      - name: Read the actual uploaded image and original carrier back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.container-evidence-upload.outputs.artifact-id }} ${{ steps.container-evidence-upload.outputs.artifact-digest }}
+          CARRIER: ${{ steps.original-carrier-upload.outputs.artifact-id }} ${{ steps.original-carrier-upload.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/container-artifact-readback"; mkdir -p "$target"
+          for entry in "$IMAGE" "$CARRIER"; do
+            read -r id digest <<< "$entry"
+            [[ "$id" =~ ^[0-9]+$ && "${digest#sha256:}" =~ ^[0-9a-f]{64}$ ]] || { echo "UPLOAD_IDENTITY_MISSING" >&2; exit 1; }
+            fetched=false
+            for gap in 0 2 4 8 16 32 64; do
+              sleep "$gap"
+              if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/readback.zip"; then fetched=true; break; fi
+            done
+            [ "$fetched" = true ] || { echo "ARTIFACT_NOT_READABLE id=$id" >&2; exit 1; }
+            echo "${digest#sha256:}  $RUNNER_TEMP/readback.zip" | sha256sum --check --strict
+            unzip -q -o "$RUNNER_TEMP/readback.zip" -d "$target"
+            rm -f "$RUNNER_TEMP/readback.zip"
+          done
       - name: Verify the restored consumer inputs after the real archive round trip
         run: |
           python3 -B - <<'PYROUNDTRIP'
@@ -1777,6 +1797,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       deployed: ${{ steps.host.outputs.deployed }}
+      hold: ${{ steps.host.outputs.hold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1815,6 +1836,12 @@ jobs:
               'bindings':present,'state':'PROTECTED_INPUTS_PRESENT' if all(present.values()) else 'HOLD_PROTECTED_INPUT_DELIVERY',
               'job_credential_delivery_verified':False,'host_identity_verified':False,'effect_ack_done':False}
           (Path(os.environ['RUNNER_TEMP'])/'host-material-delivery.json').write_text(json.dumps(delivery,sort_keys=True)+'\n')
+          # Nothing delivered at all: the original host is not provisioned yet (named HOLD, tracked by the
+          # executor's recovery obligation). The job stays green, contacts no host and deploys nothing.
+          # A partial delivery is a broken delivery and stays a failure (Owner 28.12.2026: no red CI).
+          if not any(present.values()):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out: out.write('hold=HOLD_PROTECTED_INPUT_DELIVERY\n')
+              raise SystemExit(0)
           assert all(present.values()), 'protected host binding/credential unavailable'
           for name,key in fields.items():
               value=os.environ[key]
@@ -1825,6 +1852,10 @@ jobs:
           assert b['manifest_sha256']==os.environ['EXPECTED_MANIFEST']
           assert b['image_digest']==os.environ['EXPECTED_IMAGE'].split('@')[1]
           PY
+          if grep -qx 'hold=HOLD_PROTECTED_INPUT_DELIVERY' "$GITHUB_OUTPUT" 2>/dev/null; then
+            printf '### HOLD_PROTECTED_INPUT_DELIVERY\nNo protected host input is delivered to qikvrt-production: the original host is not provisioned. No host was contacted, nothing was deployed.\n' >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
           export IDENTITY_NOT_BEFORE="$(python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).isoformat())')"
           python3 -B tools/qikvrt_self_host.py container-host-identity \
             --production-binding "$private/binding.json" --binding-sha256 "$QIKVRT_HOST_BINDING_SHA256" \
@@ -1870,6 +1901,19 @@ jobs:
             ${{ runner.temp }}/host-start.json
           if-no-files-found: error
           retention-days: 30
+      # The job is also green on a named HOLD without any host contact. Only this step proves the
+      # handover; the executor reads it by name (`verified_step` of the linux-host-mtls holder).
+      - name: Authenticated original host identity receipt verified
+        if: success() && steps.host.outputs.hold == ''
+        env:
+          EXPECTED_HEAD: ${{ needs.container.outputs.head }}
+        run: |
+          python3 -B - <<'PYVERIFIEDHOST'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ['RUNNER_TEMP'])/'host-identity.json').read_bytes())
+          assert r['host_identity_verified'] is True and r['source_head']==os.environ['EXPECTED_HEAD']
+          PYVERIFIEDHOST
 
   container_public_readback:
     name: Independent exact-domain TLS and terminal acceptance

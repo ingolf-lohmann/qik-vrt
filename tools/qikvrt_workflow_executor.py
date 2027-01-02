@@ -181,7 +181,7 @@ def validate_authority_policy(contract: Mapping[str, Any], policy: Mapping[str, 
     return repository
 
 
-def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str, Any], root: Path = ROOT) -> str:
+def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str, Any], root: Path = ROOT, *, owner_bytes: bytes | None = None) -> str:
     repository = authority_repository(contract, root)
     role = policy.get("mesh_authority")
     if (policy.get("schema") != "qikvrt_requested_review_and_issue_lifecycle_policy_v1"
@@ -206,7 +206,7 @@ def validate_governance_policy(contract: Mapping[str, Any], policy: Mapping[str,
             from tools.qikvrt_required_review_gate import validate_review_acceptance_policy, ReviewGateInputError
         except ModuleNotFoundError:
             from qikvrt_required_review_gate import validate_review_acceptance_policy, ReviewGateInputError
-        validate_review_acceptance_policy(policy, root)
+        validate_review_acceptance_policy(policy, root, owner_bytes=owner_bytes)
     except ReviewGateInputError as exc:
         raise ExecutorBlock("AUTHORITY_ROLE_POLICY_PROTECTION_BOUNDARY_INVALID") from exc
     return repository
@@ -258,6 +258,7 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
                         "COMMIT" if "/git/commits/" in endpoint else
                         "ROLE_POLICY" if "/contents/" + ROLE_POLICY_PATH + "?" in endpoint else
                         "GOVERNANCE_POLICY" if "/contents/" + GOVERNANCE_POLICY_PATH + "?" in endpoint else
+                        "OWNER_RECORD" if "/contents/" + OWNER_RECORD + "?" in endpoint else
                         "CODEOWNERS")
             diagnostic: dict[str, Any] = {"resource": resource, "http_status": status_code,
                 "reason": "HTTP_DENIAL" if status_code else "CLI_FAILURE",
@@ -329,14 +330,17 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
     policy, blob_sha = document(ROLE_POLICY_PATH)
     validate_authority_policy(contract, policy, root)
     governance, governance_blob = document(GOVERNANCE_POLICY_PATH)
-    validate_governance_policy(contract, governance, root)
+    try:
+        from tools.qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
+    except ModuleNotFoundError:
+        from qikvrt_required_review_gate import OWNER_RECORD, resolve_required_code_owner
+    # The checkout may be a PR changing delegation. Never mix it into Main.
+    owner_bytes, owner_blob = content(OWNER_RECORD)
+    validate_governance_policy(contract, governance, root, owner_bytes=owner_bytes)
     codeowners, codeowners_blob = content(".github/CODEOWNERS")
     try:
-        try:
-            from tools.qikvrt_required_review_gate import resolve_required_code_owner
-        except ModuleNotFoundError:
-            from qikvrt_required_review_gate import resolve_required_code_owner
-        owner = resolve_required_code_owner(repository, policy=governance, codeowners=codeowners.decode("utf-8"))
+        owner = resolve_required_code_owner(repository, policy=governance,
+                                            codeowners=codeowners.decode("utf-8"), owner_bytes=owner_bytes)
     except (ValueError, UnicodeError) as exc:
         raise ExecutorBlock("AUTHORITY_CODE_OWNER_POLICY_MISMATCH") from exc
     if head() != main_head:
@@ -346,7 +350,7 @@ def read_authority_main(root: Path = ROOT, previous: Mapping[str, Any] | None = 
         "state": "AUTHORITY_MAIN_ROLE_POLICY_REOBSERVED",
         "repository": repository, "main_head": main_head, "main_tree": main_tree,
         "role_policy_path": ROLE_POLICY_PATH, "role_policy_blob_sha": blob_sha,
-        "governance_policy_blob_sha": governance_blob, "codeowners_blob_sha": codeowners_blob,
+        "owner_record_blob_sha": owner_blob, "governance_policy_blob_sha": governance_blob, "codeowners_blob_sha": codeowners_blob,
         "required_code_owner": owner, "native_activation_verified": False,
         "native_governance_verification": "SEPARATE_REQUIRED_GATE",
         "contract_sha256": _contract_sha256(root),
@@ -865,7 +869,7 @@ def amo_native_protection(branch: Mapping[str, Any], rules: Sequence[Mapping[str
             or not code_owner_review_policy_is_enforced(rules)
             or not any(r.get("type") == "non_fast_forward" for r in rules)
             or not any(p.get("strict_required_status_checks_policy") is True
-                       and {"test", "QIKVRT required code-owner review"} <= {
+                       and {"QIKVRT required code-owner review"} <= {
                            s.get("context") for s in p.get("required_status_checks", [])
                            if isinstance(s, dict)} for p in statuses)):
         raise ExecutorBlock("AMO_NATIVE_MAIN_PROTECTION_REQUIRED")
@@ -2084,6 +2088,15 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             if (not isinstance(source, dict) or not re.fullmatch(r"[a-f0-9-]{36}", str(source.get("id")))
                     or type(source.get("min_version")) is not int or source["min_version"] < 1):
                 raise ExecutorBlock("WORKSPACE_WORK_ITEMS_INVALID")
+            # A bounded request must never inherit the rolling admission of the
+            # original coordination item. Reject partial pins before reading it.
+            pinned = "exact_version" in source or "task_sha256" in source
+            if pinned and (set(source) != {"id", "min_version", "exact_version", "task_sha256"}
+                           or type(source.get("exact_version")) is not int
+                           or source["exact_version"] != source["min_version"]
+                           or not isinstance(source.get("task_sha256"), str)
+                           or not re.fullmatch(r"[a-f0-9]{64}", source["task_sha256"])):
+                raise ExecutorBlock("WORKSPACE_TASK_PIN_INVALID")
             url = WORKSPACE_ORIGIN + "/api/v1/authority/tasks/" + source["id"]
             initial = _workspace_http(url, token, stage="TASK_READ")
             task = _mapping(initial.get("task"), "workspace task")
@@ -2091,6 +2104,8 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             if (task.get("id") != source["id"] or task["version"] < source["min_version"]
                     or initial.get("task_sha256") != digest):
                 raise ExecutorBlock("WORKSPACE_TASK_VERSION_OR_BYTES_CHANGED")
+            if pinned and (task["version"] != source["exact_version"] or digest != source["task_sha256"]):
+                raise ExecutorBlock("WORKSPACE_TASK_PIN_MISMATCH")
             binding = {"id": task["id"], "version": task["version"], "sha256": digest}
             if initial.get("workflowAcceptance") is None:
                 # An uncertain response is never retried. A successor GETs the
@@ -2101,6 +2116,18 @@ def workspace_task_intake(directory: Path, root: Path = ROOT) -> dict[str, Any]:
             readback = _workspace_http(url, token, stage="TASK_READBACK")
             receipt = validate_workspace_acceptance(_mapping(readback.get("workflowAcceptance"), "stored workspace acceptance"),
                 _mapping(readback.get("task"), "task readback"), binding, contract_hash)
+            if pinned:
+                # The workspace stores an intake receipt, not a peer ACK. Only
+                # publish the correlation fields, never any free-form payload.
+                value.setdefault("holder_requests", []).append({
+                    **binding, "state": "AWAITING_HOLDER_ACK",
+                    "holder_delivery_verified": False, "execution_verified": False})
+                receipt = {key: receipt[key] for key in (
+                    "schema", "task_id", "task_version", "task_sha256", "state",
+                    "independent_readback_required", "productive_effect_verified", "effect_ack_done")}
+                receipt["authority"] = {key: readback["workflowAcceptance"]["authority"][key] for key in (
+                    "repository", "workflow", "scope", "workflow_sha", "head", "tree",
+                    "contract_sha256", "run_id", "run_attempt")}
             value["receipts"].append(receipt)
         value.update(state="WORKFLOW_ACCEPTANCE_STORED_READBACK_PENDING_INDEPENDENT_CHECK",
             head=head, tree=tree, observer_run_id=int(os.environ["GITHUB_RUN_ID"]),

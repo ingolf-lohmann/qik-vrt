@@ -1,6 +1,6 @@
 # QIK-VRT Spacetime Bridge — Mathlib extension v1
 
-> **Repository evidence record:** [QIK-VRT Evidence Compliance Record](../../../EVIDENCE_COMPLIANCE.md). Consult this record for current verification status; a pending or failed CI run is not a pass.
+> **Repository evidence record:** [QIK-VRT Evidence Compliance Record](../../EVIDENCE_COMPLIANCE.md). Consult this record for current verification status; a pending or failed CI run is not a pass.
 
 
 ## Evidence boundary (normative)
@@ -22,7 +22,7 @@ This repository distinguishes four levels:
 4. **Interpretive claim:** a philosophical, ontological, or empirical reading
    that is not a theorem merely because related mathematics has been checked.
 
-This distinction is part of the project's technical contract. The inductive
+This distinction is part of the project's technical contract. The string-backed
 EvidenceStatus metadata in RealVolumeLaw.lean makes the classification
 machine-readable and is itself included in the kernel axiom audit. These
 metadata labels classify project claims; they do not prove or disprove the

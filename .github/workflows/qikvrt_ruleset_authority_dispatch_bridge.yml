@@ -29,8 +29,15 @@ jobs:
           trap 'rm -f "$TMP"' EXIT
           headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" -H "X-GitHub-Api-Version: 2022-11-28")
 
+          widen() { # widening wait: doubling gaps, last probe at the deadline
+            local left=$(( deadline - $(date +%s) ))
+            if (( gap > left )); then gap=$left; fi
+            if (( gap > 0 )); then sleep "$gap"; fi
+            gap=$(( gap * 2 ))
+          }
+
           dispatch_and_wait() {
-            local workflow="$1" payload="$2" started status deadline run_id status_now conclusion run_url
+            local workflow="$1" payload="$2" gap=3 started status deadline run_id status_now conclusion run_url
             started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             status="$(curl --silent --show-error --output "$TMP" --write-out '%{http_code}' -X POST "${headers[@]}" -H "Content-Type: application/json" --data "$payload" "$API/repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/dispatches")"
             if [[ "$status" != "204" ]]; then
@@ -41,19 +48,21 @@ jobs:
             printf 'DISPATCH_ACCEPTED workflow=%s http_status=204 ref=%s started_at=%s\n' "$workflow" "$REF" "$started" >&2
             deadline=$(( $(date +%s) + POLL_TIMEOUT_SECONDS ))
             run_id=""
-            while (( $(date +%s) < deadline )); do
+            while :; do
               if curl --silent --show-error --fail-with-body "${headers[@]}" "$API/repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=workflow_dispatch&branch=$REF&per_page=50" > "$TMP"; then
                 run_id="$(jq -r --arg started "$started" --arg ref "$REF" '[.workflow_runs[] | select(.event == "workflow_dispatch" and .head_branch == $ref and .created_at >= $started)] | sort_by(.created_at, .id) | last | .id // empty' "$TMP")"
                 [[ -z "$run_id" ]] || break
               fi
-              sleep 3
+              if (( $(date +%s) >= deadline )); then break; fi
+              widen
             done
             if [[ -z "$run_id" ]]; then
               printf 'RUN_NOT_OBSERVED workflow=%s timeout_seconds=%s started_at=%s\n' "$workflow" "$POLL_TIMEOUT_SECONDS" "$started" >&2
               return 2
             fi
             printf 'RUN_OBSERVED workflow=%s id=%s\n' "$workflow" "$run_id" >&2
-            while (( $(date +%s) < deadline )); do
+            gap=5
+            while :; do
               if curl --silent --show-error --fail-with-body "${headers[@]}" "$API/repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "$TMP"; then
                 status_now="$(jq -r '.status // "unknown"' "$TMP")"
                 conclusion="$(jq -r '.conclusion // "null"' "$TMP")"
@@ -67,7 +76,8 @@ jobs:
                   return 0
                 fi
               fi
-              sleep 5
+              if (( $(date +%s) >= deadline )); then break; fi
+              widen
             done
             printf 'RUN_COMPLETION_TIMEOUT workflow=%s timeout_seconds=%s run_id=%s\n' "$workflow" "$POLL_TIMEOUT_SECONDS" "$run_id" >&2
             return 3

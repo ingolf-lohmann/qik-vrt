@@ -16,6 +16,15 @@ WEBHOSTING = "217.160.0.52"
 ORIGIN = "212.227.147.105"
 
 
+def binding(ipv6_policy="PRESERVE", **overrides):
+    """Fixture origin binding; production loads it only from the committed work unit."""
+    value = {"provider": "IONOS", "resource_id": "fixture-vps", "expected_ipv4": ORIGIN,
+             "ipv6_policy": ipv6_policy, "provider_observed_at": "2026-12-19T00:00:00Z",
+             "provider_evidence_ref": "fixture://provider-readback", "binding_verified": True}
+    value.update(overrides)
+    return value
+
+
 class FakeAPI(dns.API):
     def __init__(self, records=None, fail_put=False, put_applies=True, change_before_apply=None):
         super().__init__("fixture-prefix.fixture-secret", root="https://fixture.invalid/dns/v1")
@@ -81,7 +90,7 @@ class ApplyTests(unittest.TestCase):
 
     def test_update_single_apex_a_and_verify_by_readback(self):
         api = FakeAPI()
-        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api))
+        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
         self.assertEqual(receipt["state"], "DONE")
         self.assertEqual(receipt["effect"], "PUT_ONE_APEX_A_RECORD")
         self.assertEqual(len(puts(api)), 1)
@@ -94,14 +103,14 @@ class ApplyTests(unittest.TestCase):
     def test_already_target_is_noop_without_write(self):
         api = FakeAPI()
         api.records[0]["content"] = ORIGIN
-        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api))
+        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
         self.assertEqual((receipt["state"], receipt["effect"]), ("DONE", "NONE"))
         self.assertEqual(puts(api), [])
 
     def test_stale_expected_digest_refuses_without_write(self):
         api = FakeAPI()
         with self.assertRaisesRegex(dns.DNSHold, "HOLD_APEX_RECORDS_CHANGED_SINCE_READBACK"):
-            dns.apply(api, ZONE, ORIGIN, "0" * 64)
+            dns.apply(api, ZONE, ORIGIN, "0" * 64, origin_binding=binding())
         self.assertEqual(puts(api), [])
 
     def test_concurrent_change_between_readback_and_apply_refuses(self):
@@ -109,7 +118,7 @@ class ApplyTests(unittest.TestCase):
         expected = self.bound(api)
         api.records[0]["content"] = "203.0.113.9"
         with self.assertRaisesRegex(dns.DNSHold, "CHANGED_SINCE_READBACK"):
-            dns.apply(api, ZONE, ORIGIN, expected)
+            dns.apply(api, ZONE, ORIGIN, expected, origin_binding=binding())
         self.assertEqual(puts(api), [])
 
     def test_aaaa_or_cname_at_apex_holds(self):
@@ -118,32 +127,32 @@ class ApplyTests(unittest.TestCase):
             api = FakeAPI()
             api.records.append(dict(extra, disabled=False))
             with self.assertRaisesRegex(dns.DNSHold, "HOLD_APEX_AAAA_OR_CNAME_PRESENT"):
-                dns.apply(api, ZONE, ORIGIN, self.bound(api))
+                dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
             self.assertEqual(puts(api), [])
 
     def test_multiple_or_missing_a_records_hold(self):
         api = FakeAPI()
         api.records.append({"id": "rec-a2", "name": ZONE, "type": "A", "content": "198.51.100.7", "ttl": 3600, "disabled": False})
         with self.assertRaisesRegex(dns.DNSHold, "HOLD_APEX_A_RECORD_NOT_SINGLE"):
-            dns.apply(api, ZONE, ORIGIN, self.bound(api))
+            dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
         api = FakeAPI(records=[])
         with self.assertRaisesRegex(dns.DNSHold, "HOLD_APEX_A_RECORD_NOT_SINGLE"):
-            dns.apply(api, ZONE, ORIGIN, self.bound(api))
+            dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
 
     def test_non_public_target_refused(self):
         api = FakeAPI()
         for target in ("10.0.0.1", "127.0.0.1", "192.168.1.1", "0.0.0.0", "not-an-ip", "::1"):
             with self.assertRaises(dns.DNSHold):
-                dns.apply(api, ZONE, target, self.bound(api))
+                dns.apply(api, ZONE, target, self.bound(api), origin_binding=binding())
         self.assertEqual(puts(api), [])
 
     def test_uncertain_put_is_decided_only_by_readback(self):
         api = FakeAPI(fail_put=True, put_applies=True)
-        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api))
+        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
         self.assertEqual(receipt["effect"], "PUT_OUTCOME_UNKNOWN")
         self.assertEqual(receipt["state"], "DONE")
         api = FakeAPI(fail_put=True, put_applies=False)
-        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api))
+        receipt = dns.apply(api, ZONE, ORIGIN, self.bound(api), origin_binding=binding())
         self.assertEqual(receipt["state"], "HOLD_READBACK_MISMATCH")
         self.assertEqual(len(puts(api)), 1, "no retry of an uncertain write")
 
@@ -166,7 +175,7 @@ class IPv4CutoverTests(unittest.TestCase):
 
     def apply(self, api, **kwargs):
         pin = dns.readback(api, ZONE)["apex_records_sha256"]
-        return dns.apply(api, ZONE, ORIGIN, pin, disable_apex_aaaa=True, **kwargs)
+        return dns.apply(api, ZONE, ORIGIN, pin, origin_binding=binding("DISABLED"), disable_apex_aaaa=True, **kwargs)
 
     def test_explicit_cutover_updates_a_and_disables_only_bound_aaaa(self):
         api = self.api()
@@ -189,7 +198,7 @@ class IPv4CutoverTests(unittest.TestCase):
         api = self.api()
         pin = dns.readback(api, ZONE)["apex_records_sha256"]
         with self.assertRaisesRegex(dns.DNSHold, "AAAA_OR_CNAME"):
-            dns.apply(api, ZONE, ORIGIN, pin)
+            dns.apply(api, ZONE, ORIGIN, pin, origin_binding=binding())
         self.assertEqual(puts(api), [])
 
     def test_disabled_a_records_preserve_canonical_order_after_cutover(self):
@@ -209,7 +218,7 @@ class IPv4CutoverTests(unittest.TestCase):
         pin = dns.readback(api, ZONE)["apex_records_sha256"]
         api.records[-1]["content"] = "2001:4860:4860::8888"
         with self.assertRaisesRegex(dns.DNSHold, "CHANGED_SINCE_READBACK"):
-            dns.apply(api, ZONE, ORIGIN, pin, disable_apex_aaaa=True)
+            dns.apply(api, ZONE, ORIGIN, pin, origin_binding=binding("DISABLED"), disable_apex_aaaa=True)
         self.assertEqual(puts(api), [])
 
     def test_unapplied_first_timeout_stops_before_ipv6_write(self):
@@ -297,13 +306,139 @@ class IPv4CutoverTests(unittest.TestCase):
         from unittest.mock import patch
         api = self.api()
         pin = dns.readback(api, ZONE)["apex_records_sha256"]
-        with patch.object(dns, "API", return_value=api), redirect_stdout(io.StringIO()) as out:
+        with patch.object(dns, "API", return_value=api), \
+                patch.object(dns, "load_origin_binding", return_value=(binding("DISABLED"), "f" * 40)), \
+                redirect_stdout(io.StringIO()) as out:
             code = dns.main(["apply", "--zone", ZONE, "--target-ipv4", ORIGIN,
                              "--expected-records-sha256", pin, "--disable-apex-aaaa"],
                             env={dns.KEY_ENV: "fixture-prefix.fixture-secret"})
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue())["state"], "DONE")
         self.assertNotIn("fixture-secret", out.getvalue())
+
+class OriginBindingGateTests(unittest.TestCase):
+    """Every mutating path requires a verified, provider-sourced origin binding; denial issues no provider call."""
+
+    def assert_denied(self, code, call, api):
+        with self.assertRaisesRegex(dns.DNSHold, code):
+            call()
+        self.assertEqual(puts(api), [])
+        self.assertEqual(api.calls, [], "gate must close before any provider request")
+
+    def test_target_differs_from_binding(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_TARGET_NOT_BOUND_TO_ORIGIN_BINDING",
+                           lambda: dns.apply(api, ZONE, "212.227.147.106", "0" * 64, origin_binding=binding()), api)
+
+    def test_historical_dns_address_cannot_become_target(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_TARGET_NOT_BOUND_TO_ORIGIN_BINDING",
+                           lambda: dns.apply(api, ZONE, WEBHOSTING, "0" * 64, origin_binding=binding()), api)
+
+    def test_missing_binding(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_ORIGIN_BINDING_REQUIRED",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64, origin_binding=None), api)
+
+    def test_binding_not_verified(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_ORIGIN_BINDING_NOT_VERIFIED",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                             origin_binding=binding(binding_verified=False)), api)
+
+    def test_binding_verified_must_be_literal_true(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_ORIGIN_BINDING_NOT_VERIFIED",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                             origin_binding=binding(binding_verified="true")), api)
+
+    def test_missing_provider_provenance(self):
+        for field in ("resource_id", "provider_observed_at", "provider_evidence_ref"):
+            api = FakeAPI()
+            self.assert_denied("HOLD_ORIGIN_BINDING_PROVENANCE_MISSING",
+                               lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                                 origin_binding=binding(**{field: ""})), api)
+
+    def test_wrong_provider(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_ORIGIN_BINDING_PROVIDER_INVALID",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                             origin_binding=binding(provider="OTHER")), api)
+
+    def test_ipv6_policy_undefined(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_IPV6_POLICY_UNDEFINED",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                             origin_binding=binding(ipv6_policy=None)), api)
+
+    def test_ipv6_managed_is_not_yet_executable(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_IPV6_POLICY_MANAGED_NOT_IMPLEMENTED",
+                           lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64,
+                                             origin_binding=binding("MANAGED")), api)
+
+    def test_ipv6_policy_must_match_requested_flag(self):
+        for policy, flag in (("DISABLED", False), ("PRESERVE", True)):
+            api = FakeAPI()
+            self.assert_denied("HOLD_IPV6_POLICY_MISMATCH",
+                               lambda: dns.apply(api, ZONE, ORIGIN, "0" * 64, origin_binding=binding(policy),
+                                                 disable_apex_aaaa=flag), api)
+
+    def test_web_apply_is_gated_too(self):
+        api = FakeAPI()
+        self.assert_denied("HOLD_TARGET_NOT_BOUND_TO_ORIGIN_BINDING",
+                           lambda: dns.web_apply(api, ZONE, WEBHOSTING, "0" * 64, origin_binding=binding()), api)
+
+    def test_binding_is_read_from_committed_head_object(self):
+        calls = []
+
+        def git(*args):
+            calls.append(args)
+            if args[0] == "rev-parse":
+                return b"a" * 40 + b"\n"
+            return json.dumps({"origin_binding": binding()}).encode()
+        value, head = dns.load_origin_binding(git)
+        self.assertEqual((value["expected_ipv4"], head), (ORIGIN, "a" * 40))
+        self.assertEqual(calls[1], ("show", "a" * 40 + ":" + dns.ORIGIN_BINDING_PATH))
+
+    def test_binding_source_failures_hold(self):
+        def broken(*args):
+            raise OSError("no repository")
+        with self.assertRaisesRegex(dns.DNSHold, "HOLD_ORIGIN_BINDING_SOURCE_UNAVAILABLE"):
+            dns.load_origin_binding(broken)
+
+        def without_key(*args):
+            return b"a" * 40 if args[0] == "rev-parse" else b'{"live_routes": {}}'
+        with self.assertRaisesRegex(dns.DNSHold, "HOLD_ORIGIN_BINDING_REQUIRED"):
+            dns.load_origin_binding(without_key)
+
+    def test_direct_cli_call_without_committed_binding_holds_before_any_request(self):
+        from unittest.mock import patch
+        api = FakeAPI()
+        with patch.object(dns, "API", return_value=api), \
+                patch.object(dns, "load_origin_binding",
+                             side_effect=dns.DNSHold("HOLD_ORIGIN_BINDING_SOURCE_UNAVAILABLE")), \
+                redirect_stdout(io.StringIO()) as out:
+            code = dns.main(["apply", "--zone", ZONE, "--target-ipv4", ORIGIN,
+                             "--expected-records-sha256", "0" * 64],
+                            env={dns.KEY_ENV: "fixture-prefix.fixture-secret"})
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out.getvalue())["state"], "HOLD_ORIGIN_BINDING_SOURCE_UNAVAILABLE")
+        self.assertEqual(api.calls, [])
+
+    def test_cli_target_mismatch_with_committed_binding_holds(self):
+        from unittest.mock import patch
+        api = FakeAPI()
+        with patch.object(dns, "API", return_value=api), \
+                patch.object(dns, "load_origin_binding", return_value=(binding(), "f" * 40)), \
+                redirect_stdout(io.StringIO()) as out:
+            code = dns.main(["web-apply", "--zone", ZONE, "--target-ipv4", WEBHOSTING,
+                             "--expected-records-sha256", "0" * 64],
+                            env={dns.KEY_ENV: "fixture-prefix.fixture-secret"})
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out.getvalue())["state"], "HOLD_TARGET_NOT_BOUND_TO_ORIGIN_BINDING")
+        self.assertEqual(api.calls, [])
+
 
 
 if __name__ == "__main__":

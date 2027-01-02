@@ -21,6 +21,11 @@ Effect boundary:
   single-AAAA IPv4 cutover. It preserves the IPv6 record disabled, verifies
   every step and stops on drift or an unresolved outcome. Default apply
   retains its strict AAAA/CNAME refusal.
+- ``apply`` and ``web-apply`` additionally require the committed
+  ``origin_binding`` of the IONOS work unit at the checked-out HEAD: the
+  target must equal its provider-sourced ``expected_ipv4``, it must be
+  ``binding_verified`` and its ``ipv6_policy`` must match the requested AAAA
+  handling. Otherwise the run holds before any provider request.
 
 The API key is taken from the environment variable IONOS_DNS_API_KEY in the
 documented ``<prefix>.<secret>`` form and is never written to any receipt.
@@ -43,6 +48,9 @@ KEY_ENV = "IONOS_DNS_API_KEY"
 RECEIPT_SCHEMA = "qikvrt-ionos-dns-receipt/v1"
 MAX_RESPONSE = 2 * 1024 * 1024
 ROUTING_TYPES = ("A", "AAAA", "CNAME")
+ORIGIN_BINDING_PATH = "state/work_units/QIKVRT_IONOS_NATIVE_TERMINAL_FIRST_20261025_V1.json"
+ORIGIN_BINDING_KEY = "origin_binding"
+IPV6_POLICIES = ("DISABLED", "PRESERVE", "MANAGED")
 
 
 class DNSHold(RuntimeError):
@@ -108,6 +116,50 @@ def public_ipv4(value: str) -> str:
     if not address.is_global:
         raise DNSHold("HOLD_TARGET_IPV4_NOT_PUBLIC")
     return str(address)
+
+
+def verify_origin_binding(binding, target: str, *, disable_aaaa: bool) -> dict:
+    """The target must equal a verified, provider-sourced origin binding.
+
+    The binding is data, never a caller assertion: the CLI loads it only from
+    the committed work unit at the checked-out HEAD (see load_origin_binding).
+    """
+    if not isinstance(binding, dict):
+        raise DNSHold("HOLD_ORIGIN_BINDING_REQUIRED")
+    if binding.get("binding_verified") is not True:
+        raise DNSHold("HOLD_ORIGIN_BINDING_NOT_VERIFIED")
+    for field in ("resource_id", "provider_observed_at", "provider_evidence_ref"):
+        if not (isinstance(binding.get(field), str) and binding[field].strip()):
+            raise DNSHold("HOLD_ORIGIN_BINDING_PROVENANCE_MISSING")
+    if binding.get("provider") != "IONOS":
+        raise DNSHold("HOLD_ORIGIN_BINDING_PROVIDER_INVALID")
+    expected = public_ipv4(str(binding.get("expected_ipv4", "")))
+    if public_ipv4(target) != expected:
+        raise DNSHold("HOLD_TARGET_NOT_BOUND_TO_ORIGIN_BINDING")
+    policy = binding.get("ipv6_policy")
+    if policy not in IPV6_POLICIES:
+        raise DNSHold("HOLD_IPV6_POLICY_UNDEFINED")
+    if policy == "MANAGED":
+        raise DNSHold("HOLD_IPV6_POLICY_MANAGED_NOT_IMPLEMENTED")
+    if disable_aaaa != (policy == "DISABLED"):
+        raise DNSHold("HOLD_IPV6_POLICY_MISMATCH")
+    return binding
+
+
+def load_origin_binding(git=None) -> tuple[dict, str]:
+    """Read the binding from the committed HEAD object, not the working tree."""
+    import subprocess
+    git = git or (lambda *a: subprocess.run(["git", *a], capture_output=True, check=True).stdout)
+    try:
+        head = git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+        raw = git("show", f"{head}:{ORIGIN_BINDING_PATH}")
+    except Exception:  # noqa: BLE001 - any failure is a closed boundary
+        raise DNSHold("HOLD_ORIGIN_BINDING_SOURCE_UNAVAILABLE") from None
+    try:
+        binding = json.loads(raw)[ORIGIN_BINDING_KEY]
+    except (ValueError, KeyError, TypeError):
+        raise DNSHold("HOLD_ORIGIN_BINDING_REQUIRED") from None
+    return binding, head
 
 
 def find_zone(api: API, zone: str) -> str:
@@ -256,9 +308,13 @@ def _ipv4_cutover(api: API, zone: str, target: str, before: dict) -> dict:
     return receipt
 
 
-def apply(api: API, zone: str, target: str, expected_sha256: str, *, disable_apex_aaaa: bool = False) -> dict:
+def apply(api: API, zone: str, target: str, expected_sha256: str, *, origin_binding,
+          disable_apex_aaaa: bool = False) -> dict:
     zone = _zone_name(zone)
     target = public_ipv4(target)
+    if not isinstance(disable_apex_aaaa, bool):
+        raise DNSHold("HOLD_DISABLE_APEX_AAAA_MUST_BE_BOOLEAN")
+    verify_origin_binding(origin_binding, target, disable_aaaa=disable_apex_aaaa)
     if not (isinstance(expected_sha256, str) and len(expected_sha256) == 64
             and all(c in "0123456789abcdef" for c in expected_sha256)):
         raise DNSHold("HOLD_EXPECTED_RECORDS_SHA256_REQUIRED")
@@ -361,8 +417,9 @@ def web_plan(records, zone, target, disable_web_aaaa=False):
     return steps
 
 
-def web_apply(api, zone, target, expected_sha256, *, disable_web_aaaa=False):
+def web_apply(api, zone, target, expected_sha256, *, origin_binding, disable_web_aaaa=False):
     zone, target = _zone_name(zone), public_ipv4(target)
+    verify_origin_binding(origin_binding, target, disable_aaaa=disable_web_aaaa is True)
     if not re.fullmatch(r"[0-9a-f]{64}", str(expected_sha256)):
         raise DNSHold("HOLD_EXPECTED_RECORDS_SHA256_REQUIRED")
     before = web_readback(api, zone)
@@ -446,16 +503,23 @@ def main(argv=None, env=None) -> int:
                    help="Explicitly disable the single bound apex AAAA during a verified IPv4 cutover")
     args = parser.parse_args(argv)
     try:
+        binding = head = None
+        if args.command in {"apply", "web-apply"}:
+            binding, head = load_origin_binding()
+            verify_origin_binding(binding, args.target_ipv4, disable_aaaa=bool(
+                args.disable_web_aaaa if args.command == "web-apply" else args.disable_apex_aaaa))
         api = API(env.get(KEY_ENV, ""))
         if args.command == "web-readback":
             result = web_readback(api, args.zone)
         elif args.command == "web-apply":
             result = web_apply(api, args.zone, args.target_ipv4, args.expected_records_sha256,
-                               disable_web_aaaa=args.disable_web_aaaa)
+                               origin_binding=binding, disable_web_aaaa=args.disable_web_aaaa)
         else:
             result = readback(api, args.zone) if args.command == "readback" else apply(
                 api, args.zone, args.target_ipv4, args.expected_records_sha256,
-                disable_apex_aaaa=args.disable_apex_aaaa)
+                origin_binding=binding, disable_apex_aaaa=args.disable_apex_aaaa)
+        if head:
+            result["origin_binding_head"] = head
     except DNSHold as exc:
         result = {"schema": RECEIPT_SCHEMA, "operation": args.command, "state": str(exc), "effect": "NONE"}
     result.setdefault("state", "READ" if args.command in {"readback", "web-readback"} else "HOLD")

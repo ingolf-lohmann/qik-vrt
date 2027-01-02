@@ -623,28 +623,44 @@ class NativeClosureContinuationTests(unittest.TestCase):
             stub = Path(d) / 'gh'
             log = Path(d) / 'dispatch.log'
             stub.write_text("""#!/usr/bin/env python3
-import os, sys
+import json, os, sys
+from datetime import datetime, timezone
 from pathlib import Path
 args = ' '.join(sys.argv[1:])
 if '/dispatches' in args:
     Path(os.environ['DISPATCH_LOG']).open('a').write(args + '\\n')
+elif '/git/ref/heads/main' in args:
+    print('b' * 40)
 elif 'repos/' in args and '/runs?' not in args:
     print(os.environ.get('MOCK_BRANCH', 'main'))
 else:
-    print(os.environ.get('MOCK_COUNT', '0'))
+    count = os.environ.get('MOCK_COUNT', '0')
+    if os.environ.get('MOCK_PHANTOM') and 'head_sha=' + 'b' * 40 not in args:
+        # Uncancellable platform phantoms on an old head, visible only without the exact-head filter.
+        print(json.dumps({'total_count': 7, 'workflow_runs': [{'id': 9, 'head_sha': 'a' * 40,
+            'status': 'queued', 'created_at': '2026-10-07T16:55:15Z'}]}))
+    elif not count.isdecimal():
+        print(json.dumps({'total_count': count, 'workflow_runs': []}))
+    else:
+        state = args.split('status=')[1].split('&')[0]
+        runs = [] if count == '0' else [{'id': 1, 'head_sha': 'b' * 40,
+            'status': state, 'created_at': datetime.now(timezone.utc).isoformat()}]
+        print(json.dumps({'total_count': int(count), 'workflow_runs': runs}))
 """)
             stub.chmod(0o755)
             base = dict(os.environ, PATH=d + os.pathsep + os.environ['PATH'],
                         REPOSITORY='ingolf-lohmann/qik-vrt',
                         WATCHDOG='qikvrt_reflexive_repository_watchdog.yml',
+                        QUEUE_LEASE_SECONDS='600', PROGRESS_LEASE_SECONDS='900',
                         DISPATCH_LOG=str(log))
-            for count, branch, expected_rc, expected_dispatches in (
-                    ('0', 'main', 0, 1),
-                    ('1', 'main', 0, 0),
-                    ('invalid', 'main', 1, 0),
-                    ('0', 'wrong', 1, 0)):
+            for count, branch, expected_rc, expected_dispatches, phantom in (
+                    ('0', 'main', 0, 1, ''),
+                    ('1', 'main', 0, 0, ''),
+                    ('invalid', 'main', 1, 0, ''),
+                    ('0', 'wrong', 1, 0, ''),
+                    ('0', 'main', 0, 1, '1')):
                 log.unlink(missing_ok=True)
-                env = dict(base, MOCK_COUNT=count, MOCK_BRANCH=branch)
+                env = dict(base, MOCK_COUNT=count, MOCK_BRANCH=branch, MOCK_PHANTOM=phantom)
                 result = subprocess.run(['bash', '-c', script], env=env,
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, expected_rc, result.stderr)
@@ -657,3 +673,4 @@ else:
 
 if __name__ == "__main__":
     unittest.main()
+

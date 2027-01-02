@@ -341,5 +341,18 @@
     "all_predecessor_obligations_preserved": true,
     "human_contribution": "Native runtime authorization — Ingolf Lohmann.",
     "artificial_cognitive_contribution": "OpenAI Codex: exact-scope source persistence and readback of the existing native admission path; no runtime-start or productive-effect claim."
+  },
+  "origin_binding": {
+    "provider": "IONOS",
+    "resource_id": null,
+    "expected_ipv4": null,
+    "expected_ipv6": null,
+    "ipv6_policy": null,
+    "provider_observed_at": null,
+    "provider_evidence_ref": null,
+    "host_egress_ipv4": null,
+    "host_observed_at": null,
+    "binding_verified": false,
+    "note": "Authoritative target for tools/qikvrt_ionos_dns.py apply/web-apply. Must come from the IONOS resource assignment, never from DNS live_routes. While unverified every mutation holds."
   }
 }

@@ -129,21 +129,21 @@ if the provider's own pagination/search limit prevents a complete inventory.
 `job-readback-budget --required-jobs-only` derives the exact job dependencies of
 the analyzer: the latest run of **each workflow name**, plus **every active run**,
 including an older active run with a newer completed successor. It never samples
-the first 20 runs. At most 20 per-run jobs GETs are admitted for this union; older
+the first 20 runs. At most 40 per-run jobs GETs are admitted for this union; older
 completed runs remain in the full metadata inventory. Their normalized receipt
 entries explicitly have `jobs_observed=false` and `jobs=null`, rather than
 claiming an observed zero-job execution. Latest gate decisions and all writer,
 queue, liveness and stale-progress checks remain in force. The legacy budget CLI
 without this explicit option retains its all-run policy and historical format.
 
-An incomplete inventory or a union needing more than 20 job requests produces
+An incomplete inventory or a union needing more than 40 job requests produces
 `HOLD` before any jobs GET. The failure receipt records `JOBS_BUDGET_PREFLIGHT`;
 pipeline progress remains unknown. A denied run or job GET stops the step;
 there is no automatic retry. Failure to download the prior receipt artifact also
 stops at `BASELINE_READBACK`, before any current run or job request. An HTTP 403
 on that earlier path cannot be ignored as an optional missing baseline.
 
-`collect-jobs` shares a hard budget of 20 actual jobs GETs across selected runs
+`collect-jobs` shares a hard budget of 40 actual jobs GETs across selected runs
 and their continuation pages, each with `per_page=100`. Budget exhaustion stops
 analysis; a 21st request is never issued. Page counts, identities and statuses
 are checked during collection. `JOBS_COMPLETENESS_PREFLIGHT` also requires the
@@ -262,7 +262,7 @@ peer adoption and EFFECT_ACK remain separate, independently observed effects.
 
 A budget-HOLD can itself stall the verifier. Preserve the failed run/attempt and
 its failure receipt. The existing client preflight permits only the frozen
-read-only repository-watchdog recipe (SHA-256 e67dc7685ed7649e01d1db70452c349e2c209c4ac42b1778799cd7ba6583d10d)
+read-only repository-watchdog recipe (SHA-256 fcee4a7e65718d0ed39d2674feb9f11c0f3300cbe5fa70cb0c9ef14e4f806d13; re-pinned on 24.12.2026 from e67dc768… for the idle-event guard and from 5e89191d… for the quota governor, on 26.12.2026 from 05460c74… for the fan-out depth guard, docs/QIKVRT_FANOUT_DEPTH_GUARD_20261224.md, docs/QIKVRT_WATCHDOG_IDLE_GUARD_REPIN_20261224.md and docs/QIKVRT_GOVERN_ROUTINE_OBSERVERS_20261224.md)
 to resume through the existing failed-jobs REST operation after a complete new
 job plan demonstrably falls from above 20 requests to at most 20. The same
 head/tree, original failure stage, run ID and attempt are required. A changed

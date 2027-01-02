@@ -24,6 +24,10 @@ from unittest import mock
 
 from tests import test_tcpip_e2e as tcp_fixture
 
+# Loopback liveness bound, not a latency target: each write is fsync'd (atomic_write_bytes), and on a
+# contended CI runner one tools/call exceeded 5 s (24.12., run 51594321695, attempt 1; attempt 2 green).
+LOOPBACK_TIMEOUT_S = 30
+
 REPOSITORY_ROOT = tcp_fixture.REPOSITORY_ROOT
 
 
@@ -85,7 +89,7 @@ class McpEndToEndTests(unittest.TestCase):
         data = body if raw else json.dumps(body).encode()
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}/mcp", data=data, headers=h, method="POST")
         try:
-            response = urllib.request.urlopen(req, timeout=5)
+            response = urllib.request.urlopen(req, timeout=LOOPBACK_TIMEOUT_S)
         except urllib.error.HTTPError as exc:
             response = exc
         with response:
@@ -111,7 +115,7 @@ class McpEndToEndTests(unittest.TestCase):
         path = "/repos/owner/repo/qikvrt/artifacts/mcp-proof/readback?" + urllib.parse.urlencode(query)
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", headers={"Authorization": f"Bearer {self.token}"})
         try:
-            r = urllib.request.urlopen(req, timeout=5)
+            r = urllib.request.urlopen(req, timeout=LOOPBACK_TIMEOUT_S)
         except urllib.error.HTTPError as exc:
             r = exc
         with r:
@@ -268,7 +272,7 @@ class McpEndToEndTests(unittest.TestCase):
         self.assertEqual(self.files(), {})
 
     def test_duplicate_security_headers_are_rejected(self):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=LOOPBACK_TIMEOUT_S)
         try:
             connection.putrequest("POST", "/mcp")
             connection.putheader("Authorization", f"Bearer {self.token}")

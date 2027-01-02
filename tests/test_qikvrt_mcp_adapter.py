@@ -33,6 +33,10 @@ from qikvrt_api_handler import HandlerConfig, run_handler, validate_audit_chain
 from qikvrt_effect_ack import ResponsibilityProtocol
 from qikvrt_api_client import github_commit_identity_get, github_json_get
 
+# Loopback liveness bound, not a latency target: each write is fsync'd (atomic_write_bytes), and on a
+# contended CI runner one tools/call exceeded 5 s (24.12., run 51594321695, attempt 1; attempt 2 green).
+LOOPBACK_TIMEOUT_S = 30
+
 HEAD, TREE = "a" * 40, "b" * 40
 REPO = "tests/qik-vrt"
 PRINCIPAL = "test-owner"
@@ -103,7 +107,7 @@ class McpHTTPTests(unittest.TestCase):
         data = raw if raw is not None else None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}{path}", data=data, headers=h, method=method)
         try:
-            response = urllib.request.urlopen(request, timeout=5)
+            response = urllib.request.urlopen(request, timeout=LOOPBACK_TIMEOUT_S)
         except urllib.error.HTTPError as error:
             response = error
         with response:

@@ -289,6 +289,17 @@ class LifecyclePublicationTests(unittest.TestCase):
             with self.assertRaises(live.Block): api(method,path,payload)
         self.assertIsNone(seed._NoRedirect().redirect_request(None,None,302,'',{},'https://elsewhere.invalid'))
 
+    def test_transport_admits_dots_only_in_an_exact_commit_comparison(self):
+        rest = live.Rest(SEED)
+        class Reached(Exception): pass
+        class Opener:
+            def open(self, *args, **kwargs): raise Reached
+        rest.opener = Opener()
+        with self.assertRaises(Reached): rest('GET', f"compare/{'a' * 40}...{'b' * 40}")
+        for path in ('../x', 'contents/../x', 'compare/main...x', f"compare/{'a' * 40}..{'b' * 40}",
+                     f"compare/{'a' * 40}...{'b' * 40}/../x"):
+            with self.assertRaisesRegex(live.Block, 'PATH_INVALID'): rest('GET', path)
+
     def test_only_exact_lifecycle_and_seed_review_refs_reach_transport(self):
         api = live.Rest(REPOSITORY, 'fixture-token')
         for family in ('mirror-lifecycle', 'seed-registry'):
@@ -488,6 +499,36 @@ class SeedReviewPersistenceTests(unittest.TestCase):
         self.no_rule = False; self.refs['main'] = '0' * 40
         with self.assertRaisesRegex(live.Block, 'BASE_DRIFT'): self.execute()
         self.assertTrue(all(m == 'GET' for m, _ in self.calls))
+
+    def pending(self, **change):
+        """The honest state right after acceptance: alive, renewed, not yet acknowledged."""
+        node = {'errors': [{'source': 'ack', 'error': 'pending'}], 'effective_status': 'STALE', 'heartbeat_status': 'FRESH',
+                'node_health_visible': True, 'node_renewal_visible': True, **change}
+        for name in ('STATUS', 'INDEX', 'REVALIDATION'):
+            path = self.root / f'registry/NODEMESH_{name}.json'
+            value = seed.read_json(path)
+            value.update(status='CONTINUE', error_count=len(node['errors']), active_count=0, stale_count=1)
+            for entry in value.get('nodes', []):
+                entry.update(node)
+            seed.write_json(path, value)
+
+    def test_the_first_acceptance_is_proposed_while_only_its_acknowledgement_is_pending(self):
+        self.pending()
+        self.assertEqual('DRAFT_READ_BACK', self.execute()['state'])
+
+    def test_any_other_open_point_still_blocks_the_proposal(self):
+        ack = {'source': 'ack', 'error': 'pending'}
+        for change in ({'errors': [ack, {'source': 'health', 'error': 'x'}]}, {'heartbeat_status': 'STALE'},
+                       {'node_renewal_visible': False}, {'node_health_visible': False}):
+            with self.subTest(change):
+                self.pending(**change)
+                with self.assertRaisesRegex(seed.SeedError, 'not PASS'): self.execute()
+        self.assertTrue(all(m == 'GET' for m, _ in self.calls))
+
+    def test_the_dashboard_still_requires_the_acknowledgement(self):
+        self.pending()
+        with self.assertRaisesRegex(seed.SeedError, 'not PASS'):
+            seed.validate_revalidation(self.root, seed.read_json(self.root / 'registry/NODEMESH_STATUS.json'), SEED)
 
     def test_unrelated_worktree_bytes_and_wrong_acceptance_run_are_rejected(self):
         (self.root / 'unrelated.py').write_text('unrelated')

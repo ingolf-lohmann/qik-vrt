@@ -7,7 +7,7 @@ UNITTEST_TIMING ?= $(shell $(PYTHON) -c "import sys; print('--durations=20' if s
 CC ?= cc
 EFFECT_ACK_C90_CFLAGS ?= -std=c90 -pedantic -Wall -Wextra -Werror
 
-.PHONY: test compile effect-ack-core-compile effect-ack-core-test scientific-bundle-test adaptive-cognition-test anticipation-contract runtime-contract tool-cache-contract ai-runtime-contract interaction-archive-test release-automation evidence-contract-test workflow-executor-mesh-contract repository-terminal-test launcher unit conformance security license seed e2e integrity run-api clean
+.PHONY: test compile effect-ack-core-compile effect-ack-core-test scientific-bundle-test adaptive-cognition-test anticipation-contract runtime-contract tool-cache-contract ai-runtime-contract interaction-archive-test release-automation evidence-contract-test workflow-executor-mesh-contract repository-terminal-test launcher unit conformance security license seed e2e integrity backlog-next run-api clean
 
 compile: effect-ack-core-compile
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m py_compile qikvrt.py tools/qikvrt_runtime_logger.py tools/qikvrt_subprocess.py tools/qikvrt_initial_acceptance_gate.py tools/qikvrt_integrity.py tools/qikvrt_tool_cache.py tools/ai_runtime_bootloader.py tools/qikvrt_master_acceptance_gate.py tools/qikvrt_cicd_publish.py tools/qikvrt_seed_common.py tools/qikvrt_workflow_executor.py tools/qikvrt_anticipation.py tools/qikvrt_validate_state_run.py tools/qikvrt_zenodo_actions.py tools/qikvrt_zenodo_metadata_edit.py tools/qikvrt_formalization_v2_zenodo.py tools/qikvrt_build_zenodo_manifest.py tools/qikvrt_status_zenodo.py tools/qikvrt_interaction_archive.py tools/qikvrt_global_completion.py tools/qikvrt_causal_distance_kernel_evidence.py tools/qikvrt_canonical_temporal_memory_kernel_evidence.py tools/qikvrt_vrtcore_zenodo_candidate.py tools/qikvrt_content_disposition_batch_001.py tools/qikvrt_content_disposition_batch_002_terminal.py tools/qikvrt_content_disposition_batch_002_corrected_candidate.py tools/qikvrt_content_disposition_batch_002_owner_acceptance.py tools/qikvrt_content_disposition_status_after_batch_002_acceptance.py tools/qikvrt_content_disposition_status_after_batch_002_acceptance_compat.py tools/qikvrt_content_disposition_batch_003_dispatch.py tools/qikvrt_zenodo_union_disposition.py release/observer-relative-retrocausality-current-synthesis-zenodo-v2/finalize_authorized_controls.py src/qikvrt_effect_ack.py src/qikvrt_api_handler.py src/qikvrt_github_api_shim.py scripts/qikvrt_api_client.py tests/test_integrity.py tests/test_ai_runtime_bootloader.py tests/test_launcher_runtime.py tests/test_effect_ack_conformance.py tests/test_effect_ack_release_workflows.py tests/test_formalization_v2_release_workflow.py tests/test_formalization_v2_zenodo.py tests/test_status_release_workflows.py tests/test_zenodo_actions.py tests/test_zenodo_metadata_clarification_candidates.py tests/test_qikvrt_zenodo_metadata_edit.py tests/test_status_zenodo.py tests/test_zenodo_manifest_builder.py tests/test_status_clarification_bundle.py tests/test_global_completion.py tests/test_content_disposition_batch_001.py tests/test_content_disposition_batch_002_terminal.py tests/test_content_disposition_batch_002_corrected_candidate.py tests/test_content_disposition_batch_002_owner_acceptance.py tests/test_content_disposition_status_after_batch_002_acceptance.py tests/test_content_disposition_batch_003_dispatch.py tests/test_zenodo_union_disposition.py tests/test_handler_unit.py tests/test_handler_security.py tests/test_api_client.py tests/test_interaction_archive.py tests/test_anticipation.py tests/test_license_transition.py tests/test_ietf_offline_render.py tests/test_seed_workflows.py tests/test_qikvrt_workflow_executor_mesh_contract.py tests/test_tcpip_e2e.py tests/test_canonical_temporal_memory_publication.py
@@ -85,6 +85,33 @@ owner-reminders-test:
 
 test: owner-reminders-test issue-agent-test
 
+# Every module under tests/ that no other target names runs here by itself: a new one needs no entry and cannot be
+# forgotten (until 26 December 2026, 65 modules were). OWN_WORKFLOW_TESTS need xml2rfc, Node 24 with Python 3.12, or
+# minutes of their own, and have a workflow that provides it. SCRIPT_TESTS are programs without unittest.
+# The packages come from the pinned wheels, unless this Python has them. A missing package is an error, never a skip.
+OWN_WORKFLOW_TESTS = test_delivery_reporting_proof test_ietf_revision_02 test_ietf_revision_03 test_pypdf_runtime_contract test_self_host_capture test_self_host_firefox test_self_host_systemd test_vrtcore_h3_e1_recovery
+SCRIPT_TESTS = test_adversarial_properties test_effect_ack_hardening_temdd test_reconciliation_temdd test_runtime_enforcement test_shared_core
+NAMED_TESTS = $(shell grep -ohE 'tests[./]test_[A-Za-z0-9_]+' Makefile | sed 's/^tests.//' | sort -u)
+REMAINING_TESTS = $(filter-out $(OWN_WORKFLOW_TESTS) $(SCRIPT_TESTS) $(NAMED_TESTS),$(patsubst tests/%.py,%,$(sort $(wildcard tests/test_*.py))))
+
+.PHONY: repository-autonomy-test remaining-tests
+remaining-tests:
+	@printf '%s\n' $(REMAINING_TESTS)
+
+repository-autonomy-test:
+	set -eu; py="$(PYTHON)"; \
+	if ! PYTHONNOUSERSITE=1 $$py -c 'import cryptography, yaml' 2>/dev/null; then \
+	  venv=$$(mktemp -d); trap 'rm -rf "$$venv"' EXIT; $$py -m venv "$$venv"; py="$$venv/bin/python"; \
+	  $$py -I -m pip --isolated --disable-pip-version-check install -q --require-hashes --no-deps --only-binary=:all: -r runtime/toolchains/requirements-required-test.txt; \
+	fi; \
+	export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1; \
+	test -f tests/test_qikvrt_retained_acceptance.py || { echo RETENTION_GATE_TEST_MISSING; exit 1; }; \
+	$$py -B -m unittest -v tests.test_qikvrt_retained_acceptance; \
+	for script in $(SCRIPT_TESTS); do $$py -B tests/$$script.py; done; \
+	$$py -B -m unittest $(addprefix tests.,$(REMAINING_TESTS))
+
+test: repository-autonomy-test
+
 repository-terminal-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_repository_terminal
 
@@ -94,6 +121,9 @@ integrity:
 
 launcher:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B tests/test_launcher_runtime.py
+
+backlog-next:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B tools/qikvrt_next_backlog_item.py
 
 unit:
 	$(PYTHON) tests/test_handler_unit.py
@@ -310,3 +340,39 @@ native-archive-test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_native_archive
 
 test: native-archive-test
+
+.PHONY: roundtrip-chain-test
+roundtrip-chain-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_autonomy_cycle tests.test_qikvrt_watchdog_checkpoint_ref tests.test_qikvrt_watchdog_readback tests.test_qikvrt_widening_waits tests.test_qikvrt_devops_ring
+
+test: roundtrip-chain-test
+
+.PHONY: qkc-test qkc-lib
+# Shared library of the ANSI C core; tools/qikvrt_codec.py uses it when present.
+qkc-lib:
+	mkdir -p build
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -fPIC -shared -Iinclude src/qkc.c -o build/libqkc.so
+
+# QKC1 universal lossless codec: ANSI C (C90) core, bit-identical to tools/qikvrt_codec.py
+qkc-test:
+	$(CC) $(EFFECT_ACK_C90_CFLAGS) -O2 -Iinclude -fsyntax-only src/qkc.c src/qkc_cli.c
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 CC="$(CC)" $(PYTHON) -B -m unittest tests.test_qikvrt_codec tests.test_qikvrt_codec_c
+
+.PHONY: qkc-hw-test
+# QKC1 in hardware form: Verilog (Icarus), VHDL-2008 (GHDL), Lean proofs of the
+# coder (QIKVRT_LEAN=<lean binary>), and the 68000 build under qemu-m68k.
+qkc-hw-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest tests.test_qikvrt_codec_rtl
+
+.PHONY: qkc-targets
+# The C core as machine code of each target CPU (cross toolchains + qemu-user)
+qkc-targets:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_codec_targets
+
+# Optional original-user-host adapter: inherited private env must not weaken bind policy.
+.PHONY: original-adapter-systemd-test
+original-adapter-systemd-test:
+	PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 $(PYTHON) -B -m unittest -v tests.test_qikvrt_original_adapter_systemd
+
+test: original-adapter-systemd-test
+self-host-test: original-adapter-systemd-test
