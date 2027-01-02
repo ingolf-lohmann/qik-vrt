@@ -1,0 +1,32 @@
+{
+  "_license": {
+    "classification": "machine_readable_claim_matrix",
+    "copyright": "Copyright 2026 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_claim_matrix_v2",
+  "publication_id": "qikvrt-planck-causal-information-20261221-v1",
+  "successor_of": "docs/publications/2026-12-21-planck-causal-information/CLAIM_MATRIX.json",
+  "order": "https://github.com/ingolf-lohmann/qik-vrt/issues/1082",
+  "note": "Nachfolgemodul vom 01.01.2027. Das Kernpaket mit 16 Behauptungen ist an die Upload-Freigabe des Owners vom 21.12.2026 gebunden und bleibt unverändert; diese Matrix ergänzt es und ersetzt nichts.",
+  "claim_count": 1,
+  "claims": [
+    {
+      "claim_id": "PCI-17",
+      "classification": "FORMAL_PROVED",
+      "status": "PROVED",
+      "statement": "Zwei Zustände sind für eine Familie von Wirkungsauswertungen genau dann unterscheidbar, wenn eine Auswertung der Familie auf ihnen verschiedene Werte annimmt.",
+      "boundary": "Gilt für die gegebene Familie. Sagt nichts darüber, ob die Familie gegenüber einer unabhängig definierten Kausalrelation vollständig ist. Die Richtung von der Unterscheidbarkeit zur trennenden Auswertung verwendet klassische Logik.",
+      "scope": "Gilt für die gegebene Familie. Sagt nichts darüber, ob die Familie gegenüber einer unabhängig definierten Kausalrelation vollständig ist. Die Richtung von der Unterscheidbarkeit zur trennenden Auswertung verwendet klassische Logik.",
+      "proof_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/PlanckCausalInformationSeparation.lean#PCI_T08_causal_separation"
+      ],
+      "source_refs": [],
+      "evidence_refs": [
+        "docs/publications/2026-12-21-planck-causal-information/separation-axiom-output.txt"
+      ]
+    }
+  ]
+}

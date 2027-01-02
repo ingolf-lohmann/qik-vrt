@@ -4,6 +4,7 @@ import base64
 import fnmatch
 import importlib.util
 import json
+import re
 import socket
 import socketserver
 import sqlite3
@@ -47,7 +48,10 @@ class EffectAckHttpTerminalContractTests(unittest.TestCase):
         ET.parse(ROOT / "external/ietf/draft-lohmann-qikvrt-effect-ack-http-00.xml")
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertIn("alarms", manifest["permissions"])
-        self.assertIn("http://127.0.0.1:8771/*", manifest["host_permissions"])
+        # Firefox match patterns carry no port: a port-bound entry grants no access to the loopback bridge
+        # (measured 01.01.2027, Firefox 162.0.2). The port stays bound in ALLOWED_BACKENDS of background.js.
+        self.assertIn("http://127.0.0.1/*", manifest["host_permissions"])
+        self.assertFalse([h for h in manifest["host_permissions"] if re.search(r":[0-9]+/", h)])
         self.assertEqual(policy["http"]["request_field"], "Effect-Ack-Request")
         self.assertEqual(policy["http"]["response_field"], "Effect-Ack")
         self.assertEqual(policy["http"]["link_relation"], "effect-ack")
@@ -174,8 +178,8 @@ class FirefoxAuthorityRegressionTests(unittest.TestCase):
             f"https://github.com/{authority}/*",
             "https://ingolf-lohmann.github.io/qik-vrt/*",
             "https://goldkelch.github.io/qik-vrt/*",
-            "http://127.0.0.1:8771/*",
-            "http://localhost:8771/*",
+            "http://127.0.0.1/*",
+            "http://localhost/*",
         ])
         self.assertCountEqual(manifest["permissions"], ["storage", "alarms"])
         self.assertFalse(manifest.get("optional_host_permissions"))

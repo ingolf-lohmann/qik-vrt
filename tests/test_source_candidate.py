@@ -188,7 +188,7 @@ class Api:
     def __call__(self, path):       # the handlers' reader
         return self.call("GET", path.removeprefix(f"repos/{REPO}/"))
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, *, publication_token=None):
         self.calls.append((method, path))
         if (method, path.split("?")[0]) in self.fail:
             raise RuntimeError(f"REST {method} {path}: 422")
@@ -404,7 +404,7 @@ class Control:
     def head(self):
         return self.commit
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, *, publication_token=None):
         return self.api.call(method, path, body)
 
 
@@ -417,6 +417,7 @@ class Writer(unittest.TestCase):
         self.item = {"id": "C1", "runner_handler": "source_candidate", "runner_args": ARGS}
         self.api = Api(self.repo, [comment(self.diff, 8)])
         self.control = Control(self.api)
+        self.control.pr_token = "test-installation"
         self.now = dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc)
         self.plan = {"repository": REPO, "main_head": self.repo.head(), "control": "k" * 40, "epoch": 7}
         self.state = {"holder": {"run_id": 42}, "lease_expires_at": M.iso(self.now + dt.timedelta(minutes=60))}
@@ -451,8 +452,10 @@ class Writer(unittest.TestCase):
         self.assertNotIn("test-installation", json.dumps(self.receipt))
 
     def test_failed_mint_cannot_fall_back_to_the_workflow_writer(self):
-        with patch.dict(M.os.environ, QIKVRT_PR_APP_REQUIRED="true"):
-            self.assertEqual(self.apply(), [])
+        for value in ("", "  ", "workflow"):
+            self.control.pr_token = value
+            with patch.dict(M.os.environ, GH_TOKEN="workflow", QIKVRT_PR_APP_REQUIRED="false"):
+                self.assertEqual(self.apply(), [])
         self.assertEqual(self.receipt["cause"], "PUBLICATION_APP_UNAVAILABLE")
 
     def test_no_retry_under_another_identity_after_app_refusal(self):
@@ -493,9 +496,7 @@ class Writer(unittest.TestCase):
                          {"confirmed": True, "commit": "c" * 40, "tree": "t" * 40, "base": self.repo.head(), "branch": branch,
                           "pull_request": 1100, "readback": "CAND:8", "epoch": 7, "run_id": 42})
         self.assertEqual([w for w in writes if w[1] != "git/blobs"],
-                         [("POST", "git/trees"), ("POST", "git/commits"), ("POST", "git/refs"), ("POST", "pulls"),
-                          ("POST", "actions/workflows/qikvrt_ci.yml/dispatches"),
-                          ("POST", "actions/workflows/qikvrt_requested_review_executor.yml/dispatches")])
+                         [("POST", "git/trees"), ("POST", "git/commits"), ("POST", "git/refs"), ("POST", "pulls")])
         self.assertEqual({m for m, _ in writes}, {"POST"})                         # nothing existing is moved or deleted
         self.assertEqual(self.api.posted_commit["parents"], [self.repo.head()])   # exact head
         paths = {e["path"]: e for e in self.api.posted_tree["tree"]}
@@ -572,8 +573,9 @@ class Hub(Memory):
     def __init__(self, api):
         super().__init__()
         self.repo_api, self.api = api, self
+        self.pr_token = "test-installation"
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, *, publication_token=None):
         if path.startswith(("actions/workflows/qikvrt_universal", "compare/", "actions/runs/")):
             return super().call(method, path, body)
         return self.repo_api.call(method, path, body)
@@ -610,6 +612,35 @@ class Cycle(unittest.TestCase):
                                     M.ROOT, digest_of=lambda _: DIGEST, context=context)
         verification = M.apply_effect(self.hub, plan, verification, items, self.now)
         return M.release(self.hub, plan, verification, items, self.now), self.hub.load(self.hub.ref)["receipts"]
+
+    def test_mint_failure_waits_for_external_event(self):
+        with patch.dict(M.os.environ, QIKVRT_PUBLISHER_CONFIGURED="true", QIKVRT_ORIGIN="41"):
+            self.hub.pr_token = ""
+            released, receipts = self.epoch([self.c1])
+            self.assertTrue(receipts["C1"]["publication_hold"]["configured"])
+            self.assertFalse(released["successor"])
+            self.assertFalse(self.epoch([self.c1])[0]["work"])
+            self.hub.pr_token = "test-installation"
+            with patch.dict(M.os.environ, QIKVRT_ORIGIN=""):
+                released, receipts = self.epoch([self.c1])
+            self.assertEqual(receipts["C1"]["cause"], M.EFFECT_APPLIED)
+            self.assertTrue(released["successor"])
+
+    def test_publisher_restored_on_event_resumes_the_same_candidate(self):
+        self.hub.pr_token = ""
+        with patch.dict(M.os.environ, QIKVRT_PUBLISHER_CONFIGURED="false"):
+            released, receipts = self.epoch([self.c1])
+            hold = receipts["C1"]
+            self.assertEqual(hold["cause"], "PUBLICATION_APP_UNAVAILABLE")
+            self.assertFalse(released["successor"])
+            self.assertFalse(self.api.refs or self.api.pulls)
+            self.assertFalse(self.epoch([self.c1])[0]["work"])
+        self.hub.pr_token = "test-installation"
+        with patch.dict(M.os.environ, QIKVRT_PUBLISHER_CONFIGURED="true"):
+            released, receipts = self.epoch([self.c1])
+        self.assertEqual(receipts["C1"]["applied"]["branch"], hold["publication_hold"]["branch"])
+        self.assertTrue(released["successor"])
+        self.assertEqual(len(self.api.pulls), 1)
 
     def test_recognised_taken_over_under_the_lease_merged_by_others_and_read_back_as_done(self):
         released, receipts = self.epoch([self.c1])

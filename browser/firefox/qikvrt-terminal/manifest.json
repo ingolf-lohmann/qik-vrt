@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QIKVRT AI Terminal",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Source-bound QIKVRT terminal with EFFECT_ACK gating, explicit audio/video interaction and Firefox proxy adapters.",
   "permissions": [
     "storage",
@@ -15,8 +15,8 @@
     "https://github.com/ingolf-lohmann/qik-vrt/*",
     "https://ingolf-lohmann.github.io/qik-vrt/*",
     "https://goldkelch.github.io/qik-vrt/*",
-    "http://127.0.0.1:8771/*",
-    "http://localhost:8771/*"
+    "http://127.0.0.1/*",
+    "http://localhost/*"
   ],
   "background": {
     "scripts": [

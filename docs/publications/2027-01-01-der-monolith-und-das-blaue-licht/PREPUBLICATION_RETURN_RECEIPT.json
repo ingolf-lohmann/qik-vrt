@@ -1,0 +1,56 @@
+{
+  "_license": {
+    "classification": "machine_readable_prepublication_return_receipt",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_prepublication_return_receipt_v2",
+  "publication_id": "qikvrt-der-monolith-und-das-blaue-licht-20270101-v1",
+  "content_changed": false,
+  "original_files": [],
+  "candidate_files": [
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/Der_Monolith_und_das_blaue_Licht_2027-01-01.pdf",
+      "bytes": 1310874,
+      "sha256": "73442b07b861ed77fa28faf023d3dac5a49ee8bd96fea5a12dd74ee25d690a55",
+      "git_blob_sha1": "eb42d5c31a922702b1f66d948e17860f618c43cf"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/index.html",
+      "bytes": 888854,
+      "sha256": "37911d6ff3967eed075940f604f25e2b4559a40bf3044d24b3c205336964a099",
+      "git_blob_sha1": "4188b9ed3d334b825ae38d0f2324fd8fa73888e9"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.html",
+      "bytes": 835514,
+      "sha256": "ab49d224821136943039cd71fea675c7e90bce192a387ac95bd3c059593ce30d",
+      "git_blob_sha1": "fa918e9fb1b3fdd467928a13874c2e121e7c1ad5"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.md",
+      "bytes": 23574,
+      "sha256": "0bb8889bf06d9c075fb6b2f8b3c5cb37298bf26d18bbbf6e0ea4a72ff322b702",
+      "git_blob_sha1": "8f4b5940ebf364c9f251bc281939cbb492028fef"
+    },
+    {
+      "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht/hoerfassung.mp3",
+      "bytes": 17104457,
+      "sha256": "9e3348fa4814212e50fea0488060d21ed62aac9f0ea39d8da2f34f4b0e5e9ed4",
+      "git_blob_sha1": "3a4c7bb3de2f6b4ff310e585b198bdb67b53b950"
+    }
+  ],
+  "changed_claim_ids": [],
+  "change_reasons": [],
+  "change_notice_path": null,
+  "return": {
+    "candidate_returned_to_owner": true,
+    "owner_name": "Ingolf Lohmann",
+    "owner_type": "NATURAL_PERSON",
+    "return_channel": "Claude app conversation with Ingolf Lohmann: the exact candidate of version 1.1.0 delivered as file card Der Monolith und das blaue Licht - Kandidat 1.1.0.zip (SHA-256 8a15bce0b328ede6e6bbaef7d590b29f502a5e708361299defa85a0a20ffd7c3; the 5 candidate files and 25 accompanying files as listed by PACKAGE_MANIFEST.json at main 8e4a573def403e7a1e09326595dd45199a47a441). PDF and MP3 of this version had been delivered in the same conversation earlier on the same day; the visible notice of the changes against 1.0.0 is the section 'Fassung 1.1.0' of README.md in the archive. The time is the session clock read immediately after the delivery call returned. Whether he has opened the files is not known to the session. After the return only accompanying files were written or amended: this receipt, PACKAGE_MANIFEST.json, MACHINE_PROOF_BUNDLE.json, and in README.md the one paragraph on the release of 1.1.0. The candidate files are unchanged.",
+    "returned_at": "2027-01-02T05:23:31+00:00",
+    "visible_change_notice_returned": false
+  }
+}
