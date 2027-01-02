@@ -189,6 +189,51 @@ def effect_items(raw: bytes, effect_handlers: Sequence[str]) -> list[Any]:
                    if it.get("runner_handler") in effect_handlers))
 
 
+CARRIER_PIN = "runtime/self-host/CONTAINER_CARRIER.json"
+CARRIER_CONSUMER = "tools/qikvrt_self_host_container.py"
+
+
+def carrier_durably_pinned(tree: Mapping[str, tuple[str, str]], read_blob: Callable[[str], bytes]) -> bool:
+    """True if the tree already pins the carrier to a durable, non-expiring release asset.
+
+    The expired-original pin carries only an Actions artifact id; the durable successor
+    (the historically successful repair) additionally names a release asset and tag.
+    """
+    here = tree.get(CARRIER_PIN)
+    if here is None:
+        return False
+    try:
+        pin = json.loads(read_blob(here[1]))
+    except (ValueError, KeyError, TypeError):
+        return False
+    return bool(pin.get("release_asset_name")) and bool(pin.get("release_tag"))
+
+
+def reuse_preflight(results: Mapping[str, "bytes | None"], tree: Mapping[str, tuple[str, str]],
+                    read_blob: Callable[[str], bytes]) -> None:
+    """Enforce REUSE_BEFORE_CREATE / HISTORICAL_SUCCESS_REUSE before a candidate is taken.
+
+    Machine-enforced guard for the carrier-retention class that produced the redundant
+    PR #1104: when the tree already carries the durable release-asset carrier successor,
+    a candidate that introduces a *new* alternate carrier-acquisition path into the
+    consumer is redundant and is refused before creation. Reuse the durable pin instead.
+    Pure function of results and tree; never raises anything but Refused.
+    """
+    new = results.get(CARRIER_CONSUMER)
+    if new is None:
+        return
+    if not carrier_durably_pinned(tree, read_blob):
+        return
+    here = tree.get(CARRIER_CONSUMER)
+    try:
+        current = read_blob(here[1]) if here is not None else b""
+    except (ValueError, KeyError, TypeError):
+        current = b""
+    if b"carrier-parts" in new and b"carrier-parts" not in current:
+        raise Refused("REDUNDANT_REPAIR_CARRIER_ALREADY_DURABLE reuse the pinned release asset; "
+                      "see HISTORICAL_SUCCESS_REUSE")
+
+
 def qualify(diff: bytes, tree: Mapping[str, tuple[str, str]], read_blob: Callable[[str], bytes],
             effect_handlers: Sequence[str] = ()) -> dict[str, Any]:
     """Judge one diff against one exact tree (`path -> (mode, blob)`).
@@ -244,6 +289,7 @@ def qualify(diff: bytes, tree: Mapping[str, tuple[str, str]], read_blob: Callabl
                     raise Refused("BACKLOG_NOT_READABLE_AFTER_CHANGE") from exc
             results[path] = new
             table.append({"path": path, "mode": mode, "before": here[1] if here else None, "after": blob_id(new)})
+        reuse_preflight(results, tree, read_blob)
         if present == len(files):
             return {"state": "ON_MAIN", "files": len(files)}
         if present:
