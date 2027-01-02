@@ -67,12 +67,14 @@ Sammelrückgabe und Sammelfreigabe (ZP6); `draft-lohmann-qikvrt-effect-ack-03` l
 | `docs/QIKVRT_BACKLOG.json` | geändert | 106157 | `f2519eba1a0078f8acc5b17f0b3902a481b4d2de247e2e5c395235e5f939eb61` |
 | `docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.txt` | neu | 36240 | `fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48` |
 | `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json` | neu | 20349 | `c7e9fd7446b0d247ec2868e47cb2e3115b29653717604458b106be6b3b2caea7` |
+| `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PACKAGE_MANIFEST.json` | geändert | 6094 | `44ad4cf97d1d5467a044d34612e88c6f1b53aff45916d7d2f61b4f0ac8105e91` |
 | `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 3754 | `60c971e4151732b6d2ac1426c03b4eae998bb8da33d77460464051494934d839` |
 | `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/README.md` | geändert | 10145 | `512f75b39677aa9b9c3b390d3051f46b8a55120623362d5b46feec843f140b16` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/BOUNDARY_TESTS.json` | neu | 1359 | `0cc70aa2fdcd18770a8fa05f19274348f34d6cc2865723bb33a675bc22deec23` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/CLAIM_MATRIX.json` | geändert | 6331 | `6bca06ddbede46962819ce7f164525118e3c921780e1ff2d332a01b4129cab57` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/EVIDENCE_READBACK.json` | neu | 1625 | `948b07cc826faaea1894234039c2489308b4442ff68d97756933846e0e22adc8` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/MACHINE_PROOF_BUNDLE.json` | neu | 16598 | `d057c0cfbcfcd0da78a599850743ecfa7343ae2e85f9dd56bde080f7fcf5a5b3` |
+| `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PACKAGE_MANIFEST.json` | geändert | 3058 | `434411b178aec9f05c703524d6a7ba5f484afe95868c20a92905afd79e1245e5` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 2946 | `0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md` | geändert | 4380 | `469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json` | neu | 3181 | `f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63` |
