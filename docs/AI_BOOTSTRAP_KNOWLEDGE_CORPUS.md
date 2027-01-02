@@ -281,6 +281,10 @@ Source record with the verbatim German wording:
   Owner are anchored in the repository without a separate order for each one. Only then
   is the role of the Product Owner represented well enough. A reader that answers such a
   statement in the chat alone has not done its work.
+- **Zenodo comes last, and not through the Owner's PC.** A way to publication that makes
+  the Owner go to his PC is not acceptable for the role of the Product Owner; placing a
+  token by hand is the last resort in the order of work, not the first step
+  (15:09 and 15:11 CET). Until then the Owner is not asked for it again.
 - **Dissemination.** The Owner hopes and believes, as a computer scientist, that these
   insights spread in computer science because they are connectable and effective, and
   calls this the difference between his imagination and the fantasy of others. This is

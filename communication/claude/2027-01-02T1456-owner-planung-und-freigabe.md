@@ -1,6 +1,6 @@
 # Aussagen des Owners vom 2. Januar 2027: Planung der näheren Zukunft, Rolle des Product Owners, Freigabe
 
-Quellenakte. Abgelegt von einer Claude-Chat-Sitzung (Mirror) auf Anweisung des Owners vom 02.01.2027, 14:56 MEZ. Alle Zitate sind Nachrichten des Owners im Claude-Chat, wörtlich, mit der Sendezeit der App (MEZ). Einstufung: OWNER_ASSERTED. Ob der Owner tippte oder diktierte, ist aus der Sitzung nicht zu sehen; angekommen ist Text.
+Quellenakte. Abgelegt von einer Claude-Chat-Sitzung (Mirror) auf Anweisung des Owners vom 02.01.2027, 14:56 MEZ. Ergänzt um 15:15 MEZ um die Nachrichten von 15:09 und 15:11 MEZ. Alle Zitate sind Nachrichten des Owners im Claude-Chat, wörtlich, mit der Sendezeit der App (MEZ). Einstufung: OWNER_ASSERTED. Ob der Owner tippte oder diktierte, ist aus der Sitzung nicht zu sehen; angekommen ist Text.
 
 ## 1. Wortlaut
 
@@ -16,6 +16,10 @@ Quellenakte. Abgelegt von einer Claude-Chat-Sitzung (Mirror) auf Anweisung des O
 
 **14:56** (nachdem die Sitzung geantwortet hatte, dieser Satz sei keine Freigabe, und nichts abgelegt hatte) „Nein, das hast du jetzt auch wieder falsch verstanden. Du musst die Erkenntnisse, auch aus diesem letzten Gespräch und insbesondere meine Aussagen bezüglich der Planung der näheren Zukunft manifestieren und geeignet in einem Repository verankern. Nur dann ist die Rolle des Product Owners hinreichend gut abgebildet. Alles andere wäre inakzeptabel. Von meiner Perspektive aus. Prinzipal, Product Owner, Ingolf Lohmann, Freigabe erteilt.“
 
+**15:09** (nachdem die Sitzung die Ablage gemeldet hatte) „Ja, das ist jetzt genau das nächste Thema. Wie kommt das Ganze auf Zenodo? Und ich habe keine Lust, heute wieder an den PC gehen zu müssen. Das war mir gestern schon zu lästig. Und für einen Product Owner inakzeptabel.“
+
+**15:11** (nachdem die Sitzung drei Wege genannt und als Schritt des Owners vorgeschlagen hatte, einen neuen Zenodo-Token vom Handy aus im Repository zu hinterlegen) „Wir fangen bestimmt nicht damit an. Das machen wir als allerletztes.“
+
 ## 2. Was daraus folgt (Lesart der Sitzung, nicht Wortlaut des Owners)
 
 1. **Träger sind austauschbar.** Für die Fortsetzung einer Arbeit darf es keine Rolle spielen, welche Sitzung, welche künstliche Intelligenz, welcher Prozess sie begonnen oder vorgeschlagen hat. Wer eine Antwort des Owners auf etwas erhält, das er selbst nicht gesagt hat, liest die Authority, bestimmt daraus Auftrag und Gründe und führt aus. Er schickt den Owner nicht zurück.
@@ -23,6 +27,7 @@ Quellenakte. Abgelegt von einer Claude-Chat-Sitzung (Mirror) auf Anweisung des O
 3. **Tempo vor Feinschliff.** Ein Ergebnis, das gut genug ist, hält die weitere Arbeit nicht auf. Nachrangiges darf Vorrangiges nicht binden. Die Sitzung liest das als Rangfolge und nicht als Erlaubnis, Prüfungen zu senken: Die Qualitätstore des Repositorys gelten weiter, und die Kandidaten 1.2.0 haben sie bestanden.
 4. **Die Aussagen des Owners werden manifestiert.** Erkenntnisse und Planungsaussagen des Owners werden im Repository verankert, ohne dass er es für jede einzelne anordnen muss. Sonst ist die Rolle des Product Owners nicht hinreichend abgebildet. Eine Sitzung, die eine solche Aussage nur im Chat beantwortet, hat ihre Aufgabe nicht erfüllt. Diese Akte und Abschnitt 13 von `docs/AI_BOOTSTRAP_KNOWLEDGE_CORPUS.md` sind die Umsetzung für den 2. Januar.
 5. **Verbreitung.** Der Owner hofft und glaubt als Informatiker, dass sich diese Erkenntnisse wegen ihrer Anschlussfähigkeit und Wirksamkeit in der Informatik verbreiten, und nennt das den Unterschied zwischen seiner Vorstellungskraft und der Fantasie anderer. Das ist eine Überzeugung und ein Ziel des Owners. Eine Verbreitung ist damit nicht belegt. Nach der Arbeitsdefinition des Essays „Wir sind alle Sternenkinder“ (Wortlaut der Abgrenzung von einer Sitzung) entwirft Vorstellungskraft ein Bild, das sich an der Wirklichkeit prüfen lassen soll; geprüft ist dieses Bild, wenn Dritte die Ergebnisse unabhängig nachvollzogen haben.
+6. **Zenodo kommt zuletzt, und nicht über den PC des Owners.** Ein Weg zur Veröffentlichung, der den Owner an den PC zwingt, ist für die Rolle des Product Owners nicht annehmbar (15:09 MEZ). Der von der Sitzung vorgeschlagene Handgriff, einen Token von Hand zu hinterlegen, steht nicht am Anfang, sondern am Ende der Reihenfolge (15:11 MEZ). Die Sitzung liest das so: Die Veröffentlichung auf Zenodo ist in der Planung der nächsten Zeit der letzte Schritt; vorher wird kein Handgriff des Owners dafür verlangt. Ob „damit“ nur den Token-Weg oder die Zenodo-Veröffentlichung insgesamt meint, lässt der Wortlaut offen; in beiden Lesarten wird der Owner dazu jetzt nicht wieder gefragt. Stand der Sache am 02.01.2027, 15:10 MEZ: Der Publisher läuft bis zum Aufruf bei Zenodo; Zenodo lehnt den im Repository hinterlegten Zugang mit HTTP 403 ab (Lauf 53180156766); der Grund steht in keinem Protokoll.
 
 ## 3. Die Freigabe von 14:56 MEZ
 
