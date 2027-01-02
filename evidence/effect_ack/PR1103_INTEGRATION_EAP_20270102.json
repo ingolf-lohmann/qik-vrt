@@ -1,0 +1,72 @@
+{
+  "input_facts": {
+    "carrier_bytes_readback_sha256": "64822d5f64709192c659ac5264e2c33265e1f494917eaab535293b344d4016a1",
+    "carrier_release_asset": "qikvrt-pr494-successor-64822d5f.zip",
+    "eap_emp_conformance": "make conformance 73 OK; tests.test_effect_ack_conformance 41 OK (main tree ea604f22d)",
+    "independent_owner_principal_review": "ABSENT for #1103 (only automated requested-review-executor APPROVE; context 'no independent approval')",
+    "main_tree": "ea604f22d701fa45ef8ec8fd24d1a35d1b6baba5",
+    "merge_commit": "1ba7883793837852debd3f12b2f734efff57a435",
+    "pr1103_head": "81dd607f12b88ec9bcd2ad85fb366dfdedfbd320",
+    "pr746_head": "eacc5b4a9925608faa8ac2cfc33a4073835a8c82",
+    "pr746_is_ancestor_of_main": true,
+    "readback_method": "git merge-base --is-ancestor + gh REST + release asset byte download",
+    "subject": "integration of PR #1103 (Mathlib evidence policy from #746 + pinned durable PR494 carrier)",
+    "verifier": "claude mirror session"
+  },
+  "note": "EAP/EMP mirror readback causally bound to the #1103 integration. EFFECT_ACK here is a mirror-side independent readback (policy_allows_release=False), NOT a governance release. Independent owner-principal review for #1103 is recorded as an OPEN required-evidence item.",
+  "protocol": {
+    "connection_decided": true,
+    "connection_decision": "CONTINUE",
+    "context_checked": true,
+    "created_utc": "2027-01-02T05:40:00Z",
+    "effect_anticipated": true,
+    "evidence_refs": [
+      "sha256:41b341aa22b6e3aed5ba2ab2dfae5525303658fac063e0a3b04c8adad366f594",
+      "sha256:64822d5f64709192c659ac5264e2c33265e1f494917eaab535293b344d4016a1",
+      "sha256:f3291b643556a4dce397f9e0cc990b40064e805bd7496b20f36454da43d089eb"
+    ],
+    "input_hash": "sha256:f3291b643556a4dce397f9e0cc990b40064e805bd7496b20f36454da43d089eb",
+    "input_id": "merge:1ba7883793837852debd3f12b2f734efff57a435",
+    "next_required_checks": [
+      "OPEN_QUESTIONS_REMAIN",
+      "POLICY_DENIES_RELEASE",
+      "RELEASE_NOT_SELECTED",
+      "REQUIRED_CHECKS_REMAIN",
+      "REQUIRED_EVIDENCE_ABSENT",
+      "owner records qikvrt-owner-principal-review-v1 bound to 81dd607f/1ba78837"
+    ],
+    "open_questions": [
+      "independent owner-principal governance review for #1103 is ABSENT"
+    ],
+    "ordinary_release": false,
+    "origin_checked": true,
+    "policy_allows_release": false,
+    "previous_protocol_hash": null,
+    "previous_protocol_id": null,
+    "protocol_hash": "sha256:d93796c18609be0fef7754002d5d3dc7d6e3a29a10d0eea895c152b6c57d2c46",
+    "protocol_id": "qikvrt-pr1103-integration:v1",
+    "protocol_root_id": "qikvrt-pr1103-integration",
+    "protocol_version": 1,
+    "reasons": [
+      "#746 head is an ancestor of main (fully integrated)",
+      "EAP/EMP conformance green at main tree ea604f22d",
+      "OPEN_QUESTIONS_REMAIN",
+      "POLICY_DENIES_RELEASE",
+      "RELEASE_NOT_SELECTED",
+      "REQUIRED_CHECKS_REMAIN",
+      "REQUIRED_EVIDENCE_ABSENT",
+      "durable carrier release asset byte-verified 64822d5f"
+    ],
+    "required_evidence_refs": [
+      "sha256:6b2474eeb3115233ea216c5d4c13b7d84dd4136c8e7b98f6a2e18c2e0dd9dc44"
+    ],
+    "responsibility_assigned": true,
+    "responsibility_owner": "ingolf-lohmann/qik-vrt authority",
+    "risk_classified": true,
+    "risk_level": "LOW",
+    "schema": "qikvrt_responsibility_protocol_v1",
+    "semantics_reconstructed": true,
+    "state": "EFFECT_ACK_CONTINUE",
+    "transport_ack": true
+  }
+}
