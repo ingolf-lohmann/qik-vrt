@@ -1,12 +1,12 @@
 # Der Geist und die Lichtgeschwindigkeit – Sprechtext der Hörfassung
 
-Dies ist der Text, wie er der Sprachsynthese vorgelegt wurde: Zahlen sind ausgeschrieben, einige Namen stehen in Lautschrift, damit die Stimme sie richtig spricht. Die Lesefassung steht in `index.html` und im PDF. Fassung 1.1.0: neu gesprochen, jeder Satz maschinell zurückgehört (`AUDIO_QC.json`).
+Dies ist der Text, wie er der Sprachsynthese vorgelegt wurde: Zahlen sind ausgeschrieben, einige Namen stehen in Lautschrift, damit die Stimme sie richtig spricht. Die Lesefassung steht in `index.html` und im PDF. Fassung 1.2.0: neu gesprochen, jeder Satz maschinell zurückgehört (`AUDIO_QC.json`).
 
 Der Geist und die Lichtgeschwindigkeit.
 
 Unser Wissen hat sich in vierhundert Jahren millionenfach schneller ausgedehnt als jedes Licht. Die Relativitätstheorie verletzt das nicht. Es geht darum, wie der Geist erreicht, was kein Signal je erreicht. Und es geht darum, wo diese Reichweite an ihre Grenze kommt.
 
-Idee und Thesen stammen von Ingolf Lohmann. Ausformuliert hat sie Klohd, ein Sprachmodell. Erster Januar zweitausendsiebenundzwanzig. Dies ist die Hörfassung. Die Grafiken der Lesefassung sind hier in Worten beschrieben.
+Idee und Thesen stammen von Ingolf Lohmann. Ausformuliert hat sie Klohd, ein Sprachmodell. Erster Januar zweitausendsiebenundzwanzig. Dies ist die Hörfassung. Die Grafiken der Lese-Fassung sind hier in Worten beschrieben.
 
 In den letzten vierhundert Jahren hat der Mensch seinen Blick weit hinausgeschoben: von der nächsten Nachbarschaft am Nacht-Himmel bis an den Rand des Beobachtbaren. Den Radius dieses Gebiets geben wir heute mit rund sechsundvierzig Milliarden Lichtjahren an. Kein Raumschiff ist dafür geflogen. Kein Signal ist schneller gelaufen, als die Physik erlaubt. Und doch ist etwas weit schneller gewachsen als jedes Licht: das Gebiet, über das wir etwas zu sagen wissen.
 
@@ -22,7 +22,7 @@ Drei Dinge rutschen hier leicht ineinander. Es lohnt sich, sie zu trennen.
 
 Der erste Fall ist die Übertragung eines Signals, einer Ursache oder einer Nachricht. Sie ist durch die Lichtgeschwindigkeit begrenzt. Einstein erklärte neunzehnhundertfünf das Licht im leeren Raum zur festen Grenze für jede Wirkung. An dieser Grenze rüttelt nichts.
 
-Der zweite Fall ist die Ausdehnung des Raums. Jenseits einer bestimmten Entfernung entfernen sich Galaxien schneller von uns als das Licht. Diese Entfernung heißt Habl-Radius. Die Galaxien rasen dabei nicht durch den Raum. Der Raum zwischen uns und diesen Galaxien wächst. Die Physikerin Tamara Dejwis und ihr Kollege Tscharls Lainwiever haben das zweitausendvier sorgfältig gezeigt. Wir sehen Galaxien, die sich schon immer schneller als das Licht von uns entfernt haben. Die Relativitätstheorie wird dadurch nicht verletzt. Diese Bewegung ist wirklich schneller als das Licht, und trotzdem macht sie kein Signal schneller.
+Der zweite Fall ist die Ausdehnung des Raums. Jenseits einer bestimmten Entfernung entfernen sich Galaxien schneller von uns als das Licht. Diese Entfernung heißt Habbel-Radius. Die Galaxien rasen dabei nicht durch den Raum. Der Raum zwischen uns und diesen Galaxien wächst. Die Physikerin Tamara Dejwis und ihr Kollege Tscharls Leinwiewer haben das zweitausendvier sorgfältig gezeigt. Wir sehen Galaxien, die sich schon immer schneller als das Licht von uns entfernt haben. Die Relativitätstheorie wird dadurch nicht verletzt. Diese Bewegung ist wirklich schneller als das Licht, und trotzdem macht sie kein Signal schneller.
 
 Der dritte Fall ist die Zahl von eben, fünfzig Millionen Mal die Lichtgeschwindigkeit. Sie ist von ganz anderer Art als die ersten beiden. Sie beschreibt keine Bewegung im Raum. Sie beschreibt das Tempo, mit dem unser Wissen ein Gebiet erschließt.
 
@@ -30,9 +30,9 @@ Eine Grafik stellt die drei Fälle nebeneinander. Links läuft ein Signal zwisch
 
 ## Was das Licht bringt und was der Schluss erreicht
 
-Hier liegt der Kern. Die Lichtgeschwindigkeit begrenzt, welche neuen Daten uns überhaupt erreichen können. Ein Beobachter schöpft nur aus seinem Lichtkegel der Vergangenheit. Das ist alles, dessen Licht seit dem Anfang Zeit genug hatte, bei ihm anzukommen. Was außerhalb liegt, schickt ihm heute noch nichts.
+Hier liegt der Kern. Die Lichtgeschwindigkeit begrenzt, welche neuen Daten uns überhaupt erreichen können. Ein Beobachter schöpft nur aus seinem Licht-Kegel der Vergangenheit. Das ist alles, dessen Licht seit dem Anfang Zeit genug hatte, bei ihm anzukommen. Was außerhalb liegt, schickt ihm heute noch nichts.
 
-Die Lichtgeschwindigkeit begrenzt aber nicht, wie weit seine Schlüsse reichen. Ein Beispiel ist das schwache Nachglühen des frühen Kosmos. Es wurde dreihundertachtzigtausend Jahre nach dem Urknall frei. Es erreicht uns nach dreizehn Komma acht Milliarden Jahren. Daraus rekonstruieren wir einen Zustand, den niemand jemals unmittelbar sehen wird. Wir beschreiben das Innere Schwarzer Löcher, aus dem kein Licht entkommt. Wir treffen Aussagen über Gebiete jenseits unseres Horizonts. Von dort wird uns niemals ein Signal erreichen. Und die Mathematik redet über Gegenstände, die überhaupt keinen Ort in Raum und Zeit haben.
+Die Lichtgeschwindigkeit begrenzt aber nicht, wie weit seine Schlüsse reichen. Ein Beispiel ist das schwache Nach-Glühen des frühen Kosmos. Es wurde dreihundertachtzigtausend Jahre nach dem Urknall frei. Es erreicht uns nach dreizehn Komma acht Milliarden Jahren. Daraus rekonstruieren wir einen Zustand, den niemand jemals unmittelbar sehen wird. Wir beschreiben das Innere Schwarzer Löcher, aus dem kein Licht entkommt. Wir treffen Aussagen über Gebiete jenseits unseres Horizonts. Von dort wird uns niemals ein Signal erreichen. Und die Mathematik redet über Gegenstände, die überhaupt keinen Ort in Raum und Zeit haben.
 
 Das Licht muss die Entfernung durchlaufen. Der Geist erschließt sie.
 
@@ -42,7 +42,7 @@ Eine Grafik zeigt ein Diagramm von Raum und Zeit. Oben liegt die Spitze, das Jet
 
 Es wäre zu bequem, hier mit einem Ausrufezeichen zu enden. Reichweite ist nicht dasselbe wie Rechtfertigung. Der Horizont der Erkenntnis läuft voraus. Aber wie gut eine Aussage durch Beobachtung gedeckt ist, bleibt an die Daten gebunden, die das Licht geliefert hat. Dieses Maß nennen wir den Grad der Gewährleistung.
 
-Über das Beobachtbare hinaus tragen unsere Aussagen nur so weit, wie Annahmen sie tragen. Die wichtigste heißt kosmologisches Prinzip. Wir setzen voraus, dass der Kosmos im Großen überall gleich aussieht, auch dort, wo wir nie nachsehen können. Diese Annahme ist vernünftig und hat sich bewährt. Sie bleibt aber eine Annahme. Ihr Risiko wächst mit der Entfernung von der letzten Messung. Man kann über ein Gebiet, das grundsätzlich nicht zu beobachten ist, ganz ohne inneren Widerspruch sprechen und sich trotzdem irren. Von dort käme nie ein Signal, das den Fehler berichtigt.
+Über das Beobachtbare hinaus tragen unsere Aussagen nur so weit, wie Annahmen sie tragen. Die wichtigste heißt kosmologisches Prinzip. Wir setzen voraus, dass der Kosmos im Großen überall gleich aussieht, auch dort, wo wir nie nach-sehen können. Diese Annahme ist vernünftig und hat sich bewährt. Sie bleibt aber eine Annahme. Ihr Risiko wächst mit der Entfernung von der letzten Messung. Man kann über ein Gebiet, das grundsätzlich nicht zu beobachten ist, ganz ohne inneren Widerspruch sprechen und sich trotzdem irren. Von dort käme nie ein Signal, das den Fehler berichtigt.
 
 Eine Grafik zeigt Kreise um einen Beobachter. Innen liegt als gefüllte Fläche der Datenhorizont. Darum liegt ein gestrichelter Kreis, der Inferenz-Horizont. Der Bereich dazwischen verblasst nach außen. Die Gewährleistung nimmt mit der Entfernung ab. Ganz außen trägt nur noch die Annahme.
 
@@ -76,11 +76,11 @@ Es folgen achtzehn Begriffe in der Reihenfolge des Alphabets.
 
 Das beobachtbare Universum ist der Teil des Alls, aus dem uns seit dem Urknall Licht erreicht hat. Sein Radius beträgt heute rund sechsundvierzig Milliarden Lichtjahre.
 
-Ein Beweisprüfer ist ein Programm, das jeden Schritt eines mathematischen Beweises nachprüft. Es bestätigt, dass der Beweis folgerichtig ist. Es bestätigt nicht, dass die Voraussetzungen wahr sind.
+Ein Beweisprüfer ist ein Programm, das jeden Schritt eines mathematischen Beweises nachprüft. Es bestätigt, dass der Beweis folge-richtig ist. Es bestätigt nicht, dass die Voraussetzungen wahr sind.
 
 Der Datenhorizont ist die Grenze dessen, was einen Beobachter bis jetzt als Signal erreichen konnte. Er wächst höchstens mit Lichtgeschwindigkeit.
 
-Erfassung und Bindung sind Begriffe aus dem Projekt des Autors. Eine Aufzeichnung erfasst eine Wirkung nur dann, wenn sie an das gebunden ist, was die Wirkung getan hat. Das ist dort in fünf Sätzen bewiesen.
+Erfassung und Bindung sind Begriffe aus dem Projekt des Autors. Eine Aufzeichnung erfasst eine Wirkung nur dann, wenn sie an das gebunden ist, was die Wirkung getan hat. Das ist dort in sieben Sätzen bewiesen.
 
 Der Erkenntnishorizont ist die Reichweite dessen, worüber wir begründete Aussagen machen. Der Text trennt ihn vom Datenhorizont.
 
@@ -88,13 +88,13 @@ Eine Extrapolation ist die Fortschreibung eines Musters über den belegten Berei
 
 Der Gewährleistungsgrad ist das Maß, in dem eine Aussage durch Beobachtung gedeckt ist. Er nimmt ab, je weiter die Aussage von ihren Belegen entfernt ist.
 
-Der Habl-Radius ist eine Entfernung. Jenseits davon entfernen sich Galaxien schneller als das Licht von uns, allein weil der Raum sich ausdehnt. Ein Signal wird dabei nicht überholt.
+Der Habbel-Radius ist eine Entfernung. Jenseits davon entfernen sich Galaxien schneller als das Licht von uns, allein weil der Raum sich ausdehnt. Ein Signal wird dabei nicht überholt.
 
 Eine Inferenz ist der Schluss von vorliegenden Daten auf etwas, das nicht unmittelbar beobachtet wurde. Sie kann weiter reichen als jedes Signal.
 
 Der Inferenz-Horizont ist das Gebiet, über das ein System Aussagen macht. Die Lichtgeschwindigkeit begrenzt sein Wachstum nicht.
 
-Der kosmische Mikrowellenhintergrund ist das Nachglühen des frühen Kosmos. Es ist Licht, das rund dreihundertachtzigtausend Jahre nach dem Urknall frei wurde.
+Der kosmische Mikrowellenhintergrund ist das Nach-Glühen des frühen Kosmos. Es ist Licht, das rund dreihundertachtzigtausend Jahre nach dem Urknall frei wurde.
 
 Das kosmologische Prinzip ist die Annahme, dass das Universum im Großen überall gleich aussieht und keine Richtung auszeichnet.
 
@@ -106,12 +106,12 @@ Die mitbewegte Entfernung ist ein Maß für den Abstand, das die Ausdehnung des 
 
 Kuh Ih Kah, Fau Err Teh ist das Softwareprojekt des Autors. Es ist eine Rechenwelt, in der alles festgelegt ist und deren Verhalten von außen gemessen wird. Über die Natur sagt sie nichts.
 
-Der Lichtkegel der Vergangenheit umfasst alle Ereignisse, deren Licht einen Beobachter bis jetzt erreichen konnte. Nur daraus kann er Daten schöpfen.
+Der Licht-Kegel der Vergangenheit umfasst alle Ereignisse, deren Licht einen Beobachter bis jetzt erreichen konnte. Nur daraus kann er Daten schöpfen.
 
 Superdeterminismus ist die Auffassung, dass auch die Wahl einer Messung im Voraus feststeht. Das Projekt des Autors baut eine solche Welt als Software, ohne Aussage über die Natur.
 
 ## Die Quellen
 
-Die Trennung von Signal und Raumausdehnung folgt der Arbeit von Tamara Dejwis und Tscharls Lainwiever aus dem Jahr zweitausendvier. Die feste Lichtgeschwindigkeit geht auf Einsteins Arbeit von neunzehnhundertfünf zurück. Der Radius des beobachtbaren Universums stammt aus der Kartierung von Richard Gott und Mitarbeitern. Das Alter des Kosmos und das älteste Licht stammen aus den Ergebnissen des Satelliten Planck von zweitausendachtzehn. Entdeckt haben das älteste Licht Arno Pensias und Robert Wilson im Jahr neunzehnhundertfünfundsechzig. Die Kette der Beweise zur Erfassung steht im Arbeitsauftrag eintausendzweiundachtzig des Projekts. Die Fachliteratur ist in der Lesefassung einzeln aufgeführt. Alles Übrige ist Lehrbuchwissen aus dem Gedächtnis des Sprachmodells. Es wurde für diesen Text nicht einzeln nachgeschlagen.
+Die Trennung von Signal und Raumausdehnung folgt der Arbeit von Tamara Dejwis und Tscharls Leinwiewer aus dem Jahr zweitausendvier. Die feste Lichtgeschwindigkeit geht auf Einsteins Arbeit von neunzehnhundertfünf zurück. Der Radius des beobachtbaren Universums stammt aus der Kartierung von Richard Gott und Mitarbeitern. Das Alter des Kosmos und das älteste Licht stammen aus den Ergebnissen des Satelliten Planck von zweitausendachtzehn. Entdeckt haben das älteste Licht Arno Pensias und Robert Wilson im Jahr neunzehnhundertfünfundsechzig. Die Kette der Beweise zur Erfassung steht im Arbeitsauftrag eintausendzweiundachtzig des Projekts. Die Fachliteratur ist in der Lese-Fassung einzeln aufgeführt. Alles Übrige ist Lehrbuchwissen aus dem Gedächtnis des Sprachmodells. Es wurde für diesen Text nicht einzeln nachgeschlagen.
 
 Das war: Der Geist und die Lichtgeschwindigkeit.

@@ -1,0 +1,61 @@
+{
+  "schema": "qikvrt_wertzuwachs_dashboard_v1",
+  "generated_at": "2027-01-02T13:25:24+00:00",
+  "source_commit": "8e86bef89a11c16c886dfc8d0bd9815e49b74007",
+  "repository": "ingolf-lohmann/qik-vrt",
+  "package": "formalization/QIKVRT_SpacetimeBridge_Mathlib_v1/QIKVRTSpacetimeBridgeMathlib",
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "counts": {
+    "kernelChecked": 4,
+    "openFormalObligation": 2,
+    "interpretiveClaim": 1
+  },
+  "kernel_checked": 4,
+  "open_obligations": 2,
+  "theorems_in_package": 8,
+  "audited_declarations": 15,
+  "evidence": [
+    {
+      "name": "measureVolumeScalingBridgeEvidence",
+      "status": "kernelChecked",
+      "status_label": "kernel-geprüft",
+      "pr": 1109
+    },
+    {
+      "name": "poissonProbabilityModelNormalizationEvidence",
+      "status": "kernelChecked",
+      "status_label": "kernel-geprüft",
+      "pr": 1110
+    },
+    {
+      "name": "scalarScaleInjectivityEvidence",
+      "status": "kernelChecked",
+      "status_label": "kernel-geprüft"
+    },
+    {
+      "name": "spatialPoissonRateVolumeScalingEvidence",
+      "status": "kernelChecked",
+      "status_label": "kernel-geprüft",
+      "pr": 1111
+    },
+    {
+      "name": "poissonProbabilityEvidence",
+      "status": "openFormalObligation",
+      "status_label": "offene Verpflichtung"
+    },
+    {
+      "name": "smoothMeasureBridgeEvidence",
+      "status": "openFormalObligation",
+      "status_label": "offene Verpflichtung"
+    },
+    {
+      "name": "universalOntologyEvidence",
+      "status": "interpretiveClaim",
+      "status_label": "interpretativ"
+    }
+  ]
+}

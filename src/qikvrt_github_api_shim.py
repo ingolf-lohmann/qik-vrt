@@ -2139,7 +2139,16 @@ def authority_sso_handler(stack, host, port):
     store = OSSecretStore(state_dir, profile)
     stack.enter_context(store.provision_lock(state_dir))
     auth = PersonalAuth(store, config)
-    runtime = SimpleNamespace(personal_auth=auth, lock=auth.lock, native_terminal=None, auth_receipt=None)
+    # Optional provider consent uses the existing locked SSO session.
+    # No GitHub credential is ever used as a Zenodo credential.
+    grant = None
+    grant_path = os.environ.get("QIKVRT_ZENODO_GRANT_CONFIG")
+    if grant_path:
+        from qikvrt_delegated_grant import ZENODO_PROFILE, DelegatedGrant, load_config as load_grant
+        grant_config = load_grant(Path(grant_path), f"http://127.0.0.1:{port}")
+        grant = DelegatedGrant(OSSecretStore(state_dir, ZENODO_PROFILE), grant_config)
+    runtime = SimpleNamespace(personal_auth=auth, lock=auth.lock, native_terminal=None,
+                              auth_receipt=None, zenodo_grant=grant)
     return personal_handler(QikvrtGitHubApiShim, runtime, auth_only=True), runtime
 
 
