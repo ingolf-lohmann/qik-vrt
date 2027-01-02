@@ -663,6 +663,21 @@ class HTTPIntegrationTests(unittest.TestCase):
             result = c.getresponse(); return result.status, json.loads(result.read())
         finally: c.close()
 
+    def test_authority_zenodo_routes_require_config_and_same_owner_session(self):
+        from tests.test_qikvrt_delegated_grant import CONFIG, VaultDouble
+        import qikvrt_delegated_grant as grant
+        base = "/personal/grant/zenodo/"
+        self.assertEqual(self.wire(base + "status", method="GET")[0], 404)
+        self.assertEqual(self.wire(base + "start", body={"confirmed": True})[0], 404)
+        self.server.authority_sso.zenodo_grant = grant.DelegatedGrant(
+            VaultDouble(), {**CONFIG, "redirect_uri": self.origin + base + "callback"})
+        self.assertEqual(self.wire(base + "status", method="GET", bearer="invalid")[0], 403)
+        self.assertEqual(self.wire(base + "start", origin="https://other.invalid", body={"confirmed": True})[0], 403)
+        status, data = self.wire(base + "status", method="GET")
+        self.assertEqual((status, data["state"]), (200, "NOT_PROVISIONED"))
+        self.auth.active = False
+        self.assertEqual(self.wire(base + "status", method="GET")[0], 403)
+
     def test_real_http_route_uses_the_original_provider_controller(self):
         status, result = self.wire()
         self.assertEqual(status, 200, result)
@@ -767,6 +782,33 @@ class StartupTests(unittest.TestCase):
                 self.assertTrue(issubclass(handler, shim.QikvrtGitHubApiShim))
                 create.assert_called_once_with("/private/original-profile", "openai")
             self.assertEqual(held, [])
+
+    def test_optional_zenodo_binding_uses_same_lock_and_exact_callback(self):
+        import tempfile
+        from contextlib import ExitStack, nullcontext
+        import qikvrt_github_api_shim as shim
+        import qikvrt_personal_auth as native_auth
+        from tests.test_qikvrt_personal_auth import CONFIG
+        from tests.test_qikvrt_delegated_grant import CONFIG as APP, VaultDouble
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "grant.json"
+            path.write_text(json.dumps({**APP, "redirect_uri":
+                "http://127.0.0.1:8766/personal/grant/zenodo/callback"}))
+            path.chmod(0o600)
+            env = {"QIKVRT_PRODUCTION_ENVIRONMENT_ENABLED": "1", "QIKVRT_SSO_STATE_DIR": tmp,
+                   "QIKVRT_SSO_AUTH_CONFIG": "fixture", "QIKVRT_ZENODO_GRANT_CONFIG": str(path)}
+            vault, grants = Vault(), VaultDouble()
+            vault.provision_lock = lambda _: nullcontext()
+            with mock.patch.dict(os.environ, env, clear=True), ExitStack() as stack:
+                stack.enter_context(mock.patch.object(native_auth, "load_config", return_value=CONFIG))
+                create = stack.enter_context(mock.patch.object(native_auth, "OSSecretStore",
+                    side_effect=[vault, grants, vault]))
+                _, runtime = shim.authority_sso_handler(stack, "127.0.0.1", 8766)
+                self.assertIs(runtime.zenodo_grant.store, grants)
+                self.assertIs(runtime.personal_auth.store, vault)
+                self.assertEqual(create.call_args_list[1], mock.call(tmp, APP["provider_profile"]))
+                with self.assertRaises(ValueError):
+                    shim.authority_sso_handler(stack, "127.0.0.1", 8767)
 
     def test_unregistered_or_remote_sso_context_cannot_start(self):
         from contextlib import ExitStack

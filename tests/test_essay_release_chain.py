@@ -19,7 +19,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 RELEASED = {
     "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht": "der-monolith-und-das-blaue-licht-20270101-02",
-    "docs/publications/2026-12-29-wir-sind-alle-sternenkinder": "wir-sind-alle-sternenkinder-20261229-02",
+    # "Wir sind alle Sternenkinder" left this list on 02.01.2027: version 1.2.0 (Owner, 12:07 MEZ) changed the bytes that the
+    # release of 1.1.0 was bound to, so that chain was taken out of the package. It returns with the chain of 1.2.0.
 }
 RETURNED_AT, AUTHORIZED_AT = "2027-01-02T05:23:31+00:00", "2027-01-02T05:27:00+00:00"
 

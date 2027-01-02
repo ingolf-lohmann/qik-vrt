@@ -1,0 +1,26 @@
+{
+  "schema": "qikvrt_image_provenance_v1",
+  "subject": "Zitatbild zu docs/articles/a017_menschen_als_medien.md",
+  "statement": "personal/ingolf-lohmann/entries/2027-01-02-owner-teachings-rescue-and-media.json#TEACHING_MEDIA",
+  "object": {
+    "path": "assets/img/menschen-als-medien.png",
+    "encoding": "PNG, 2160 x 2700, RGB",
+    "bytes": 3874320,
+    "sha256": "80b894ea5ccd0cda4c0cb47db297c862508024759f8bdec791d2572e78a42d05",
+    "note": "Bytegleich mit der Datei, die der Owner in der Sitzung erhalten hat."
+  },
+  "image_text": {
+    "quote": [
+      "Wenn man von Medien spricht, hat das nicht nur mit Film, Funk, Büchern und Internet zu tun, sondern auch mit Luft, Wasser und anderen manifestierten Dingen, wie zum Beispiel Lebewesen.",
+      "Und hier sind insbesondere Menschen zu nennen."
+    ],
+    "signature": [
+      "Quod erat demonstrandum",
+      "Ingolf Lohmann"
+    ],
+    "differs_from_the_recording": "Satzzeichen von der Sitzung gesetzt. Der einleitende Satz der Aufnahme steht nicht im Bild; er ist im Eintrag erhalten."
+  },
+  "scene": "Zwei Menschen an zwei Ufern; was der eine sagt, läuft als Wellen durch Luft und Wasser und leuchtet im anderen weiter. Vögel und Fische stehen für die übrigen Lebewesen.",
+  "authorship_of_the_image": "Programmatisch gezeichnet von einer Claude-Sitzung (Mirror), 02.01.2027; kein Foto, keine fremde Vorlage. Die Worte sind von Ingolf Lohmann, die Bildidee ist von der Sitzung.",
+  "font": "Cormorant Garamond (SIL Open Font License 1.1), nur gerendert, nicht beigelegt."
+}
