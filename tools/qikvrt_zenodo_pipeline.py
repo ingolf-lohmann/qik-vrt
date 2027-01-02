@@ -52,6 +52,7 @@ DRAFTS = (
     ("draft-lohmann-qikvrt-effect-ack", "04", "CANDIDATE_NOT_SUBMITTED", "external/ietf"),
     ("draft-lohmann-qikvrt-effect-ack-http", "01", "CANDIDATE_NOT_SUBMITTED", "external/ietf"),
     ("draft-lohmann-qikvrt-effect-management", "00", "CANDIDATE_NOT_SUBMITTED", "external/ietf"),
+    ("draft-lohmann-qikvrt-effect-management", "01", "CANDIDATE_NOT_SUBMITTED", "external/ietf"),
     ("draft-lohmann-qikvrt-local-change-time", "00", "CANDIDATE_NOT_SUBMITTED",
      LCT + "/ietf-local-change-time-provenance-00-current-synthesis-candidate"),
     ("draft-lohmann-qikvrt-temporal-provenance", "00", "CANDIDATE_NOT_SUBMITTED",

@@ -8,7 +8,7 @@ Integrität regeneriert + `verify` PASS. Erstellt von einer Claude-Sitzung; Stan
 
 Basis des Durchgangs (main, gegen das gemessen wird):
 
-Basis: 8a26e0e5dbafcf23c52431f5639ab0d1d7195a93
+Basis: 2afe64bd12f64aca0fa77dc5487f5ee433359b6e
 
 ## Sprint-Ziel
 Alles, was auf Zenodo und beim IETF wartet, so weit vorbereiten, dass der einzige Handgriff des Owners eine
@@ -32,12 +32,13 @@ Freigabe ist. Der Zugang zu Zenodo und zum IETF Datatracker steht nach der Anord
 | #1124 | Geist-Essay 1.2.0: Quellenbindung, Belegrücklesung, Grenztests, Rückgabebeleg, Maschinenbeweis | verified, 13 Aussagen | CI läuft; nicht in main |
 | #1124 | Backlog ZP6, IETF1, IETF2 | Backlog-Tests OK | CI läuft; nicht in main |
 | #1124 | Review-Format hart verdrahtet (`policy/DELIVERY_REVIEW_FORMAT_V1.json`, `tools/qikvrt_delivery_review.py`); nach unabhängiger Prüfung am Head `a6d05aaa` (entferntes Artefakt, falsche Größe, Hash aus Nullen wurden angenommen) prüft das Werkzeug jede Datei bytegenau und die Liste gegen die Änderungen des Durchgangs | Test 11 Fälle OK, darunter die drei Fehlerfälle | CI läuft; nicht in main |
+| #1124 | Effect Management Protocol -01: Risikomanagement (Abschnitt, EMP-11 bis EMP-13), Owner 17:15 MEZ; -00 unverändert, weil im freigegebenen Zenodo-Paket gebunden | xml2rfc ohne Fehler; idnits (submission) 0 Fehler, 1 Warnung | CI läuft; nicht in main |
 | #1122 | Aussagen des Owners vom 02.01. (14:53 bis 15:11 MEZ) als Quellenakte und Korpus-Abschnitt 13 | Korpus-Tests 24 OK | CI läuft; nicht in main |
 
 Stand der Pipeline am Head dieses PR: 19 Pakete, 0 veröffentlicht,
 4 mit vollständiger Kette, 7 mit Rückgabe und angenommenem Beweis ohne Freigabe,
 11 mit unvollständiger Kette (darin enthalten), 4 nur Kandidat.
-Internet-Drafts: 5 veröffentlicht, 5 nicht eingereicht.
+Internet-Drafts: 5 veröffentlicht, 6 nicht eingereicht.
 
 ## HOLD
 
@@ -64,6 +65,7 @@ Sammelrückgabe und Sammelfreigabe (ZP6); `draft-lohmann-qikvrt-effect-ack-03` l
 |-------|-----|-------|---------|
 | `communication/claude/2027-01-02T1513-owner-zenodo-fire-and-forget.md` | neu | 2066 | `1592397378849e0bab992ea75bae9ae08ace486e13cbebd1602b8d917a19dc3b` |
 | `communication/claude/2027-01-02T1547-owner-hart-verdrahten-hardware.md` | neu | 2712 | `0f1457bde5b19de1c7fa7da67b0cc286560cc19ec6ee1094e565d2005af5e381` |
+| `communication/claude/2027-01-02T1715-owner-risikomanagement-emp.md` | neu | 1539 | `d50f9e30cde8bf8200984e75e334cf576778796cdddc13d1984aa6d822d43255` |
 | `docs/QIKVRT_BACKLOG.json` | geändert | 106157 | `f2519eba1a0078f8acc5b17f0b3902a481b4d2de247e2e5c395235e5f939eb61` |
 | `docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.txt` | neu | 36240 | `fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48` |
 | `docs/publications/2026-12-29-wir-sind-alle-sternenkinder/MACHINE_PROOF_BUNDLE.json` | neu | 20349 | `c7e9fd7446b0d247ec2868e47cb2e3115b29653717604458b106be6b3b2caea7` |
@@ -78,8 +80,10 @@ Sammelrückgabe und Sammelfreigabe (ZP6); `draft-lohmann-qikvrt-effect-ack-03` l
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/PREPUBLICATION_RETURN_RECEIPT.json` | neu | 2946 | `0c5cd74fb9c54594f8fd1d63b54de1be9f8c2b413ddf384203e3b9740c94c5ae` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/README.md` | geändert | 4380 | `469907981ae76ef2566479ec17ef2c4e0c762646a4b3f943d31a51cba3ec4794` |
 | `docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit/SOURCE_EVIDENCE_BINDINGS.json` | neu | 3181 | `f983b9a8a53423003710ebb3bc7ca43412d7118d6c777ed8a4dacfea27453a63` |
-| `docs/publications/ZENODO_PIPELINE.json` | neu | 23647 | `1ff495a069ff58fa2efee419e51321ade2ae390439891da181a1f62e493cdc30` |
-| `external/ietf/IETF_VALIDATION.json` | neu | 6972 | `78859bf3edb73cacab53a134642e340f008114d91988356307b5a390977593d2` |
+| `docs/publications/ZENODO_PIPELINE.json` | neu | 24735 | `a331d1e581e1aaf5d7b3ef901d3b680d494f5b1e6a48c751a99d1ccc157e0580` |
+| `docs/publications/index.html` | geändert | 49358 | `7684a1a78cc6eae733fc61c2827ac915531a309adc06235caf621752f108654f` |
+| `docs/publications/index.json` | geändert | 68520 | `c1f06ea29862911e67dc1d6550e7d6500e92a070585ba20635a67112732a8985` |
+| `external/ietf/IETF_VALIDATION.json` | neu | 7733 | `b26270ca7e0062efea6c1326bea3f5fc44bfbcbb54c21fd5081a024f00c5de52` |
 | `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.txt` | neu | 10145 | `40a9c239ff6400e957e5bdbde4f199e5856277b3370bcee87c890cd7ed18a55c` |
 | `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.xml` | neu | 8977 | `c8916b169115273f75284c0f50bc84137c23a8481b78b587a434abb6deaac3be` |
 | `external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.txt` | neu | 46264 | `ad8af57390beeb9a1316e3940b9f75c2334834376288f6f1ab018e10b0b87b16` |
@@ -92,10 +96,14 @@ Sammelrückgabe und Sammelfreigabe (ZP6); `draft-lohmann-qikvrt-effect-ack-03` l
 | `external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.xml` | neu | 13386 | `4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866` |
 | `external/ietf/draft-lohmann-qikvrt-effect-ack-http-01.txt` | neu | 12724 | `8df6e84f03d2f4b235c124a361ed1bf10ed4167da11599fd4ff76f8135c75a3c` |
 | `external/ietf/draft-lohmann-qikvrt-effect-management-00.CANDIDATE.json` | geändert | 2510 | `d58667d66e0d663e9b9d859c2eee498bc787c66c9171bad96837539e8282af9f` |
+| `external/ietf/draft-lohmann-qikvrt-effect-management-01.CANDIDATE.json` | neu | 2724 | `c5e5e0fcb1f72728cf92ee89fac4279ca81af20df52759b52ee93aab05ca2bb4` |
+| `external/ietf/draft-lohmann-qikvrt-effect-management-01.html` | neu | 98711 | `7cb1c6ac131f1b776bcc28d43a31b8757558ae82951f4ece9d376970f12f1b9c` |
+| `external/ietf/draft-lohmann-qikvrt-effect-management-01.txt` | neu | 35824 | `8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960` |
+| `external/ietf/draft-lohmann-qikvrt-effect-management-01.xml` | neu | 35698 | `d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d` |
 | `policy/DELIVERY_REVIEW_FORMAT_V1.json` | neu | 2155 | `a7154bb9a20159e97ca26a45b4c777fd2bb53cd5ca55731179dce1d3305b7885` |
 | `tests/test_qikvrt_delivery_review.py` | neu | 5386 | `d10a27682a323015a8eb2c63e58fb61dc0231608539ec5268a0941e708c71dfe` |
 | `tests/test_qikvrt_zenodo_pipeline.py` | neu | 3177 | `7267a840cf831f0e8a0f0cfe1ea6abf6d4bb194b855af787491ccf668a902386` |
 | `tools/qikvrt_delivery_review.py` | neu | 8318 | `cb26b683c5cbbc0ec591c0ab47f707bfb04e345a2bcec80d1f87c17203d24864` |
-| `tools/qikvrt_zenodo_pipeline.py` | neu | 9416 | `b27b87b3e1d3bfb0382974c5deff58691f8e7bc25e505a0b659b1bdf86db934d` |
+| `tools/qikvrt_zenodo_pipeline.py` | neu | 9514 | `9a442393a97b1d5bab98b7759e935ab7ededfe106f1e3bf88eaa553d88a2970a` |
 
 Dieses Review selbst ist ebenfalls Artefakt des Durchgangs; sein Hash steht im Integritätsmanifest.

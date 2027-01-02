@@ -35,7 +35,8 @@
  "findings": [
   "All five candidates render with xml2rfc without error and pass idnits in submission mode with 0 errors; every candidate carries the warning DOC_DATE_IN_PAST, so the date has to be set on the day of submission, which changes the bytes.",
   "external/ietf/draft-lohmann-qikvrt-epistemic-status-00.xml (sha256 c5e02a1516e7a4a91be7e8e6458ff35e06c558ae55321c22438b30624fc88a8b) is not byte-identical to the XML in the IETF archive; the archive bytes are under external/ietf/archive/.",
-  "draft-lohmann-qikvrt-effect-ack-03 expires on 2027-02-03."
+  "draft-lohmann-qikvrt-effect-ack-03 expires on 2027-02-03.",
+  "draft-lohmann-qikvrt-effect-management-01 (risk management, EMP-11 to EMP-13; measured 2027-01-02T16:17Z) carries the warning UNEXPECTED_DOC_VERSION: revision 00 is not on the Datatracker."
  ],
  "not_done": [
   "submission of any candidate to the IETF Datatracker",
@@ -141,6 +142,26 @@
      "DOC_DATE_IN_PAST"
     ]
    }
+  },
+  "draft-lohmann-qikvrt-effect-management-01": {
+   "xml_sha256": "d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d",
+   "xml2rfc": {
+    "version": "3.35.0",
+    "arguments": "--text --html --no-network",
+    "exit_code": 0,
+    "text_sha256": "8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960"
+   },
+   "idnits": {
+    "version": "3.4.0",
+    "mode": "submission",
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning_codes": [
+     "UNEXPECTED_DOC_VERSION"
+    ]
+   },
+   "measured_utc": "2027-01-02T16:17:00Z"
   },
   "draft-lohmann-qikvrt-epistemic-status-00": {
    "xml_sha256": "4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866",

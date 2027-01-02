@@ -17,7 +17,7 @@
   "zenodo_chain_incomplete": 11,
   "zenodo_candidate_without_metadata": 4,
   "internet_drafts_published": 5,
-  "internet_drafts_not_submitted": 5
+  "internet_drafts_not_submitted": 6
  },
  "open_for_one_release": [
   "Zenodo accepts no access from the runner (HTTP 403); capability zenodo-deposit-publication NOT_HELD",
@@ -581,6 +581,41 @@
       "DOC_DATE_IN_PAST"
      ]
     }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-management-01",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-management-01.xml",
+     "sha256": "d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d"
+    },
+    "txt": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-management-01.txt",
+     "sha256": "8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960"
+    }
+   },
+   "validation": {
+    "xml_sha256": "d3db376491448a8a9341927bd6884a9a7e2eefcba725d6809fc7e95ae690b15d",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --html --no-network",
+     "exit_code": 0,
+     "text_sha256": "8603fa5cc4d09f3a8ed87706cbf0e7589461e7426209a77403750c9c6d939960"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 1,
+     "warning_codes": [
+      "UNEXPECTED_DOC_VERSION"
+     ]
+    },
+    "measured_utc": "2027-01-02T16:17:00Z"
    },
    "validation_bound_to_these_bytes": true
   },
