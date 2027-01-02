@@ -764,6 +764,58 @@ Layers, following the interpretation rule above:
 A client MUST use these terms in this sense, MUST NOT read the metaphor as proof, and
 MUST keep statements about consciousness under section 10.
 
+### 13. Interchangeable carriers, reasons in the repository, pace (Owner, 2 January 2027)
+
+Stated by the Owner in a Claude chat on 2 January 2027 between 12:07 and 14:56 CET.
+Source record with the verbatim German wording:
+`communication/claude/2027-01-02T1456-owner-planung-und-freigabe.md`. Layer:
+`HUMAN_CLAIM_OR_METAPHOR` for the hope in the last item, Owner directive
+(`OWNER_ASSERTED`) for the rest. The English wording below is a session's rendering.
+
+- **Carriers are interchangeable.** It must not matter which session, which artificial
+  intelligence, which process or thread began or proposed a piece of work. A reader who
+  receives the Owner's answer to something it did not say reads the Authority,
+  determines order and reasons from it, and carries on. It never sends the Owner back to
+  another chat.
+- **Reasons belong in the repository.** If the reasons for a piece of work are not there,
+  that is a gap, and it is closed by technology, not by asking the Owner again. First
+  instance: `REVISION_LOG.json` in every essay package, required by
+  `tests/test_publication_quality_gate.py`; a proposal is written there with its reasons
+  before it is put to the Owner.
+- **Pace before polish.** A result that is good enough does not hold up the work that
+  follows: "sonst verlieren wir den Anschluss an den Zug, der Richtung Zukunft fährt",
+  with growing speed. This orders priorities. It does not lower a gate: what the
+  repository checks stays checked.
+- **The Owner's statements are manifested.** Insights and planning statements of the
+  Owner are anchored in the repository without a separate order for each one. Only then
+  is the role of the Product Owner represented well enough. A reader that answers such a
+  statement in the chat alone has not done its work.
+- **Zenodo comes last, and not through the Owner's PC.** A way to publication that makes
+  the Owner go to his PC is not acceptable for the role of the Product Owner; placing a
+  token by hand is the last resort in the order of work, not the first step
+  (15:09 and 15:11 CET). Until then the Owner is not asked for it again.
+- **The ref is the event.** What another node wrote exists for other nodes exactly when a
+  ref of the Authority points to it. A node asked about the work of another node asks the
+  refs first (all namespaces, newest first: which moved since when, by which node, with
+  which files) and answers with the locator or with `NO_REPOSITORY_EVENT` and the
+  acknowledgement `EFFECT_NACK / NO_EFFECT_CHECKABLE_RECEPTION`. It does not search by
+  guessed words and does not report "not found" from such a search. A report without
+  locator (repository, ref, commit, path) is not delivered (16:49 CET; rule and tool:
+  `policy/NODE_EVENT_SIGNAL_V1.json`, `tools/qikvrt_node_events.py`, pull request 1128).
+- **Reports keep the review format and deliver the artifacts.** A report on a development
+  pass has the sections Sprint-Ziel, DONE, DOING, HOLD, Offen im Backlog, Risiken,
+  Artefakte, on the dashboard and internally, and every artifact of the pass is delivered
+  with it. A question a session leaves open in the room is a gap of the repository and is
+  closed there by hard wiring: rule, tool, test (15:43 and 15:47 CET; `policy/DELIVERY_REVIEW_FORMAT_V1.json`,
+  pull request 1124).
+- **Risks are taken with countermeasures.** A named risk is no reason to stop: take the
+  countermeasure, go on, and learn from it if it goes wrong (16:54 CET).
+- **Dissemination.** The Owner hopes and believes, as a computer scientist, that these
+  insights spread in computer science because they are connectable and effective, and
+  calls this the difference between his imagination and the fantasy of others. This is
+  the Owner's conviction and aim. It is not evidence that anything has spread; that
+  would need independent third parties.
+
 ## Visual artifact roles
 
 The supplied visual corpus is treated as explanatory material, not independent
@@ -3167,120 +3219,53 @@ HTTP-01 remains an unresolved archive candidate until original bytes and changes
 are reviewed; it is not a replacement core revision.
 
 
-## `docs/HUMAN_MACHINE_PROGRESS_STANDARD.md`
+## `docs/OFFLINE_AUDIO_TRANSCRIPTION_DE.md`
 
-# QIK-VRT Human–Machine Progress Standard
+# Reproduzierbare Offline-Audiotranskription
 
-Status: normative repository standard  
-Version: 2.0
+Die dauerhafte Implementierung liegt unter
+[`tools/offline-audio-transcription`](../tools/offline-audio-transcription/README.md).
 
-## Purpose
+Sie trennt vier Dinge, die nicht verwechselt werden dürfen:
 
-Every externally meaningful repository operation MUST remain visible to the human operator. The client MUST emit a complete progress frame immediately before and immediately after every discrete GitHub action, and whenever an observed workflow, job, or step changes state.
+1. das unveränderte Originalaudio;
+2. den automatisch erkannten Wortlaut;
+3. eine menschlich geprüfte Transkriptfassung;
+4. die inhaltliche Interpretation oder ein daraus abgeleiteter Arbeitsauftrag.
 
-A later summary does not compensate for a missing frame. Prose does not replace execution telemetry.
+Die Transkription selbst ist netzwerkfrei. Für eine Neuinstallation werden nur
+die paketverwaltete Laufzeit und das öffentlich referenzierte Sprachmodell
+bezogen; Modellherkunft, Versionen und SHA-256-Werte sind maschinenlesbar
+festgeschrieben. Persönliche Audiodateien und Transkripte werden nicht
+automatisch veröffentlicht.
 
-## Non-recursive telemetry boundary
+## Authentifizierte GitHub-Aufträge
 
-The GitHub reads and writes used solely to observe or persist a progress frame form one atomic telemetry cycle. They do not recursively require progress frames of their own; otherwise no finite implementation could persist the first frame. All task-advancing GitHub operations outside that atomic telemetry cycle remain subject to the before-and-after frame rule.
+Der Workflow `.github/workflows/qikvrt_audio_request.yml` schließt die Lücke
+zwischen einer lokalen Audiodatei und der repository-eigenen Offline-Engine.
+Ein berechtigter Aufrufer legt die Binärdaten über die Git-Data-API als
+**unreferenziertes Git-Blob** ab und übergibt ausschließlich ein kleines,
+validiertes Request-Manifest unter `requests/audio/`. Das Manifest bindet:
 
-## Required frame
+- Repository und Git-Blob-SHA;
+- Originaldateiname, Bytezahl und SHA-256;
+- Sprache und begrenzte Verarbeitungsparameter;
+- den anschließenden Repository-Arbeitsauftrag.
 
-```text
-Repository: <owner/name>
-Branch: <branch-or-ref>
-Commit: <sha-or-pending>
-Operation: <precise operation>
-Frame: <monotonic sequence> — <transition kind>
+Der Workflow akzeptiert nur das gleiche Repository, exakt einen Request,
+sichere Dateinamen, zugelassene Medienendungen und höchstens 25 MiB. Er prüft
+Blobgröße und SHA-256, installiert das festgeschriebene Modell mit Hashprüfung,
+transkribiert in einem temporären Runner-Verzeichnis und veröffentlicht
+Transkript, Segmente, Provenienz und Antwortauftrag ausschließlich als
+kurzlebiges Workflow-Artefakt. Audio und Transkript werden weder als
+Repository-Dateien noch in den Job-Logs persistiert.
 
-[██████████░░░░░░░░░░] 50%
-
-✓ completed gate or action
-⟳ running gate or action
-□ pending gate or action
-✗ failed gate or action
-! blocked gate or action
-
-BLOCKER: <none or exact blocker>
-NEXT: <next executable action>
-STATUS = IDLE | RUNNING | WAITING | PASS | BLOCK | FAIL | TIMEOUT | CANCELLED
-```
-
-The percentage is relative progress over declared gates or observed steps, not an elapsed-time prediction. A visual percentage never proves correctness.
-
-## Discrete GitHub actions
-
-The frame boundary applies to every client operation that advances or verifies the task, including:
-
-1. branch or ref creation/update;
-2. file create/read/update/delete used for the task;
-3. commit, pull-request, review, merge, tag, release, or publication operations;
-4. workflow/run/job/step observation and log or artifact inspection;
-5. status, check, integrity, provenance, proof, and deployment verification; and
-6. retry, repair, synchronization, or mirror operations.
-
-Multiple task-advancing GitHub actions MUST NOT be batched behind one progress frame.
-
-## Workflow observation contract
-
-A persistent watcher MUST:
-
-1. use a repository/PR-scoped concurrency group so watchers never overlap;
-2. complete one observation cycle before starting another;
-3. observe the newest relevant run per workflow and every exposed job and step;
-4. persist a fresh full frame whenever the workflow/job/step state signature changes;
-5. suppress unchanged duplicate frames;
-6. wait five seconds only after the prior frame has been persisted and only while work remains active; and
-7. finish with a terminal frame containing decisive run, job, check, and evidence identifiers.
-
-The human projection MUST be available in the repository-native client surface, at minimum a persistent pull-request comment and the GitHub Actions step summary. Machine state MUST conform to `schemas/human_machine_progress.schema.json`.
-
-That schema preserves `qikvrt_human_machine_progress_v1` for live workflow
-frames and defines `qikvrt-ai-progress/3.1` for durable root handoff snapshots.
-A durable snapshot may carry several explicitly bounded scopes; a nested
-scope-specific `PASS` never promotes an incomplete sibling scope or the
-top-level repository effect state.
-
-Version 3.1 makes projection-input evidence portable between canonical
-repositories with different commit histories. The committed capsule is an
-exact selected-path Git-object closure, not a worktree copy or a network
-fallback. Its commit, tree, path, mode, blob, size, SHA-256 and capsule-file
-bindings are verified offline; available local Git objects are a mandatory
-second check. This proves only the declared historical projection inputs.
-
-## Tracked status artifacts
-
-`AI_PROGRESS.json` and `AI_STATUS.md` are durable handoff snapshots. When no repository operation owns them, they MUST be `IDLE` or terminal. A tracked root snapshot MUST NOT remain falsely `RUNNING`, `WAITING`, or `PENDING` after its owner has ended.
-
-Live workflow frames may be persisted by `QIKVRT live status watch`, but a
-branch-level watcher is telemetry only. Exact PR, check, merge, promotion, or
-synchronization claims require evidence bound to the current commit and run.
-The tracked root snapshots identify the last stable handoff state without
-promoting watcher output into exact-head proof.
-
-## Repository runtime authority
-
-The repository is the durable runtime authority. Chat sessions and individual artificial-cognitive clients are disposable transport surfaces. The repository MUST accumulate and version:
-
-- exact tool and dependency locks;
-- checksums, provenance, and licenses;
-- bootstrap and recovery logic;
-- positive, negative, integrity, and security tests;
-- runtime-cache contracts and receipts;
-- progress and failure diagnostics; and
-- verified improvements to ordering, reuse, throughput, and recovery.
-
-Existing components MUST be reused, extended, parameterized, generalized, or refactored before parallel machinery is created.
-
-## Cache semantics
-
-Verified tool archives, wheelhouses, package stores, and build products MAY be reused through exact-key caches. Cache hits accelerate execution but never replace current-tree proof, integrity, provenance, security, review, or release gates. Credentials and mutable authentication state MUST never enter a cache.
-
-A cold cache and a warm cache MUST preserve the same correctness semantics. Missing cache content may reduce throughput; it must not remove reproducible capability while the locked upstream material remains available.
-
-## Terminal semantics
-
-`PASS` is scope-bound and requires referenced evidence. Terminal `PASS` is forbidden while any required gate remains pending, running, failed, blocked, or unverified. A concrete repairable failure remains an active persistence run; the client continues repair rather than returning explanatory prose as a substitute for execution.
+Ein unreferenziertes Git-Blob ist **nicht als kryptographisch vertraulich zu
+behandeln**: Wer seine Objekt-SHA kennt und Leserechte besitzt, kann es bis zur
+serverseitigen Bereinigung abrufen. Vertrauliche Aufnahmen gehören deshalb in
+ein privates Repository oder direkt in die lokale Offline-Pipeline. Der
+öffentliche Transportzweig darf niemals gemergt werden und wird nach dem Lauf
+auf den Ausgangsstand zurückgesetzt.
 
 
 ## `docs/QIKVRT_4AU1_PRODUCTIZATION_RELEASE_SEED.md`
@@ -3365,11 +3350,9 @@ stale_count: 0
 HTML dashboard: docs/qikvrt_mesh_dashboard.html
 
 
-## `docs/publications/2026-08-06-qce-superdeterminism-boundary/VERIFICATION_TRIGGER.md`
+## `formalization/QIKVRT_RealEnergy_v1/negative/negative_gap.lean`
 
-# Exact-head verification trigger
+import RealErasureBudget
+example : (0 : ℝ) ≤ -1 := by norm_num
 
-This file intentionally triggers the branch-bound exact-head verification workflow after the workflow definition itself has been materialized.
-
-It carries no scientific claim and no external effect.
 

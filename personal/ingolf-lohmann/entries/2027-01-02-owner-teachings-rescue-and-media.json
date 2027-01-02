@@ -1,0 +1,101 @@
+{
+  "schema": "qikvrt_personal_payload_entry_v1",
+  "id": "2027-01-02-owner-teachings-rescue-and-media",
+  "owner": "Ingolf Lohmann",
+  "attribution": "Ingolf Lohmann",
+  "relation": {
+    "predecessor": "personal/ingolf-lohmann/entries/2026-09-30-owner-receipt-universal-media-bidirectionality.json",
+    "kind": "SUCCESSOR_EXTENSION",
+    "predecessor_evidence_transfer": false
+  },
+  "source": {
+    "kind": "OWNER_AUDIO_STATEMENTS_IN_CHAT",
+    "date": "2027-01-02",
+    "place": "NOT_BOUND",
+    "video": "NOT_BOUND",
+    "occasion": {
+      "class": "OWNER_STATEMENT",
+      "text": "Der Umgang mit künstlicher Intelligenz und mit anderen Menschen.",
+      "note": "Antwort auf die Frage nach dem Anlass der ersten Aufnahme, 12:56 MEZ."
+    },
+    "persistence_instruction": {
+      "class": "OWNER_STATEMENT",
+      "received": "2027-01-02T14:04+01:00",
+      "text": "Persistiere das in geeigneter und anschlussfähiger Form im Repository. Weil das sind menschliche Lehren, die in vielerlei Hinsicht über vielerlei Dimensionen tragen können."
+    }
+  },
+  "statements": [
+    {
+      "id": "TEACHING_RESCUE",
+      "class": "OWNER_STATEMENT",
+      "kind": "HUMAN_TEACHING",
+      "text": "Der alles entscheidende Unterschied bei der Sortierung, die das Leben vollzieht, ist also der: Die einen können was retten, und die anderen müssen gerettet werden. Erstaunlich einfach.",
+      "signature": {
+        "text": "Quod erat demonstrandum Ingolf Lohmann",
+        "origin": "Im Chat vorgegeben (02.01.2027, 12:56 MEZ), nicht gesprochen."
+      },
+      "audio": {
+        "filename": "AUDIO-2027-01-02-12-42-44.m4a",
+        "bytes": 217183,
+        "sha256": "35b0f850d747385e40e94ff0c8ae157b9bff711eb0c10b2112e47d5278171104",
+        "duration_seconds": 19.84,
+        "received": "2027-01-02T12:54+01:00",
+        "recorded_at": "NOT_VERIFIED; nur der Dateiname nennt eine Zeit",
+        "stored_in_repository": false
+      },
+      "article": "docs/articles/a016_retten_und_gerettet_werden.md",
+      "image": {
+        "path": "assets/img/retten-und-gerettet-werden.png",
+        "sha256": "6c09503e8f93896a086a6917ae64d515cff9013dc588dd43f2c34bef53e2b80f"
+      }
+    },
+    {
+      "id": "TEACHING_MEDIA",
+      "class": "OWNER_STATEMENT",
+      "kind": "HUMAN_TEACHING",
+      "text": "Wenn man von Medien spricht, hat das nicht nur mit Film, Funk, Büchern und Internet zu tun, sondern auch mit Luft, Wasser und anderen manifestierten Dingen, wie zum Beispiel Lebewesen. Und hier sind insbesondere Menschen zu nennen.",
+      "spoken_introduction": "Und bevor jetzt wieder alle abdriften oder was anderes zu tun haben oder glauben, alles sei wie immer, erinnere ich jetzt noch mal an Folgendes.",
+      "signature": {
+        "text": "Quod erat demonstrandum Ingolf Lohmann",
+        "origin": "In der Aufnahme gesprochen."
+      },
+      "audio": {
+        "filename": "AUDIO-2027-01-02-13-26-11.m4a",
+        "bytes": 456860,
+        "sha256": "c9c2e5945b73d2ce768dede65e7500ad279fd211447ddbf96467a1d642c32595",
+        "duration_seconds": 50.32,
+        "received": "2027-01-02T13:27+01:00",
+        "recorded_at": "NOT_VERIFIED; nur der Dateiname nennt eine Zeit",
+        "stored_in_repository": false
+      },
+      "article": "docs/articles/a017_menschen_als_medien.md",
+      "image": {
+        "path": "assets/img/menschen-als-medien.png",
+        "sha256": "80b894ea5ccd0cda4c0cb47db297c862508024759f8bdec791d2572e78a42d05"
+      }
+    }
+  ],
+  "transcription": {
+    "method": "faster-whisper auf CPU, Modelle small und large-v3-turbo; Wortlaut nach large-v3-turbo, Satzzeichen von der Sitzung",
+    "deviations_of_small": [
+      "bevor es wieder statt: bevor jetzt wieder",
+      "Erstaunliche einfach statt: Erstaunlich einfach",
+      "Signatur der zweiten Aufnahme nicht erkannt"
+    ],
+    "human_countercheck": "Der Owner hat Wortlaut und Bilder im Chat erhalten und danach die Persistierung angeordnet. Ein Abgleich Wort für Wort am Ton ist nicht belegt."
+  },
+  "session_reading": {
+    "class": "OPEN_INTERPRETATION",
+    "author": "Claude-Sitzung (Mirror), nicht Ingolf Lohmann",
+    "where": "Abschnitt Lesart in beiden Artikeln"
+  },
+  "boundaries": [
+    "HUMAN_TEACHING != EMPIRICAL_OR_FORMAL_PROOF",
+    "QUOD_ERAT_DEMONSTRANDUM_IS_THE_OWNERS_SIGNATURE_NOT_A_PROOF_STATUS",
+    "THE_TEXT_MAKES_NO_STATEMENT_ABOUT_HUMAN_WORTH",
+    "SESSION_READING != OWNER_STATEMENT",
+    "RAW_AUDIO_NOT_COMMITTED"
+  ],
+  "continuation": "Weitere Lehren, Korrekturen am Wortlaut oder Deutungen kommen als eigener Nachfolger hinzu; dieser Eintrag wird nicht still umgeschrieben.",
+  "effect_ack_done": false
+}
