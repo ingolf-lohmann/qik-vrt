@@ -172,5 +172,42 @@ class SoundTrack(unittest.TestCase):
         self.assertGreater(checked, 0)
 
 
+class WhyAPackageWasRevisedStandsInThePackage(unittest.TestCase):
+    """Owner, 02.01.2027, 12:10 and 12:25 MEZ: it must not matter which session or which cognition proposed a
+    revision; reasons that are not in the repository are a gap, to be closed by technology. A session had proposed
+    to rework two essays, the Owner agreed, and the session that received his answer could not know why."""
+
+    def test_every_version_names_its_order_and_its_reasons(self):
+        for package in essay_packages():
+            with self.subTest(package=package.name):
+                log = json.loads((package / "REVISION_LOG.json").read_text(encoding="utf-8"))
+                self.assertEqual(log["schema"], "qikvrt_essay_revision_log_v1")
+                self.assertEqual(log["package"], package.name)
+                versions = [r["version"] for r in log["revisions"]]
+                self.assertEqual(versions, sorted(versions, key=lambda v: tuple(map(int, v.split(".")))))
+                manifest = json.loads((package / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+                self.assertEqual(versions[-1], manifest.get("revision", "1.0.0"))          # the version that is shipped has its reasons
+                for revision in log["revisions"]:
+                    self.assertTrue(revision["order"]["when"] and revision["order"]["by"])
+                    self.assertTrue(revision["reasons"])
+                    for reason in revision["reasons"]:
+                        self.assertGreater(len(reason["reason"]), 10)
+                        self.assertGreater(len(reason["evidence"]), 10)                     # where another reader finds it
+
+    def test_a_proposal_carries_its_reasons_or_is_named_as_a_gap(self):
+        for package in essay_packages():
+            with self.subTest(package=package.name):
+                log = json.loads((package / "REVISION_LOG.json").read_text(encoding="utf-8"))
+                self.assertIn("bevor er dem Owner vorgelegt wird", log["rule"])
+                answered = {r["order"].get("answers_proposal") for r in log["revisions"]} - {None}
+                known = {p["id"] for p in log["open_proposals"]}
+                self.assertLessEqual(answered, known)                                       # an order that answers a proposal finds it here
+                for proposal in log["open_proposals"]:
+                    self.assertTrue(proposal["raised"]["when"] and proposal["raised"]["by"] and proposal["proposal"] and proposal["state"])
+                    self.assertTrue(proposal["reasons"])
+                    if any("NICHT ÜBERLIEFERT" in r["reason"] for r in proposal["reasons"]):
+                        self.assertGreater(len(proposal.get("gap", "")), 40)               # lost reasons are said to be lost, not invented
+
+
 if __name__ == "__main__":
     unittest.main()
