@@ -39,10 +39,13 @@
     }
   ],
   "blocked_by": [
-    "OWNER_ONEDRIVE_BYTE_READBACK_403_SERVICEREADONLY (owner-scoped byte access to the durable archive)",
-    "OR CI reproduction of a byte-identical carrier (no Docker in this session)",
-    "OWNER_GOVERNANCE_FROZEN_CARRIER_IDENTITY_CHANGE (if adopting run 41939852727 instead of PR494)"
+    "CARRIER_BYTES_UNREACHABLE_FROM_SESSION: GitHub origin artifacts expired; M365 connector refuses .part00N binary downloads (allowed types exclude binaries) — measured 2027-01-02 05:30, not a historical 403",
+    "NO_DISPATCHABLE_CARRIER_PRODUCER_WORKFLOW: frozen carrier is a CI input, not a simple workflow_dispatch output",
+    "OWNER_GOVERNANCE_FROZEN_CARRIER_IDENTITY_CHANGE (if adopting run 41939852727)"
   ],
   "consumer_side_fix": "PR #1104 (claude/ci-carrier-retention-fallback): retention-independent committed-parts source + actionable HOLD; ready to serve carrier-parts once step 4 lands.",
-  "effect_ack_done": false
+  "effect_ack_done": false,
+  "executor_uptake_confirmed": "tools/qikvrt_next_backlog_item.py surfaces CR1 as blocked_capability:needs_carrier_bytes (2027-01-02).",
+  "minimal_unblock": "Owner makes the durable OneDrive carrier (run 41939852727 S1-Container 223d3fdc… or S1-Original-Carrier bea48b87…) fetchable in a connector-supported form (e.g. a single allowed-type object or a non-expiring GitHub Release asset). Then: reassemble -> verify outer+inner digests -> governance-acknowledged re-pin -> commit carrier-parts -> drive #1104/#746.",
+  "updated_at": "2027-01-02T05:30:00+01:00"
 }

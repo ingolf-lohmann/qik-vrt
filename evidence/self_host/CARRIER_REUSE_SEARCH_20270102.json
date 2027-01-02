@@ -61,5 +61,12 @@
     "reproduction_or_repin_licensed": true,
     "completable_in_this_session": false,
     "why_not": "Re-pin requires inner OCI digests derived from ~392MB carrier bytes; OneDrive byte-readback is 403 serviceReadOnly (owner-scoped) and no inner-digest manifest exists; adopting run 41939852727 also changes the frozen-carrier provenance (PR494 -> new source), a governance identity change. No Docker here to reproduce the PR494 bytes byte-identically."
+  },
+  "current_readback_20270102_0530": {
+    "onedrive_connector_fetch": "ATTEMPTED now: read_resource ?as=file on S1-Container part001 (item 6B7053A967870860!sbc6258c7716148e0a48fe43caa001983) REFUSED — connector returns only pdf/docx/xlsx/pptx/csv/tsv/txt/log/md/json/rtf/images; .part00N binaries are not returnable. Not a transient 403; a connector type boundary.",
+    "github_origin": "run 37710500668 = 0 artifacts (expired), re-confirmed.",
+    "ci_reproduction_path": "No standalone dispatchable carrier-producer workflow exists. The frozen carrier is a CI INPUT to the smoke job in qikvrt_ci.yml, not the output of a simple workflow_dispatch; regenerating the exact PR494 carrier would require building its historical base at source_head 4bdda5c7, which is not a maintained dispatch path.",
+    "executor_uptake": "tools/qikvrt_next_backlog_item.py surfaces CR1 live as blocked_capability:needs_carrier_bytes (intrinsic continuation confirmed; not merely a static backlog line).",
+    "net": "Carrier bytes are not obtainable from this chat session by any reachable authorized path; recovery requires an owner-side action (make the durable OneDrive carrier fetchable in a supported type, or re-establish a producer) or CI-side reproduction infrastructure."
   }
 }
