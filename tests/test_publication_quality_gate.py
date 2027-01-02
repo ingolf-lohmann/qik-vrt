@@ -20,9 +20,7 @@ PUBLICATIONS = ROOT / "docs" / "publications"
 
 # Packages that were built before this rule. They are not claimed to meet it. Nothing may be added here to let a
 # new package through: a new package has to carry its evidence.
-EXEMPT = {
-    "2026-12-29-wir-sind-alle-sternenkinder": "Vor der Regel entstanden (29.12.2026). Fassung 1.1.0 ist in Arbeit (Auftrag des Owners vom 02.01.2027, 00:53 MEZ); bis sie vorliegt, trägt das Paket die Belege nicht.",
-}
+EXEMPT: dict[str, str] = {}      # empty since 02.01.2027: all three essay packages carry their evidence
 # What one screen must show. A poster cover (text over one picture) must fit as a whole; where the picture follows the
 # title block, the title block must fit. Which of the two a package is held to is written into its LAYOUT_QC.json.
 SCREEN_RULES = {"cover_on_one_screen": "cover", "title_block_on_one_screen": "text"}
