@@ -73,3 +73,7 @@ Offen:
 Die Lizenz der Tonaufnahme hat der Owner am 29.12.2026 um 16:56 MEZ festgelegt: CC BY-NC-ND 4.0 wie alles andere, das kein Quellcode ist. Das Stimmmodell selbst ist ein Werk Dritter; siehe `LICENSE_NOTICE.md`.
 
 DONE = FALSE.
+
+## Rückgabe und Maschinenbeweis der Fassung 1.2.0
+
+Seit dem 02.01.2027 liegen `PREPUBLICATION_RETURN_RECEIPT.json` und `MACHINE_PROOF_BUNDLE.json` für die Fassung 1.2.0 im Paket (Rückgabe an den Autor am 02.01.2027, 13:09:02 UTC; `tools/qikvrt_zenodo_machine_proof.py`: verified). Die Freigabe des Owners, die Autorisierung und der Veröffentlichungsauftrag fehlen noch; sie entstehen mit der einen Freigabe für die ganze Pipeline (Backlog ZP6). Veröffentlicht ist nichts.

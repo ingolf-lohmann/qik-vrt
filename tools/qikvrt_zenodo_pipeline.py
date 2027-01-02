@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -62,6 +63,14 @@ def sha256(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def proof_verdict(root: pathlib.Path, directory: pathlib.Path) -> str:
+    """The verdict of the publisher's own verifier for the bundle as it lies in the package."""
+    done = subprocess.run([sys.executable, "-B", "tools/qikvrt_zenodo_machine_proof.py", "--proof-bundle",
+                           (directory / "MACHINE_PROOF_BUNDLE.json").relative_to(root).as_posix()],
+                          cwd=root, capture_output=True, text=True)
+    return "verified" if done.returncode == 0 and "ZENODO_MACHINE_PROOF_STATE=verified" in done.stdout else "refused"
+
+
 def packages(root: pathlib.Path) -> list[dict]:
     found = {}
     for base in ("docs/publications", "release"):
@@ -75,6 +84,9 @@ def packages(root: pathlib.Path) -> list[dict]:
                  for key, name in CHAIN}
         published = (directory / PUBLISHED_MARK).is_file()
         missing = [key for key, value in chain.items() if value is None]
+        verdict = proof_verdict(root, directory) if chain["machine_proof"] else None
+        if verdict == "refused" and not published:
+            missing.append("machine_proof_accepted_by_verifier")
         if published:
             state = "PUBLISHED"
         elif not missing:
@@ -85,7 +97,7 @@ def packages(root: pathlib.Path) -> list[dict]:
             state = "CHAIN_INCOMPLETE"
         rows.append({"path": directory.relative_to(root).as_posix(), "state": state,
                      "metadata_file": meta.name, "metadata_sha256": sha256(meta),
-                     "chain": chain, "missing": [] if published else missing})
+                     "chain": chain, "machine_proof_verdict": verdict, "missing": [] if published else missing})
     return rows
 
 
@@ -123,6 +135,9 @@ def build(root: pathlib.Path = ROOT) -> dict:
             "zenodo_packages": len(package_rows),
             "zenodo_published": count(package_rows, "PUBLISHED"),
             "zenodo_ready_for_publisher": count(package_rows, "READY_FOR_PUBLISHER"),
+            "zenodo_returned_with_verified_proof_awaiting_release": sum(
+                1 for row in package_rows if row["machine_proof_verdict"] == "verified"
+                and row["chain"]["return_receipt"] and not row["chain"]["owner_authorization"]),
             "zenodo_chain_incomplete": count(package_rows, "CHAIN_INCOMPLETE"),
             "zenodo_candidate_without_metadata": count(package_rows, "CANDIDATE_WITHOUT_METADATA"),
             "internet_drafts_published": count(draft_rows, "PUBLISHED"),

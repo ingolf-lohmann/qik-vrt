@@ -13,6 +13,7 @@
   "zenodo_packages": 19,
   "zenodo_published": 0,
   "zenodo_ready_for_publisher": 4,
+  "zenodo_returned_with_verified_proof_awaiting_release": 6,
   "zenodo_chain_incomplete": 11,
   "zenodo_candidate_without_metadata": 4,
   "internet_drafts_published": 5,
@@ -36,6 +37,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
     "owner_authorization",
     "publish_request"
@@ -52,6 +54,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -70,10 +73,12 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "refused",
    "missing": [
     "return_receipt",
     "owner_authorization",
-    "publish_request"
+    "publish_request",
+    "machine_proof_accepted_by_verifier"
    ]
   },
   {
@@ -87,6 +92,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -105,9 +111,11 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "refused",
    "missing": [
     "owner_authorization",
-    "publish_request"
+    "publish_request",
+    "machine_proof_accepted_by_verifier"
    ]
   },
   {
@@ -121,6 +129,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -139,6 +148,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -152,14 +162,13 @@
    "metadata_file": "ZENODO_METADATA.json",
    "metadata_sha256": "ab643ce47dccc4891e758aaf785161bc94a2412354d834c38cd0a60dcb151138",
    "chain": {
-    "return_receipt": null,
-    "machine_proof": null,
+    "return_receipt": "60c971e4151732b6d2ac1426c03b4eae998bb8da33d77460464051494934d839",
+    "machine_proof": "c7e9fd7446b0d247ec2868e47cb2e3115b29653717604458b106be6b3b2caea7",
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
-    "return_receipt",
-    "machine_proof",
     "owner_authorization",
     "publish_request"
    ]
@@ -175,6 +184,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -193,6 +203,7 @@
     "owner_authorization": "074d88996288061d35524fe47ce5681bd97f1320fb6112ace703dd8697128a43",
     "publish_request": "a6a839c357cd41886e8e4f0f0402e7870df45c61041883b8ff895ee6d98a31ad"
    },
+   "machine_proof_verdict": "verified",
    "missing": []
   },
   {
@@ -206,6 +217,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -224,6 +236,7 @@
     "owner_authorization": "e573e377e1906fe75c340b1db062ccd05fd95c1fdab36f6ac20cb1eee9bdf337",
     "publish_request": "6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e"
    },
+   "machine_proof_verdict": "verified",
    "missing": []
   },
   {
@@ -237,6 +250,7 @@
     "owner_authorization": "80c3a09999fb8542d39d327346c440b6ff9e0ee1e4a72dae91cdd97d6b506835",
     "publish_request": "07850805cbaad17e05eece7ee5b60a6f6add521b161c2202d209db85a53b5a32"
    },
+   "machine_proof_verdict": "verified",
    "missing": []
   },
   {
@@ -250,6 +264,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": null,
    "missing": [
     "return_receipt",
     "machine_proof",
@@ -268,6 +283,7 @@
     "owner_authorization": "cc9abf2dca2f7ebd5804161e47a939a0d6aecf2ab172342e37f6fdb23a842ce5",
     "publish_request": "16207e098f14732c9a28ff2f5264331f8167bde37e9026713f8cbfb991311c4d"
    },
+   "machine_proof_verdict": "verified",
    "missing": []
   },
   {
@@ -281,6 +297,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
     "owner_authorization",
     "publish_request"
@@ -297,6 +314,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
     "owner_authorization",
     "publish_request"
@@ -313,6 +331,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
     "owner_authorization",
     "publish_request"
@@ -329,6 +348,7 @@
     "owner_authorization": null,
     "publish_request": null
    },
+   "machine_proof_verdict": "verified",
    "missing": [
     "owner_authorization",
     "publish_request"
