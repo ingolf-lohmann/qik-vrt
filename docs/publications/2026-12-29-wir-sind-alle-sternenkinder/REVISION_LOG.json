@@ -37,6 +37,29 @@
           "evidence": "README.md, Abschnitt Fassung 1.1.0; LAYOUT_QC.json und AUDIO_QC.json der Fassung 1.1.0 (#1105)"
         }
       ]
+    },
+    {
+      "version": "1.2.0",
+      "order": {
+        "when": "2027-01-02T12:07:00+01:00",
+        "by": "Ingolf Lohmann",
+        "verbatim": "Wenn ich dich richtig verstanden habe, willst du am Geist- und Lichtgeschwindigkeit-Thema nochmal arbeiten und sowohl den Hochglanzartikel als auch Prosa- und Vorlesefassung überarbeiten. Einverstanden? Mach das. Das Gleiche musste aber auch in der gleichen Qualität und aus den gleichen Gründen auch noch für das Essay Sternenkinder machen.",
+        "answers_proposal": "P-20270102-1"
+      },
+      "reasons": [
+        {
+          "reason": "In der Tonspur 1.1.0 schrieb die Erkennung 68 von 4570 Wörtern anders, in 40 Sätzen; darunter Sätze, in denen mehrere Wörter hintereinander abweichen (bei 397, 1349 und 1847 Sekunden).",
+          "evidence": "AUDIO_QC.json der Fassung 1.1.0, result.differences"
+        },
+        {
+          "reason": "An der Lesefassung wurde beim Gegenlesen kein Mangel gefunden. Ihr Text bleibt; sie erhält die neue Fassungszeile.",
+          "evidence": "build/revision.py; LAYOUT_QC.json der Fassung 1.2.0"
+        },
+        {
+          "reason": "Die Freigabe des Owners vom 02.01.2027, 06:27 MEZ, gilt für die Bytes der Fassung 1.1.0. Sie gilt für 1.2.0 nicht.",
+          "evidence": "README.md, Abschnitt Fassung 1.1.0; OWNER_DECISION_PROVENANCE.json in der Geschichte des Repositorys (#1107)"
+        }
+      ]
     }
   ],
   "open_proposals": [
@@ -58,7 +81,7 @@
         "when": "2027-01-02T12:07:00+01:00",
         "verbatim": "Einverstanden? Mach das."
       },
-      "state": "ANGENOMMEN_IN_ARBEIT_GRUENDE_AUS_DEM_REPOSITORY_NEU_BESTIMMT",
+      "state": "ANGENOMMEN_GRUENDE_AUS_DEM_REPOSITORY_NEU_BESTIMMT",
       "gap": "Die Gründe standen nicht im Repository. Owner, 02.01.2027, 12:25 MEZ: „Und wenn die Gründe im Repository nicht drinstehen, ist das eine Lücke, die zu schließen ist. Und zwar auf technologischer Ebene.“ Geschlossen durch dieses Protokoll und die Prüfung in tests/test_publication_quality_gate.py."
     }
   ]

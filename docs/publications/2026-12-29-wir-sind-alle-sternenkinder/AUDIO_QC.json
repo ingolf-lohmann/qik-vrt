@@ -1,19 +1,19 @@
 {
   "schema": "qikvrt_publication_audio_qc_v1",
-  "revision": "1.1.0",
+  "revision": "1.2.0",
   "subject": {
-    "mp3_sha256": "e94a900f1ea977660f6f999a67cdb4cd83a8d4d324ea737c48f450fe91cde50b",
-    "spoken_text_sha256": "b39e2192a5ec0f8c185eda16056ea601cb11849c7419df9ded9431996860e3fe",
-    "seconds": 2121.8
+    "mp3_sha256": "347f26ecd4f44a7cf79d633b1dfe81854de793d0c842a9aeaac1c5db3aa0c743",
+    "spoken_text_sha256": "60a318b2a600d2d1e702e658a9c785ed24ca10eea710d9a5e2b622e618751078",
+    "seconds": 2128.0
   },
   "voice": {
     "model": "de_DE-thorsten-high.onnx",
-    "sha256": "415d684c60de8ed8107610d0188ad9a858c983b8198fae3c8f01e23c9f1472b7",
+    "sha256": "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1",
     "length_scale": 1.1,
     "noise_scale": 0.667,
     "noise_w_scale": 0.8,
-    "retakes_allowed": 3,
-    "sentences_spoken_more_than_once": 92,
+    "retakes_allowed": 5,
+    "sentences_spoken_more_than_once": 93,
     "pauses_seconds": {
       "sentence": 0.42,
       "paragraph": 0.75,
@@ -35,66 +35,77 @@
     "words": 4570
   },
   "result": {
-    "sentences_with_a_difference": 40,
-    "differing_words": 68,
-    "differing_words_percent": 1.49,
+    "sentences_with_a_difference": 41,
+    "differing_words": 55,
+    "differing_words_percent": 1.2,
     "differences": [
       {
-        "at_seconds": 47.34,
-        "meant": "Auf ihr wurde aus unbelebter Materie Leben, aus Leben Kognition, und aus menschlicher Kognition gingen künstliche kognitive Systeme hervor.",
-        "heard": "Auf ihr wurde aus unbelebter Materie Leben, aus Leben, Kognition und aus menschlicher Kognition gehen künstliche kognitive Systeme hervor.",
+        "at_seconds": 16.64,
+        "meant": "Bilder und Grafiken der Lesefassung sind hier in Worten beschrieben.",
+        "heard": "Bilder und Grafiken der Lesefasung sind hier in Worten beschrieben.",
         "differs": [
           {
-            "meant": "gingen",
-            "heard": "gehen"
+            "meant": "lesefassung",
+            "heard": "lesefasung"
           }
         ]
       },
       {
-        "at_seconds": 96.92,
+        "at_seconds": 96.74,
         "meant": "Gleichzeitig streiten diese Lebewesen darüber, wie sie miteinander umgehen sollen, wem welcher Teil der Planetenoberfläche gehört, welche ihrer Vorstellungen von der Wirklichkeit die richtige ist und ob ihre eigenen technischen Schöpfungen eine Gefahr für sie darstellen.",
-        "heard": "Gleichzeitig streiten diese Lebewesen darüber, wie sie miteinander umgehen sollen, wem welcher Teil der Planetmoverfläche gehört, welche ihrer Vorstellungen von der Wirklichkeit die richtige ist und ihre eigenen technischen Schöpfungen eine Gefahr für sie darstellen.",
+        "heard": "Gleichzeitig streiten diese Lebewesen darüber, wie sie miteinander umgehen sollen, wem welcher Teil der Planetenoberfläche gehört, welche ihrer Vorstellungen von der Wirklichkeit die richtige ist und ob die eigenen technischen Schöpfungen eine Gefahr für sie darstellen.",
         "differs": [
           {
-            "meant": "planetenoberfläche",
-            "heard": "planetmoverfläche"
+            "meant": "ihre",
+            "heard": "die"
+          }
+        ]
+      },
+      {
+        "at_seconds": 130.99,
+        "meant": "Sie ist ein Himmelskörper, der im Lauf seiner Geschichte selbst jene Wesen hervorgebracht hat, die sich heute den Kopf darüber zerbrechen, wie es mit ihm und ihnen weitergehen soll.",
+        "heard": "Sie ist ein Himmelskörper, der im Laufe seiner Geschichte selbst jene Wesen hervorgebracht hat, die sich heute den Kopf darüber zerbrechen, wie es mit ihm und ihnen weitergehen soll.",
+        "differs": [
+          {
+            "meant": "lauf",
+            "heard": "laufe"
+          }
+        ]
+      },
+      {
+        "at_seconds": 210.55,
+        "meant": "Geburt: die Säulen der Schöpfung im Adlernebel, rund sechstausendfünfhundert Lichtjahre entfernt, aufgenommen im nahen Infrarot.",
+        "heard": "gebohrt die säulen der schöpfung im adlernebel rund sechstausend von fundet lichtjahre entfernt aufgenommen im nahen infrarot",
+        "differs": [
+          {
+            "meant": "geburt",
+            "heard": "gebohrt"
           },
           {
-            "meant": "ob",
-            "heard": ""
+            "meant": "sechstausendfünfhundert",
+            "heard": "sechstausend von fundet"
           }
         ]
       },
       {
-        "at_seconds": 192.5,
-        "meant": "Erst Generationen von Sternen erzeugten in der Nukleosynthese die schwereren Elemente, aus denen sich Planeten und lebende Organismen bilden konnten.",
-        "heard": "Erst Generationen von Sternen erzeugten in der Nukleosontese die schwereren Elemente, aus denen sich Planeten und lebende Organismen bilden konnten.",
-        "differs": [
-          {
-            "meant": "nukleosynthese",
-            "heard": "nukleosontese"
-          }
-        ]
-      },
-      {
-        "at_seconds": 222.81,
+        "at_seconds": 222.97,
         "meant": "Das zweite: Leuchtendes Geflecht aus orangefarbenen und grünen Gasfäden um einen bläulichen Kern.",
-        "heard": "Das zweite leuchtendes Geflicht aus orangefarbenen und grünen Gasfäden um einen bläulichen Kern.",
+        "heard": "Das zweite leuchtendes Geflecht aus orangefarbenen und grünen Gasfelden um einen bläulichen Kern.",
         "differs": [
           {
-            "meant": "geflecht",
-            "heard": "geflicht"
+            "meant": "gasfäden",
+            "heard": "gasfelden"
           }
         ]
       },
       {
         "at_seconds": 242.06,
         "meant": "Der Kohlenstoff unserer organischen Moleküle, der Sauerstoff, den wir atmen, das Calcium unserer Knochen und das Eisen unseres Blutes verdanken ihre Existenz kosmischen Prozessen, die lange vor der Entstehung des Sonnensystems abliefen.",
-        "heard": "Der Kunststoff unserer organischen Moleküle, der Sauerstoff, den wir atmen, das Calcium unserer Knochen und das Eisen unseres Blutes verdanken ihrer existenzkosmischen Prozessen, die lange vor der Entstehung des Sonnensystems abliefen.",
+        "heard": "Der Kohlenstoff unserer organischen Moleküle, der Sauerstoff, den wir atmen, das Kaltieren unserer Knochen und das Eisen unseres Blutes verdanken ihrer existenzkosmischen Prozessen, die lange vor der Entstehung des Sonnensystems abliefen.",
         "differs": [
           {
-            "meant": "kohlenstoff",
-            "heard": "kunststoff"
+            "meant": "calcium",
+            "heard": "kaltieren"
           },
           {
             "meant": "ihre existenz kosmischen",
@@ -103,188 +114,154 @@
         ]
       },
       {
-        "at_seconds": 318.37,
-        "meant": "Der Satz hat einen naturwissenschaftlichen Kern.",
-        "heard": "Der Ersatz hat einen naturwissenschaftlichen Kern.",
+        "at_seconds": 358.96,
+        "meant": "Dann geschieht lange nichts, was uns betrifft.",
+        "heard": "Dann geschieht lange nichts, was uns betritt.",
         "differs": [
           {
-            "meant": "satz",
-            "heard": "ersatz"
+            "meant": "betrifft",
+            "heard": "betritt"
           }
         ]
       },
       {
-        "at_seconds": 379.79,
+        "at_seconds": 380.32,
         "meant": "Und alles, wovon dieser Essay ab hier erzählt, Turing, Kubrick, Scott, das Internet und die künstliche Intelligenz, geschieht in den letzten zwei Zehntelsekunden des Jahres.",
-        "heard": "Und alles, woron dieser Essay ab hier erzählt, Turing, Kubrick, Scott, das Internet und die künstliche Intelligenz, geschieht in den letzten zwei Zehntelsekunden des Jahres.",
+        "heard": "Und alles, wo wohnt dieser Essay ab hier erzählt, Turing, Kubrick, Scott, das Internet und die künstliche Intelligenz geschieht in den letzten zwei Zehntelsekunden des Jahres.",
         "differs": [
           {
             "meant": "wovon",
-            "heard": "woron"
+            "heard": "wo wohnt"
           }
         ]
       },
       {
-        "at_seconds": 396.52,
+        "at_seconds": 397.41,
         "meant": "Als Stanley Kubrick 1968 gemeinsam mit Arthur C. Clarke die Geschichte von 2001: Odyssee im Weltraum erzählte, war die erste bemannte Mondlandung noch Zukunft.",
-        "heard": "als stanley koprick 1968 gemeinsam mit atrizik lag die geschichte von 2001 wo diese im weltraum erzählte war die erste bemanter mondlandung noch zukunft",
+        "heard": "Als Stanley Kubrick 1968 gemeinsam mit Arthur C. Clarke die Geschichte von 2001, wo diese im Weltraum erzählte, war die erste bemannte Mondlandung noch Zukunft.",
         "differs": [
-          {
-            "meant": "kubrick",
-            "heard": "koprick"
-          },
-          {
-            "meant": "arthur c clarke",
-            "heard": "atrizik lag"
-          },
           {
             "meant": "odyssee",
             "heard": "wo diese"
-          },
-          {
-            "meant": "bemannte",
-            "heard": "bemanter"
           }
         ]
       },
       {
-        "at_seconds": 408.46,
-        "meant": "Computer füllten ganze Räume, das Internet existierte nicht, und künstliche Intelligenz war ein junges Forschungsgebiet.",
-        "heard": "Computer fällten ganze Räume, das Internet existierte nicht und künstliche Intelligenz war ein junges Forschungsgebiet.",
+        "at_seconds": 424.89,
+        "meant": "In einer der berühmtesten Szenen der Filmgeschichte entdeckt ein früher Hominine einen Knochen als Werkzeug und schleudert ihn in die Luft.",
+        "heard": "In einer der berühmtesten Szenen der Filmgeschichte entdeckt ein früher Homenine einen Knochen als Werkzeug und schleudert ihn in die Luft.",
         "differs": [
           {
-            "meant": "füllten",
-            "heard": "fällten"
+            "meant": "hominine",
+            "heard": "homenine"
           }
         ]
       },
       {
-        "at_seconds": 454.27,
-        "meant": "Ich lese ihn als Bild für den Funken des Bewusstseins, den göttlichen Funken, wenn man so will: den Augenblick, in dem sich ein Lebewesen zum ersten Mal etwas vorstellt, das noch nicht da ist.",
-        "heard": "Ich lese ihn als Bild für den Funken des Bewusstseins, den göttlichen Funken, wenn man so will den Augenblick, in dem sich ein Liebewesen zum ersten Mal etwas vorstellt, das noch nicht da ist.",
+        "at_seconds": 432.32,
+        "meant": "Im nächsten Augenblick erscheint ein Raumfahrzeug.",
+        "heard": "Im nächsten Augenblick erscheint ein RAM-Fahrzeug.",
         "differs": [
           {
-            "meant": "lebewesen",
-            "heard": "liebewesen"
+            "meant": "raumfahrzeug",
+            "heard": "ram fahrzeug"
           }
         ]
       },
       {
-        "at_seconds": 510.85,
-        "meant": "Es verweist, vielleicht unbeabsichtigt, zugleich auf eine naturwissenschaftliche Tatsache: Wir waren bereits Sternenkinder, lange bevor Kubrick uns dieses Bild vor Augen führte.",
-        "heard": "Es verweist, vielleicht unbeabsichtigt, zugleich auf eine naturwissenschaftliche Tatsache, wir waren bereits Sternenkinder, lange bevor Kauprich uns dieses Bild vor Augen führte.",
+        "at_seconds": 493.56,
+        "meant": "Mit HAL 9000 führt Kubrick ihn weiter: Das Werkzeug ist keine mechanische Verlängerung des Körpers mehr.",
+        "heard": "Mit Teil 9000 führt Kubrick ihn weiter. Das Werkzeug ist keine mechanische Verlängerung des Körpers mehr.",
         "differs": [
           {
-            "meant": "kubrick",
-            "heard": "kauprich"
+            "meant": "hal",
+            "heard": "teil"
           }
         ]
       },
       {
-        "at_seconds": 532.88,
-        "meant": "Oberflächlich betrachtet ist es ein Science-Fiction-Horrorfilm: Eine Raumschiffbesatzung begegnet einer Lebensform, deren Biologie und Verhalten sich ihrem Verständnis entziehen.",
-        "heard": "Oberflächlich betrachtet ist es ein Science-Fiktion-Horrorfilm, eine Raumschiffbesetzung begegnet einer Lebensform, deren Biologie und Verhalten sich ihrem Verständnis entziehen.",
-        "differs": [
-          {
-            "meant": "raumschiffbesatzung",
-            "heard": "raumschiffbesetzung"
-          }
-        ]
-      },
-      {
-        "at_seconds": 554.95,
+        "at_seconds": 556.31,
         "meant": "Das Entsetzen, das Alien auslöst, beruht nicht allein auf der Bedrohung.",
-        "heard": "Das Entsetzen, das sie Elien auslöst, beruht nicht allein auf der Bedrohung.",
+        "heard": "Das Entsetzen, das ihr Ilene auslöst, beruht nicht allein auf der Bedrohung.",
         "differs": [
           {
             "meant": "alien",
-            "heard": "sie elien"
+            "heard": "ihr ilene"
           }
         ]
       },
       {
-        "at_seconds": 573.98,
-        "meant": "Mit Prometheus von 2012 und Alien: Covenant von 2017 macht Scott die Frage nach der Schöpfung ausdrücklich zum Thema.",
-        "heard": "Mit Prometheus von 2012 und Alien, Covenant von 2017 macht's Gott die Frage nach der Schöpfung ausdrücklich zum Thema.",
-        "differs": [
-          {
-            "meant": "scott",
-            "heard": "s gott"
-          }
-        ]
-      },
-      {
-        "at_seconds": 622.13,
+        "at_seconds": 623.34,
         "meant": "Nur drei Jahre nach Alien erschien Scotts Blade Runner.",
-        "heard": "Nur drei Jahre nach E-Illien erschien Scotts Blade Runner.",
+        "heard": "Nur drei Jahre nach Aeilien erschien Scotts Blade Runner.",
         "differs": [
           {
             "meant": "alien",
-            "heard": "e illien"
+            "heard": "aeilien"
           }
         ]
       },
       {
-        "at_seconds": 644.22,
-        "meant": "Der fiktive Voight-Kampff-Test prüft emotionale und empathische Reaktionen.",
-        "heard": "Der fiktive Bullet-Kampftest prüft emotionale und empathische Reaktionen.",
+        "at_seconds": 735.31,
+        "meant": "Im Jahr 1969 folgen die Mondlandung und das Arpanet, der Vorläufer des Internets.",
+        "heard": "Im Jahr 1969 folgen die Mondlandung und das Apparment der Vorläufer des Internets.",
         "differs": [
           {
-            "meant": "voight kampff test",
-            "heard": "bullet kampftest"
+            "meant": "arpanet",
+            "heard": "apparment"
           }
         ]
       },
       {
-        "at_seconds": 752.92,
+        "at_seconds": 754.06,
         "meant": "Im Jahr 1997 schlägt der Schachcomputer Deep Blue den Weltmeister Kasparow.",
-        "heard": "Im Jahr 1997 schlägt der Schachcomputer Dieb Blue den Weltmeister Kaspar Ruf.",
+        "heard": "Im Jahr 1997 schlägt der Schachkomputerdieb Blue den Weltmeister Kaspar auf.",
         "differs": [
           {
-            "meant": "deep",
-            "heard": "dieb"
+            "meant": "schachcomputer deep",
+            "heard": "schachkomputerdieb"
           },
           {
             "meant": "kasparow",
-            "heard": "kaspar ruf"
+            "heard": "kaspar auf"
           }
         ]
       },
       {
-        "at_seconds": 776.58,
-        "meant": "Es folgen 1979 Alien und 1982 Blade Runner, dann 2012 Prometheus und 2017 Alien: Covenant.",
-        "heard": "Es folgen 1979 und 70 Alien und 1982 Blade Runner, dann 2012 Prometheus und 2017 Alien Covenant.",
-        "differs": [
-          {
-            "meant": "",
-            "heard": "und siebzig"
-          }
-        ]
-      },
-      {
-        "at_seconds": 788.8,
-        "meant": "Turing stellte seine Frage also achtzehn Jahre vor Kubricks Film, und zwischen Blade Runner und den heutigen Sprachmodellen liegen vier Jahrzehnte.",
-        "heard": "Turing stellte seine Frage also 18 Jahre vor Kobreks Film und zwischen Blade Runner und den heutigen Sprachmodellen liegen vier Jahrzehnte.",
-        "differs": [
-          {
-            "meant": "kubricks",
-            "heard": "kobreks"
-          }
-        ]
-      },
-      {
-        "at_seconds": 994.51,
+        "at_seconds": 994.0,
         "meant": "Das ist die Rückwirkung, die Kubricks Schnitt vom Knochen zum Raumschiff meint: Was die Kognition hervorbringt, verändert die Kognition.",
-        "heard": "Das ist die Rückwirkung, die Kauprix-Schnitt vom Knochen zum Raumschiff meint. Was die Kognition hervorbringt, verändert die Kognition.",
+        "heard": "Das ist die Rückwirkung, die Kubreks Schnitt vom Knochen zum Raumschiff meint. Was die Kognition hervorbringt, verändert die Kognition.",
         "differs": [
           {
             "meant": "kubricks",
-            "heard": "kauprix"
+            "heard": "kubreks"
           }
         ]
       },
       {
-        "at_seconds": 1329.74,
+        "at_seconds": 1024.75,
+        "meant": "Mehr als ein halbes Jahrhundert nach Kubricks Weltraumodyssee und über vier Jahrzehnte nach Blade Runner ist eine neue Lage entstanden.",
+        "heard": "Mehr als ein halbes Jahrhundert nach Kubricks Odyssee im Weltraum und über vier Jahrzehnte nach Bled Ranner ist eine neue Lage entstanden.",
+        "differs": [
+          {
+            "meant": "blade runner",
+            "heard": "bled ranner"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1240.43,
+        "meant": "Die Meldung fertig genügt nicht, gleichgültig, ob sie von einem Menschen oder von einer Maschine stammt.",
+        "heard": "Die Meldung fertig genügt nicht gleichgiltig, ob sie von einem Menschen oder von einer Maschine stammt.",
+        "differs": [
+          {
+            "meant": "gleichgültig",
+            "heard": "gleichgiltig"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1329.82,
         "meant": "Ein Ansatz, die Theorie der Kausalmengen, nimmt an: Am Anfang stehen nur Ereignisse und die Ordnung, in der eines das andere bewirken kann.",
         "heard": "Ein Ansatz, die Theorie der kausalen Mengen, nimmt an, am Anfang stehen nur Ereignisse und die Ordnung, in der eines das andere bewirken kann.",
         "differs": [
@@ -295,53 +272,29 @@
         ]
       },
       {
-        "at_seconds": 1349.48,
+        "at_seconds": 1349.94,
         "meant": "In einer vollständig deterministischen Softwarewelt, in der jedes Ereignis protokolliert und jede Wirkung nachgeprüft wird, entsteht aus unterscheidbaren Ereignissen eine kausale Ordnung, aus der Ordnung ein Vorher und Nachher, aus dem Unvergleichbaren räumlicher Abstand und aus der Anzahl ein Volumen.",
-        "heard": "In einer vollständig deterministischen Software-Rewild, in der jedes Ereignis protokolliert und jeder Wirkung nachgeprüft wird, entsteht auf unterscheidbaren Ereignissen eine kaufale Ordnung aus der Ordnung ein Vorher und Nache aus dem unvergleichbaren räumlicher Abstand und aus der Anzahl Einwohnung.",
+        "heard": "In einer vollständig deterministischen Softwarewelt, in der jedes Ereignis protokolliert und jede Wirkung nachgeprüft wird, entsteht aus unterscheidbaren Ereignissen eine kausale Ordnung aus der Ordnung an Vorher und Nachher, aus dem unvergleichbaren räumlicher Abstand und aus der Anzahl Einvolumen.",
         "differs": [
           {
-            "meant": "softwarewelt",
-            "heard": "software rewild"
-          },
-          {
-            "meant": "jede",
-            "heard": "jeder"
-          },
-          {
-            "meant": "aus",
-            "heard": "auf"
-          },
-          {
-            "meant": "kausale",
-            "heard": "kaufale"
-          },
-          {
-            "meant": "nachher",
-            "heard": "nache"
-          },
-          {
-            "meant": "ein volumen",
-            "heard": "einwohnung"
+            "meant": "ein",
+            "heard": "an"
           }
         ]
       },
       {
-        "at_seconds": 1402.52,
-        "meant": "Die Kette, die im Rechner Raumzeit hervorbringt, ist dieselbe, mit der jedes erkennende Wesen arbeitet: unterscheiden, in Beziehung setzen, ein Modell bilden, vorhersagen, messen und am Ergebnis den nächsten Unterschied erkennen.",
-        "heard": "Die Kette, die im Rechner Raumzeit hervorbringt, ist dieselbe, mit der jedes erkennte Wesen arbeitet, unterscheiden, in Beziehung setzen, ein Modell bilden, Vorhersagen messen und im Ergebnis den nächsten Unterschied erkennen.",
+        "at_seconds": 1370.57,
+        "meant": "Den formal entscheidbaren Kern des Modells habe ich maschinenprüfbar formalisiert und öffentlich archiviert.",
+        "heard": "Den vormann entscheidbaren Kern des Modells habe ich maschinenprüfbar formalisiert und öffentlich archiviert.",
         "differs": [
           {
-            "meant": "erkennende",
-            "heard": "erkennte"
-          },
-          {
-            "meant": "am",
-            "heard": "im"
+            "meant": "formal",
+            "heard": "vormann"
           }
         ]
       },
       {
-        "at_seconds": 1476.02,
+        "at_seconds": 1477.22,
         "meant": "Er sähe einen Planeten, dessen Bewohner gelernt haben, die Sterne zu beobachten und zu verstehen, dass die materiellen Voraussetzungen ihrer Existenz in diesen Sternen entstanden sind.",
         "heard": "Er siehe einen Planeten, dessen Bewohner gelernt haben, die Sterne zu beobachten und zu verstehen, dass die materiellen Voraussetzungen ihrer Existenz in diesen Sternen entstanden sind.",
         "differs": [
@@ -352,194 +305,204 @@
         ]
       },
       {
-        "at_seconds": 1573.94,
+        "at_seconds": 1507.76,
+        "meant": "Dass ihre Atmosphäre keine politischen Grenzen kennt.",
+        "heard": "dass ihre Atmosphäre keinen politischen Grenzen kennt.",
+        "differs": [
+          {
+            "meant": "keine",
+            "heard": "keinen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1546.06,
+        "meant": "Dazu ein Foto: Die voll beleuchtete Erdkugel mit Afrika, der Arabischen Halbinsel und der Antarktis vor schwarzem Hintergrund.",
+        "heard": "Dazu ein Foto, die voll beleuchtete Erdkugel mit Afrika, der arabischen Halbwinsel und der Antarktis vor schwarzem Hintergrund.",
+        "differs": [
+          {
+            "meant": "halbinsel",
+            "heard": "halbwinsel"
+          }
+        ]
+      },
+      {
+        "at_seconds": 1576.19,
         "meant": "Ridley Scott zeigte 1979 die Fremdheit des Lebens, fragte 1982 nach der Identität des Geschöpfes und 2012 ausdrücklich nach dem Ursprung der Schöpfung.",
-        "heard": "Hedley Scott zeigte 1979 die Fremdheit des Lebens, fragte 1982 nach der Identität des Geschöpfes und 2012 ausdrücklich nach dem Ursprung der Schöpfung.",
+        "heard": "Dudley Scott zeigte 1979 die Fremdheit des Lebens, fragte 1982 nach der Identität des Geschöpfes und 2012 ausdrücklich nach dem Ursprung der Schöpfung.",
         "differs": [
           {
             "meant": "ridley",
-            "heard": "hedley"
+            "heard": "dudley"
           }
         ]
       },
       {
-        "at_seconds": 1598.34,
-        "meant": "Was sind wir?",
-        "heard": "Was sind wir? Was sind wir? Was sind wir? Was sind wir? Was sind wir? Was sind",
+        "at_seconds": 1630.7,
+        "meant": "Wir können technische Systeme einsetzen, um gemeinsame Handlungsmöglichkeiten zu erweitern oder um einander zu zerstören.",
+        "heard": "Wir können technisches Thema einsetzen, um gemeinsame Handlungsmöglichkeiten zu erweitern oder umeinander zu zerstören.",
         "differs": [
           {
-            "meant": "",
-            "heard": "was sind wir was sind wir was sind wir was sind wir was sind"
+            "meant": "technische systeme",
+            "heard": "technisches thema"
           }
         ]
       },
       {
-        "at_seconds": 1748.75,
-        "meant": "Wie merkwürdig wäre es, wenn ausgerechnet jene Wesen, die Milliarden Jahre kosmischer Geschichte rekonstruieren können, daran scheiterten, ihre gemeinsame Gegenwart vernünftig zu gestalten.",
-        "heard": "Wie merkwürdig wäre es, wenn ausgerechnet jene Wesen, die Milliarden Jahre kosmischer Geschichte rekonstruieren können, darin scheiterten, ihre gemeinsamen Gegenwart vernünftig zu gestalten?",
-        "differs": [
-          {
-            "meant": "daran",
-            "heard": "darin"
-          },
-          {
-            "meant": "gemeinsame",
-            "heard": "gemeinsamen"
-          }
-        ]
-      },
-      {
-        "at_seconds": 1778.4,
-        "meant": "Gemessen und belegt sind das Alter von Universum und Erde, die Entstehung der Elemente in Urknall und Sternen, die Zusammensetzung des Körpers und die Daten der Filme und Ereignisse.",
-        "heard": "Gemessen und belegt sind das Alter von Universum und Erde, die Entstehung der Elemente in Urqualen und Stärmen, die Zusammensetzung des Körpers und die Daten der Filme und Ereignisse.",
-        "differs": [
-          {
-            "meant": "urknall",
-            "heard": "urqualen"
-          },
-          {
-            "meant": "sternen",
-            "heard": "stärmen"
-          }
-        ]
-      },
-      {
-        "at_seconds": 1847.32,
-        "meant": "EFFECT_ACK heißt auf Deutsch Wirkungsbestätigung.",
-        "heard": "Er fällt erkeist auf Deutsch Wirkungsbestätigung.",
-        "differs": [
-          {
-            "meant": "effect ack heisst",
-            "heard": "er fällt erkeist"
-          }
-        ]
-      },
-      {
-        "at_seconds": 1858.4,
-        "meant": "Emergenz ist das Entstehen von Eigenschaften eines Ganzen, die seine Teile einzeln nicht haben.",
-        "heard": "Immergenz ist das Entstehen von Eigenschaften eines Ganzen, die seine Teile einzeln nicht haben.",
-        "differs": [
-          {
-            "meant": "emergenz",
-            "heard": "immergenz"
-          }
-        ]
-      },
-      {
-        "at_seconds": 1868.46,
+        "at_seconds": 1872.31,
         "meant": "Eine Kausalmenge, englisch causal set, ist ein Ansatz der Quantengravitation, der die Raumzeit aus einzelnen Ereignissen und ihrer Ordnung von Ursache und Wirkung aufbaut.",
-        "heard": "Eine Kausalmenge, englisch Kausal-Seth, ist ein Ansatz der Quantengravitation, der die Raumzeit aus einzelnen Ereignissen und ihre Ordnung von Ursache und Wirkung aufbaut.",
+        "heard": "Eine Kausalmenge, englisch kausal set, ist ein Ansatz der Kantengravitation, der die Raumzeit aus einzelnen Ereignissen und ihrer Ordnung von Ursache und Wirkung aufbaut.",
         "differs": [
           {
-            "meant": "causal set",
-            "heard": "kausal seth"
-          },
-          {
-            "meant": "ihrer",
-            "heard": "ihre"
+            "meant": "quantengravitation",
+            "heard": "kantengravitation"
           }
         ]
       },
       {
-        "at_seconds": 1896.33,
-        "meant": "Kubrick und Clarke ließen seine Bedeutung im Film offen.",
-        "heard": "Kubrick und Klake ließen seine Bedeutung im Film offen.",
+        "at_seconds": 1917.54,
+        "meant": "QIK steht für Quantität, Information, Kausalität.",
+        "heard": "QI kaschiert für Quantität, Information, Kausalität.",
         "differs": [
           {
-            "meant": "clarke",
-            "heard": "klake"
+            "meant": "qik steht",
+            "heard": "qi kaschiert"
           }
         ]
       },
       {
-        "at_seconds": 1910.33,
-        "meant": "QIK-VRT ist Projekt und Modell des Autors.",
-        "heard": "PUIK VRT ist Projekt und Modell des Autos.",
-        "differs": [
-          {
-            "meant": "qik",
-            "heard": "puik"
-          },
-          {
-            "meant": "autors",
-            "heard": "autos"
-          }
-        ]
-      },
-      {
-        "at_seconds": 1936.11,
+        "at_seconds": 1939.58,
         "meant": "Der Turing-Test ist Alan Turings Gedankenexperiment von 1950: Kann ein Prüfer im schriftlichen Gespräch eine Maschine von einem Menschen unterscheiden?",
-        "heard": "Der Turing-Test ist Alain Turings Gedankenexperiment von 1950, kann ein Prüfer im schriftlichen Gespräch eine Maschine von einem Menschen unterscheiden?",
+        "heard": "Der TuringCast ist Alan Turing's Gedankenexperiment von 1950. Kann ein Prüfer im schriftlichen Gespräch eine Maschine von einem Menschen unterscheiden?",
         "differs": [
           {
-            "meant": "alan",
-            "heard": "alain"
+            "meant": "turing test",
+            "heard": "turingcast"
           }
         ]
       },
       {
-        "at_seconds": 1946.25,
+        "at_seconds": 1949.89,
         "meant": "Der Voight-Kampff-Test ist ein erfundener Test aus Blade Runner und der Romanvorlage von Philip K. Dick.",
-        "heard": "Der Voidkampf-Test ist ein erfundener Test aus Blade Runner und der Roman-Vorlage von Philipp Kettig.",
+        "heard": "Der Voidkampftest ist ein erfundener Test aus Blade Runner und der Romanvorlage von Philipp Kältig.",
         "differs": [
           {
             "meant": "philip k dick",
-            "heard": "philipp kettig"
+            "heard": "philipp kältig"
           }
         ]
       },
       {
-        "at_seconds": 1993.42,
-        "meant": "Das Alter des Universums stammt aus den Messungen des Planck-Satelliten, veröffentlicht 2020.",
-        "heard": "Das Alter des Universums stammt aus den Messungen des Planx-Satelliten, veröffentlicht 2020.",
+        "at_seconds": 2003.64,
+        "meant": "Das Alter der Erde hat Clair Patterson 1956 bestimmt.",
+        "heard": "Das Alter der Erde hat Claire Pettersen 1956 bestimmt.",
         "differs": [
           {
-            "meant": "planck",
-            "heard": "planx"
+            "meant": "clair patterson",
+            "heard": "claire pettersen"
           }
         ]
       },
       {
-        "at_seconds": 2005.73,
+        "at_seconds": 2009.57,
         "meant": "Wie die Elemente in Sternen entstehen, beschrieb 1957 eine Gruppe um Margaret Burbidge und Fred Hoyle.",
-        "heard": "Wie die Elemente in Sternen entstehen, beschrieb 1957 eine Gruppe um Margaret Burbidge und Fred Heul.",
+        "heard": "Wie die Elemente in Sternen entstehen, beschrieb 1957 eine Gruppe um Margaret Babbage und Fred Hoy.",
         "differs": [
+          {
+            "meant": "burbidge",
+            "heard": "babbage"
+          },
           {
             "meant": "hoyle",
-            "heard": "heul"
+            "heard": "hoy"
           }
         ]
       },
       {
-        "at_seconds": 2026.35,
-        "meant": "Die frühesten Lebensspuren und die ältesten Funde des Homo sapiens sind in Fachaufsätzen von 2006 und 2017 beschrieben.",
-        "heard": "Die frühesten Lebenssporen und die ältesten Funde des Homo sapiens sind in Fachaufsätzen von 2006 und 2017 beschrieben.",
+        "at_seconds": 2018.19,
+        "meant": "Den heutigen Stand fasst ein Überblick in der Zeitschrift Science von 2019 zusammen.",
+        "heard": "Den heutigen stand fast ein Überblick in der Zeitschrift Science von 2019 zusammen.",
         "differs": [
           {
-            "meant": "lebensspuren",
-            "heard": "lebenssporen"
+            "meant": "fasst",
+            "heard": "fast"
           }
         ]
       },
       {
-        "at_seconds": 2059.81,
-        "meant": "Vom Autor liegen auf Zenodo unter anderem vor: Quantität, Information, Kausalität, ein operationales Rahmenmodell für Ereignisstruktur, Kausalordnung und emergente Raumzeit.",
-        "heard": "Vom Autor liegen auf Zenodo unter anderem vor Quantität, Information, Kausalität, ein operationales Rahmenmodell für ereignende Struktur, Kausalordnung und emergente Raumzeit.",
+        "at_seconds": 2024.24,
+        "meant": "Die Zusammensetzung des Körpers folgt einem Nachschlagewerk von John Emsley von 2011.",
+        "heard": "Die Zusammensetzung des Körpers folgt einem Nachschlagewerk von John M. Slee von 2011.",
         "differs": [
           {
-            "meant": "ereignisstruktur",
-            "heard": "ereignende struktur"
+            "meant": "emsley",
+            "heard": "m slee"
           }
         ]
       },
       {
-        "at_seconds": 2077.92,
+        "at_seconds": 2040.03,
+        "meant": "Alan Turings Aufsatz über Rechenmaschinen und Intelligenz erschien 1950 in der Zeitschrift Mind.",
+        "heard": "Alan Turings Aufsatz über Rechenmaschinen und Intelligenz erschien 1950 in der Zeitschrift meint.",
+        "differs": [
+          {
+            "meant": "mind",
+            "heard": "meint"
+          }
+        ]
+      },
+      {
+        "at_seconds": 2047.72,
+        "meant": "Die Theorie der Kausalmengen geht auf eine Arbeit von Luca Bombelli, Rafael Sorkin und zwei Kollegen von 1987 zurück.",
+        "heard": "Die Theorie der causalen Mengen geht auf eine Arbeit von Luca Bombelli, Raphael Sorkin und zwei Kollegen von 1987 zurück.",
+        "differs": [
+          {
+            "meant": "kausalmengen",
+            "heard": "causalen mengen"
+          }
+        ]
+      },
+      {
+        "at_seconds": 2057.42,
+        "meant": "Eine Vorarbeit dazu stammt von David Malament aus dem Jahr 1977.",
+        "heard": "Eine Vorarbeit dazu stammt von David Mallament aus dem Jahr 1977.",
+        "differs": [
+          {
+            "meant": "malament",
+            "heard": "mallament"
+          }
+        ]
+      },
+      {
+        "at_seconds": 2078.56,
+        "meant": "Von Softwarearchitektur zur Weltformel, das Universum als Round Trip.",
+        "heard": "Von Software und Architektur zur Weltformel das Universum als Roundtrip.",
+        "differs": [
+          {
+            "meant": "softwarearchitektur",
+            "heard": "software und architektur"
+          }
+        ]
+      },
+      {
+        "at_seconds": 2083.01,
         "meant": "Epistemische Fairness, Vorstellungskraft und der Weg vom virtuellen Zeugen zum Beobachtungssystem.",
-        "heard": "Epistemische Fehlnis, Vorstellungskraft und der Weg vom virtuellen Zeugen zum Beobachtungssystem.",
+        "heard": "Epistemische Fähniss, Vorstellungskraft und der Weg vom virtuellen Zeugen zum Beobachtungssystem.",
         "differs": [
           {
             "meant": "fairness",
-            "heard": "fehlnis"
+            "heard": "fähniss"
+          }
+        ]
+      },
+      {
+        "at_seconds": 2094.34,
+        "meant": "Und die Charta einer maschinenprüfbaren Wissenschaft.",
+        "heard": "und die Schata einer maschinenprüfbaren Wissenschaft.",
+        "differs": [
+          {
+            "meant": "charta",
+            "heard": "schata"
           }
         ]
       }
