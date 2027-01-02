@@ -1,0 +1,6 @@
+'QIKVRT.PlanckCausalInformation.PCI_T09_joint_evaluation_kernel' depends on axioms: [Quot.sound]
+'QIKVRT.PlanckCausalInformation.PCI_T10_capture_iff_kernel_inclusion' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QIKVRT.PlanckCausalInformation.PCI_T11_preservation_does_not_capture' does not depend on any axioms
+'QIKVRT.PlanckCausalInformation.PCI_T12_complete_mediation_does_not_capture' does not depend on any axioms
