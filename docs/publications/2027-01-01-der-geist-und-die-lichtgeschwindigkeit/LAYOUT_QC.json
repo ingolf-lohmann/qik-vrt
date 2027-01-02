@@ -1,12 +1,12 @@
 {
   "schema": "qikvrt_publication_layout_qc_v1",
-  "revision": "1.1.0",
+  "revision": "1.2.0",
   "subject": {
-    "index_html_sha256": "16c52cd2a11b6a5157d9f3e91bd28122e2eb30944c3ad09d987978b27d66d1bb",
-    "pdf_sha256": "082534854fda5de0dbcfdd227880615b7ce4b578d52d6aab3c69738690e0f0ea"
+    "index_html_sha256": "a6fe3ecdb4584056d489d5947f84553d1f6de940638b87b7f6a2f38a8ded8220",
+    "pdf_sha256": "fa511ec8da2ba9044545272ee78aba8ea2f8d52885f59f098999adc1cec06ad7"
   },
   "tools": {
-    "browser": "Google Chrome for Testing 158.0.8127.107",
+    "browser": "Google Chrome for Testing 159.0.8154.112",
     "pdf": "poppler pdfinfo, pdftotext, pdftoppm"
   },
   "pdf": {
