@@ -1,0 +1,640 @@
+{
+ "_license": {
+  "classification": "json_non_source",
+  "copyright": "Copyright 2027 Ingolf Lohmann",
+  "license": "CC-BY-NC-ND-4.0",
+  "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+  "rights_holder": "Ingolf Lohmann"
+ },
+ "schema": "qikvrt_zenodo_pipeline_v1",
+ "order": "Owner, 2 January 2027, 15:13 CET: one release, fire and forget, persists on Zenodo everything in this pipeline, up to the IETF documents in a form the IETF accepts and the Effect Management Protocol after them.",
+ "derived_by": "tools/qikvrt_zenodo_pipeline.py from committed files; no network, no clock",
+ "summary": {
+  "zenodo_packages": 19,
+  "zenodo_published": 0,
+  "zenodo_ready_for_publisher": 4,
+  "zenodo_chain_incomplete": 11,
+  "zenodo_candidate_without_metadata": 4,
+  "internet_drafts_published": 5,
+  "internet_drafts_not_submitted": 5
+ },
+ "open_for_one_release": [
+  "Zenodo accepts no access from the runner (HTTP 403); capability zenodo-deposit-publication NOT_HELD",
+  "the publisher takes one Owner authorization per package, bound to its hashes; an authorization of the whole set in one act does not exist yet (backlog ZP6)",
+  "packages in state CHAIN_INCOMPLETE or CANDIDATE_WITHOUT_METADATA lack the files named under missing",
+  "a submission to the IETF Datatracker needs the author's Datatracker account (backlog IETF1)"
+ ],
+ "zenodo_packages": [
+  {
+   "path": "docs/publications/2026-08-02-causality-is-relation-vrtcore",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "a3476fd181511ac3e4d35296133f3ef236b93f341fa69918726caa204a7e92f6",
+   "chain": {
+    "return_receipt": "3c964218535908de94cd54decf7cb8d46706f910040ea520985cdc76cfa78098",
+    "machine_proof": "ccdc516209ea4b3106976470c244c7c1e1b965a30be16f7a832d3d95e03b1a06",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-08-04-pre-spacetime-ontology",
+   "state": "CANDIDATE_WITHOUT_METADATA",
+   "metadata_file": "ZENODO_CANDIDATE.json",
+   "metadata_sha256": "a968df7f30f7699d6d45d677500c0d9a8693c0ae604530ee7a5966ab3e6b7bd1",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-08-05-qik-vrt-quantum-causal-emergence",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "603ca3fa59ca3b40a242dead72df904a6851946f02640c924580b8d50c530bf0",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": "84fddeec3d5c124c62a330c8a2f898750d78e3367ba650e343761e261a774033",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-09-23-qik-scientific-revision",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "1778b0e39d2a887d0efb9f57705e7f530ad253ba52f21e53ffeaf516cba5705b",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-10-03-qik-vrt-collective-functional-consciousness",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "1b33ef8b553d2b1033eb1ae35e479134ab176a2bbbca35dfe5d3057703080321",
+   "chain": {
+    "return_receipt": "bab9a631789d3b6ccfd4e3a64fa16af50ad90ce2236d799235c92e0a4dd9b5dc",
+    "machine_proof": "23f87519cf6e905b8978884f1384ebdcc94408316a9f6af45f93aa55629f7ebb",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-11-03-energy-cosmology-model-test",
+   "state": "CANDIDATE_WITHOUT_METADATA",
+   "metadata_file": "ZENODO_CANDIDATE.json",
+   "metadata_sha256": "bce3b2f6e17d580cd55706e47e8ab7fb656baaec2177da4df28b7db28fee34c3",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-12-21-planck-causal-information",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "98fde171930fb909fdb2ad57a1cf22828a67c548b20506f9d42cc1e68578fce6",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2026-12-29-wir-sind-alle-sternenkinder",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "ab643ce47dccc4891e758aaf785161bc94a2412354d834c38cd0a60dcb151138",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2027-01-01-der-geist-und-die-lichtgeschwindigkeit",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "93878e85647bb788ace6af9c13b4ec78d52333be040e54611af2f02097ebd20e",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "docs/publications/2027-01-01-der-monolith-und-das-blaue-licht",
+   "state": "READY_FOR_PUBLISHER",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "e6ebe67103dd426b2bf5ceae8b2f55da65ae207ab1cfdac98039b182bdec7195",
+   "chain": {
+    "return_receipt": "3374a7d40bd31ceaee095bf1e31958050047085a3329f2e1c9d6444e0ca42b63",
+    "machine_proof": "6bee6d72e502469af68e1e25db5a42f99426a9527a4f14e7f08c27e2f866e508",
+    "owner_authorization": "074d88996288061d35524fe47ce5681bd97f1320fb6112ace703dd8697128a43",
+    "publish_request": "a6a839c357cd41886e8e4f0f0402e7870df45c61041883b8ff895ee6d98a31ad"
+   },
+   "missing": []
+  },
+  {
+   "path": "release/delayed-choice-decision-sufficiency-hardware-witness-2026-08-06",
+   "state": "CANDIDATE_WITHOUT_METADATA",
+   "metadata_file": "ZENODO_CANDIDATE.json",
+   "metadata_sha256": "52754510113d26e9df19975f5f878ba0531674a8044c6bb30449f256e6276e75",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "release/eap-emp-specification-2026-12-28",
+   "state": "READY_FOR_PUBLISHER",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "7a83de3fd2dbeca013bf49cf1eeea41dfc7ea9a10ce3516a04350ee51e92a6f9",
+   "chain": {
+    "return_receipt": "ccf104cca279f52a8d9183b4dca94a868df0a5378168f4c18d088b6dfb693991",
+    "machine_proof": "f93dd33abde5fb4f0ee606eae2415c7d395d29bb42004ad269fc0c5835c39e11",
+    "owner_authorization": "e573e377e1906fe75c340b1db062ccd05fd95c1fdab36f6ac20cb1eee9bdf337",
+    "publish_request": "6635eec4dddb572c0cf7080d8f8219b8c46d0a982445f40b392da25eab44d40e"
+   },
+   "missing": []
+  },
+  {
+   "path": "release/planck-causal-information-2026-12-21",
+   "state": "READY_FOR_PUBLISHER",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "5a38548c4d47e4b37cc0f6b40f88a1ecca94d042178041fb1b1a70c679d764d5",
+   "chain": {
+    "return_receipt": "300e313b7727ed6dd09af8f5b34869dfcb92fc3e5451aa087a4a1e8c9aefd650",
+    "machine_proof": "f3a73d30fba5db11f8f172c827299691d518e0b2bd861f99d39bf2b5bf82180d",
+    "owner_authorization": "80c3a09999fb8542d39d327346c440b6ff9e0ee1e4a72dae91cdd97d6b506835",
+    "publish_request": "07850805cbaad17e05eece7ee5b60a6f6add521b161c2202d209db85a53b5a32"
+   },
+   "missing": []
+  },
+  {
+   "path": "release/qce-superdeterminism-boundary-2026-08-06",
+   "state": "CANDIDATE_WITHOUT_METADATA",
+   "metadata_file": "ZENODO_CANDIDATE.json",
+   "metadata_sha256": "cb76a48609a4e4e6a0b6aad1b3f7b41d6d48ac3e9780607b0c4316eff91c31c6",
+   "chain": {
+    "return_receipt": null,
+    "machine_proof": null,
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "return_receipt",
+    "machine_proof",
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "release/raumzeit-original-2026-10-29",
+   "state": "READY_FOR_PUBLISHER",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "b3634fb02ad73cc3cb4483210dd28495c1ccfba09b23e6231b630d685d638a8e",
+   "chain": {
+    "return_receipt": "17ac8dccbbbbc6c8b3845626a9decaa368e4c024737315774e44475171c388b4",
+    "machine_proof": "19de3aee1a9f5838f37b2c590969e1f65c70f3bbd4e2d4e9a9a952b90daffd5f",
+    "owner_authorization": "cc9abf2dca2f7ebd5804161e47a939a0d6aecf2ab172342e37f6fdb23a842ce5",
+    "publish_request": "16207e098f14732c9a28ff2f5264331f8167bde37e9026713f8cbfb991311c4d"
+   },
+   "missing": []
+  },
+  {
+   "path": "release/round-trip-canonical-publication-zenodo-v1",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "6aff328c5d47f15a1a740895b4b6a5dbf64bb2e6913d3667147c6a1ca0f17f44",
+   "chain": {
+    "return_receipt": "2bcaedc6181ced96fb23c0bf11d30c80f3023b1cf1a62972f328cbb38f383ef7",
+    "machine_proof": "699988db45621010549b6b98b45d1fdb62fb4005308c7e1262f203e675f68135",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "release/self-healing-repository-collective-intelligence-zenodo-v1",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "acebc139ecda233dc9b47fdf565f2fbbeea8340ea045cc842d363e7f3a6e12f6",
+   "chain": {
+    "return_receipt": "7d056139f355e1b81bdf040ff674e2fc0c69d66f3477f87eb38d7d6ff48513b9",
+    "machine_proof": "4fa477b9b2160382c1c231911e0bae20db05471599352c247a390672bb4fd5cc",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "release/vrtcore-smg-h5-zenodo-v2",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "7340510be552bc295ffb88157c507e9518d452b17472640d7cc5ff65c0294357",
+   "chain": {
+    "return_receipt": "4004d5edfbd9a782af146276bdf6e4c86a646184bb2e05f04229a4a2cda10a5b",
+    "machine_proof": "8d97a4c0fbdad7766dde70da6c54723dda0c5169329acb08ab1c83c2feef6503",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  },
+  {
+   "path": "release/vrtcore-virtual-sphere-h6-zenodo-v2",
+   "state": "CHAIN_INCOMPLETE",
+   "metadata_file": "ZENODO_METADATA.json",
+   "metadata_sha256": "a0537b1f17578d797da943cf72157c13a7be4b321080b11428322fbc39fef231",
+   "chain": {
+    "return_receipt": "03fb1cb2debc036593baadc2a6797944d7bb01ddfc1d6f9b8f6c162d0a023fc2",
+    "machine_proof": "d033d6b25f6ad7cc3a64177b1ec6ab46fb26d2ec2366b3ebdb03dc04b3fc0aa3",
+    "owner_authorization": null,
+    "publish_request": null
+   },
+   "missing": [
+    "owner_authorization",
+    "publish_request"
+   ]
+  }
+ ],
+ "internet_drafts": [
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-00",
+   "state": "PUBLISHED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.xml",
+     "sha256": "c8916b169115273f75284c0f50bc84137c23a8481b78b587a434abb6deaac3be"
+    },
+    "txt": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-00.txt",
+     "sha256": "40a9c239ff6400e957e5bdbde4f199e5856277b3370bcee87c890cd7ed18a55c"
+    }
+   },
+   "validation": {
+    "xml_sha256": "c8916b169115273f75284c0f50bc84137c23a8481b78b587a434abb6deaac3be",
+    "ietf_archive": {
+     "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-00.xml",
+     "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-00.txt",
+     "http_status": 200,
+     "txt_sha256": "40a9c239ff6400e957e5bdbde4f199e5856277b3370bcee87c890cd7ed18a55c",
+     "byte_identical_to": "external/ietf/archive/"
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-01",
+   "state": "PUBLISHED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.xml",
+     "sha256": "13ff9ace408d82eaea88127343883d888795efd25e7a01d0bbee5b862e9f954b"
+    },
+    "txt": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-01.txt",
+     "sha256": "ad8af57390beeb9a1316e3940b9f75c2334834376288f6f1ab018e10b0b87b16"
+    }
+   },
+   "validation": {
+    "xml_sha256": "13ff9ace408d82eaea88127343883d888795efd25e7a01d0bbee5b862e9f954b",
+    "ietf_archive": {
+     "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-01.xml",
+     "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-01.txt",
+     "http_status": 200,
+     "txt_sha256": "ad8af57390beeb9a1316e3940b9f75c2334834376288f6f1ab018e10b0b87b16",
+     "byte_identical_to": "external/ietf/archive/"
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-02",
+   "state": "PUBLISHED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.xml",
+     "sha256": "8c50e9352b219b62e780beeb9909b70a9a46bb4e8ceb8bb5bce0665628c016e1"
+    },
+    "txt": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-02.txt",
+     "sha256": "45b70202c780f07bac6e825b8484aa5ccea6510b020036846720f1216723a5cc"
+    }
+   },
+   "validation": {
+    "xml_sha256": "8c50e9352b219b62e780beeb9909b70a9a46bb4e8ceb8bb5bce0665628c016e1",
+    "ietf_archive": {
+     "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-02.xml",
+     "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-02.txt",
+     "http_status": 200,
+     "txt_sha256": "45b70202c780f07bac6e825b8484aa5ccea6510b020036846720f1216723a5cc",
+     "byte_identical_to": "external/ietf/archive/"
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-03",
+   "state": "PUBLISHED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.xml",
+     "sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b"
+    },
+    "txt": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-effect-ack-03.txt",
+     "sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0"
+    }
+   },
+   "validation": {
+    "xml_sha256": "fc9da2859b1d6fc685c4bb796274b06fe87879ae761003b8a78a4bba5e7d720b",
+    "ietf_archive": {
+     "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.xml",
+     "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-effect-ack-03.txt",
+     "http_status": 200,
+     "txt_sha256": "999ab5f255804de1f41fb7074f29032ab4a2203df2156ae609fb6cefd16f41b0",
+     "byte_identical_to": "external/ietf/archive/"
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-epistemic-status-00",
+   "state": "PUBLISHED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.xml",
+     "sha256": "4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866"
+    },
+    "txt": {
+     "path": "external/ietf/archive/draft-lohmann-qikvrt-epistemic-status-00.txt",
+     "sha256": "ba9c16369f61f4282017bd253c4514262d1990ce8e0f89e62c58ae8ac0b9edb0"
+    }
+   },
+   "validation": {
+    "xml_sha256": "4527bea561c585ed233c4ad4aa6cf6053fd60ad8d975a5af73b91070403c2866",
+    "ietf_archive": {
+     "xml_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-epistemic-status-00.xml",
+     "txt_url": "https://www.ietf.org/archive/id/draft-lohmann-qikvrt-epistemic-status-00.txt",
+     "http_status": 200,
+     "txt_sha256": "ba9c16369f61f4282017bd253c4514262d1990ce8e0f89e62c58ae8ac0b9edb0",
+     "byte_identical_to": "external/ietf/archive/"
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-04",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-04.xml",
+     "sha256": "8ac50e002448fbe86105194248325cb34313012d0dcc444a0cd2165e1f408b0e"
+    },
+    "txt": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-04.txt",
+     "sha256": "2e598a0b00b672c48f48a4678356e1c18cff539f300500675ee584fa43e0f830"
+    }
+   },
+   "validation": {
+    "xml_sha256": "8ac50e002448fbe86105194248325cb34313012d0dcc444a0cd2165e1f408b0e",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --no-network",
+     "exit_code": 0,
+     "text_sha256": "2e598a0b00b672c48f48a4678356e1c18cff539f300500675ee584fa43e0f830"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 1,
+     "warning_codes": [
+      "DOC_DATE_IN_PAST"
+     ]
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-ack-http-01",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-http-01.xml",
+     "sha256": "11fd502eeec40a017fab27572cb8e4cd59b6d0e1e4c68769aabe5a435dc34ac2"
+    },
+    "txt": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-ack-http-01.txt",
+     "sha256": "8df6e84f03d2f4b235c124a361ed1bf10ed4167da11599fd4ff76f8135c75a3c"
+    }
+   },
+   "validation": {
+    "xml_sha256": "11fd502eeec40a017fab27572cb8e4cd59b6d0e1e4c68769aabe5a435dc34ac2",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --no-network",
+     "exit_code": 0,
+     "text_sha256": "8df6e84f03d2f4b235c124a361ed1bf10ed4167da11599fd4ff76f8135c75a3c"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 6,
+     "warning_codes": [
+      "ARTWORK_TOO_WIDE",
+      "DOC_DATE_IN_PAST",
+      "REFERENCE_NOT_USED",
+      "UNEXPECTED_DOC_VERSION"
+     ]
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-effect-management-00",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.xml",
+     "sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e"
+    },
+    "txt": {
+     "path": "external/ietf/draft-lohmann-qikvrt-effect-management-00.txt",
+     "sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834"
+    }
+   },
+   "validation": {
+    "xml_sha256": "bacfd50875771f357b29a2fe9a94af854d6848e8e9b9ca9c90f1cc7163d0178e",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --no-network",
+     "exit_code": 0,
+     "text_sha256": "803e0dd843ebb1430e46f578fb2d92409fba3eacc9887f08626f1d3f135f5834"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 1,
+     "warning_codes": [
+      "DOC_DATE_IN_PAST"
+     ]
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-local-change-time-00",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "docs/publications/2026-08-12-observer-relative-retrocausality/ietf-local-change-time-provenance-00-current-synthesis-candidate/draft-lohmann-qikvrt-local-change-time-00.xml",
+     "sha256": "6ca7f8f65d2f04c3db2465c5eaccf37f9cb874900347ab50e41f20b8b31acc95"
+    },
+    "txt": {
+     "path": "docs/publications/2026-08-12-observer-relative-retrocausality/ietf-local-change-time-provenance-00-current-synthesis-candidate/draft-lohmann-qikvrt-local-change-time-00.txt",
+     "sha256": "482aeaaa9a2c31a4b985b3789daa604af8b4133d5b238e047bd441ca48c47bae"
+    }
+   },
+   "validation": {
+    "xml_sha256": "6ca7f8f65d2f04c3db2465c5eaccf37f9cb874900347ab50e41f20b8b31acc95",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --no-network",
+     "exit_code": 0,
+     "text_sha256": "482aeaaa9a2c31a4b985b3789daa604af8b4133d5b238e047bd441ca48c47bae"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 1,
+     "warning_codes": [
+      "DOC_DATE_IN_PAST"
+     ]
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  },
+  {
+   "internet_draft": "draft-lohmann-qikvrt-temporal-provenance-00",
+   "state": "CANDIDATE_NOT_SUBMITTED",
+   "files": {
+    "xml": {
+     "path": "docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.xml",
+     "sha256": "7358853bd28e9d1d5c9d1850e6050d80037ccb2d629baf4f09300d732cf33760"
+    },
+    "txt": {
+     "path": "docs/publications/2026-08-12-observer-relative-retrocausality/ietf-temporal-provenance-00-candidate/draft-lohmann-qikvrt-temporal-provenance-00.txt",
+     "sha256": "fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48"
+    }
+   },
+   "validation": {
+    "xml_sha256": "7358853bd28e9d1d5c9d1850e6050d80037ccb2d629baf4f09300d732cf33760",
+    "xml2rfc": {
+     "version": "3.35.0",
+     "arguments": "--text --no-network",
+     "exit_code": 0,
+     "text_sha256": "fa120362d6cab1a5be03c76f5b7aedc43ff2416bbf27b283f680c4fecdcc6d48"
+    },
+    "idnits": {
+     "version": "3.4.0",
+     "mode": "submission",
+     "exit_code": 0,
+     "errors": 0,
+     "warnings": 7,
+     "warning_codes": [
+      "DOC_DATE_IN_PAST",
+      "REFERENCE_CITED_AS_TEXT",
+      "REFERENCE_NOT_USED"
+     ]
+    }
+   },
+   "validation_bound_to_these_bytes": true
+  }
+ ]
+}
