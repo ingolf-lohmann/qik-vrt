@@ -1,0 +1,43 @@
+{
+  "_license": {
+    "classification": "machine_readable_revision_log",
+    "copyright": "Copyright 2027 Ingolf Lohmann",
+    "license": "CC-BY-NC-ND-4.0",
+    "license_text_ref": "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "rights_holder": "Ingolf Lohmann"
+  },
+  "schema": "qikvrt_essay_revision_log_v1",
+  "package": "2027-01-01-der-monolith-und-das-blaue-licht",
+  "rule": "Jede Fassung steht hier mit dem Auftrag, der sie ausgelöst hat, und mit ihren Gründen samt Fundstelle. Ein Vorschlag an den Owner, das Paket zu überarbeiten, wird mit seinen Gründen unter open_proposals eingetragen, bevor er dem Owner vorgelegt wird. Stimmt der Owner einem Vorschlag zu, dessen Gründe hier nicht stehen, ist das eine Lücke: Sie wird als solche eingetragen, und die Gründe werden aus dem Repository neu bestimmt. Welche Sitzung oder welche Kognition etwas vorgeschlagen hat, darf für die Fortsetzung keine Rolle spielen (Owner, 02.01.2027, 12:10 und 12:25 MEZ).",
+  "revisions": [
+    {
+      "version": "1.0.0",
+      "order": {
+        "when": "2027-01-01T06:36:00+01:00 bis 12:49",
+        "by": "Ingolf Lohmann",
+        "summary": "Thema, Thesen und Auftrag als Fragen und Anweisungen im Chat; Ablage und Zenodo-Verfahren."
+      },
+      "reasons": [
+        {
+          "reason": "Erstfassung. Der Owner nannte die Fassung vom Mittag nicht hochglänzend genug; die abgelegte Fassung hat er als Datei erhalten.",
+          "evidence": "README.md, Abschnitt Herkunft; #1094, #1096"
+        }
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "order": {
+        "when": "2027-01-02T00:53:00+01:00",
+        "by": "Ingolf Lohmann",
+        "summary": "Dieselbe Überarbeitung wie beim Essay „Der Geist und die Lichtgeschwindigkeit“."
+      },
+      "reasons": [
+        {
+          "reason": "Titelseite, Inhaltsverzeichnis, Glossar, Verweise und Tonspur nach dem Maßstab des Geist-Essays.",
+          "evidence": "README.md, Abschnitt Fassung 1.1.0; LAYOUT_QC.json und AUDIO_QC.json (#1102)"
+        }
+      ]
+    }
+  ],
+  "open_proposals": []
+}
